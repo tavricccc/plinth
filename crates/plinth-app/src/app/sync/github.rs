@@ -70,6 +70,10 @@ impl GithubApiStore {
 }
 
 impl RemoteStore for GithubApiStore {
+    fn identity(&self) -> String {
+        format!("{}/{}@{}", self.api_base, self.repo, self.branch)
+    }
+
     fn get_object(&self, key: &str) -> Result<Option<(Vec<u8>, Option<String>)>, String> {
         let resp = http_request("GET", &self.url_for(key, true), &self.headers(), None)?;
         if resp.status == 404 {

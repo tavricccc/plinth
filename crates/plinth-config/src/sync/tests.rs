@@ -8,7 +8,7 @@ use super::e2ee::{
     chacha20_poly1305_open, chacha20_poly1305_seal, decrypt_blob, derive_master_key, encrypt_blob,
     hex_encode, hmac_sha256, pbkdf2_hmac_sha256_vec, sha256_hex, sigv4_headers,
 };
-use super::engine::{LocalDirStore, sync_workspace};
+use super::engine::{LOCAL_CHANGED, LocalDirStore, MemoryStore, RemoteStore, sync_workspace};
 use super::profiles::{FolderSyncProfile, SyncChannelKind, SyncProfiles};
 
 static TEST_SEQ: AtomicU64 = AtomicU64::new(1);
@@ -345,4 +345,113 @@ fn credentials_redacted_debug_permissions_and_profiles_round_trip() {
     );
 
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 带标识的内存远端；`on_get` 在每次读取对象时执行，用来模拟传输期间的本地保存。
+struct NamedStore<'a> {
+    name: &'static str,
+    inner: MemoryStore,
+    on_get: Option<Box<dyn Fn(&str) + 'a>>,
+}
+
+impl<'a> NamedStore<'a> {
+    fn new(name: &'static str) -> Self {
+        Self {
+            name,
+            inner: MemoryStore::default(),
+            on_get: None,
+        }
+    }
+}
+
+impl RemoteStore for NamedStore<'_> {
+    fn identity(&self) -> String {
+        self.name.to_owned()
+    }
+
+    fn get_object(&self, key: &str) -> Result<Option<(Vec<u8>, Option<String>)>, String> {
+        if let Some(hook) = &self.on_get {
+            hook(key);
+        }
+        self.inner.get_object(key)
+    }
+
+    fn put_object(
+        &self,
+        key: &str,
+        data: &[u8],
+        if_match: Option<&str>,
+    ) -> Result<Option<String>, String> {
+        self.inner.put_object(key, data, if_match)
+    }
+
+    fn delete_object(&self, key: &str) -> Result<(), String> {
+        self.inner.delete_object(key)
+    }
+}
+
+fn sync(
+    root: &std::path::Path,
+    state: &std::path::Path,
+    store: &NamedStore<'_>,
+) -> Result<(), String> {
+    sync_workspace(root, state, store, None, SyncConflictPolicy::AutoMerge).map(|_| ())
+}
+
+#[test]
+fn a_new_or_emptied_remote_never_deletes_local_notes() {
+    let (root, state) = (temp_dir("target-root"), temp_dir("target-state"));
+    std::fs::write(root.join("a.md"), "alpha").unwrap();
+    sync(&root, &state, &NamedStore::new("first")).unwrap();
+
+    // 换到另一个已有内容的远端：旧基线不能让 a.md 被当成「远端删掉了」。
+    let other = NamedStore::new("second");
+    let (seed, seed_state) = (temp_dir("seed-root"), temp_dir("seed-state"));
+    std::fs::write(seed.join("b.md"), "beta").unwrap();
+    sync(&seed, &seed_state, &other).unwrap();
+    sync(&root, &state, &other).unwrap();
+    assert_eq!(std::fs::read_to_string(root.join("a.md")).unwrap(), "alpha");
+    assert_eq!(std::fs::read_to_string(root.join("b.md")).unwrap(), "beta");
+
+    // 同一个远端被清空重建：本地文件重新上传，不删除。
+    let rebuilt = NamedStore::new("second");
+    rebuilt
+        .put_object("manifest.json", br#"{"version":1,"files":{}}"#, None)
+        .unwrap();
+    sync(&root, &state, &rebuilt).unwrap();
+    assert_eq!(std::fs::read_to_string(root.join("a.md")).unwrap(), "alpha");
+    assert_eq!(std::fs::read_to_string(root.join("b.md")).unwrap(), "beta");
+}
+
+#[test]
+fn edits_saved_during_transfer_are_not_overwritten() {
+    let (a, a_state) = (temp_dir("race-a"), temp_dir("race-a-state"));
+    let (b, b_state) = (temp_dir("race-b"), temp_dir("race-b-state"));
+    let mut store = NamedStore::new("race");
+    std::fs::write(a.join("n.md"), "one\n\ntwo\n").unwrap();
+    sync(&a, &a_state, &store).unwrap();
+    sync(&b, &b_state, &store).unwrap();
+    std::fs::write(a.join("n.md"), "one A\n\ntwo\n").unwrap();
+    sync(&a, &a_state, &store).unwrap();
+
+    let target = b.join("n.md");
+    store.on_get = Some(Box::new(move |key: &str| {
+        if key.starts_with("objects/") {
+            std::fs::write(&target, "one\n\ntwo B\n").unwrap();
+        }
+    }));
+    let error = sync(&b, &b_state, &store).unwrap_err();
+    assert!(error.starts_with(LOCAL_CHANGED), "{error}");
+    assert_eq!(
+        std::fs::read_to_string(b.join("n.md")).unwrap(),
+        "one\n\ntwo B\n"
+    );
+
+    // 下一轮把两边的改动合并。
+    store.on_get = None;
+    sync(&b, &b_state, &store).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(b.join("n.md")).unwrap(),
+        "one A\n\ntwo B\n"
+    );
 }

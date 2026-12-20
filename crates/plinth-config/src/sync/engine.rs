@@ -136,6 +136,12 @@ pub type RemoteObject = (Vec<u8>, Option<String>);
 
 /// 统一远端对象存储契约（S3、WebDAV、无 `.git` GitHub、本地/内存测试存储共用）。
 pub trait RemoteStore {
+    /// 远端的稳定标识（地址与目录，不含凭据）：本机基线按它区分，换了同步目标时不会拿旧目标的
+    /// 基线判断删除。返回空串时只按工作区目录区分。
+    fn identity(&self) -> String {
+        String::new()
+    }
+
     /// 读取键 `key` 对应的字节与可选 `ETag`；不存在时返回 `Ok(None)`。
     ///
     /// # Errors
@@ -279,11 +285,7 @@ pub fn sync_workspace(
     let mut summary = SyncSummary::default();
     let scanned = scan_local_workspace(root, key, &mut summary)?;
 
-    let baseline_path = state_dir.join("sync-state").join(format!(
-        "{}.json",
-        sha256_hex(root.to_string_lossy().as_bytes())
-    ));
-    let baseline = load_baseline(&baseline_path);
+    let baseline_path = baseline_path(root, state_dir, &remote.identity());
 
     let manifest_key = if key.is_some() {
         "manifest.enc"
@@ -299,6 +301,13 @@ pub fn sync_workspace(
             (WorkspaceManifest::from_json_bytes(&plain)?, etag)
         }
         None => (WorkspaceManifest::default(), None),
+    };
+    // 远端一个文件都没有（新建的存储桶、重建的服务器）时不能当作「远端删光了」，否则会清空本地：
+    // 丢开基线，把本地文件当作新增重新上传。
+    let baseline = if remote_manifest.files.is_empty() {
+        WorkspaceManifest::default()
+    } else {
+        load_baseline(&baseline_path)
     };
 
     let mut all_paths: BTreeSet<String> = BTreeSet::new();
@@ -341,10 +350,12 @@ pub fn sync_workspace(
             // 仅远端新增或修改（包括删除）。
             if let Some(rem) = remote_entry {
                 let bytes = fetch_remote_blob(remote, key, &rem.blob_hash)?;
+                ensure_local_unchanged(root, &rel, local_item)?;
                 write_local_synced_file(root, &rel, &bytes)?;
                 next_manifest.files.insert(rel, rem.clone());
                 summary.downloaded += 1;
             } else if let Some(local) = local_item {
+                ensure_local_unchanged(root, &rel, local_item)?;
                 let _ = plinth_backend::fs::remove_file(&local.abs_path);
                 summary.deleted_local += 1;
             }
@@ -364,6 +375,7 @@ pub fn sync_workspace(
                         && let Merge3Result::Clean(merged) = merge3(base_str, ours_str, theirs_str)
                     {
                         let merged_bytes = merged.into_bytes();
+                        ensure_local_unchanged(root, &rel, local_item)?;
                         write_local_synced_file(root, &rel, &merged_bytes)?;
                         let entry = build_local_entry(key, &merged_bytes, rem.modified_unix);
                         let merged_file = LocalScanned {
@@ -377,6 +389,7 @@ pub fn sync_workspace(
                         continue;
                     }
                     // 存在不可无损合并的交叉冲突：本地另存冲突副本，工作路径写回远端最新版本以免丢任何一方。
+                    ensure_local_unchanged(root, &rel, local_item)?;
                     write_sync_conflict_copy(root, &rel, &local.bytes)?;
                     write_local_synced_file(root, &rel, &remote_bytes)?;
                     next_manifest.files.insert(rel, rem.clone());
@@ -391,6 +404,7 @@ pub fn sync_workspace(
                 (None, Some(rem)) => {
                     // 本地已删但远端有新改动：拉回远端新版本以免丢改动。
                     let remote_bytes = fetch_remote_blob(remote, key, &rem.blob_hash)?;
+                    ensure_local_unchanged(root, &rel, None)?;
                     write_local_synced_file(root, &rel, &remote_bytes)?;
                     next_manifest.files.insert(rel, rem.clone());
                     summary.downloaded += 1;
@@ -414,6 +428,48 @@ pub fn sync_workspace(
         .map_err(|e| format!("Failed saving local sync baseline: {e}"))?;
 
     Ok(summary)
+}
+
+/// 本机基线清单的路径：工作区目录和远端标识共同决定。
+fn baseline_path(root: &Path, state_dir: &Path, identity: &str) -> PathBuf {
+    let mut id = root.to_string_lossy().into_owned();
+    if !identity.is_empty() {
+        id.push('\0');
+        id.push_str(identity);
+    }
+    state_dir
+        .join("sync-state")
+        .join(format!("{}.json", sha256_hex(id.as_bytes())))
+}
+
+/// 改写本地文件之前确认它仍是扫描时的内容：传输期间用户可能正在保存，直接覆盖会丢掉这次改动。
+///
+/// # Errors
+/// 内容已变化时返回错误，整轮同步中止；下一轮从新的内容重新比较。
+fn ensure_local_unchanged(
+    root: &Path,
+    rel: &str,
+    scanned: Option<&LocalScanned>,
+) -> Result<(), String> {
+    let path = scanned.map_or_else(|| join_rel(root, rel), |item| item.abs_path.clone());
+    let current = match plinth_backend::fs::read(&path) {
+        Ok(bytes) => Some(bytes),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(format!("Failed reading {}: {e}", path.display())),
+    };
+    if current.as_deref() == scanned.map(|item| item.bytes.as_slice()) {
+        Ok(())
+    } else {
+        Err(format!("{LOCAL_CHANGED}: {rel}"))
+    }
+}
+
+/// 同步期间本地文件又被修改时错误信息的开头；调用方据此立即重试。
+pub const LOCAL_CHANGED: &str = "Local file changed during sync";
+
+fn join_rel(root: &Path, rel: &str) -> PathBuf {
+    rel.split('/')
+        .fold(root.to_path_buf(), |acc, part| acc.join(part))
 }
 
 struct LocalScanned {
@@ -614,9 +670,7 @@ fn write_local_synced_file(root: &Path, rel: &str, bytes: &[u8]) -> Result<(), S
     if !is_safe_sync_rel(rel) {
         return Err(format!("Refusing unsafe sync path: {rel:?}"));
     }
-    let target = rel
-        .split('/')
-        .fold(root.to_path_buf(), |acc, p| acc.join(p));
+    let target = join_rel(root, rel);
     write_atomic_bytes(&target, bytes)
         .map_err(|e| format!("Failed writing {}: {e}", target.display()))
 }

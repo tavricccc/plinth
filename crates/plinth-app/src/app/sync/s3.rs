@@ -87,6 +87,10 @@ impl S3Store {
 }
 
 impl RemoteStore for S3Store {
+    fn identity(&self) -> String {
+        format!("{}://{}{}", self.scheme, self.host, self.base_prefix)
+    }
+
     fn get_object(&self, key: &str) -> Result<Option<(Vec<u8>, Option<String>)>, String> {
         let (url, headers) = self.signed("GET", key, b"", &[]);
         let resp = http_request("GET", &url, &headers, None)?;

@@ -58,6 +58,10 @@ impl WebDavStore {
 }
 
 impl RemoteStore for WebDavStore {
+    fn identity(&self) -> String {
+        self.base_url.clone()
+    }
+
     fn get_object(&self, key: &str) -> Result<Option<(Vec<u8>, Option<String>)>, String> {
         let url = self.url_for(key);
         let resp = http_request("GET", &url, &self.headers(&[]), None)?;
