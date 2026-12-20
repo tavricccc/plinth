@@ -28,6 +28,8 @@ final class NoteEditor: NSObject {
     private var size: CGFloat = 17
     /// Constructs whose marks are visible.
     private var revealed: [NSRange] = []
+    /// `isFirstResponder` is still true while editing ends.
+    private var isEditing = false
     /// Characters changed since the last styling: where they are now, and by how much the text grew.
     private var pending: (range: NSRange, delta: Int)?
 
@@ -45,8 +47,12 @@ final class NoteEditor: NSObject {
         textView.delegate = self
         layout.delegate = self
         storage.delegate = self
-        layout.pictures.onLoad = { [weak self] in self?.textView.setNeedsDisplay() }
-        layout.lastLine = styler.bodyLine
+        layout.pictures.onLoad = { [weak self] in
+            guard let self else { return }
+            // Also reaches what is drawn already but not on screen yet.
+            layout.invalidateDisplay(forCharacterRange: NSRange(location: 0, length: storage.length))
+        }
+        applyAppearance()
     }
 
     var text: String { storage.string }
@@ -99,13 +105,17 @@ final class NoteEditor: NSObject {
     func setAppearance(theme: Theme, size: CGFloat) {
         guard theme != self.theme || size != self.size else { return }
         (self.theme, self.size) = (theme, size)
+        applyAppearance()
+        restyle()
+    }
+
+    private func applyAppearance() {
         layout.theme = theme
         layout.lastLine = styler.bodyLine
         textView.tintColor = theme.accent.ui
         textView.backgroundColor = theme.editorBg.ui
         textView.keyboardAppearance = theme.dark ? .dark : .light
         textView.bar.theme = theme
-        restyle()
     }
 
     /// Pictures depend on the width.
@@ -204,14 +214,26 @@ final class NoteEditor: NSObject {
             old[old.count - 1 - tail].shifted(by: delta) == spans[spans.count - 1 - tail]
         { tail += 1 }
 
-        var dirty = edited
-        for span in spans[head..<spans.count - tail] { dirty.formUnion(span.range) }
-        for span in old[head..<old.count - tail] {
-            let start = span.start < edited.location ? span.start : max(span.start + delta, edited.location)
-            let end = max(span.end <= edited.location ? span.end : span.end + delta, start)
-            dirty.formUnion(NSRange(location: start, length: end - start))
+        /// Where a range from before the change is now.
+        func moved(_ range: NSRange) -> NSRange {
+            let (from, to) = (range.location, NSMaxRange(range))
+            let start = from < edited.location ? from : max(from + delta, edited.location)
+            let end = max(to <= edited.location ? to : to + delta, start)
+            return NSRange(location: start, length: end - start)
         }
-        restyle(dirty, revealing: touched)
+        // One more character: after a new line break, the rest of the line is a paragraph of its own.
+        var dirty = NSRange(location: edited.location, length: edited.length + 1)
+        for span in spans[head..<spans.count - tail] { dirty.formUnion(span.range) }
+        for span in old[head..<old.count - tail] { dirty.formUnion(moved(span.range)) }
+        revealed = revealed.map(moved)
+        let before = revealed
+        let now = touched
+        restyle(dirty, revealing: now)
+        for range in Self.difference(before, now) { restyle(range, revealing: now) }
+    }
+
+    private static func difference(_ old: [NSRange], _ new: [NSRange]) -> [NSRange] {
+        old.filter { !new.contains($0) } + new.filter { !old.contains($0) }
     }
 
     private func restyle() {
@@ -250,7 +272,7 @@ final class NoteEditor: NSObject {
     /// Constructs that the caret touches. A selection leaves the marks as they are: text that
     /// shifts under the finger is hard to select.
     private var touched: [NSRange] {
-        guard textView.isFirstResponder else { return [] }
+        guard isEditing else { return [] }
         let caret = textView.selectedRange
         guard caret.length == 0 else { return revealed }
         func touches(_ range: NSRange) -> Bool {
@@ -270,9 +292,8 @@ final class NoteEditor: NSObject {
 
     fileprivate func updateRevealed() {
         guard pending == nil, textView.markedTextRange == nil else { return }
-        let old = revealed
         let new = touched
-        let changed = old.filter { !new.contains($0) } + new.filter { !old.contains($0) }
+        let changed = Self.difference(revealed, new)
         revealed = new
         for range in changed { restyle(range, revealing: new) }
         if changed.isEmpty {
@@ -349,9 +370,13 @@ extension NoteEditor: UITextViewDelegate {
 
     func textViewDidChangeSelection(_ textView: UITextView) { updateRevealed() }
 
-    func textViewDidBeginEditing(_ textView: UITextView) { updateRevealed() }
+    func textViewDidBeginEditing(_ textView: UITextView) {
+        isEditing = true
+        updateRevealed()
+    }
 
     func textViewDidEndEditing(_ textView: UITextView) {
+        isEditing = false
         textChanged()
         updateRevealed()
     }

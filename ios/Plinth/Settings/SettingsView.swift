@@ -28,10 +28,9 @@ struct SettingsView: View {
                         TextField("", text: $server, prompt: Text(verbatim: "plinth-sync.example.workers.dev"))
                             .textContentType(.URL)
                             .keyboardType(.URL)
-                            .accessibilityLabel("伺服器")
                     }
                     LabeledContent("金鑰") {
-                        SecureField("", text: $token).accessibilityLabel("金鑰")
+                        SecureField("", text: $token)
                     }
                     if hasChanges {
                         Button("連線") { sync.configure(server: server, token: token) }

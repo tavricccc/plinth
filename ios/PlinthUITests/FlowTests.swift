@@ -100,7 +100,7 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["格式總覽"].waitForExistence(timeout: 20))
         capture("20-list-dark")
         openNote("格式總覽")
-        app.textViews["editor"].coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.25)).tap()
+        app.textViews["editor"].coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.17)).tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
         settle()
         capture("21-editor-dark")

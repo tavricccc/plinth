@@ -87,7 +87,7 @@ final class EditorTests: XCTestCase {
     func testIncrementalStylingMatchesAFreshStart() {
         let editor = editor("# 甲\n\n段落 **粗** 字\n\n- 一\n- [x] 二\n\n> 引\n\n```\ncode\n```\n\n尾", caret: 0)
         let edits = ["\n", "*", "**", "`", "```\n", "- ", "> ", "[", "](a)", "# ", "字", "", "", ""]
-        var random = SystemRandomNumberGenerator()
+        var random = SeededGenerator()
         for step in 0..<300 {
             let length = editor.text.utf16.count
             let start = Int.random(in: 0...length, using: &random)
@@ -101,6 +101,19 @@ final class EditorTests: XCTestCase {
             XCTAssertEqual(visible(editor), visible(fresh), "step \(step): \(editor.text.debugDescription)")
             XCTAssertEqual(lines(editor), lines(fresh), "step \(step): \(editor.text.debugDescription)")
             editor.textView.becomeFirstResponder()
+        }
+    }
+
+    /// Makes the same edits in every run (SplitMix64).
+    private struct SeededGenerator: RandomNumberGenerator {
+        private var state: UInt64 = 20_261_220
+
+        mutating func next() -> UInt64 {
+            state &+= 0x9E37_79B9_7F4A_7C15
+            var z = state
+            z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+            z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+            return z ^ (z >> 31)
         }
     }
 

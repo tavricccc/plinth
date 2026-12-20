@@ -19,7 +19,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ios-${{ github.ref }}
+  group: ios-${{ github.ref }}-${{ inputs.test }}-${{ inputs.package }}
   cancel-in-progress: true
 
 env:
@@ -58,6 +58,9 @@ jobs:
           xcrun simctl list devices available | grep "$DEVICE"
           echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
           xcrun simctl boot "$DEVICE"
+          # An introduction to swipe typing would cover the keyboard and its buttons.
+          xcrun simctl spawn "$DEVICE" defaults write com.apple.keyboard.preferences \
+            DidShowContinuousPathIntroduction -bool true
           xcodebuild build-for-testing -project Plinth.xcodeproj -scheme Plinth \
             -destination "id=$DEVICE" -derivedDataPath build \
             | tee build.log | grep -E "error:|warning: .*Plinth|\*\* |BUILD" || true
