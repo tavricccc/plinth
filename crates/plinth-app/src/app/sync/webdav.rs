@@ -108,7 +108,7 @@ mod tests {
     use std::path::PathBuf;
 
     use plinth_config::SyncConflictPolicy;
-    use plinth_config::sync::{SyncChannelKind, sync_workspace};
+    use plinth_config::sync::{SyncChannelKind, SyncOptions, sync_workspace};
 
     use super::*;
 
@@ -147,7 +147,12 @@ mod tests {
         let (a, a_state) = (temp("a"), temp("a-state"));
         let (b, b_state) = (temp("b"), temp("b-state"));
         let sync = |root: &PathBuf, state: &PathBuf| {
-            sync_workspace(root, state, &store, None, SyncConflictPolicy::AutoMerge).unwrap()
+            let options = SyncOptions {
+                key: None,
+                conflict_policy: SyncConflictPolicy::AutoMerge,
+                discard: &|path| std::fs::remove_file(path),
+            };
+            sync_workspace(root, state, &store, &options).unwrap()
         };
         let read = |root: &PathBuf, name: &str| std::fs::read(root.join(name)).ok();
 

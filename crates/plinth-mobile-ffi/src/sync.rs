@@ -2,10 +2,14 @@
 //! only performs the HTTP requests.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use plinth_config::SyncConflictPolicy;
 use plinth_config::sync::e2ee::sha256_hex;
-use plinth_config::sync::{LOCAL_CHANGED, RemoteStore, SyncSummary, sync_with_baseline};
+use plinth_config::sync::{
+    LOCAL_CHANGED, RemoteStore, SyncOptions, SyncSummary, sync_with_baseline,
+};
 use plinth_core::diff::{Merge3Result, merge3};
 use serde::Serialize;
 
@@ -128,12 +132,31 @@ impl<F: Fn(Request<'_>) -> Reply> RemoteStore for HttpStore<F> {
     }
 }
 
-/// Syncs `root` with the vault reached through `send`. `identity` is the vault URL.
+/// Moves a file that was deleted on another device to `trash`, in the layout of the app's own trash:
+/// `<seconds>-<unique>/<path in the vault>`.
+fn discard(root: &Path, trash: &Path, path: &Path) -> std::io::Result<()> {
+    static COUNT: AtomicU32 = AtomicU32::new(0);
+    let seconds = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |time| time.as_secs());
+    let number = COUNT.fetch_add(1, Ordering::Relaxed);
+    let relative = path.strip_prefix(root).map_err(std::io::Error::other)?;
+    let target = trash
+        .join(format!("{seconds}-sync{}-{number}", std::process::id()))
+        .join(relative);
+    if let Some(parent) = target.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::rename(path, target)
+}
+
+/// Syncs `root` with the vault reached through `send`. `identity` is the vault URL. `support` holds
+/// the state of the sync in `Sync` and deleted notes in `Trash`.
 ///
 /// The baseline does not depend on the path of `root`: iOS moves the app container on updates.
 pub fn sync(
     root: &Path,
-    state_dir: &Path,
+    support: &Path,
     identity: &str,
     send: impl Fn(Request<'_>) -> Reply,
 ) -> Outcome {
@@ -141,22 +164,25 @@ pub fn sync(
         identity: identity.to_owned(),
         send,
     };
-    let baseline = state_dir.join(format!("{}.json", sha256_hex(identity.as_bytes())));
-    let mut result = Err(String::new());
+    let state = format!("Sync/{}.json", sha256_hex(identity.as_bytes()));
+    let baseline = support.join(state);
+    let trash = support.join("Trash");
+    let options = SyncOptions {
+        key: None,
+        conflict_policy: SyncConflictPolicy::AutoMerge,
+        discard: &|path| discard(root, &trash, path),
+    };
+    // Counts every attempt: an aborted one may have written files and conflict copies already.
+    let mut summary = SyncSummary::default();
+    let mut result = Ok(());
     for _ in 0..ATTEMPTS {
-        result = sync_with_baseline(root, &baseline, &store, None, SyncConflictPolicy::AutoMerge);
+        result = sync_with_baseline(root, &baseline, &store, &options, &mut summary);
         match &result {
             Err(e) if e.starts_with(LOCAL_CHANGED) || e == REMOTE_CHANGED => {}
             _ => break,
         }
     }
-    match result {
-        Ok(summary) => success(&summary),
-        Err(error) => failure(&error),
-    }
-}
-
-fn success(summary: &SyncSummary) -> Outcome {
+    let (error, message) = result.err().map(|error| classify(&error)).unzip();
     Outcome {
         local_changed: summary.downloaded
             + summary.merged
@@ -164,11 +190,13 @@ fn success(summary: &SyncSummary) -> Outcome {
             + summary.conflicts
             > 0,
         conflicts: summary.conflicts,
-        ..Outcome::default()
+        error,
+        message,
     }
 }
 
-fn failure(error: &str) -> Outcome {
+/// Kind and detail of a failure.
+fn classify(error: &str) -> (&'static str, String) {
     let (kind, message) = [
         (OFFLINE, "offline"),
         (UNAUTHORIZED, "unauthorized"),
@@ -180,13 +208,7 @@ fn failure(error: &str) -> Outcome {
         let busy = error.starts_with(LOCAL_CHANGED) || error == REMOTE_CHANGED;
         (if busy { "busy" } else { "local" }, error)
     });
-    Outcome {
-        // An aborted round may already have written some files.
-        local_changed: true,
-        conflicts: 0,
-        error: Some(kind),
-        message: Some(message.to_owned()),
-    }
+    (kind, message.to_owned())
 }
 
 /// Merges the editor's unsaved text with a newer file; `None` when both changed the same lines.
@@ -283,6 +305,42 @@ mod tests {
         std::fs::write(new.join("a.md"), "a").unwrap();
         assert_eq!(sync(&new, &state, "v", |r| server.handle(r)).error, None);
         assert!(!new.join("b.md").exists(), "b.md was deleted on the phone");
+    }
+
+    #[test]
+    fn notes_deleted_elsewhere_go_to_the_trash() {
+        let server = Server::default();
+        let (a, b) = (temp("del-a"), temp("del-b"));
+        let (a_state, b_state) = (temp("del-a-state"), temp("del-b-state"));
+        std::fs::create_dir_all(a.join("日記")).unwrap();
+        std::fs::write(a.join("日記/x.md"), "x").unwrap();
+        std::fs::write(a.join("y.md"), "y").unwrap();
+        sync(&a, &a_state, "v", |r| server.handle(r));
+        sync(&b, &b_state, "v", |r| server.handle(r));
+        std::fs::remove_file(a.join("日記/x.md")).unwrap();
+        sync(&a, &a_state, "v", |r| server.handle(r));
+        assert!(sync(&b, &b_state, "v", |r| server.handle(r)).local_changed);
+        assert!(!b.join("日記/x.md").exists());
+        let item = std::fs::read_dir(b_state.join("Trash"))
+            .unwrap()
+            .next()
+            .unwrap();
+        let kept = item.unwrap().path().join("日記/x.md");
+        assert_eq!(std::fs::read_to_string(kept).unwrap(), "x");
+    }
+
+    #[test]
+    fn changes_of_a_failed_attempt_are_reported() {
+        let server = Server::default();
+        let (a, b) = (temp("retry-a"), temp("retry-b"));
+        let (a_state, b_state) = (temp("retry-a-state"), temp("retry-b-state"));
+        std::fs::write(a.join("a.md"), "a").unwrap();
+        sync(&a, &a_state, "v", |r| server.handle(r));
+        // Downloads a.md, then loses the race for the manifest; the second attempt downloads nothing.
+        std::fs::write(b.join("b.md"), "b").unwrap();
+        server.reject_next.set(true);
+        let outcome = sync(&b, &b_state, "v", |r| server.handle(r));
+        assert_eq!((outcome.error, outcome.local_changed), (None, true));
     }
 
     #[test]

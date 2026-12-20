@@ -42,9 +42,10 @@ PlinthBuffer plinth_themes(void);
 /** Merged text, or no result when both sides changed the same lines. */
 PlinthBuffer plinth_merge(PlinthBytes base, PlinthBytes ours, PlinthBytes theirs);
 
-/** Blocks until one sync has finished; JSON: localChanged, conflicts, error, message. */
+/** Blocks until one sync has finished; JSON: localChanged, conflicts, error, message. `support`
+    gets the folders Sync, with the state of the sync, and Trash, with notes deleted elsewhere. */
 PlinthBuffer plinth_sync(PlinthBytes root,
-                         PlinthBytes state_dir,
+                         PlinthBytes support,
                          PlinthBytes identity,
                          PlinthHttpFn _Nonnull http,
                          void *_Nullable context);

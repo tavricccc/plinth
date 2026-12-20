@@ -8,7 +8,9 @@ use super::e2ee::{
     chacha20_poly1305_open, chacha20_poly1305_seal, decrypt_blob, derive_master_key, encrypt_blob,
     hex_encode, hmac_sha256, pbkdf2_hmac_sha256_vec, sha256_hex, sigv4_headers,
 };
-use super::engine::{LOCAL_CHANGED, LocalDirStore, MemoryStore, RemoteStore, sync_workspace};
+use super::engine::{
+    LOCAL_CHANGED, LocalDirStore, MemoryStore, RemoteStore, SyncOptions, sync_workspace,
+};
 use super::profiles::{FolderSyncProfile, SyncChannelKind, SyncProfiles};
 
 static TEST_SEQ: AtomicU64 = AtomicU64::new(1);
@@ -22,6 +24,14 @@ fn temp_dir(name: &str) -> PathBuf {
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
+}
+
+fn options(key: Option<&[u8; 32]>) -> SyncOptions<'_> {
+    SyncOptions {
+        key,
+        conflict_policy: SyncConflictPolicy::AutoMerge,
+        discard: &|path| std::fs::remove_file(path),
+    }
 }
 
 #[test]
@@ -109,14 +119,7 @@ fn two_device_e2ee_sync_keeps_remote_opaque_merges_cleanly_and_protects_conflict
     let store = LocalDirStore::new(remote_dir.clone());
 
     // 设备 A 首次上传。
-    let s1 = sync_workspace(
-        &dev_a,
-        &state_a,
-        &store,
-        Some(&key),
-        SyncConflictPolicy::AutoMerge,
-    )
-    .unwrap();
+    let s1 = sync_workspace(&dev_a, &state_a, &store, &options(Some(&key))).unwrap();
     assert_eq!(s1.uploaded, 1);
 
     // 验证远端目录看不到任何明文内容和明文文件名，且未上传 .plinth/cache 与 .DS_Store。
@@ -140,14 +143,7 @@ fn two_device_e2ee_sync_keeps_remote_opaque_merges_cleanly_and_protects_conflict
     assert!(!dump_str.contains("finder-junk"));
 
     // 设备 B 同步拉取解密。
-    let s2 = sync_workspace(
-        &dev_b,
-        &state_b,
-        &store,
-        Some(&key),
-        SyncConflictPolicy::AutoMerge,
-    )
-    .unwrap();
+    let s2 = sync_workspace(&dev_b, &state_b, &store, &options(Some(&key))).unwrap();
     assert_eq!(s2.downloaded, 1);
     assert_eq!(
         std::fs::read_to_string(dev_b.join("TopSecretNote.md")).unwrap(),
@@ -165,22 +161,8 @@ fn two_device_e2ee_sync_keeps_remote_opaque_merges_cleanly_and_protects_conflict
         "Line 1\nLine 2\nLine 3 (from B)\n",
     )
     .unwrap();
-    sync_workspace(
-        &dev_a,
-        &state_a,
-        &store,
-        Some(&key),
-        SyncConflictPolicy::AutoMerge,
-    )
-    .unwrap();
-    let s_merge = sync_workspace(
-        &dev_b,
-        &state_b,
-        &store,
-        Some(&key),
-        SyncConflictPolicy::AutoMerge,
-    )
-    .unwrap();
+    sync_workspace(&dev_a, &state_a, &store, &options(Some(&key))).unwrap();
+    let s_merge = sync_workspace(&dev_b, &state_b, &store, &options(Some(&key))).unwrap();
     assert_eq!(s_merge.merged, 1);
     assert_eq!(s_merge.conflicts, 0);
     assert_eq!(
@@ -189,14 +171,7 @@ fn two_device_e2ee_sync_keeps_remote_opaque_merges_cleanly_and_protects_conflict
     );
 
     // 同步回 A，两边内容完全一致。
-    let s_back = sync_workspace(
-        &dev_a,
-        &state_a,
-        &store,
-        Some(&key),
-        SyncConflictPolicy::AutoMerge,
-    )
-    .unwrap();
+    let s_back = sync_workspace(&dev_a, &state_a, &store, &options(Some(&key))).unwrap();
     assert_eq!(s_back.downloaded, 1);
     assert_eq!(
         std::fs::read_to_string(dev_a.join("TopSecretNote.md")).unwrap(),
@@ -214,22 +189,8 @@ fn two_device_e2ee_sync_keeps_remote_opaque_merges_cleanly_and_protects_conflict
         "B conflict\nLine 2\nLine 3 (from B)\n",
     )
     .unwrap();
-    sync_workspace(
-        &dev_a,
-        &state_a,
-        &store,
-        Some(&key),
-        SyncConflictPolicy::AutoMerge,
-    )
-    .unwrap();
-    let s_conflict = sync_workspace(
-        &dev_b,
-        &state_b,
-        &store,
-        Some(&key),
-        SyncConflictPolicy::AutoMerge,
-    )
-    .unwrap();
+    sync_workspace(&dev_a, &state_a, &store, &options(Some(&key))).unwrap();
+    let s_conflict = sync_workspace(&dev_b, &state_b, &store, &options(Some(&key))).unwrap();
     assert_eq!(s_conflict.conflicts, 1);
     let has_conflict_copy = std::fs::read_dir(&dev_b)
         .unwrap()
@@ -397,7 +358,7 @@ fn sync(
     state: &std::path::Path,
     store: &NamedStore<'_>,
 ) -> Result<(), String> {
-    sync_workspace(root, state, store, None, SyncConflictPolicy::AutoMerge).map(|_| ())
+    sync_workspace(root, state, store, &options(None)).map(|_| ())
 }
 
 #[test]
@@ -456,4 +417,71 @@ fn edits_saved_during_transfer_are_not_overwritten() {
         std::fs::read_to_string(b.join("n.md")).unwrap(),
         "one A\n\ntwo B\n"
     );
+}
+
+#[test]
+fn files_deleted_elsewhere_are_handed_to_the_trash() {
+    let (a, a_state) = (temp_dir("trash-a"), temp_dir("trash-a-state"));
+    let (b, b_state) = (temp_dir("trash-b"), temp_dir("trash-b-state"));
+    let store = NamedStore::new("trash");
+    std::fs::write(a.join("gone.md"), "old").unwrap();
+    std::fs::write(a.join("kept.md"), "kept").unwrap();
+    sync(&a, &a_state, &store).unwrap();
+    sync(&b, &b_state, &store).unwrap();
+    std::fs::remove_file(a.join("gone.md")).unwrap();
+    sync(&a, &a_state, &store).unwrap();
+
+    let refuse = SyncOptions {
+        discard: &|_| Err(std::io::Error::other("no trash")),
+        ..options(None)
+    };
+    assert!(sync_workspace(&b, &b_state, &store, &refuse).is_err());
+    assert!(
+        b.join("gone.md").exists(),
+        "nothing is lost without a trash"
+    );
+
+    let trash = temp_dir("trash-can");
+    let keep = SyncOptions {
+        discard: &|path| std::fs::rename(path, trash.join(path.file_name().unwrap())),
+        ..options(None)
+    };
+    let summary = sync_workspace(&b, &b_state, &store, &keep).unwrap();
+    assert_eq!(summary.deleted_local, 1);
+    assert!(!b.join("gone.md").exists());
+    assert_eq!(
+        std::fs::read_to_string(trash.join("gone.md")).unwrap(),
+        "old"
+    );
+}
+
+#[test]
+fn a_new_modification_time_alone_does_not_rewrite_the_manifest() {
+    let (a, a_state) = (temp_dir("mtime-a"), temp_dir("mtime-a-state"));
+    let store = NamedStore::new("mtime");
+    std::fs::write(a.join("a.md"), "same").unwrap();
+    sync(&a, &a_state, &store).unwrap();
+    let before = store.get_object("manifest.json").unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(a.join("a.md"))
+        .unwrap()
+        .set_modified(std::time::SystemTime::UNIX_EPOCH)
+        .unwrap();
+    sync(&a, &a_state, &store).unwrap();
+    assert_eq!(store.get_object("manifest.json").unwrap(), before);
+}
+
+/// 只有区分大小写的文件系统才会出现仅大小写不同的两个文件。
+#[cfg(target_os = "linux")]
+#[test]
+fn skipped_files_are_not_deleted_from_the_remote() {
+    let (a, a_state) = (temp_dir("skip-a"), temp_dir("skip-a-state"));
+    let store = NamedStore::new("skip");
+    std::fs::write(a.join("b.md"), "lower").unwrap();
+    sync(&a, &a_state, &store).unwrap();
+    std::fs::write(a.join("B.md"), "upper").unwrap();
+    sync(&a, &a_state, &store).unwrap();
+    let (manifest, _) = store.get_object("manifest.json").unwrap().unwrap();
+    assert!(String::from_utf8(manifest).unwrap().contains("\"b.md\""));
 }

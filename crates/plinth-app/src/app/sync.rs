@@ -18,7 +18,7 @@ use std::path::PathBuf;
 #[cfg(not(target_arch = "wasm32"))]
 use plinth_config::sync::{
     CredentialStore, FolderSyncProfile, LOCAL_CHANGED, SyncChannelKind, SyncCredentials,
-    SyncSummary, e2ee::derive_master_key, sync_workspace,
+    SyncOptions, SyncSummary, e2ee::derive_master_key, sync_workspace,
 };
 use plinth_i18n::t;
 #[cfg(not(target_arch = "wasm32"))]
@@ -95,20 +95,18 @@ fn run_sync_job(job: SyncJob, quiet: bool) -> SyncOutcome {
                 cred,
                 key,
             } = *job;
+            let options = SyncOptions {
+                key: key.as_ref(),
+                conflict_policy: policy,
+                discard: &crate::system::move_to_trash,
+            };
             let result: Result<SyncSummary, String> = match profile.channel {
-                SyncChannelKind::S3 => {
-                    s3::S3Store::from_profile(&profile, &cred).and_then(|store| {
-                        sync_workspace(&root, &state_dir, &store, key.as_ref(), policy)
-                    })
-                }
+                SyncChannelKind::S3 => s3::S3Store::from_profile(&profile, &cred)
+                    .and_then(|store| sync_workspace(&root, &state_dir, &store, &options)),
                 SyncChannelKind::WebDav => webdav::WebDavStore::from_profile(&profile, &cred)
-                    .and_then(|store| {
-                        sync_workspace(&root, &state_dir, &store, key.as_ref(), policy)
-                    }),
+                    .and_then(|store| sync_workspace(&root, &state_dir, &store, &options)),
                 SyncChannelKind::GithubApi => github::GithubApiStore::from_profile(&profile, &cred)
-                    .and_then(|store| {
-                        sync_workspace(&root, &state_dir, &store, key.as_ref(), policy)
-                    }),
+                    .and_then(|store| sync_workspace(&root, &state_dir, &store, &options)),
                 SyncChannelKind::GitLocal => unreachable!(),
             };
             SyncOutcome {

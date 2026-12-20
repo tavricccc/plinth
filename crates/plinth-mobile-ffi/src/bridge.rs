@@ -197,13 +197,13 @@ pub unsafe extern "C" fn plinth_merge(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn plinth_sync(
     root: PlinthBytes,
-    state_dir: PlinthBytes,
+    support: PlinthBytes,
     identity: PlinthBytes,
     http: PlinthHttpFn,
     context: *mut c_void,
 ) -> PlinthBuffer {
     // SAFETY: guaranteed by the caller.
-    let (root, state_dir, identity) = unsafe { (root.text(), state_dir.text(), identity.text()) };
+    let (root, support, identity) = unsafe { (root.text(), support.text(), identity.text()) };
     let send = |request: Request<'_>| {
         let mut reply = PlinthHttpReply(Reply::default());
         http(
@@ -220,7 +220,7 @@ pub unsafe extern "C" fn plinth_sync(
     };
     PlinthBuffer::json(&sync::sync(
         Path::new(&*root),
-        Path::new(&*state_dir),
+        Path::new(&*support),
         &identity,
         send,
     ))
