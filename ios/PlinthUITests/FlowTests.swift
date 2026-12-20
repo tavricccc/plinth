@@ -84,7 +84,6 @@ final class FlowTests: XCTestCase {
 
         app.buttons["會議記錄"].firstMatch.press(forDuration: 1)
         settle()
-        settle()
         capture("11-actions")
         app.buttons["刪除"].firstMatch.tap()
         XCTAssertTrue(app.buttons["復原"].waitForExistence(timeout: 3))
@@ -147,6 +146,38 @@ final class FlowTests: XCTestCase {
         XCTAssertFalse(app.staticTexts["未同步的檔案"].exists)
         XCTAssertTrue(app.buttons["採訪逐字稿"].exists)
         capture("53-imported")
+    }
+
+    func testPictureMenuAndBlockDrag() {
+        launch("--gestures")
+        XCTAssertTrue(app.buttons["格式總覽"].waitForExistence(timeout: 20))
+        openNote("格式總覽")
+        let editor = app.textViews["editor"]
+        editor.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).press(forDuration: 1)
+        let remove = app.buttons["刪除圖片"].firstMatch
+        XCTAssertTrue(remove.waitForExistence(timeout: 5))
+        capture("60-picture-menu")
+        remove.tap()
+        settle()
+        XCTAssertFalse((editor.value as? String ?? "").contains("night.png"))
+        app.buttons["更多"].firstMatch.tap()
+        app.buttons["排列區塊"].tap()
+        settle()
+        let first = app.cells.containing(.staticText, identifier: "第一段").firstMatch
+        let second = app.cells.containing(.staticText, identifier: "第二段").firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        let handle = first.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5))
+        let destination = second.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.9))
+        handle.press(forDuration: 0.6, thenDragTo: destination)
+        settle()
+        capture("61-reordered")
+        XCTAssertLessThan(second.frame.midY, first.frame.midY)
+        app.buttons["完成"].tap()
+        settle()
+        app.buttons["閱讀"].tap()
+        settle()
+        capture("62-after-drag")
+        XCTAssertLessThan(app.staticTexts["第二段"].frame.midY, app.staticTexts["第一段"].frame.midY)
     }
 
     func testEmptyLibrary() {

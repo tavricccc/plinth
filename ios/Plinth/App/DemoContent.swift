@@ -24,6 +24,10 @@ enum DemoContent {
             let date = Date.now.addingTimeInterval(-days * 86_400)
             try? files.setAttributes([.modificationDate: date], ofItemAtPath: Vault.url(path).path)
         }
+        if arguments.contains("--gestures") {
+            let text = "# 格式總覽\n\n![月亮](assets/night.png)\n\n第一段\n\n第二段\n\n> [!TIP]\n> 拖曳右側把手來排列段落。\n"
+            try? Vault.write(Data(text.utf8), to: "格式總覽.md")
+        }
         let picture = UIGraphicsImageRenderer(size: CGSize(width: 600, height: 340)).pngData { context in
             UIColor(red: 0.16, green: 0.24, blue: 0.33, alpha: 1).setFill()
             context.fill(CGRect(x: 0, y: 0, width: 600, height: 340))
