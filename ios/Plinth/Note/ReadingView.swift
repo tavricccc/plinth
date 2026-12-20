@@ -129,7 +129,13 @@ private struct BlockView: View {
                 .padding(.top, isFirst ? 0 : size * 0.6)
                 .accessibilityAddTraits(.isHeader)
         case .paragraph(let runs):
-            RunsView(runs: runs, size: size)
+            if depth == 0, runs.count == 1, let link = runs[0].link, let url = NoteLink.url(for: link),
+                url.scheme == NoteLink.scheme, !link.hasPrefix("#")
+            {
+                PageLink(title: runs[0].text, url: url, size: size)
+            } else {
+                RunsView(runs: runs, size: size)
+            }
         case .code(_, let text):
             ScrollView(.horizontal, showsIndicators: false) {
                 Text(text.trimmingCharacters(in: .newlines))
@@ -200,6 +206,34 @@ private struct BlockView: View {
                 .frame(width: 18)
                 .accessibilityHidden(true)
         }
+    }
+}
+
+/// The card of another note.
+private struct PageLink: View {
+    let title: String
+    let url: URL
+    let size: CGFloat
+    @Environment(\.theme) private var theme
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        Button { openURL(url) } label: {
+            HStack(spacing: 13) {
+                Image(systemName: "doc.text").font(.system(size: 18, weight: .medium))
+                Text(title).font(Font(UIFont.document(size, bold: true))).multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(theme.textDim.color)
+            }
+            .foregroundStyle(theme.text.color)
+            .padding(.horizontal, 15)
+            .frame(minHeight: size * 3.1)
+            .background(theme.codeBlock.color, in: .rect(cornerRadius: 12))
+            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(theme.border.color) }
+            .contentShape(.rect)
+        }
+        .buttonStyle(PressStyle())
     }
 }
 
@@ -312,7 +346,7 @@ private struct RunsView: View {
         if isSmall { text.baselineOffset = run.sup ? size * 0.35 : -size * 0.15 }
         if let link = run.link {
             text.link = NoteLink.url(for: link)
-            text.foregroundColor = theme.accent.color
+            text.underlineStyle = .init(pattern: .solid, color: theme.textDim.color)
         }
         return text
     }

@@ -134,6 +134,19 @@ struct Styler {
             line.after = size.height + 12
         }
 
+        if line.marker == nil, line.quoteDepth == 0, line.code == nil, content.length > 4,
+            text.substring(with: NSRange(location: content.location, length: 2)) == "[[",
+            spans.contains(where: { $0.kind == .marker && $0.extra == content })
+        {
+            line.isPage = true
+            line.height = (size * 3.1).rounded()
+            line.before = 4
+            line.after = 4
+            line.indent = 46
+            tail = -36
+            font = .document(size, bold: true)
+        }
+
         let style = Self.paragraph(indent: line.indent, tail: tail)
         storage.setAttributes(
             [.font: font, .foregroundColor: color, .paragraphStyle: style, .line: line],
@@ -145,6 +158,7 @@ struct Styler {
         }
         for span in spans {
             let range = NSIntersectionRange(span.range, content)
+            if line.isPage, span.kind == .link { continue }
             if range.length > 0 { decorate(range, with: span, in: storage, isRevealed: isRevealed) }
         }
     }
@@ -176,7 +190,8 @@ struct Styler {
             }
             add(.backgroundColor, theme.codeInline.ui)
         case .link, .image:
-            add(.foregroundColor, theme.accent.ui)
+            add(.underlineStyle, NSUnderlineStyle.single.rawValue)
+            add(.underlineColor, theme.textDim.ui)
         case .math:
             changeFonts(in: range, of: storage) { font in
                 .monospacedSystemFont(ofSize: font.pointSize, weight: .regular)

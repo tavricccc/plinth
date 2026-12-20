@@ -129,6 +129,44 @@ final class EditorTests: XCTestCase {
         XCTAssertTrue(editor.text.hasSuffix("乙\n\n```\n\n```"), editor.text)
     }
 
+    func testChosenBlocksLeaveALink() {
+        let editor = editor("甲\n\n乙\n\n丙\n")
+        var takeBack: (@MainActor () -> Void)?
+        var isUndone = false
+        editor.onNotice = { takeBack = $1 }
+        editor.blocks.beginSelection(at: 3)
+        XCTAssertEqual(editor.blocks.selectedText, "乙")
+        editor.blocks.take(leaving: "[[乙]]", notice: "") { isUndone = true }
+        XCTAssertEqual(editor.text, "甲\n\n[[乙]]\n\n丙\n")
+        XCTAssertEqual(visible(editor), "甲\n\n乙\n\n丙\n")
+        let line = editor.textView.textStorage.attribute(.line, at: 3, effectiveRange: nil) as? LineStyle
+        XCTAssertEqual(line?.isPage, true)
+        takeBack?()
+        XCTAssertEqual(editor.text, "甲\n\n乙\n\n丙\n")
+        XCTAssertTrue(isUndone)
+    }
+
+    func testListsAtTheCaretCompleteWhatIsTyped() {
+        let editor = editor("", caret: 0)
+        editor.suggestions.notes = { [Note(id: "貓.md", excerpt: "", modified: .now)] }
+        editor.textView.becomeFirstResponder()
+        type("/h2", into: editor)
+        XCTAssertTrue(editor.suggestions.isOpen)
+        type("\n", into: editor)
+        XCTAssertEqual(editor.text, "## ")
+        XCTAssertFalse(editor.suggestions.isOpen)
+        type("見 [[貓", into: editor)
+        XCTAssertTrue(editor.suggestions.accept())
+        XCTAssertEqual(editor.text, "## 見 [[貓]]")
+        type(" 1/2", into: editor)
+        XCTAssertFalse(editor.suggestions.isOpen)
+        type(" /", into: editor)
+        XCTAssertTrue(editor.suggestions.isOpen)
+        editor.suggestions.dismiss()
+        type("t", into: editor)
+        XCTAssertFalse(editor.suggestions.isOpen)
+    }
+
     func testMarksAreHiddenUntilTheCaretTouchesThem() {
         let editor = editor("# 標題\n\n這是**粗體**字\n")
         XCTAssertEqual(visible(editor), "標題\n\n這是粗體字\n")

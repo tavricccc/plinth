@@ -45,16 +45,17 @@ final class EditorState {
 
 /// Things that the "+" menus put into a note.
 enum Insertion: CaseIterable {
-    case text, heading, task, bullet, quote, callout, code, table, rule, photo
+    case text, heading, page, task, bullet, quote, callout, code, table, rule, photo
 
     static let groups: [[Insertion]] = [
-        [.text, .heading], [.task, .bullet], [.quote, .callout, .code], [.table, .rule, .photo],
+        [.text, .heading, .page], [.task, .bullet], [.quote, .callout, .code], [.table, .rule, .photo],
     ]
 
     var title: String {
         switch self {
         case .text: "文字"
         case .heading: "標題"
+        case .page: "筆記連結"
         case .task: "待辦"
         case .bullet: "項目清單"
         case .quote: "引用"
@@ -70,6 +71,7 @@ enum Insertion: CaseIterable {
         switch self {
         case .text: "text.alignleft"
         case .heading: "textformat.size"
+        case .page: "doc.text"
         case .task: "checklist"
         case .bullet: "list.bullet"
         case .quote: "text.quote"
@@ -86,6 +88,7 @@ enum Insertion: CaseIterable {
         switch self {
         case .text, .photo: "¦"
         case .heading: "## ¦"
+        case .page: "[[¦"
         case .task: "- [ ] ¦"
         case .bullet: "- ¦"
         case .quote: "> ¦"

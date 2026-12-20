@@ -72,6 +72,10 @@ final class EditorContainer: UIView {
         super.didMoveToWindow()
         guard window != nil else { return }
         keepOpenWhenPulledDown()
+        DispatchQueue.main.async { [editor] in
+            editor.textView.layoutIfNeeded()
+            editor.showTarget()
+        }
         guard editor.wantsFocus else { return }
         editor.wantsFocus = false
         // The keyboard comes up together with the screen instead of after it.

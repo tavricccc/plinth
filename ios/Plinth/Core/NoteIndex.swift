@@ -7,6 +7,8 @@ struct Note: Identifiable, Hashable, Sendable {
     var modified: Date
     /// Beginning of the note, for its card.
     var lines: [PreviewLine] = []
+    /// What its links to other notes say.
+    var links: [String] = []
 
     var name: String { Vault.displayName(of: id) }
     var folder: String { Vault.folder(of: id) }
@@ -95,6 +97,8 @@ actor NoteIndex {
         var text: String
         var excerpt: String
         var lines: [PreviewLine]
+        var links: [String]
+        var tasks: [OpenTask]
     }
 
     private var entries: [String: Entry] = [:]
@@ -102,6 +106,7 @@ actor NoteIndex {
     struct Listing: Sendable {
         var notes: [Note] = []
         var folders: [String] = []
+        var tasks: [OpenTask] = []
     }
 
     /// Reads files that changed since the last call.
@@ -127,22 +132,25 @@ actor NoteIndex {
             if let known = entries[path], known.modified == modified, known.size == size {
                 found[path] = known
             } else if let data = try? Data(contentsOf: Vault.url(raw)) {
-                let text = String(decoding: data, as: UTF8.self)
+                let text = (try? TextFormat.decode(data).0) ?? String(decoding: data, as: UTF8.self)
                 let name = Vault.stem(of: path)
                 let blocks = PlinthCore.parse(String(text.prefix(3000))).blocks
                 found[path] = Entry(
                     modified: modified, size: size, text: text,
                     excerpt: Self.excerpt(of: blocks, name: name),
-                    lines: PreviewLine.lines(of: blocks, name: name, folder: Vault.folder(of: path)))
+                    lines: PreviewLine.lines(of: blocks, name: name, folder: Vault.folder(of: path)),
+                    links: Links.targets(in: text), tasks: OpenTask.all(in: text, of: path))
             }
         }
         entries = found
         let notes = found.map { path, entry in
-            Note(id: path, excerpt: entry.excerpt, modified: entry.modified, lines: entry.lines)
-        }
+            Note(
+                id: path, excerpt: entry.excerpt, modified: entry.modified, lines: entry.lines, links: entry.links)
+        }.sorted { ($0.modified, $1.id) > ($1.modified, $0.id) }
         return Listing(
-            notes: notes.sorted { ($0.modified, $1.id) > ($1.modified, $0.id) },
-            folders: folders.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+            notes: notes,
+            folders: folders.sorted { $0.localizedStandardCompare($1) == .orderedAscending },
+            tasks: notes.flatMap { found[$0.id]?.tasks ?? [] }
         )
     }
 
@@ -154,7 +162,8 @@ actor NoteIndex {
         let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
         var hits: [(note: Note, inName: Bool)] = []
         for (path, entry) in entries {
-            let name = Vault.displayName(of: path)
+            // Daily notes are found by the date in either form.
+            let name = "\(Vault.displayName(of: path))\n\(Vault.stem(of: path))"
             var match: Range<String.Index>?
             var inName = false
             let all = words.allSatisfy { word in

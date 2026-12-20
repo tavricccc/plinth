@@ -43,7 +43,7 @@ private struct RootView: View {
     /// The screens on a phone, or those of the sidebar.
     private func path(withNote: Bool) -> Binding<[Library.Route]> {
         Binding {
-            withNote ? library.routes : library.routes.filter { if case .folder = $0 { true } else { false } }
+            withNote ? library.routes : library.routes.filter { if case .note = $0 { false } else { true } }
         } set: { routes in
             if withNote {
                 library.show(routes)
@@ -58,6 +58,8 @@ private struct RootView: View {
             switch route {
             case .folder(let path):
                 LibraryView(folder: path, zoom: zoom).zooms(from: path, in: zoom)
+            case .tasks:
+                TasksView().zooms(from: TasksView.zoomID, in: zoom)
             case .note(let id):
                 NoteDestination(document: library.document?.id == id ? library.document : nil, zoom: zoom).id(id)
             }
@@ -81,9 +83,9 @@ private struct RootView: View {
                 } detail: {
                     NavigationStack {
                         if let document = library.document {
-                            NoteScreen(document: document).id(document.id)
+                            NoteScreen(document: document).id(ObjectIdentifier(document))
                         } else {
-                            Backdrop()
+                            theme.frameBg.color.ignoresSafeArea()
                         }
                     }
                 }
@@ -114,6 +116,7 @@ private struct NoteDestination: View {
     @State private var document: NoteDocument?
     /// Card that the screen grows out of; a new note has none.
     @State private var source: String?
+    @Environment(Library.self) private var library
     private let zoom: Namespace.ID
 
     init(document: NoteDocument?, zoom: Namespace.ID) {
@@ -124,7 +127,17 @@ private struct NoteDestination: View {
     }
 
     var body: some View {
-        if let document { NoteScreen(document: document).zooms(from: source, in: zoom) }
+        ZStack {
+            if let document {
+                NoteScreen(document: document).id(ObjectIdentifier(document)).transition(.opacity)
+            }
+        }
+        .zooms(from: source, in: zoom)
+        // Another day of the diary shows up in the same place.
+        .onChange(of: library.document.map { ObjectIdentifier($0) }) {
+            guard let next = library.document, next.id == document?.id else { return }
+            withAnimation(.easeInOut(duration: 0.2)) { document = next }
+        }
     }
 }
 

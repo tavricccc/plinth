@@ -11,6 +11,8 @@ final class NoteEditor: NSObject {
     let state = EditorState()
     /// Choosing, dragging and changing whole blocks.
     private(set) lazy var blocks = BlockController(editor: self)
+    /// The list for what is typed after `/` and `[[`.
+    private(set) lazy var suggestions = Suggestions(editor: self)
     /// The text was changed by the user.
     var onChange: () -> Void = {}
     /// A link was tapped.
@@ -21,6 +23,8 @@ final class NoteEditor: NSObject {
     var onNotice: (String, @escaping @MainActor () -> Void) -> Void = { _, _ in }
     /// Show the keyboard as soon as the note is on screen.
     var wantsFocus = false
+    /// Where to scroll as soon as the note is on screen.
+    private var target: Int?
     var folder = Vault.root {
         didSet { if folder != oldValue { restyle() } }
     }
@@ -185,7 +189,7 @@ final class NoteEditor: NSObject {
         }
     }
 
-    private func replace(_ range: NSRange, with new: String) {
+    func replace(_ range: NSRange, with new: String) {
         guard let start = textView.position(from: textView.beginningOfDocument, offset: range.location),
             let end = textView.position(from: start, offset: range.length),
             let target = textView.textRange(from: start, to: end)
@@ -208,6 +212,7 @@ final class NoteEditor: NSObject {
                 }
             })
         blocks.caretMoved()
+        suggestions.update()
     }
 
     func showFormatting(_ spans: [Span]) {
@@ -262,6 +267,18 @@ final class NoteEditor: NSObject {
             layout.drawBackground(forGlyphRange: glyphs, at: CGPoint(x: inset.left, y: inset.top))
             layout.drawGlyphs(forGlyphRange: glyphs, at: CGPoint(x: inset.left, y: inset.top))
         }
+    }
+
+    /// Scrolls to `location`, now or when the note is on screen.
+    func reveal(_ location: Int) {
+        target = location
+        if textView.window != nil { showTarget() }
+    }
+
+    func showTarget() {
+        guard let location = target else { return }
+        target = nil
+        scroll(to: location)
     }
 
     func scroll(to location: Int) {
@@ -421,8 +438,9 @@ final class NoteEditor: NSObject {
         }
         // While writing, a tap in a link places the caret; the link then opens from the edit menu.
         let used = layout.lineFragmentUsedRect(forGlyphAt: glyph, effectiveRange: nil)
-        guard !textView.isFirstResponder, point.x <= used.maxX else { return nil }
-        return link(at: character).map(Target.link)
+        guard !textView.isFirstResponder, point.x <= used.maxX || line.isPage else { return nil }
+        let start = storage.mutableString.paragraphRange(for: NSRange(location: character, length: 0)).location
+        return link(at: line.isPage ? start : character).map(Target.link)
     }
 
     func link(at location: Int) -> String? {
@@ -464,10 +482,12 @@ extension NoteEditor: UITextViewDelegate {
         withAnimation(.glide) { state.isEditing = true }
         updateRevealed()
         blocks.caretMoved()
+        suggestions.update()
     }
 
     func textViewDidEndEditing(_ textView: UITextView) {
         isEditing = false
+        suggestions.close()
         withAnimation(.glide) { state.isEditing = false }
         self.textView.showsFormatPanel = false
         textChanged()
@@ -479,7 +499,7 @@ extension NoteEditor: UITextViewDelegate {
         _ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText new: String
     ) -> Bool {
         guard textView.markedTextRange == nil else { return true }
-        if new == "\n" { return !perform(.lineBreak) }
+        if new == "\n" { return !suggestions.accept() && !perform(.lineBreak) }
         let isBackspace = new.isEmpty && selection.length == 0 && NSMaxRange(range) == selection.location
         if isBackspace, let picture = spans.first(where: {
             $0.kind == .image && $0.start < selection.location && selection.location <= $0.end

@@ -50,7 +50,7 @@ struct LibraryView: View {
     var body: some View {
         content
             .scrollContentBackground(.hidden)
-            .background { Backdrop(tint: folder.map { library.color(of: $0).color }) }
+            .background { theme.frameBg.color.ignoresSafeArea() }
             .overlay { emptyState }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(isSelecting ? .inline : .large)
@@ -118,6 +118,7 @@ struct LibraryView: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 syncProblem
+                if isHome { Shortcuts(zoom: zoom).disabled(isSelecting).opacity(isSelecting ? 0.4 : 1) }
                 if !folders.isEmpty {
                     LazyVGrid(columns: columns, spacing: 20) {
                         ForEach(folders, id: \.self) { folderCard($0).transition(appearing) }
@@ -170,7 +171,9 @@ struct LibraryView: View {
         .modifier(Selectable(isOn: selection?.contains(note.id)))
         .contentShape(.contextMenuPreview, .rect(cornerRadius: 18))
         .contextMenu { if !isSelecting { noteActions(note) } }
-        .modifier(DraggableNote(note: note))
+        .draggable(note.id) {
+            NoteCard(note: note).frame(width: 130).environment(\.theme, theme)
+        }
         .accessibilityLabel(note.name)
     }
 
@@ -203,6 +206,11 @@ struct LibraryView: View {
             if let results {
                 Section { ForEach(results) { row($0) } }.listRowBackground(theme.popupBg.color)
             } else {
+                if isHome {
+                    Section { Shortcuts().disabled(isSelecting).opacity(isSelecting ? 0.4 : 1) }
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                }
                 if !folders.isEmpty {
                     Section { ForEach(folders, id: \.self) { folderRow($0) } }
                         .listRowBackground(theme.popupBg.color)
@@ -218,7 +226,7 @@ struct LibraryView: View {
                                 }
                                 .swipeActions(edge: .leading) {
                                     Button("匯入", systemImage: "square.and.arrow.down") { library.add(file) }
-                                        .tint(.blue)
+                                        .tint(Color(uiColor: .darkGray))
                                 }
                                 .accessibilityLabel(file.name)
                         }
@@ -281,7 +289,7 @@ struct LibraryView: View {
             Button(isPinned ? "取消釘選" : "釘選", systemImage: isPinned ? "pin.slash" : "pin") {
                 library.togglePin(note.id)
             }
-            .tint(.orange)
+            .tint(Color(uiColor: .darkGray))
         }
         .contextMenu { if !isSelecting { noteActions(note) } }
         .accessibilityLabel(note.name)
@@ -403,15 +411,15 @@ struct LibraryView: View {
     @ViewBuilder private var selectionBar: some View {
         if let selection {
             HStack(spacing: 8) {
-                ActionTile(title: "移到", symbol: "folder.fill", color: .blue) { moving = Array(selection) }
-                ActionTile(title: "釘選", symbol: "pin.fill", color: .orange) {
+                ActionTile(title: "移到", symbol: "folder") { moving = Array(selection) }
+                ActionTile(title: "釘選", symbol: "pin") {
                     let chosen = notesIn(selection)
                     let pins = !chosen.allSatisfy(library.pinned.contains)
                     for path in chosen where library.pinned.contains(path) != pins { library.togglePin(path) }
                     withAnimation(.glide) { self.selection = nil }
                 }
                 .disabled(notesIn(selection).isEmpty)
-                ActionTile(title: "刪除", symbol: "trash.fill", color: .red) {
+                ActionTile(title: "刪除", symbol: "trash", isDestructive: true) {
                     library.delete(
                         notes: notesIn(selection), folders: library.folders.filter(selection.contains))
                     withAnimation(.glide) { self.selection = nil }
@@ -539,22 +547,6 @@ private struct Selectable: ViewModifier {
                 }
             }
             .accessibilityAddTraits(isOn == true ? .isSelected : [])
-    }
-}
-
-/// Drags a card, to drop it on a folder.
-private struct DraggableNote: ViewModifier {
-    let note: Note
-    @Environment(\.theme) private var theme
-
-    func body(content: Content) -> some View {
-        if ProcessInfo.processInfo.arguments.contains("--no-drag") {
-            content
-        } else {
-            content.draggable(note.id) {
-                NoteCard(note: note).frame(width: 130).environment(\.theme, theme)
-            }
-        }
     }
 }
 

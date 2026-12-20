@@ -12,7 +12,7 @@ enum DemoContent {
                 try? files.removeItem(at: folder.appending(path: name))
             }
         }
-        for key in ["listMode", "folder", "folderColors", "pinned", "theme", "textSize", "syncServer", "syncedAt", "localFiles"] {
+        for key in ["listMode", "folder", "folderTints", "pinned", "theme", "textSize", "syncServer", "syncedAt", "localFiles"] {
             UserDefaults.standard.removeObject(forKey: key)
         }
         if let i = arguments.firstIndex(of: "--theme"), i + 1 < arguments.count {

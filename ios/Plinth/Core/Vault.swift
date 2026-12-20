@@ -42,6 +42,7 @@ enum Vault {
 
     /// Name shown to the user.
     static func displayName(of path: String) -> String {
+        if let day = Day.date(of: path) { return Day.title(of: day) }
         let stem = stem(of: path)
         guard let mark = stem.range(of: conflictMark) else { return stem }
         return "\(stem[..<mark.lowerBound]) 衝突副本"

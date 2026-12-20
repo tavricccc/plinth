@@ -84,9 +84,9 @@ final class BlockDrag {
         if blocks.count > 1 {
             badge.text = blocks.count.formatted()
             badge.font = .systemFont(ofSize: 13, weight: .bold)
-            badge.textColor = .white
+            badge.textColor = theme.textOnAccent.ui
             badge.textAlignment = .center
-            badge.backgroundColor = .systemRed
+            badge.backgroundColor = theme.text.ui
             let width = max(24, badge.intrinsicContentSize.width + 14)
             badge.bounds = CGRect(x: 0, y: 0, width: width, height: 24)
             badge.layer.cornerRadius = 12

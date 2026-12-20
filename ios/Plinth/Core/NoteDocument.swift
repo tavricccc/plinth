@@ -4,8 +4,8 @@ import UIKit
 @MainActor
 @Observable
 final class NoteDocument {
-    /// Stays the same when the file is renamed or moved.
-    let id = UUID()
+    /// Stays the same when the file is renamed or moved, and for the next day of the diary.
+    let id: UUID
     private(set) var path: String
     /// Set when the file cannot be read or written; shown instead of failing silently.
     private(set) var problem: String?
@@ -29,7 +29,8 @@ final class NoteDocument {
     /// Keeps a file outside of the vault accessible.
     @ObservationIgnored private let access: FileAccess?
 
-    init(path: String, access: FileAccess? = nil) {
+    init(path: String, access: FileAccess? = nil, id: UUID = UUID()) {
+        self.id = id
         self.path = path
         self.access = access
         editor = NoteEditor()

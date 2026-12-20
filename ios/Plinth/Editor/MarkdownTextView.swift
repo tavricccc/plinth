@@ -30,6 +30,7 @@ final class MarkdownTextView: UITextView {
         // Pictures are handled in `paste`.
         allowsEditingTextAttributes = false
         tap.find = { [weak self] in self?.editor?.target(at: $0) }
+        tap.isBlocked = { [weak self] in self?.editor?.suggestions.contains($0) == true }
         tap.activate = { [weak self] in self?.editor?.activate($0) }
         addGestureRecognizer(tap.recognizer)
         accessibilityIdentifier = "editor"
@@ -235,7 +236,13 @@ final class MarkdownTextView: UITextView {
     ]
 
     override var keyCommands: [UIKeyCommand]? {
-        Self.shortcuts.enumerated().map { index, shortcut in
+        let list = editor?.suggestions.isOpen != true ? [] : [
+            UIKeyCommand(input: UIKeyCommand.inputUpArrow, modifierFlags: [], action: #selector(chooseAbove)),
+            UIKeyCommand(input: UIKeyCommand.inputDownArrow, modifierFlags: [], action: #selector(chooseBelow)),
+            UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(closeList)),
+        ]
+        for command in list { command.wantsPriorityOverSystemBehavior = true }
+        return list + Self.shortcuts.enumerated().map { index, shortcut in
             let command = UIKeyCommand(
                 title: shortcut.title,
                 action: #selector(runShortcut(_:)),
@@ -247,6 +254,10 @@ final class MarkdownTextView: UITextView {
             return command
         }
     }
+
+    @objc private func chooseAbove() { editor?.suggestions.move(by: -1) }
+    @objc private func chooseBelow() { editor?.suggestions.move(by: 1) }
+    @objc private func closeList() { editor?.suggestions.dismiss() }
 
     @objc private func runShortcut(_ sender: UIKeyCommand) {
         guard let index = sender.propertyList as? Int else { return }
@@ -261,6 +272,7 @@ final class MarkdownTextView: UITextView {
 private final class TargetTap: NSObject, UIGestureRecognizerDelegate {
     var find: (CGPoint) -> NoteEditor.Target? = { _ in nil }
     var activate: (NoteEditor.Target) -> Void = { _ in }
+    var isBlocked: (UIView?) -> Bool = { _ in false }
     private(set) lazy var recognizer: UITapGestureRecognizer = {
         let tap = UITapGestureRecognizer(target: self, action: #selector(recognized))
         tap.delegate = self
@@ -273,7 +285,7 @@ private final class TargetTap: NSObject, UIGestureRecognizerDelegate {
     }
 
     func gestureRecognizer(_: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        target = find(touch.location(in: recognizer.view))
+        target = isBlocked(touch.view) ? nil : find(touch.location(in: recognizer.view))
         return target != nil
     }
 

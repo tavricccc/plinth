@@ -47,6 +47,8 @@ final class MarkdownLayoutManager: NSLayoutManager {
                 roundedRect: area, byRoundingCorners: corners, cornerRadii: CGSize(width: 12, height: 12)
             ).fill()
         }
+        if style.isPage { drawPage(in: area.inset(by: UIEdgeInsets(
+            top: style.before, left: 0, bottom: style.after, right: 0))) }
         let bar = style.alert.map { theme.alerts[$0].ui } ?? theme.quoteBar.ui
         if style.showsAlertTitle, let kind = style.alert {
             (Theme.titles[kind] as NSString).draw(
@@ -79,6 +81,23 @@ final class MarkdownLayoutManager: NSLayoutManager {
                 }
             }
         }
+    }
+
+    /// The card of another note.
+    private func drawPage(in area: CGRect) {
+        let card = UIBezierPath(roundedRect: area.insetBy(dx: 0.5, dy: 0.5), cornerRadius: 12)
+        theme.codeBlock.ui.setFill()
+        card.fill()
+        theme.border.ui.setStroke()
+        card.stroke()
+        func icon(_ name: String, _ size: CGFloat, _ color: UIColor, centerX: CGFloat) {
+            let symbol = UIImage(
+                systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: size, weight: .medium))
+            guard let image = symbol?.withTintColor(color, renderingMode: .alwaysOriginal) else { return }
+            image.draw(at: CGPoint(x: centerX - image.size.width / 2, y: area.midY - image.size.height / 2))
+        }
+        icon("doc.text", 18, theme.text.ui, centerX: area.minX + 24)
+        icon("chevron.right", 12, theme.textDim.ui, centerX: area.maxX - 20)
     }
 
     private func draw(

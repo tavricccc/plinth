@@ -38,6 +38,18 @@ enum PlinthCore {
         withBytes(text) { plinth_duplicate_blocks($0, starts, starts.count).decoded() }
     }
 
+    /// Puts `new` in the place of some blocks.
+    static func replaceBlocks(_ text: String, at starts: [Int], with new: String) -> TextEdit? {
+        withBytes(text) { text in
+            withBytes(new) { plinth_replace_blocks(text, starts, starts.count, $0).decoded() }
+        }
+    }
+
+    /// What the end of `before`, a line up to the caret, asks to complete.
+    static func trigger(_ before: String) -> Trigger? {
+        withBytes(before) { plinth_trigger($0).decoded() }
+    }
+
     /// Markdown of some blocks.
     static func blocks(_ text: String, at starts: [Int]) -> String? {
         withBytes(text) { plinth_extract_blocks($0, starts, starts.count).string() }
@@ -171,6 +183,19 @@ struct TextEdit: Decodable {
     var text: String
     var selectStart: Int
     var selectEnd: Int
+
+    func applied(to old: String) -> String {
+        (old as NSString).replacingCharacters(in: NSRange(location: start, length: end - start), with: text)
+    }
+}
+
+/// Something that is being typed and can be completed from a list.
+struct Trigger: Decodable, Equatable {
+    /// `[[`, a link to a note; otherwise `/`, a command.
+    var link: Bool
+    /// Where it starts in the line.
+    var start: Int
+    var query: String
 }
 
 struct ParsedNote: Decodable {

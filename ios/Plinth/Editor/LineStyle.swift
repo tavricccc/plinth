@@ -42,6 +42,8 @@ final class LineStyle: NSObject {
     var code: CodeEdge?
     var isRule = false
     var picture: Picture?
+    /// The paragraph is a link to another note and nothing else, which is drawn as a card.
+    var isPage = false
 
     init(textSize: CGFloat, height: CGFloat) {
         self.textSize = textSize

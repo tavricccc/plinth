@@ -6,6 +6,8 @@ import Foundation
 final class Library {
     private(set) var notes: [Note] = []
     private(set) var folders: [String] = []
+    /// Unfinished tasks of all notes.
+    private(set) var tasks: [OpenTask] = []
     private(set) var isLoaded = false
     private(set) var document: NoteDocument?
     /// Files outside of the vault that were opened, newest first.
@@ -18,9 +20,11 @@ final class Library {
     var folder: String? {
         didSet { UserDefaults.standard.set(folder, forKey: "folder") }
     }
+    /// The screen with all the tasks is open.
+    var showsTasks = false
     /// Colors that were chosen for folders.
     private var colors: [String: Int] {
-        didSet { UserDefaults.standard.set(colors, forKey: "folderColors") }
+        didSet { UserDefaults.standard.set(colors, forKey: "folderTints") }
     }
     private(set) var pinned: Set<String> {
         didSet { UserDefaults.standard.set(Array(pinned), forKey: "pinned") }
@@ -30,8 +34,10 @@ final class Library {
     @ObservationIgnored var onChange: () -> Void = {}
     @ObservationIgnored private let index = NoteIndex()
 
-    /// Screens on top of the home screen: the folders down to the current one, then the open note.
+    /// Screens on top of the home screen: the tasks or the folders down to the current one, then the
+    /// open note.
     enum Route: Hashable {
+        case tasks
         case folder(String)
         case note(UUID)
     }
@@ -44,7 +50,7 @@ final class Library {
 
     init() {
         folder = UserDefaults.standard.string(forKey: "folder")
-        colors = UserDefaults.standard.dictionary(forKey: "folderColors") as? [String: Int] ?? [:]
+        colors = UserDefaults.standard.dictionary(forKey: "folderTints") as? [String: Int] ?? [:]
         pinned = Set(UserDefaults.standard.stringArray(forKey: "pinned") ?? [])
     }
 
@@ -64,7 +70,8 @@ final class Library {
     var routes: [Route] {
         var routes: [Route] = []
         var path = ""
-        for part in (folder ?? "").split(separator: "/") {
+        if showsTasks { routes.append(.tasks) }
+        for part in (showsTasks ? "" : folder ?? "").split(separator: "/") {
             path = Vault.join(path, String(part))
             routes.append(.folder(path))
         }
@@ -75,20 +82,14 @@ final class Library {
     /// Follows a step back that the user took.
     func show(_ routes: [Route]) {
         if let document, !routes.contains(.note(document.id)), !close() { return }
+        showsTasks = routes.contains(.tasks)
         var last: String?
         for case .folder(let path) in routes { last = path }
         if folder != last { folder = last }
     }
 
     func color(of folder: String) -> FolderColor {
-        colors[folder].flatMap { FolderColor(rawValue: $0) } ?? .blue
-    }
-
-    private func colorNewFolders() {
-        for path in folders where colors[path] == nil {
-            let neighbors = folders(in: Vault.folder(of: path)).filter { colors[$0] != nil }
-            colors[path] = FolderColor.next(to: neighbors.map(color)).rawValue
-        }
+        colors[folder].flatMap { FolderColor(rawValue: $0) } ?? .graphite
     }
 
     func setColor(_ color: FolderColor, of folder: String) { colors[folder] = color.rawValue }
@@ -97,7 +98,7 @@ final class Library {
         let listing = await index.refresh()
         notes = listing.notes
         folders = listing.folders
-        colorNewFolders()
+        tasks = listing.tasks
         isLoaded = true
         leaveMissingFolder()
     }
@@ -128,6 +129,12 @@ final class Library {
 
     // MARK: Opening
 
+    /// Opens a note, and scrolls to `location` in it.
+    func open(_ path: String, at location: Int) {
+        open(path)
+        if let document, document.path == path { document.editor.reveal(location) }
+    }
+
     func open(_ path: String?) {
         guard path != document?.path, close(), let path else { return }
         if let file = localFiles.first(where: { $0.id == path }) {
@@ -141,6 +148,21 @@ final class Library {
         document.onGone = { [weak self] in self?.dropIfGone() }
         if !document.isLocal { document.onSave = { [weak self] in self?.changed() } }
         self.document = document
+    }
+
+    /// Opens the note of a day and creates it if there is none. It takes the place of another day.
+    func open(day: Date) {
+        let path = Day.path(for: day)
+        guard path != document?.path else { return }
+        let screen = document.flatMap { Day.date(of: $0.path) == nil ? nil : $0.id }
+        guard close() else { return }
+        attempt("無法打開這一天") {
+            try Vault.locked {
+                if try Vault.read(path) == nil { try Vault.write(Data(), to: path) }
+            }
+            show(NoteDocument(path: path, id: screen ?? UUID()))
+            Task { await refresh() }
+        }
     }
 
     /// Creates a note in `target`, or in the folder on screen, and opens it with the keyboard up.
@@ -168,9 +190,9 @@ final class Library {
             return false
         }
         self.document = nil
-        guard document.problem == nil, !document.isLocal, Vault.isUntitled(document.path) else {
-            return true
-        }
+        let isEmptyDay = Day.date(of: document.path) != nil && document.isBlank
+        guard document.problem == nil, !document.isLocal, isEmptyDay || Vault.isUntitled(document.path)
+        else { return true }
         attempt("無法命名筆記") {
             if document.isBlank {
                 try Vault.locked {
@@ -272,23 +294,111 @@ final class Library {
 
     /// Opens the note that a link points to.
     func follow(_ link: String, from path: String) {
-        let target = (link.removingPercentEncoding ?? link)
-            .split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)[0]
-            .precomposedStringWithCanonicalMapping
-        guard !target.isEmpty else { return }
-        var parts = Vault.folder(of: path).split(separator: "/").map(String.init)
-        for part in target.split(separator: "/") where part != "." {
-            if part == ".." { _ = parts.popLast() } else { parts.append(String(part)) }
-        }
-        let relative = parts.joined(separator: "/")
-        let name = Vault.isNote(target) ? Vault.stem(of: target) : (target as NSString).lastPathComponent
-        let match = notes.first { $0.id == relative || $0.id == relative + ".md" }
-            ?? notes.first { Vault.stem(of: $0.id).caseInsensitiveCompare(name) == .orderedSame }
-        if let match {
-            open(match.id)
+        let name = Links.name(of: link)
+        guard !name.isEmpty else { return }
+        if let match = Links.resolve(link, from: path, in: notes.map(\.id)) {
+            open(match)
         } else {
             notice = Notice(text: "找不到「\(name)」")
         }
+    }
+
+    /// Notes with a link to the one at `path`.
+    func mentions(of path: String) -> [Note] {
+        let name = Vault.stem(of: path)
+        let all = notes.map(\.id)
+        return notes.filter { note in
+            note.id != path && note.links.contains { link in
+                Links.name(of: link).caseInsensitiveCompare(name) == .orderedSame
+                    && Links.resolve(link, from: note.id, in: all) == path
+            }
+        }
+    }
+
+    // MARK: Between notes
+
+    /// Makes a note of `text` next to the one at `path` without opening it. Returns where it is, and
+    /// what takes it away again.
+    func makeNote(_ text: String, named name: String? = nil, beside path: String) -> (path: String, undo: @MainActor () -> Void)? {
+        let first = PlinthCore.parse(text).blocks.map(\.plainText)
+            .compactMap { $0.split(whereSeparator: \.isNewline).first }.first
+        let file = (name ?? first.map { String($0) }).flatMap { Vault.fileName(from: $0) } ?? Vault.untitled
+        let data = Data((text.trimmingCharacters(in: .newlines) + "\n").utf8)
+        return attempt("無法新增筆記") {
+            let new = try Vault.locked {
+                let new = Vault.freePath(file, in: Vault.folder(of: path))
+                try Vault.write(data, to: new)
+                return new
+            }
+            notes.insert(Note(id: new, excerpt: "", modified: .now), at: 0)
+            changed()
+            return (new, { [weak self] in
+                self?.attempt("無法復原") {
+                    try Vault.locked {
+                        // Something may have been written into it in the meantime.
+                        guard try Vault.read(new) == data else { return }
+                        try FileManager.default.removeItem(at: Vault.url(new))
+                    }
+                    self?.changed()
+                }
+            })
+        }
+    }
+
+    /// Adds blocks to the end of the note at `path`, which is created if there is none. Returns what
+    /// takes them away again.
+    @discardableResult
+    func append(_ blocks: String, to path: String) -> (@MainActor () -> Void)? {
+        let open = document?.path == path ? document : nil
+        guard open?.save() != false else { return nil }
+        return attempt("無法加到「\(Vault.displayName(of: path))」") {
+            let (old, new) = try Vault.locked {
+                let old = try Vault.read(path)
+                let (text, format) = try old.map(TextFormat.decode) ?? ("", TextFormat())
+                let new = format.encode(text.appending(blocks: blocks))
+                try Vault.write(new, to: path)
+                return (old, new)
+            }
+            open?.reload()
+            changed()
+            return { [weak self] in
+                self?.attempt("無法復原") {
+                    try Vault.locked {
+                        guard try Vault.read(path) == new else { return }
+                        if let old {
+                            try Vault.write(old, to: path)
+                        } else {
+                            try FileManager.default.removeItem(at: Vault.url(path))
+                        }
+                    }
+                    self?.document?.reload()
+                    self?.changed()
+                }
+            }
+        }
+    }
+
+    /// Adds a task to the note of today.
+    func addTask(_ text: String) { append("- [ ] \(text)", to: Day.path(for: .now)) }
+
+    /// Ticks a task off, or takes that back.
+    func toggle(_ task: OpenTask) {
+        let open = document?.path == task.note ? document : nil
+        guard open?.save() != false else { return }
+        attempt("這個待辦剛剛改過了") {
+            try Vault.locked {
+                guard let data = try Vault.read(task.note) else { throw CocoaError(.fileReadNoSuchFile) }
+                let (text, format) = try TextFormat.decode(data)
+                let place = NSRange(location: task.location, length: 0)
+                guard task.location < text.utf16.count,
+                    (text as NSString).substring(with: (text as NSString).lineRange(for: place)).contains(task.source),
+                    let edit = PlinthCore.edit(text, selection: place, command: .toggleTask)
+                else { throw CocoaError(.fileReadCorruptFile) }
+                try Vault.write(format.encode(edit.applied(to: text)), to: task.note)
+            }
+            open?.reload()
+        }
+        changed()
     }
 
     // MARK: Organizing
@@ -394,23 +504,21 @@ final class Library {
     private func insert(folder path: String) {
         guard !folders.contains(path) else { return }
         folders = (folders + [path]).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
-        colorNewFolders()
     }
 
     private func relocate(folder path: String, to target: String) throws {
-        let document = document.flatMap { Vault.contains(path, $0.path) ? $0 : nil }
         guard document?.save() != false else { throw CocoaError(.fileWriteUnknown) }
         func moved(_ old: String) -> String {
             old == path || Vault.contains(path, old) ? target + old.dropFirst(path.count) : old
         }
         try Vault.locked {
-            // Planned before anything moves, because only links to files that exist are adjusted.
-            let plan = Links.adjusted(for: path, movedTo: target, notes: notes.map(\.id))
+            let notes = notes.map(\.id)
+            let plan = Links.changes(in: notes, of: notes, moved)
             try Vault.move(path, to: target)
             for (note, data) in plan { try Vault.write(data, to: moved(note)) }
         }
         if let document {
-            document.moved(to: moved(document.path))
+            if !document.isLocal { document.moved(to: moved(document.path)) }
             document.reload()
         }
         pinned = Set(pinned.map(moved))
@@ -426,7 +534,6 @@ final class Library {
     }
 
     private func relocate(_ path: String, name: String, folder: String) throws {
-        let document = document?.path == path ? document : nil
         guard document?.save() != false else { throw CocoaError(.fileWriteUnknown) }
         let target = try Vault.locked {
             let target = Vault.freePath(
@@ -435,7 +542,10 @@ final class Library {
                 in: folder,
                 except: path
             )
-            if folder != Vault.folder(of: path), let adjusted = Links.adjusted(path, movedTo: target) {
+            func moved(_ old: String) -> String { old == path ? target : old }
+            let linking = notes.filter { !$0.links.isEmpty && $0.id != path }.map(\.id)
+            let others = Links.changes(in: linking, of: notes.map(\.id), moved)
+            if let adjusted = Links.changes(in: [path], of: [], moved)[path] {
                 // The original is the last thing to go, so a failure leaves it as it was.
                 try Vault.write(adjusted, to: target)
                 do {
@@ -447,10 +557,13 @@ final class Library {
             } else {
                 try Vault.move(path, to: target)
             }
+            for (note, data) in others { try Vault.write(data, to: note) }
             return target
         }
-        document?.moved(to: target)
-        document?.reload()
+        if let document {
+            if document.path == path { document.moved(to: target) }
+            document.reload()
+        }
         if pinned.remove(path) != nil { pinned.insert(target) }
         changed()
     }

@@ -65,29 +65,6 @@ extension View {
     }
 }
 
-/// Behind cards and pages: the color of the folder at the top, fading into the frame.
-struct Backdrop: View {
-    var tint: Color?
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        ZStack(alignment: .top) {
-            theme.frameBg.color
-            if let tint {
-                LinearGradient(
-                    stops: [
-                        .init(color: tint.opacity(theme.dark ? 0.62 : 0.9), location: 0),
-                        .init(color: tint.opacity(theme.dark ? 0.26 : 0.42), location: 0.5),
-                        .init(color: tint.opacity(0), location: 1),
-                    ], startPoint: .top, endPoint: .bottom
-                )
-                .frame(height: 460)
-            }
-        }
-        .ignoresSafeArea()
-    }
-}
-
 /// Gives a little under the finger.
 struct PressStyle: ButtonStyle {
     var scale: CGFloat = 0.965
@@ -101,32 +78,44 @@ struct PressStyle: ButtonStyle {
     }
 }
 
-/// One action of a floating bar: a symbol in a full color on a tint of it.
+/// One action of a floating bar.
 struct ActionTile: View {
     var title: String
     var symbol: String
-    var color: Color
     var isOn = false
+    var isDestructive = false
     let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            ActionLabel(title: title, symbol: symbol, isOn: isOn, isDestructive: isDestructive)
+        }
+        .buttonStyle(PressStyle(scale: 0.94))
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+/// Looks of an `ActionTile`, also for menus.
+struct ActionLabel: View {
+    var title: String
+    var symbol: String
+    var isOn = false
+    var isDestructive = false
     @Environment(\.theme) private var theme
     @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
-        Button(action: action) {
-            VStack(spacing: 5) {
-                Image(systemName: symbol)
-                    .font(.system(size: 19, weight: .semibold))
-                    .frame(height: 24)
-                Text(title).font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
-            }
-            .foregroundStyle(isOn ? Color.white : color)
-            .frame(maxWidth: .infinity, minHeight: 58)
-            .background(color.opacity(isOn ? 1 : theme.dark ? 0.22 : 0.13), in: .rect(cornerRadius: 14))
-            .contentShape(.rect)
-            .opacity(isEnabled ? 1 : 0.35)
+        VStack(spacing: 5) {
+            Image(systemName: symbol)
+                .font(.system(size: 18, weight: .medium))
+                .frame(height: 24)
+            Text(title).font(.caption2.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
         }
-        .buttonStyle(PressStyle(scale: 0.94))
-        .accessibilityAddTraits(isOn ? .isSelected : [])
+        .foregroundStyle(isOn ? theme.onInk : isDestructive ? theme.error.color : theme.ink)
+        .frame(maxWidth: .infinity, minHeight: 58)
+        .background(theme.ink.opacity(isOn ? 1 : theme.dark ? 0.11 : 0.06), in: .rect(cornerRadius: 14))
+        .contentShape(.rect)
+        .opacity(isEnabled ? 1 : 0.35)
     }
 }
 

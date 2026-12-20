@@ -415,16 +415,26 @@ final class BlockController: NSObject {
 
     func deleteSelection() { remove("已刪除") }
 
-    private func remove(_ verb: String) {
-        guard let edit = PlinthCore.deleteBlocks(editor.text, at: selected.sorted()) else { return }
-        let count = selected.count
+    private func remove(_ verb: String) { take(notice: "\(verb) \(selected.count) 個區塊") }
+
+    /// Markdown of what is chosen.
+    var selectedText: String? { PlinthCore.blocks(editor.text, at: selected.sorted())?.dedented }
+
+    /// Takes the chosen blocks out of the note, and puts `link` in their place if there is one.
+    /// `undo` is run when that is taken back.
+    func take(leaving link: String? = nil, notice: String, undo: @escaping @MainActor () -> Void = {}) {
+        let starts = selected.sorted()
+        let edit = link.map { PlinthCore.replaceBlocks(editor.text, at: starts, with: $0) }
+            ?? PlinthCore.deleteBlocks(editor.text, at: starts)
+        guard let edit else { return }
         endSelection()
         change(edit)
         let after = editor.text
-        editor.onNotice("\(verb) \(count) 個區塊") { [weak editor] in
+        editor.onNotice(notice) { [weak editor] in
             // Something else may have been written in the meantime.
             guard let editor, editor.text == after else { return }
             editor.textView.undoManager?.undo()
+            undo()
         }
     }
 
@@ -472,7 +482,7 @@ final class BlockController: NSObject {
 
 extension BlockController: UIGestureRecognizerDelegate {
     func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        if touch.view?.isDescendant(of: handle) == true { return false }
+        if touch.view?.isDescendant(of: handle) == true || editor.suggestions.contains(touch.view) { return false }
         switch recognizer {
         case pick: return isSelecting
         case press: return isSelecting || !view.isFirstResponder

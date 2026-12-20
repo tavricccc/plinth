@@ -45,6 +45,72 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(read("雨夜 第一稿.md"), "# 雨夜: 第一稿")
     }
 
+    func testBlocksGoToOtherNotesAndComeBack() async throws {
+        try write("一\n\n二\n\n- [ ] 三\n\n![](assets/x.png)\n", "a/甲.md")
+        try write("png", "a/assets/x.png")
+        try write("- 舊", "乙.md")
+        await library.refresh()
+        let made = try XCTUnwrap(library.makeNote("二", beside: "a/甲.md"))
+        XCTAssertEqual(read("a/二.md"), "二\n")
+        XCTAssertEqual(Links.markdown(to: made.path, in: library.notes.map(\.id)), "[[二]]")
+        made.undo()
+        XCTAssertNil(read("a/二.md"))
+
+        let undo = try XCTUnwrap(library.append("- [ ] 三", to: "乙.md"))
+        XCTAssertEqual(read("乙.md"), "- 舊\n- [ ] 三\n")
+        undo()
+        XCTAssertEqual(read("乙.md"), "- 舊")
+        XCTAssertEqual(Links.adjusted("![](assets/x.png)", from: "a", to: ""), "![](a/assets/x.png)")
+        XCTAssertEqual("  - 一\n    - 二".dedented, "- 一\n  - 二")
+    }
+
+    func testTasksOfAllNotesAreTickedOff() async throws {
+        try write("\u{FEFF}# 題🐈\r\n\r\n- [ ] 買**貓砂**\r\n- [x] 好了\r\n- [ ] \r\n", "a.md")
+        library.addTask("澆花")
+        await library.refresh()
+        XCTAssertEqual(Set(library.tasks.map(\.text)), ["買貓砂", "澆花"])
+        let task = try XCTUnwrap(library.tasks.first { $0.note == "a.md" })
+        library.toggle(task)
+        XCTAssertEqual(read("a.md"), "\u{FEFF}# 題🐈\r\n\r\n- [x] 買**貓砂**\r\n- [x] 好了\r\n- [ ] \r\n")
+        library.toggle(task)
+        XCTAssertTrue(read("a.md")?.contains("- [ ] 買") == true)
+        try write("全部改掉了，這裡沒有待辦\n\n", "a.md")
+        library.toggle(task)
+        XCTAssertEqual(read("a.md"), "全部改掉了，這裡沒有待辦\n\n")
+    }
+
+    func testDaysHaveTheirNotes() async throws {
+        let day = try XCTUnwrap(Day.date(of: "日記/2026-02-03.md"))
+        XCTAssertEqual(Day.path(for: day), "日記/2026-02-03.md")
+        XCTAssertNil(Day.date(of: "日記/2026-02-30.md"))
+        XCTAssertNil(Day.date(of: "2026-02-03.md"))
+        XCTAssertEqual(Day.title(of: day, now: day), "2月3日 星期二")
+        XCTAssertEqual(Day.week(of: day).map(Day.number), [1, 2, 3, 4, 5, 6, 7])
+
+        // Days without a word leave nothing behind, and one screen shows them all.
+        library.open(day: day)
+        let screen = library.routes
+        library.open(day: day.addingTimeInterval(86_400))
+        XCTAssertEqual(library.routes, screen)
+        XCTAssertEqual(files, ["日記/2026-02-04.md"])
+        library.document?.editor.textView.insertText("散步")
+        library.close()
+        XCTAssertEqual(files, ["日記/2026-02-04.md"])
+        XCTAssertEqual(Links.markdown(to: "日記/2026-02-04.md", in: []), "[[2026-02-04|\(Vault.displayName(of: "日記/2026-02-04.md"))]]")
+    }
+
+    func testLinksFollowRenamedNotes() async throws {
+        try write("見 [[讀書]]、[[讀書#節|這裡]] 和 [[小說/人物]]", "a.md")
+        try write("", "讀書.md")
+        try write("", "小說/人物.md")
+        await library.refresh()
+        XCTAssertEqual(library.mentions(of: "讀書.md").map(\.id), ["a.md"])
+        library.rename("讀書.md", to: "閱讀")
+        await library.refresh()
+        library.renameFolder("小說", to: "長篇")
+        XCTAssertEqual(read("a.md"), "見 [[閱讀]]、[[閱讀#節|這裡]] 和 [[長篇/人物]]")
+    }
+
     func testChangesOnBothSidesAreMerged() throws {
         try write("一\r\n\r\n二\r\n", "a.md")
         library.open("a.md")

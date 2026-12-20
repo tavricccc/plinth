@@ -103,7 +103,8 @@ final class KeyboardBar: UIInputView {
     }
 
     private func mark(_ button: UIButton, isOn: Bool) {
-        button.tintColor = isOn ? .systemGreen : theme.text.ui
+        button.backgroundColor = isOn ? theme.text.ui.withAlphaComponent(theme.dark ? 0.2 : 0.1) : .clear
+        button.layer.cornerRadius = 12
         button.accessibilityTraits = isOn ? [.button, .selected] : .button
     }
 

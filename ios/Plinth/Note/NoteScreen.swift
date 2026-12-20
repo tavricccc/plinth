@@ -15,6 +15,8 @@ struct NoteScreen: View {
     @State private var outline: ParsedNote?
     @State private var isRenaming = false
     @State private var isMoving = false
+    /// Choosing the note that the chosen blocks go to.
+    @State private var isSending = false
     @State private var isPickingPhotos = false
     @State private var photos: [PhotosPickerItem] = []
     @State private var target: Int?
@@ -32,10 +34,8 @@ struct NoteScreen: View {
         return repeatsName ? "" : document.name
     }
 
-    private var tint: Color? {
-        let folder = Vault.folder(of: document.path)
-        return document.isLocal || folder.isEmpty ? nil : library.color(of: folder).color
-    }
+    /// Set for the notes of the diary.
+    private var day: Date? { Day.date(of: document.path) }
 
     var body: some View {
         ZStack {
@@ -55,8 +55,13 @@ struct NoteScreen: View {
                 .transition(.opacity)
             }
         }
-        .background { Backdrop(tint: tint) }
+        .background { theme.frameBg.color.ignoresSafeArea() }
         .overlay(alignment: .bottom) { selectionBar }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if let day, isIdle {
+                WeekStrip(day: day).transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+            }
+        }
         .safeAreaInset(edge: .top, spacing: 0) {
             if let problem = document.problem {
                 Text(problem)
@@ -75,10 +80,16 @@ struct NoteScreen: View {
         .toolbar { insertBar }
         .environment(\.openURL, OpenURLAction { follow($0.absoluteString); return .handled })
         .sheet(item: $outline) { note in
-            OutlineView(note: note) { heading in
+            OutlineView(note: note, mentions: library.mentions(of: document.path)) { heading in
                 outline = nil
                 if reading == nil { editor.scroll(to: heading.utf16Start) } else { target = heading.utf16Start }
+            } open: { path in
+                outline = nil
+                library.open(path)
             }
+        }
+        .sheet(isPresented: $isSending) {
+            NotePicker(title: "移到哪則筆記", excluded: document.path, pick: send)
         }
         .sheet(isPresented: $isMoving) { MoveSheet(items: [document.path]) }
         .alert("重新命名", isPresented: $isRenaming) {
@@ -98,6 +109,11 @@ struct NoteScreen: View {
             editor.onOpenLink = { follow($0) }
             editor.onPasteImages = { images in if acceptsPhotos() { images.forEach(insert) } }
             editor.onNotice = { text, undo in library.notice = .init(text: text, undo: undo) }
+            editor.suggestions.notes = { library.notes.filter { $0.id != document.path } }
+            editor.suggestions.link = { Links.markdown(to: $0, in: library.notes.map(\.id)) }
+            editor.suggestions.create = { name in
+                library.makeNote("# \(name)\n", named: name, beside: document.isLocal ? "" : document.path)?.path
+            }
             editor.textView.onPickPhoto = { if acceptsPhotos() { isPickingPhotos = true } }
         }
         .onDisappear { document.save() }
@@ -105,7 +121,7 @@ struct NoteScreen: View {
 
     private func updateTitle() {
         guard !state.isEditing else { return }
-        repeatsName = document.isBlank || document.suggestedName == Vault.stem(of: document.path)
+        repeatsName = day == nil && (document.isBlank || document.suggestedName == Vault.stem(of: document.path))
     }
 
     // MARK: Bars
@@ -198,8 +214,8 @@ struct NoteScreen: View {
             editor.textView.selectedRange = end
             isPickingPhotos = true
         } else {
-            editor.insertBlock(block.template, atEnd: true)
             editor.textView.becomeFirstResponder()
+            editor.insertBlock(block.template, atEnd: true)
         }
     }
 
@@ -212,15 +228,22 @@ struct NoteScreen: View {
                             reduceMotion ? .opacity : .scale(scale: 0.92, anchor: .bottom).combined(with: .opacity))
                 }
                 HStack(spacing: 7) {
-                    ActionTile(title: "樣式", symbol: "textformat", color: .purple, isOn: showsFormat) {
+                    ActionTile(title: "樣式", symbol: "textformat", isOn: showsFormat) {
                         withAnimation(.glide) { showsFormat.toggle() }
                     }
-                    ActionTile(title: "拷貝", symbol: "doc.on.doc.fill", color: .blue) { editor.blocks.copySelection() }
-                    ActionTile(title: "剪下", symbol: "scissors", color: .orange) { editor.blocks.cutSelection() }
-                    ActionTile(title: "重複", symbol: "plus.square.fill.on.square.fill", color: .green) {
-                        editor.blocks.duplicateSelection()
+                    // Links and pictures need a place in the library.
+                    if !document.isLocal {
+                        ActionTile(title: "變成筆記", symbol: "doc.badge.plus", action: extract)
+                        ActionTile(title: "移到", symbol: "arrow.up.right.square") { isSending = true }
                     }
-                    ActionTile(title: "刪除", symbol: "trash.fill", color: .red) { editor.blocks.deleteSelection() }
+                    Menu {
+                        Button("拷貝", systemImage: "doc.on.doc") { editor.blocks.copySelection() }
+                        Button("剪下", systemImage: "scissors") { editor.blocks.cutSelection() }
+                        Button("重複", systemImage: "plus.square.on.square") { editor.blocks.duplicateSelection() }
+                    } label: {
+                        ActionLabel(title: "操作", symbol: "ellipsis")
+                    }
+                    ActionTile(title: "刪除", symbol: "trash", isDestructive: true) { editor.blocks.deleteSelection() }
                 }
             }
             .disabled(state.selectedCount == 0)
@@ -251,6 +274,24 @@ struct NoteScreen: View {
                 NoteActions(path: document.path, rename: { isRenaming = true }, move: { isMoving = true })
             }
         }
+    }
+
+    /// The chosen blocks become a note of their own, with a link to it where they were.
+    private func extract() {
+        guard let text = editor.blocks.selectedText,
+            let made = library.makeNote(text, beside: document.path)
+        else { return }
+        editor.blocks.take(
+            leaving: Links.markdown(to: made.path, in: library.notes.map(\.id)),
+            notice: "已放進「\(Vault.displayName(of: made.path))」", undo: made.undo)
+    }
+
+    private func send(to note: Note) {
+        guard let text = editor.blocks.selectedText,
+            let undo = library.append(
+                Links.adjusted(text, from: Vault.folder(of: document.path), to: note.folder), to: note.id)
+        else { return }
+        editor.blocks.take(notice: "已移到「\(note.name)」", undo: undo)
     }
 
     /// Photos are stored next to the note, which is not allowed outside of the app's own folder.
@@ -316,27 +357,44 @@ extension ParsedNote: Identifiable {
     var id: Int { headings.hashValue }
 }
 
+/// Headings of a note, and the notes that link to it.
 struct OutlineView: View {
     let note: ParsedNote
+    let mentions: [Note]
     let select: (ParsedNote.Heading) -> Void
+    let open: (String) -> Void
     @Environment(\.theme) private var theme
 
     var body: some View {
         NavigationStack {
             Group {
-                if note.headings.isEmpty {
+                if note.headings.isEmpty, mentions.isEmpty {
                     Text("還沒有標題").foregroundStyle(theme.textMuted.color)
                 } else {
-                    List(note.headings, id: \.utf16Start) { heading in
-                        Button { select(heading) } label: {
-                            Text(heading.text)
-                                .fontWeight(heading.level == 1 ? .semibold : .regular)
-                                .foregroundStyle(theme.text.color)
-                                .padding(.leading, CGFloat(heading.level - 1) * 16)
-                                .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+                    List {
+                        Section {
+                            ForEach(note.headings, id: \.utf16Start) { heading in
+                                Button { select(heading) } label: {
+                                    Text(heading.text)
+                                        .fontWeight(heading.level == 1 ? .semibold : .regular)
+                                        .foregroundStyle(theme.text.color)
+                                        .padding(.leading, CGFloat(heading.level - 1) * 16)
+                                        .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+                                }
+                            }
                         }
                         .listRowBackground(theme.popupBg.color)
                         .listRowSeparatorTint(theme.border.color)
+                        if !mentions.isEmpty {
+                            Section("連到這裡的筆記") {
+                                ForEach(mentions) { note in
+                                    Button { open(note.id) } label: { NoteRow(note: note, showsFolder: true) }
+                                        .accessibilityLabel(note.name)
+                                }
+                            }
+                            .listRowBackground(theme.popupBg.color)
+                            .listRowSeparatorTint(theme.border.color)
+                        }
                     }
                     .scrollContentBackground(.hidden)
                 }

@@ -49,12 +49,14 @@ struct HexColor: Decodable, Equatable {
 
 /// Colors a folder can have.
 enum FolderColor: Int, CaseIterable, Identifiable {
-    case blue, orange, green, purple, pink, yellow, teal, red
+    case graphite = 8, blue = 0, purple = 3, pink, red = 7, orange = 1, yellow = 5, green = 2, teal = 6
 
     var id: Int { rawValue }
 
     var ui: UIColor {
         let hex: UInt32 = switch self {
+        case .graphite:
+            return UIColor { UIColor(white: $0.userInterfaceStyle == .dark ? 0.32 : 0.17, alpha: 1) }
         case .blue: 0x1784FF
         case .purple: 0xA64BF4
         case .pink: 0xFF3D8B
@@ -72,6 +74,7 @@ enum FolderColor: Int, CaseIterable, Identifiable {
 
     var name: String {
         switch self {
+        case .graphite: "深灰色"
         case .blue: "藍色"
         case .purple: "紫色"
         case .pink: "粉紅色"
@@ -81,13 +84,6 @@ enum FolderColor: Int, CaseIterable, Identifiable {
         case .green: "綠色"
         case .teal: "青色"
         }
-    }
-
-    /// The color that the fewest of `neighbors` have, so that folders are easy to tell apart.
-    static func next(to neighbors: [FolderColor]) -> FolderColor {
-        func uses(_ color: FolderColor) -> Int { neighbors.filter { $0 == color }.count }
-        let least = allCases.map(uses).min()
-        return allCases.first { uses($0) == least } ?? .blue
     }
 }
 
