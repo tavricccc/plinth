@@ -68,7 +68,7 @@ private struct BlockList: View {
     let blocks: [Block]
     /// Positions of the headings among `blocks`, as identifiers to scroll to.
     var anchors: [Int] = []
-    var spacing: CGFloat = 14
+    var spacing: CGFloat = 10
 
     var body: some View {
         let ids = identifiers
@@ -103,7 +103,7 @@ private struct BlockView: View {
     var body: some View {
         switch block {
         case .heading(let level, let runs):
-            let scale: CGFloat = level == 1 ? 1.65 : level == 2 ? 1.4 : level == 3 ? 1.2 : 1.05
+            let scale: CGFloat = level == 1 ? 1.95 : level == 2 ? 1.5 : level == 3 ? 1.2 : 1.05
             RunsView(runs: runs, size: size * scale, weight: level == 1 ? .bold : .semibold)
                 .padding(.top, isFirst ? 0 : size * 0.6)
                 .accessibilityAddTraits(.isHeader)
@@ -116,15 +116,20 @@ private struct BlockView: View {
                     .lineSpacing(size * 0.3)
                     .padding(14)
             }
-            .background(theme.cardBg.color, in: .rect(cornerRadius: 12))
+            .background(theme.codeBlock.color, in: .rect(cornerRadius: 12))
             .foregroundStyle(theme.text.color)
             .textSelection(.enabled)
-        case .quote(_, let blocks):
-            BlockList(blocks: blocks)
-                .padding(.leading, 16)
-                .overlay(alignment: .leading) {
-                    Capsule().fill(theme.border.color).frame(width: 3)
+        case .quote(let tag, let blocks):
+            let kind = tag.flatMap { Theme.tags.firstIndex(of: $0) }
+            let bar = kind.map { theme.alerts[$0].color } ?? theme.quoteBar.color
+            VStack(alignment: .leading, spacing: 6) {
+                if let kind {
+                    Text(Theme.titles[kind]).font(Font(UIFont.document(size, bold: true))).foregroundStyle(bar)
                 }
+                BlockList(blocks: blocks)
+            }
+            .padding(.leading, 14)
+            .overlay(alignment: .leading) { Rectangle().fill(bar).frame(width: 4) }
         case .list(let start, let items):
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(items.indices, id: \.self) { i in
@@ -142,7 +147,7 @@ private struct BlockView: View {
                     .foregroundStyle(theme.text.color)
             }
         case .rule:
-            Rectangle().fill(theme.border.color).frame(height: 1).padding(.vertical, 8)
+            Rectangle().fill(theme.quoteBar.color).frame(height: 1).padding(.vertical, 8)
         }
     }
 
@@ -189,12 +194,14 @@ private struct TableView: View {
                             .gridColumnAlignment(alignment(of: column).horizontal)
                         }
                     }
+                    .background(row == 0 && table.hasHeader ? theme.tableHead.color : .clear)
                     if row < table.rows.count - 1 {
-                        Rectangle().fill(theme.border.color).frame(height: 1)
+                        Rectangle().fill(theme.tableLine.color).frame(height: 1)
                             .gridCellUnsizedAxes(.horizontal)
                     }
                 }
             }
+            .overlay { Rectangle().strokeBorder(theme.tableFrame.color) }
         }
     }
 
@@ -228,7 +235,7 @@ private struct RunsView: View {
                 switch pieces[i] {
                 case .text(let text):
                     Text(text)
-                        .lineSpacing(size * 0.42)
+                        .lineSpacing(size * 0.24)
                         .textSelection(.enabled)
                         .tint(theme.accent.color)
                 case .picture(let url, let label):
@@ -264,12 +271,13 @@ private struct RunsView: View {
         var font = Font.system(
             size: size * (isSmall ? 0.75 : isMono ? 0.9 : 1), weight: run.strong ? .semibold : weight,
             design: isMono ? .monospaced : .default)
+        if !isMono { font = Font(UIFont.document(size * (isSmall ? 0.75 : 1), bold: run.strong || weight != .regular)) }
         if run.emphasis { font = font.italic() }
         text.font = font
         text.foregroundColor = theme.text.color
         if run.strike { text.strikethroughStyle = .single }
-        if run.code { text.backgroundColor = theme.cardBg.color }
-        if run.mark { text.backgroundColor = theme.selection.color }
+        if run.code { text.backgroundColor = theme.codeInline.color }
+        if run.mark { text.backgroundColor = theme.highlight.color }
         if isSmall { text.baselineOffset = run.sup ? size * 0.35 : -size * 0.15 }
         if let link = run.link {
             text.link = NoteLink.url(for: link)
@@ -292,7 +300,7 @@ private struct PictureView: View {
             if let image {
                 Image(uiImage: image).resizable().scaledToFit()
                     .frame(maxWidth: image.size.width, maxHeight: 560, alignment: .leading)
-                    .clipShape(.rect(cornerRadius: 12))
+                    .clipShape(.rect(cornerRadius: 3))
             } else if isMissing {
                 Text("找不到圖片「\(link.removingPercentEncoding ?? link)」")
                     .font(.subheadline)

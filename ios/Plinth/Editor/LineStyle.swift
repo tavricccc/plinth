@@ -35,6 +35,8 @@ final class LineStyle: NSObject {
     /// Start of the text, right of quote bars and list markers.
     var indent: CGFloat = 0
     var quoteDepth = 0
+    var alert: Int?
+    var showsAlertTitle = false
     var marker: Marker?
     /// Edges of the code block that this paragraph forms; `nil` outside code.
     var code: CodeEdge?

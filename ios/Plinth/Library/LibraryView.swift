@@ -21,7 +21,9 @@ struct LibraryView: View {
         var id: Self { self }
     }
 
-    var body: some View {
+    @AppStorage("listMode") private var listMode = false
+
+    private var rows: some View {
         List(selection: Binding { library.document?.path } set: { library.open($0) }) {
             if let results {
                 ForEach(results) { row($0) }
@@ -43,12 +45,20 @@ struct LibraryView: View {
             }
         }
         .listStyle(.plain)
+    }
+
+    var body: some View {
+        Group {
+            if listMode || results != nil { rows } else { cards }
+        }
         .scrollContentBackground(.hidden)
         .background(theme.editorBg.color.ignoresSafeArea())
         .overlay { emptyState }
-        .navigationTitle(library.folder ?? "筆記")
+        .navigationTitle(library.folder ?? "主頁")
+        .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, prompt: "搜尋")
         .task(id: query) { await search() }
+        .onChange(of: library.folder) { Task { await search() } }
         .onChange(of: library.notes) { Task { await search() } }
         .refreshable {
             await library.reload()
@@ -56,6 +66,11 @@ struct LibraryView: View {
         }
         .toolbar {
             ToolbarItem(placement: .topBarLeading) { folderMenu }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(listMode ? "卡片" : "列表", systemImage: listMode ? "square.grid.2x2" : "list.bullet") {
+                    listMode.toggle()
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu("更多", systemImage: "ellipsis") {
                     Button("打開檔案", systemImage: "doc") { pickFiles(importing: false) }
@@ -98,6 +113,58 @@ struct LibraryView: View {
             Button("新增") { library.createFolder(folderName) }
             Button("取消", role: .cancel) {}
         }
+    }
+
+    private var childFolders: [String] {
+        library.folders.filter { Vault.folder(of: $0) == (library.folder ?? "") }
+    }
+
+    private var cards: some View {
+        let current = library.folder ?? ""
+        let notes = library.visibleNotes.filter { $0.folder == current }
+        let pinned = library.pinned
+        let ordered = notes.filter { pinned.contains($0.id) } + notes.filter { !pinned.contains($0.id) }
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                if library.folder != nil {
+                    Button("上一層", systemImage: "chevron.left") {
+                        let parent = Vault.folder(of: current)
+                        library.folder = parent.isEmpty ? nil : parent
+                    }
+                }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 14)], spacing: 18) {
+                    ForEach(childFolders, id: \.self) { path in
+                        let contents = library.visibleNotes.filter { $0.folder == path || $0.folder.hasPrefix(path + "/") }
+                        Button { library.folder = path } label: {
+                            FolderCard(path: path, notes: contents)
+                        }
+                    }
+                    ForEach(ordered) { note in
+                        Button { library.open(note.id) } label: {
+                            PageCard(note: note, pinned: pinned.contains(note.id))
+                        }
+                        .accessibilityLabel(note.name)
+                        .contextMenu {
+                            NoteActions(path: note.id) { renaming = note }
+                            ShareLink("分享", item: Vault.url(note.id))
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+                if library.folder == nil, !library.localFiles.isEmpty {
+                    header("未同步的檔案")
+                    ForEach(library.localFiles) { file in
+                        Button { library.open(file.id) } label: {
+                            row(file).frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(file.name)
+                    }
+                }
+            }
+            .padding(16)
+        }
+        .id(current)
     }
 
     private static let fileTypes = [UTType("net.daringfireball.markdown"), .plainText].compactMap { $0 }
@@ -182,7 +249,7 @@ struct LibraryView: View {
     @ViewBuilder private var emptyState: some View {
         if let results, results.isEmpty {
             Text("沒有符合「\(query)」的筆記").foregroundStyle(theme.textMuted.color)
-        } else if results == nil, library.isLoaded, library.visibleNotes.isEmpty,
+        } else if results == nil, library.isLoaded, library.visibleNotes.isEmpty, listMode || childFolders.isEmpty,
             library.folder != nil || library.localFiles.isEmpty
         {
             VStack(spacing: 16) {
@@ -304,5 +371,75 @@ struct NoteGroup: Identifiable {
             parts.year == calendar.component(.year, from: now)
                 ? "\(parts.month ?? 1) 月" : "\(String(parts.year ?? 0)) 年"
         }
+    }
+}
+
+private struct PageCard: View {
+    let note: Note
+    var pinned = false
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top) {
+                Text(note.name).font(.custom("SweiInter-Bold", size: 17)).lineLimit(2)
+                if pinned { Image(systemName: "pin.fill").font(.caption2).foregroundStyle(theme.textMuted.color) }
+            }
+            Text(note.excerpt).font(.custom("SweiInter-Regular", size: 12))
+                .foregroundStyle(theme.textMuted.color).lineSpacing(3).lineLimit(8)
+        }
+        .foregroundStyle(theme.text.color)
+        .padding(13)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(theme.editorBg.color)
+        .clipShape(.rect(cornerRadius: 14))
+        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(theme.text.color.opacity(0.18)) }
+        .aspectRatio(0.84, contentMode: .fit)
+        .padding(.top, 13)
+    }
+}
+
+private struct FolderShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let x = rect.width * 0.3
+        path.move(to: .zero)
+        path.addLine(to: CGPoint(x: x, y: 0))
+        path.addCurve(to: CGPoint(x: x + 32, y: 13),
+                      control1: CGPoint(x: x + 16, y: 0), control2: CGPoint(x: x + 16, y: 13))
+        path.addLine(to: CGPoint(x: rect.width, y: 13))
+        path.addLine(to: CGPoint(x: rect.width, y: rect.height))
+        path.addLine(to: CGPoint(x: 0, y: rect.height))
+        path.closeSubpath()
+        return path
+    }
+}
+
+private struct FolderCard: View {
+    let path: String
+    let notes: [Note]
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            FolderShape().fill(theme.text.color.opacity(0.13))
+            if let first = notes.first {
+                PageCard(note: first)
+                    .shadow(color: .black.opacity(0.13), radius: 4, y: 2)
+                    .padding(.horizontal, 16)
+                    .offset(y: 16)
+            }
+            FolderShape().fill(.ultraThinMaterial)
+                .background(theme.frameBg.color.opacity(0.84), in: FolderShape())
+                .frame(height: 108)
+            VStack(alignment: .leading, spacing: 3) {
+                Text((path as NSString).lastPathComponent).font(.custom("SweiInter-Bold", size: 17)).lineLimit(1)
+                Text("\(notes.count) 篇").font(.caption).foregroundStyle(theme.textMuted.color)
+            }.padding(13)
+        }
+        .foregroundStyle(theme.text.color)
+        .clipShape(.rect(cornerRadius: 14))
+        .aspectRatio(0.8, contentMode: .fit)
+        .shadow(color: .black.opacity(0.06), radius: 6, y: 4)
     }
 }

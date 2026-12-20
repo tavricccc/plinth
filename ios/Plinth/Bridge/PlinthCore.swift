@@ -97,7 +97,7 @@ enum PlinthCore {
 struct Span: Equatable {
     enum Kind: UInt32 {
         case heading = 1, strong, emphasis, strike, highlight, code, link, math, image
-        case codeBlock, quote, frontMatter, rule, table, taskDone, separator
+        case codeBlock, quote, frontMatter, rule, table, taskDone, separator, alert
         case marker = 20, hidden, bullet, ordered, task
     }
 

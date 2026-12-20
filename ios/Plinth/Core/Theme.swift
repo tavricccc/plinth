@@ -18,6 +18,12 @@ struct Theme: Decodable, Identifiable, Equatable {
     var border: HexColor
     var selection: HexColor
     var error: HexColor
+    var hover, selected, codeBlock, codeInline, highlight: HexColor
+    var quoteBar, tableFrame, tableLine, tableHead: HexColor
+    var alerts: [HexColor]
+
+    static let tags = ["NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION"]
+    static let titles = ["備註", "提示", "重要", "警告", "注意"]
 
     static let all = PlinthCore.themes()
 }
@@ -65,7 +71,7 @@ final class Appearance {
     var colorScheme: ColorScheme? { chosen.map { $0.dark ? .dark : .light } }
 
     func theme(for scheme: ColorScheme) -> Theme {
-        let automatic = scheme == .dark ? "study" : "linen"
+        let automatic = scheme == .dark ? "night" : "day"
         return chosen ?? Theme.all.first { $0.id == automatic } ?? Theme.all[0]
     }
 }
@@ -78,5 +84,12 @@ extension EnvironmentValues {
     var theme: Theme {
         get { self[ThemeKey.self] }
         set { self[ThemeKey.self] = newValue }
+    }
+}
+
+extension UIFont {
+    static func document(_ size: CGFloat, bold: Bool = false) -> UIFont {
+        UIFont(name: bold ? "SweiInter-Bold" : "SweiInter-Regular", size: size)
+            ?? .systemFont(ofSize: size, weight: bold ? .bold : .regular)
     }
 }

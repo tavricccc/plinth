@@ -51,7 +51,7 @@ struct SettingsView: View {
             }
             .foregroundStyle(theme.text.color)
             .scrollContentBackground(.hidden)
-            .background(theme.editorBg.color.ignoresSafeArea())
+            .background(theme.frameBg.color.ignoresSafeArea())
             .navigationTitle("設定")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -96,7 +96,7 @@ private struct ThemePicker: View {
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 14) {
-                swatch(nil, name: "自動", colors: ["linen", "study"])
+                swatch(nil, name: "自動", colors: ["day", "night"])
                 ForEach(Theme.all) { swatch($0.id, name: $0.nameZhTw, colors: [$0.id]) }
             }
             .padding(.vertical, 8)
@@ -135,6 +135,8 @@ private struct ThemePicker: View {
             }
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(name)
+        .accessibilityIdentifier("theme-" + (id ?? "auto"))
         .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 }

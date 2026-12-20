@@ -42,13 +42,19 @@ final class MarkdownLayoutManager: NSLayoutManager {
             var corners: UIRectCorner = []
             if edge.contains(.top) { corners.formUnion([.topLeft, .topRight]) }
             if edge.contains(.bottom) { corners.formUnion([.bottomLeft, .bottomRight]) }
-            theme.cardBg.ui.setFill()
+            theme.codeBlock.ui.setFill()
             UIBezierPath(
                 roundedRect: area, byRoundingCorners: corners, cornerRadii: CGSize(width: 12, height: 12)
             ).fill()
         }
+        let bar = style.alert.map { theme.alerts[$0].ui } ?? theme.quoteBar.ui
+        if style.showsAlertTitle, let kind = style.alert {
+            (Theme.titles[kind] as NSString).draw(
+                at: CGPoint(x: line.minX + style.indent, y: line.minY),
+                withAttributes: [.font: UIFont.document(style.textSize, bold: true), .foregroundColor: bar])
+        }
         for depth in 0..<style.quoteDepth {
-            theme.border.ui.setFill()
+            bar.setFill()
             let x = area.minX + CGFloat(depth) * ListMetrics.quoteWidth
             UIBezierPath(
                 roundedRect: CGRect(x: x, y: area.minY, width: 3, height: area.height),
@@ -56,7 +62,7 @@ final class MarkdownLayoutManager: NSLayoutManager {
             ).fill()
         }
         if style.isRule {
-            theme.border.ui.setFill()
+            theme.quoteBar.ui.setFill()
             UIRectFill(CGRect(x: line.minX, y: line.midY, width: line.width, height: 1))
         }
         if let marker = style.marker {
@@ -67,7 +73,7 @@ final class MarkdownLayoutManager: NSLayoutManager {
                 origin: CGPoint(x: area.minX + style.indent, y: area.maxY - style.after + 6),
                 size: picture.size
             )
-            UIBezierPath(roundedRect: frame, cornerRadius: 12).addClipAndDraw {
+            UIBezierPath(roundedRect: frame, cornerRadius: 3).addClipAndDraw {
                 if let image = pictures.image(picture) {
                     image.draw(in: frame)
                 } else {

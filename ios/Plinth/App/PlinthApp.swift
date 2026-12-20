@@ -34,19 +34,36 @@ private struct RootView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var phase
 
+    @Environment(\.horizontalSizeClass) private var width
+
+    @ViewBuilder private var detail: some View {
+        if let document = library.document {
+            NoteScreen(document: document).id(ObjectIdentifier(document))
+        } else {
+            Color.clear
+        }
+    }
+
     /// While the app is open, changes from other devices and agents arrive within a minute.
     private static let interval: Duration = .seconds(60)
 
     var body: some View {
         let theme = appearance.theme(for: colorScheme)
-        NavigationSplitView {
-            LibraryView()
-        } detail: {
-            NavigationStack {
-                if let document = library.document {
-                    NoteScreen(document: document).id(ObjectIdentifier(document))
-                } else {
-                    theme.editorBg.color.ignoresSafeArea()
+        Group {
+            if width == .compact {
+                NavigationStack {
+                    LibraryView()
+                        .navigationDestination(isPresented: Binding {
+                            library.document != nil
+                        } set: { shown in
+                            if !shown { library.close() }
+                        }) { detail }
+                }
+            } else {
+                NavigationSplitView {
+                    LibraryView()
+                } detail: {
+                    NavigationStack { detail }
                 }
             }
         }

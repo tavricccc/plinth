@@ -13,13 +13,13 @@ struct Styler {
     private static let newline = UInt16(UnicodeScalar("\n").value)
 
     var bodyLine: LineStyle {
-        LineStyle(textSize: size, height: (size * 1.7).rounded())
+        LineStyle(textSize: size, height: (size * 1.52).rounded())
     }
 
     /// Attributes of plain text, also used for what is being typed.
     func body(_ line: LineStyle) -> [NSAttributedString.Key: Any] {
         [
-            .font: UIFont.systemFont(ofSize: size),
+            .font: UIFont.document(size),
             .foregroundColor: theme.text.ui,
             .paragraphStyle: Self.paragraph(indent: line.indent),
             .line: line,
@@ -65,7 +65,7 @@ struct Styler {
             content.length -= 1
         }
         let line = bodyLine
-        var font = UIFont.systemFont(ofSize: size)
+        var font = UIFont.document(size)
         var color = theme.text.ui
         var tail: CGFloat = 0
 
@@ -73,11 +73,11 @@ struct Styler {
         for span in spans {
             switch span.kind {
             case .heading:
-                let scale: CGFloat = [1.65, 1.4, 1.2][safe: span.a - 1] ?? 1.05
+                let scale: CGFloat = [1.95, 1.5, 1.2][safe: span.a - 1] ?? 1.05
                 line.textSize = (size * scale).rounded()
                 line.height = (line.textSize * 1.4).rounded()
                 line.before = paragraph.location == 0 ? 0 : (size * 0.5).rounded()
-                font = .systemFont(ofSize: line.textSize, weight: span.a == 1 ? .bold : .semibold)
+                font = .document(line.textSize, bold: true)
             case .codeBlock:
                 let isFirst = span.start >= paragraph.location
                 let isLast = span.end <= NSMaxRange(paragraph)
@@ -118,6 +118,11 @@ struct Styler {
             }
         }
 
+        if let alert = spans.first(where: { $0.kind == .alert }) {
+            line.alert = alert.a
+            line.showsAlertTitle = alert.b == 1 && !isRevealed(alert.range)
+            color = theme.text.ui
+        }
         var revealed = true
         if let picture = spans.first(where: { $0.kind == .image && $0.range == content }),
             let url = NoteEditor.localImage(text.substring(with: picture.extra), in: folder),
@@ -156,7 +161,7 @@ struct Styler {
                 let isMono = font.fontDescriptor.symbolicTraits.contains(.traitMonoSpace)
                 return isMono
                     ? .monospacedSystemFont(ofSize: font.pointSize, weight: .semibold)
-                    : .systemFont(ofSize: font.pointSize, weight: .semibold)
+                    : .document(font.pointSize, bold: true)
             }
         case .emphasis:
             // Slants Chinese as well, which has no italic font.
@@ -164,12 +169,12 @@ struct Styler {
         case .strike:
             add(.strikethroughStyle, NSUnderlineStyle.single.rawValue)
         case .highlight:
-            add(.backgroundColor, theme.selection.ui)
+            add(.backgroundColor, theme.highlight.ui)
         case .code:
             changeFonts(in: range, of: storage) { font in
                 .monospacedSystemFont(ofSize: font.pointSize * 0.9, weight: .regular)
             }
-            add(.backgroundColor, theme.cardBg.ui)
+            add(.backgroundColor, theme.codeInline.ui)
         case .link, .image:
             add(.foregroundColor, theme.accent.ui)
         case .math:
@@ -187,7 +192,7 @@ struct Styler {
             }
         case .hidden, .bullet, .ordered, .task:
             add(.collapsed, true)
-        case .heading, .codeBlock, .quote, .frontMatter, .rule, .table, .separator:
+        case .alert, .heading, .codeBlock, .quote, .frontMatter, .rule, .table, .separator:
             break
         }
     }
