@@ -26,12 +26,13 @@ final class KeyboardBar: UIInputView {
 
         let heading = Self.button("textformat.size", "標題") {}
         heading.showsMenuAsPrimaryAction = true
+        let levels: [(String, Command)] = [
+            ("標題 1", .heading1), ("標題 2", .heading2), ("標題 3", .heading3), ("內文", .body),
+        ]
         heading.menu = UIMenu(
-            options: .displayInline,
-            children: [
-                ("標題 1", Command.heading1), ("標題 2", .heading2), ("標題 3", .heading3), ("內文", .body),
-            ].map { title, command in UIAction(title: title) { _ in run(.format(command)) } }
-        )
+            children: levels.map { title, command in
+                UIAction(title: title) { _ in run(.format(command)) }
+            })
 
         func format(_ symbol: String, _ label: String, _ command: Command, _ kinds: Set<Span.Kind> = [])
             -> UIButton

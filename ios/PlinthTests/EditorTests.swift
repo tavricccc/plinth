@@ -36,7 +36,19 @@ final class EditorTests: XCTestCase {
 
     /// Types like the keyboard does, delegate included.
     private func type(_ text: String, into editor: NoteEditor) {
-        for character in text { editor.textView.insertText(String(character)) }
+        for character in text { replaceSelection(in: editor, with: String(character)) }
+    }
+
+    /// `insertText` alone does not ask the delegate, which the keyboard does.
+    private func replaceSelection(in editor: NoteEditor, with text: String) {
+        let view = editor.textView
+        var range = view.selectedRange
+        if text.isEmpty, range.length == 0 {
+            guard range.location > 0 else { return }
+            range = (view.text as NSString).rangeOfComposedCharacterSequence(at: range.location - 1)
+        }
+        guard editor.textView(view, shouldChangeTextIn: range, replacementText: text) else { return }
+        if text.isEmpty { view.deleteBackward() } else { view.insertText(text) }
     }
 
     func testMarksAreHiddenUntilTheCaretTouchesThem() {
@@ -55,7 +67,7 @@ final class EditorTests: XCTestCase {
         XCTAssertEqual(editor.text, "# 標題\n\n- 一\n- 二\n\n內文")
         XCTAssertEqual(visible(editor), "標題\n\n一\n二\n\n內文")
         editor.textView.selectedRange = NSRange(location: 2, length: 0)
-        editor.textView.deleteBackward()
+        replaceSelection(in: editor, with: "")
         XCTAssertTrue(editor.text.hasPrefix("標題"), editor.text)
     }
 
@@ -82,7 +94,7 @@ final class EditorTests: XCTestCase {
             let range = NSRange(location: start, length: Int.random(in: 0...min(4, length - start), using: &random))
             let new = edits.randomElement(using: &random)!
             editor.textView.selectedRange = range
-            if new.isEmpty { editor.textView.deleteBackward() } else { editor.textView.insertText(new) }
+            replaceSelection(in: editor, with: new)
             let fresh = NoteEditor()
             fresh.load(editor.text)
             editor.textView.resignFirstResponder()

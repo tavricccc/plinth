@@ -1,10 +1,11 @@
 import XCTest
 
 /// Goes through the app like a user and keeps a screenshot of every screen.
+@MainActor
 final class FlowTests: XCTestCase {
     private let app = XCUIApplication()
 
-    override func setUp() { continueAfterFailure = false }
+    override func setUp() async throws { continueAfterFailure = false }
 
     private func launch(_ arguments: String...) {
         app.launchArguments =
@@ -144,23 +145,21 @@ final class FlowTests: XCTestCase {
         }
         _ = try await agent("create_note", ["path": "來自代理", "content": "# 來自代理\n\n哈囉\n"])
 
-        await MainActor.run {
-            launch()
-            XCTAssertTrue(app.staticTexts["格式總覽"].waitForExistence(timeout: 20))
-            app.buttons["更多"].firstMatch.tap()
-            app.buttons["設定"].tap()
-            app.textFields["伺服器"].tap()
-            app.textFields["伺服器"].typeText(server)
-            app.secureTextFields["金鑰"].tap()
-            app.secureTextFields["金鑰"].typeText(token)
-            app.buttons["連線"].tap()
-            let done = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '上次同步'")).firstMatch
-            XCTAssertTrue(done.waitForExistence(timeout: 30))
-            capture("40-synced")
-            app.buttons["完成"].tap()
-            XCTAssertTrue(app.staticTexts["來自代理"].waitForExistence(timeout: 10))
-            capture("41-from-agent")
-        }
+        launch()
+        XCTAssertTrue(app.staticTexts["格式總覽"].waitForExistence(timeout: 20))
+        app.buttons["更多"].firstMatch.tap()
+        app.buttons["設定"].tap()
+        app.textFields["伺服器"].tap()
+        app.textFields["伺服器"].typeText(server)
+        app.secureTextFields["金鑰"].tap()
+        app.secureTextFields["金鑰"].typeText(token)
+        app.buttons["連線"].tap()
+        let done = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '上次同步'")).firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 30))
+        capture("40-synced")
+        app.buttons["完成"].tap()
+        XCTAssertTrue(app.staticTexts["來自代理"].waitForExistence(timeout: 10))
+        capture("41-from-agent")
         let found = try await agent("search_notes", ["query": "黑貓踩過去"])
         XCTAssertTrue(found.contains("第三章 雨夜"), found)
     }

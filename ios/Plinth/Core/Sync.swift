@@ -106,15 +106,14 @@ final class SyncService {
             UserDefaults.standard.set(Date.now, forKey: "syncedAt")
             return
         }
-        state = .failed(
-            switch error {
-            case .offline: "連不上伺服器，恢復連線後會自動同步"
-            case .unauthorized: "金鑰不正確"
-            case .busy: "檔案正在變動，稍後會再試一次"
-            case .server: "伺服器發生問題：\(outcome.message ?? "")"
-            case .local: "無法讀寫筆記：\(outcome.message ?? "")"
-            }
-        )
+        let reason = switch error {
+        case .offline: "連不上伺服器，恢復連線後會自動同步"
+        case .unauthorized: "金鑰不正確"
+        case .busy: "檔案正在變動，稍後會再試一次"
+        case .server: "伺服器發生問題：\(outcome.message ?? "")"
+        case .local: "無法讀寫筆記：\(outcome.message ?? "")"
+        }
+        state = .failed(reason)
         if error == .busy { schedule() }
     }
 }
