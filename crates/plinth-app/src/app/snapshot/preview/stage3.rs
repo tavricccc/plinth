@@ -169,6 +169,7 @@ fn yaml_properties_type_conversion_reorder_list_toggle_and_source_guard() {
     assert!(doc_text(&app).contains("tags:\n  - rust\n  - md"));
 
     // 源码模式：非法 YAML 阻止退出并保留用户草稿与 `source_error`。
+    app.toggle_property_panel();
     app.show_property_source(true, plinth_render::Rect::new(0.0, 0.0, 200.0, 80.0));
     settle(&mut app);
     let raw_idx = app

@@ -192,13 +192,17 @@ fn mark_referenced(
     }
 }
 
-/// 扫描 `scope_root`（以及工作区外的额外图片目录）中未被任何 Markdown 文档引用的本地图片，
-/// 优先使用 `open_docs` 中的内存最新内容，避免误删尚未保存的新增引用。
-pub(crate) fn scan_unused_images(
+/// 扫描 `scope_root` 内未被任何 Markdown 文档引用的本地图片，
+/// 优先使用 `open_docs` 中的内存最新内容（含未保存草稿），避免误删尚未保存的新增引用。
+///
+/// 安全保证：
+/// - 仅扫描位于 `scope_root` 目录内的图片，跳过扫描目录以外的附件目录，避免影响其他工作区。
+/// - 若存在无法完整读取的 Markdown 笔记，立即中止并返回该路径，避免漏检引用而误删图片。
+pub(crate) fn scan_unused_images_checked(
     scope_root: &Path,
-    open_docs: &[(PathBuf, String)],
+    open_docs: &[(Option<PathBuf>, String)],
     extra_image_dirs: &[PathBuf],
-) -> Vec<PathBuf> {
+) -> Result<Vec<PathBuf>, PathBuf> {
     let mut visited_dirs = HashSet::new();
     let scope_canon = canonical_or_lexical(scope_root);
     visited_dirs.insert(scope_canon.clone());
@@ -214,21 +218,30 @@ pub(crate) fn scan_unused_images(
     );
     for dir in extra_image_dirs {
         let dir_canon = canonical_or_lexical(dir);
-        if visited_dirs.insert(dir_canon) && plinth_backend::fs::is_dir(dir) {
+        // 仅允许扫描位于 scope_root 内部的附加目录，跳过外部目录以保护其他工作区图片。
+        if dir_canon.starts_with(&scope_canon)
+            && visited_dirs.insert(dir_canon)
+            && plinth_backend::fs::is_dir(dir)
+        {
             collect_dir(dir, false, &mut visited_dirs, &mut md_files, &mut images);
         }
     }
 
     let mut open_map: HashMap<PathBuf, &str> = HashMap::new();
+    let mut unsaved_docs: Vec<&str> = Vec::new();
     let mut seen_md = HashSet::new();
     for path in &md_files {
         seen_md.insert(canonical_or_lexical(path));
     }
-    for (path, text) in open_docs {
-        let key = canonical_or_lexical(path);
-        open_map.insert(key.clone(), text.as_str());
-        if is_markdown_file(path) && seen_md.insert(key) {
-            md_files.push(path.clone());
+    for (maybe_path, text) in open_docs {
+        if let Some(path) = maybe_path {
+            let key = canonical_or_lexical(path);
+            open_map.insert(key.clone(), text.as_str());
+            if is_markdown_file(path) && seen_md.insert(key) {
+                md_files.push(path.clone());
+            }
+        } else {
+            unsaved_docs.push(text.as_str());
         }
     }
 
@@ -237,7 +250,7 @@ pub(crate) fn scan_unused_images(
     let mut image_by_name: HashMap<String, Vec<PathBuf>> = HashMap::new();
     for img in images {
         let canon = canonical_or_lexical(&img);
-        if !seen_imgs.insert(canon.clone()) {
+        if !canon.starts_with(&scope_canon) || !seen_imgs.insert(canon.clone()) {
             continue;
         }
         if let Some(name) = img.file_name().and_then(|n| n.to_str()) {
@@ -257,7 +270,7 @@ pub(crate) fn scan_unused_images(
             *buf
         } else {
             let Ok(disk) = plinth_backend::fs::read_to_string(&md) else {
-                continue;
+                return Err(md);
             };
             owned = disk;
             &owned
@@ -273,6 +286,17 @@ pub(crate) fn scan_unused_images(
             );
         }
     }
+    for text in unsaved_docs {
+        for target in extract_doc_image_targets(text) {
+            mark_referenced(
+                &target,
+                scope_root,
+                &scope_canon,
+                &image_by_name,
+                &mut referenced,
+            );
+        }
+    }
 
     let mut unused: Vec<PathBuf> = unique_images
         .into_iter()
@@ -280,7 +304,21 @@ pub(crate) fn scan_unused_images(
         .map(|(_, path)| path)
         .collect();
     unused.sort();
-    unused
+    Ok(unused)
+}
+
+/// 兼容旧调用的未使用图片扫描入口（读取失败时返回空列表）。
+#[allow(dead_code)]
+pub(crate) fn scan_unused_images(
+    scope_root: &Path,
+    open_docs: &[(PathBuf, String)],
+    extra_image_dirs: &[PathBuf],
+) -> Vec<PathBuf> {
+    let wrapped: Vec<(Option<PathBuf>, String)> = open_docs
+        .iter()
+        .map(|(p, t)| (Some(p.clone()), t.clone()))
+        .collect();
+    scan_unused_images_checked(scope_root, &wrapped, extra_image_dirs).unwrap_or_default()
 }
 
 fn format_bytes(bytes: u64) -> String {
@@ -294,8 +332,10 @@ fn format_bytes(bytes: u64) -> String {
 }
 
 impl App {
-    /// 扫描工作区（或当前保存笔记所在目录）内未被任何 Markdown 文档引用的本地图片。
-    pub(crate) fn find_unused_images(&self) -> Option<(PathBuf, Vec<PathBuf>)> {
+    /// 扫描工作区（或当前保存笔记所在目录）内未被任何 Markdown 文档引用的本地图片（遇到不可读笔记时返回 `Err`）。
+    pub(crate) fn find_unused_images_checked(
+        &self,
+    ) -> Option<Result<(PathBuf, Vec<PathBuf>), PathBuf>> {
         let scope_root = self.editor.root().map(Path::to_path_buf).or_else(|| {
             self.editor
                 .active()
@@ -303,31 +343,47 @@ impl App {
                 .and_then(Path::parent)
                 .map(Path::to_path_buf)
         })?;
-        let open_docs: Vec<(PathBuf, String)> = self
+        let open_docs: Vec<(Option<PathBuf>, String)> = self
             .editor
             .documents
             .iter()
             .filter_map(|doc| {
-                let path = doc.path.clone()?;
                 let text = doc.text().rope()?.to_string();
-                Some((path, text))
+                Some((doc.path.clone(), text))
             })
             .collect();
         let mut extra = Vec::new();
         if let Some(folder) = self.markdown_image_folder() {
             extra.push(folder);
         }
-        Some((
-            scope_root.clone(),
-            scan_unused_images(&scope_root, &open_docs, &extra),
-        ))
+        Some(
+            scan_unused_images_checked(&scope_root, &open_docs, &extra)
+                .map(|unused| (scope_root, unused)),
+        )
+    }
+
+    /// 扫描工作区（或当前保存笔记所在目录）内未被任何 Markdown 文档引用的本地图片。
+    #[cfg(test)]
+    pub(crate) fn find_unused_images(&self) -> Option<(PathBuf, Vec<PathBuf>)> {
+        self.find_unused_images_checked()?.ok()
     }
 
     /// 扫描并预览未被引用的本地图片，确认后安全移入系统回收站/废纸篓。
     pub(in crate::app) fn clean_unused_images(&mut self) {
-        let Some((scope_root, unused)) = self.find_unused_images() else {
+        let Some(scan_result) = self.find_unused_images_checked() else {
             self.notify(NoticeKind::Warning, t!("workspace-unused-images-no-scope"));
             return;
+        };
+        let (scope_root, unused) = match scan_result {
+            Ok(pair) => pair,
+            Err(unreadable) => {
+                let name = display_name(&unreadable);
+                self.notify(
+                    NoticeKind::Warning,
+                    format!("Cannot clean unused images: failed to read {name}"),
+                );
+                return;
+            }
         };
         if unused.is_empty() {
             self.flash_done(t!("workspace-unused-images-none"));
@@ -366,5 +422,46 @@ impl App {
         self.show_confirm(&title, &detail, button, move |ok| {
             ok.then(|| UserEvent::Delete(unused.clone(), false))
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "plinth-unused-images-{name}-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn skips_attachments_outside_scope_and_protects_unsaved_note_refs() {
+        let root = temp_dir("scope");
+        let scope = root.join("ws-a");
+        let outside = root.join("ws-b");
+        std::fs::create_dir_all(&scope).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+
+        let used_in_unsaved = scope.join("draft-pic.png");
+        let unused_in_scope = scope.join("orphan.png");
+        let outside_img = outside.join("other-ws.png");
+        std::fs::write(&used_in_unsaved, b"png").unwrap();
+        std::fs::write(&unused_in_scope, b"png").unwrap();
+        std::fs::write(&outside_img, b"png").unwrap();
+
+        let open_docs = vec![(
+            None,
+            "See ![](draft-pic.png) in my unsaved draft".to_owned(),
+        )];
+        let found =
+            scan_unused_images_checked(&scope, &open_docs, std::slice::from_ref(&outside)).unwrap();
+
+        assert_eq!(found, vec![unused_in_scope]);
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

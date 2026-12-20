@@ -164,6 +164,65 @@ pub(crate) fn read_snapshot(entry: &HistorySnapshot) -> Option<String> {
     plinth_backend::fs::read_to_string(&entry.path).ok()
 }
 
+fn migrate_single_bucket(root: &Path, old_path: &Path, new_path: &Path) {
+    let old_bucket = path_bucket(old_path);
+    let new_bucket = path_bucket(new_path);
+    if old_bucket == new_bucket {
+        return;
+    }
+    let old_dir = root.join(old_bucket);
+    if !plinth_backend::fs::is_dir(&old_dir) {
+        return;
+    }
+    let new_dir = root.join(new_bucket);
+    if plinth_backend::fs::is_dir(&new_dir) {
+        let _ = plinth_backend::fs::remove_all(&new_dir);
+    }
+    if plinth_backend::fs::rename(&old_dir, &new_dir).is_err() {
+        let _ = plinth_backend::fs::create_dir_all(&new_dir);
+        for (_, snap) in collect_snap_files(&old_dir) {
+            if let Some(name) = snap.file_name() {
+                let _ = plinth_backend::fs::rename(&snap, new_dir.join(name));
+            }
+        }
+        let _ = plinth_backend::fs::remove_all(&old_dir);
+    }
+}
+
+fn collect_moved_files(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = plinth_backend::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if plinth_backend::fs::is_symlink(&path) {
+            continue;
+        }
+        if plinth_backend::fs::is_dir(&path) {
+            collect_moved_files(&path, out);
+        } else if plinth_backend::fs::is_file(&path) {
+            out.push(path);
+        }
+    }
+}
+
+/// 文件或目录重命名/移动后，将旧路径的本地版本历史快照迁移至新路径，
+/// 确保原路径新建同名笔记时不会继承旧笔记的历史记录。
+pub(crate) fn relocate_snapshots(root: &Path, from: &Path, to: &Path, dir_move: bool) {
+    if !dir_move {
+        migrate_single_bucket(root, from, to);
+        return;
+    }
+    let mut moved_files = Vec::new();
+    collect_moved_files(to, &mut moved_files);
+    for new_file in moved_files {
+        if let Ok(rel) = new_file.strip_prefix(to) {
+            let old_file = from.join(rel);
+            migrate_single_bucket(root, &old_file, &new_file);
+        }
+    }
+}
+
 fn history_rank(needle: &[char], entry: &HistorySnapshot) -> Option<u32> {
     [entry.time_label.as_str(), entry.preview.as_str()]
         .into_iter()
@@ -177,6 +236,17 @@ impl App {
             .local_history_root
             .clone()
             .or_else(plinth_config::files::local_history_dir)
+    }
+
+    /// 在文件或目录移动/重命名后，迁移对应的本地版本历史快照。
+    pub(in crate::app) fn relocate_local_history(&self, from: &Path, to: &Path, dir_move: bool) {
+        if cfg!(target_arch = "wasm32") && self.history.local_history_root.is_none() {
+            return;
+        }
+        let Some(root) = self.local_history_root() else {
+            return;
+        };
+        relocate_snapshots(&root, from, to, dir_move);
     }
 
     /// 在文档保存完成后，为其写入一条本地版本历史快照。
@@ -345,6 +415,25 @@ mod tests {
             read_snapshot(&list[0]).as_deref(),
             Some("revision-35\nsecond line")
         );
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn relocate_snapshots_follows_moved_note_and_clears_old_path() {
+        let root = temp_root("relocate");
+        let old_file = root.join("old.md");
+        let new_file = root.join("new.md");
+        std::fs::write(&old_file, "draft").unwrap();
+
+        assert!(record_snapshot(&root, &old_file, b"v1 content", 1_000));
+        std::fs::rename(&old_file, &new_file).unwrap();
+        relocate_snapshots(&root, &old_file, &new_file, false);
+
+        assert!(list_snapshots(&root, &old_file).is_empty());
+        let moved = list_snapshots(&root, &new_file);
+        assert_eq!(moved.len(), 1);
+        assert_eq!(read_snapshot(&moved[0]).as_deref(), Some("v1 content"));
 
         let _ = std::fs::remove_dir_all(&root);
     }

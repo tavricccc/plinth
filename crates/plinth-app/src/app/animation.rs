@@ -471,11 +471,12 @@ impl App {
     pub(crate) fn non_caret_animating(&self) -> bool {
         self.panels.sidebar.motion.is_some()
             || self.panels.tree.motion.is_some()
-            || (self
-                .hits
-                .cloud_badges
-                .iter()
-                .any(|(badge, status)| badge.w > 0.0 && badge.h > 0.0 && status.transferring())
+            || (self.window.focused
+                && self
+                    .hits
+                    .cloud_badges
+                    .iter()
+                    .any(|(badge, status)| badge.w > 0.0 && badge.h > 0.0 && status.transferring())
                 && self.animations_on())
             || self.library.animating()
             || (self.library_shown() && self.library.loading_visual() && self.animations_on())

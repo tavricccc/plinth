@@ -51,10 +51,6 @@ impl App {
     ///
     /// 单独打开着一组中的打开的目录时，先恢复这一组，再加入新的目录。
     pub(in crate::app) fn add_folder(&mut self, path: &Path) {
-        if self.writing_workspace() {
-            self.switch_folder(path);
-            return;
-        }
         if self.disk.solo {
             self.attach_group();
         }
@@ -355,11 +351,6 @@ impl App {
     pub(in crate::app) fn drop_folder(&mut self, path: &Path, into: Option<PathBuf>) {
         use plinth_config::FolderDrop;
 
-        if self.writing_workspace() && plinth_backend::fs::is_dir(path) {
-            // 写作窗口不支持附加目录：拖入的目录按「打开目录」的设置在此窗口或新窗口打开。
-            self.open_folder(path);
-            return;
-        }
         let addable = self.can_add_folder()
             && (self.editor.workspace.as_ref()).is_some_and(|ws| ws.can_add_folder(path));
         let choice = self.config.drop_folder.unwrap_or_default();

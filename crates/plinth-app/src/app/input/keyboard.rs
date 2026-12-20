@@ -274,8 +274,17 @@ impl App {
         location: KeyLocation,
     ) -> Option<Stroke> {
         let composing = !self.ime.preedit.is_empty() || !self.ime.field_preedit.is_empty();
-        if composing && *key == Key::Named(NamedKey::Process) {
-            return None;
+        if composing {
+            // 输入法组字期间，Process 键以及不带 Cmd/Ctrl/Alt 的字符/标点按键全部留给输入法处理，
+            // 避免中文输入法组字时按标点（如 `/`, `,`, `.`, `【`, `「`）误触发快捷键。
+            let has_shortcut_mod = self.pointer.modifiers.control_key()
+                || self.pointer.modifiers.super_key()
+                || self.pointer.modifiers.alt_key();
+            if *key == Key::Named(NamedKey::Process)
+                || (!has_shortcut_mod && matches!(key, Key::Character(_)))
+            {
+                return None;
+            }
         }
         Stroke::from_event(key, base, physical, location, self.pointer.modifiers)
     }

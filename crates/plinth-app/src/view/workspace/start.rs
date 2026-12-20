@@ -21,6 +21,8 @@ const RECENT_ROW: f32 = 38.0;
 const SECTION_TITLE: f32 = 24.0;
 /// 最近列表最多显示的目录数（个）。
 const MAX_SHOWN: usize = 8;
+/// 最近笔记列表最多显示的文件数（个）。
+const MAX_RECENT_NOTES: usize = 6;
 
 /// 应用主图标 SVG，启动页仅在首次绘制时按 128×128 栅格化并复用。
 const APP_ICON_SVG: &str = include_str!("../../../assets/icon.svg");
@@ -65,18 +67,24 @@ fn action_label(action: StartAction) -> &'static str {
     }
 }
 
-/// 绘制开始页，并登记各操作行和最近目录行的点击区域。
+/// 绘制开始页，并登记各操作行、最近笔记行和最近目录行的点击区域。
 pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>) {
     let editor = app.layout.editor;
+    let recent_notes = app.state.recent_files.len().min(MAX_RECENT_NOTES);
     let recent = app.state.recent.len().min(MAX_SHOWN);
 
     let actions_h = SECTION_TITLE + actions().len() as f32 * ACTION_ROW;
+    let notes_h = if recent_notes > 0 {
+        SECTION_GAP + SECTION_TITLE + recent_notes as f32 * RECENT_ROW
+    } else {
+        0.0
+    };
     let recent_h = if recent > 0 {
         SECTION_GAP + SECTION_TITLE + recent as f32 * RECENT_ROW
     } else {
         0.0
     };
-    let total = HEADER_H + HEADER_GAP + actions_h + recent_h;
+    let total = HEADER_H + HEADER_GAP + actions_h + notes_h + recent_h;
     let w = WIDTH.min(editor.w - 64.0).max(0.0);
     let x = (editor.x + (editor.w - w) / 2.0).round();
     let mut y = (editor.y + ((editor.h - total) / 2.0 - 16.0).max(20.0)).round();
@@ -85,6 +93,10 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>) {
     y += HEADER_H + HEADER_GAP;
 
     y = draw_actions(app, frame, x, y, w, editor);
+
+    if recent_notes > 0 {
+        y = draw_recent_notes(app, frame, x, y, w, recent_notes, editor);
+    }
 
     if recent > 0 {
         draw_recent(app, frame, x, y, w, recent, editor);
@@ -137,6 +149,83 @@ fn draw_actions(app: &mut App, frame: &mut Frame<'_>, x: f32, y: f32, w: f32, cl
         y += ACTION_ROW;
     }
 
+    y
+}
+
+fn draw_recent_notes(
+    app: &mut App,
+    frame: &mut Frame<'_>,
+    x: f32,
+    mut y: f32,
+    w: f32,
+    count: usize,
+    editor: Rect,
+) -> f32 {
+    let p = &app.palette;
+    y += SECTION_GAP;
+    y = section_title(
+        app,
+        frame,
+        t!("workspace-start-section-recent-notes"),
+        x,
+        y,
+        w,
+    );
+
+    let parents = crate::app::parents(&app.state.recent_files);
+    let bleed = 10.0_f32.min((x - editor.x - 4.0).max(0.0));
+    for index in 0..count {
+        let row = Rect::new(x - bleed, y, w + bleed * 2.0, RECENT_ROW);
+        let open = StartAction::RecentNote(index);
+        let forget = StartAction::ForgetNote(index);
+        let hovered = app.shell_hovered(row, editor);
+        if hovered {
+            frame.rect_clipped(row, p.hover, 8.0, editor);
+        }
+
+        let file = app.state.recent_files[index].clone();
+        let name = plinth_editor::display_name(&file);
+
+        let icon_color = if hovered { p.text } else { p.text_muted };
+        let icon_at = (x + 1.0, (y + (RECENT_ROW - 15.0) / 2.0).round());
+        icons::new_file(frame, icon_at, icon_color, editor);
+
+        let close = Rect::new(
+            x + w - BUTTON_SMALL,
+            y + (RECENT_ROW - BUTTON_SMALL) / 2.0,
+            BUTTON_SMALL,
+            BUTTON_SMALL,
+        );
+        let text_x = x + 24.0;
+        let room = (close.x - 10.0 - text_x).max(0.0);
+        let name = ellipsize(frame, &name, app.fonts.ui, room);
+        let end = ui_text(frame, app, text_x, row, &name, p.text, editor);
+
+        let room = close.x - 10.0 - (end + 14.0);
+        if let Some(parent) = parents.get(index).filter(|p| !p.text.is_empty())
+            && room > 40.0
+        {
+            let parent = fit_parent(frame, parent, app.fonts.ui_small, room);
+            let pw = frame.measure(FontKind::Ui, app.fonts.ui_small, &parent);
+            let px = (close.x - 10.0 - pw).max(end + 14.0);
+            ui_text_small(frame, app, px, row, &parent, p.text_dim, editor);
+        }
+
+        if hovered {
+            draw_cpui_close_button(
+                app,
+                frame,
+                close,
+                6.5,
+                editor,
+                app.shell_ui_input_in(editor),
+            );
+        }
+
+        app.hits.start.push((close, forget));
+        app.hits.start.push((row, open));
+        y += RECENT_ROW;
+    }
     y
 }
 
@@ -286,6 +375,9 @@ fn action_icon(app: &App, frame: &mut Frame<'_>, action: StartAction, row: Rect,
         StartAction::Open | StartAction::OpenFolder => {
             icons::folder(frame, (cx - 7.5, cy - 6.0), true, color, clip);
         }
-        StartAction::Recent(_) | StartAction::Forget(_) => {}
+        StartAction::Recent(_)
+        | StartAction::Forget(_)
+        | StartAction::RecentNote(_)
+        | StartAction::ForgetNote(_) => {}
     }
 }

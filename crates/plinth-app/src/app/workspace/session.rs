@@ -17,6 +17,10 @@ pub enum StartAction {
     Recent(usize),
     /// 从最近列表中移除一项（悬停时右端的 ✕），参数为列表下标（从 0 起）。
     Forget(usize),
+    /// 打开最近笔记列表中的文件，参数为 `state.recent_files` 下标（从 0 起）。
+    RecentNote(usize),
+    /// 从最近笔记列表中移除一项（悬停时右端的 ✕），参数为 `state.recent_files` 下标（从 0 起）。
+    ForgetNote(usize),
 }
 
 impl App {
@@ -677,6 +681,27 @@ impl App {
             StartAction::Forget(index) => {
                 if let Some(folder) = self.state.recent.get(index).cloned() {
                     self.update_state(|state| state.forget(&folder));
+                }
+            }
+            StartAction::RecentNote(index) => {
+                let Some(file) = self.state.recent_files.get(index).cloned() else {
+                    return;
+                };
+                if plinth_backend::fs::is_file(&file) {
+                    self.open_path(&file);
+                } else {
+                    self.update_state(|state| {
+                        state.recent_files.retain(|p| p != &file);
+                        state.recent_note_edits.retain(|p| p != &file);
+                    });
+                }
+            }
+            StartAction::ForgetNote(index) => {
+                if let Some(file) = self.state.recent_files.get(index).cloned() {
+                    self.update_state(|state| {
+                        state.recent_files.retain(|p| p != &file);
+                        state.recent_note_edits.retain(|p| p != &file);
+                    });
                 }
             }
         }

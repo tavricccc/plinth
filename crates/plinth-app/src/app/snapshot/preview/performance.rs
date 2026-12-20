@@ -310,6 +310,7 @@ fn markdown_scroll_blit_invalidates_on_mark_decorations_view_flags_and_property_
         app.pointer.mouse = (-10.0, -10.0);
         app.set_preview_mode(PreviewMode::Preview);
         app.wait_for_markdown();
+        app.toggle_property_panel();
         app.redraw();
         app.wait_for_markdown();
         app.redraw();
@@ -596,6 +597,7 @@ fn scrolling_across_markdown_images_retains_lru_pixels_and_keeps_scroll_blitting
         );
         app.set_preview_mode(PreviewMode::Preview);
         app.wait_for_markdown();
+        app.toggle_property_panel();
         app.redraw();
         app.wait_for_markdown();
         app.redraw();

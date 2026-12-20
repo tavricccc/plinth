@@ -23,6 +23,7 @@ pub enum DropZone {
     /// 文件树中的目录：文件复制进去。
     Tree(PathBuf),
     /// 我的文档：打开这个目录并切换工作区，不复制。
+    #[allow(dead_code)]
     NotebookSwitch,
     /// 将图片嵌入当前正在编辑的 Markdown 笔记中。
     EmbedImage,
@@ -84,7 +85,15 @@ impl App {
         }
         if self.writing_workspace() {
             if directory {
-                return DropZone::NotebookSwitch;
+                return DropZone::Open(None);
+            }
+            let pane_drop = self.pane_drop_at((x, y)).map(|(pane, edge)| PaneDrop {
+                pane: pane.id,
+                edge,
+            });
+            // 拖向编辑区四边时优先拆出分栏对比阅读，不触发图片嵌入或插入链接。
+            if pane_drop.is_some_and(|d| d.edge.is_some()) {
+                return DropZone::Open(pane_drop);
             }
             if self.can_embed_dropped_image() {
                 if image {
@@ -94,7 +103,7 @@ impl App {
                     return DropZone::InsertLink;
                 }
             }
-            return DropZone::Open(None);
+            return DropZone::Open(pane_drop);
         }
         let zone = self.drop_zone(x, y);
         if !directory

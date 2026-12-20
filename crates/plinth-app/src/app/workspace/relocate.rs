@@ -28,6 +28,7 @@ impl App {
         let to_canon = plinth_editor::canonical_path(to);
         let from_canon = plinth_editor::canonical_source(from, &to_canon);
 
+        self.relocate_local_history(&from_canon, &to_canon, dir_move);
         self.relocate_attribution(&root, &root_canon, from, &from_canon, to, &to_canon);
 
         let policy = self.auto_update_links_policy();

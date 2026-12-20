@@ -9,6 +9,8 @@ fn notebook_properties_panel_edits_one_field_and_saves_portable_yaml() {
     use plinth_preview::markdown::properties::path::ValueKind;
     let source = "---\nkind: 文章 # 原注释\nauthor:\n  - Dan Abramov\ntags:\n  - 技术\ncomplex: {a: 2} # 别动\n---\n\n正文 **保留**\n";
     let (mut app, dir) = live_doc("md-properties-form", source);
+    app.toggle_property_panel();
+    settle(&mut app);
 
     // Clicking any top-level property type icon opens the unified 6-type YAML menu
     // grouped under `Convert to` / `Reset to` plus `Insert above` / `Insert below`.
