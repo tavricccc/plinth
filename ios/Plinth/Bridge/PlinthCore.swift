@@ -21,8 +21,22 @@ enum PlinthCore {
         }
     }
 
-    static func parse(_ text: String) -> ParsedNote {
-        withBytes(text) { plinth_parse($0).decoded() } ?? ParsedNote()
+    static func blocks(_ text: String) -> [DocumentBlock] {
+        withBytes(text) { plinth_blocks($0).decoded() } ?? []
+    }
+
+    static func move(_ text: String, from: Int, to: Int, after: Bool) -> TextEdit? {
+        withBytes(text) { plinth_move_block($0, from, to, after).decoded() }
+    }
+
+    static func deleteBlock(_ text: String, at start: Int) -> TextEdit? {
+        withBytes(text) { plinth_delete_block($0, start).decoded() }
+    }
+
+    static func parse(_ text: String, images: [Span] = []) -> ParsedNote {
+        let decoder = JSONDecoder()
+        if !images.isEmpty { decoder.userInfo[ImagePositions.key] = ImagePositions(text, images) }
+        return withBytes(text) { plinth_parse($0).decoded(using: decoder) } ?? ParsedNote()
     }
 
     /// Plans `command`, or returns `nil` when the text view should do what it does by default.
@@ -131,6 +145,11 @@ enum Command: String {
     case toggleTask, lineBreak = "return", delete
 }
 
+struct DocumentBlock: Decodable {
+    let start, end, depth: Int
+    let list: Bool
+}
+
 struct TextEdit: Decodable {
     var start: Int
     var end: Int
@@ -224,7 +243,28 @@ struct Run: Decodable {
     var sub: Bool
     var math: Bool
     var link: String?
-    var image: String?
+    var image: ImageReference?
+}
+
+/// Associate repeated image URLs with their individual positions in document order.
+private final class ImagePositions {
+    static let key = CodingUserInfoKey(rawValue: "imagePositions")!
+    var positions: [String: [Span]]
+
+    init(_ text: String, _ images: [Span]) {
+        positions = Dictionary(grouping: images.reversed()) { (text as NSString).substring(with: $0.extra) }
+    }
+}
+
+struct ImageReference: Decodable {
+    let url: String
+    let span: Span?
+
+    init(from decoder: Decoder) throws {
+        url = try decoder.singleValueContainer().decode(String.self)
+        let positions = decoder.userInfo[ImagePositions.key] as? ImagePositions
+        span = positions?.positions[url]?.popLast()
+    }
 }
 
 struct SyncRequest {
@@ -287,10 +327,10 @@ private extension PlinthBuffer {
         take().map { String(decoding: $0, as: UTF8.self) }
     }
 
-    func decoded<T: Decodable>() -> T? {
+    func decoded<T: Decodable>(using decoder: JSONDecoder = JSONDecoder()) -> T? {
         take().flatMap { data in
             do {
-                return try JSONDecoder().decode(T.self, from: data)
+                return try decoder.decode(T.self, from: data)
             } catch {
                 assertionFailure("Core returned unexpected JSON: \(error)")
                 return nil

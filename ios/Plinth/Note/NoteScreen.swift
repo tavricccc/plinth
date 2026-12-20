@@ -11,6 +11,7 @@ struct NoteScreen: View {
     @Environment(\.openURL) private var openURL
 
     @State private var reading: ParsedNote?
+    @State private var arranging = false
     @State private var outline: ParsedNote?
     @State private var isRenaming = false
     @State private var isPickingPhotos = false
@@ -30,6 +31,10 @@ struct NoteScreen: View {
                     note: reading, folder: Vault.url(Vault.folder(of: document.path)),
                     target: $target, toggle: toggleTask
                 )
+                .environment(\.removePicture, { span in
+                    editor.removeImage(span)
+                    self.reading = readingNote
+                })
             }
         }
         .background(theme.editorBg.color.ignoresSafeArea())
@@ -57,6 +62,11 @@ struct NoteScreen: View {
             }
         }
         .environment(\.openURL, OpenURLAction { follow($0.absoluteString); return .handled })
+        .sheet(isPresented: $arranging, onDismiss: {
+            if reading != nil { reading = readingNote }
+        }) {
+            BlockOrganizer(document: document)
+        }
         .sheet(item: $outline) { note in
             OutlineView(note: note) { heading in
                 outline = nil
@@ -70,7 +80,7 @@ struct NoteScreen: View {
             isPresented: $isPickingPhotos, selection: $photos, maxSelectionCount: 10, matching: .images)
         .onChange(of: photos) { insertPhotos() }
         .onChange(of: document.revision) {
-            if reading != nil { reading = PlinthCore.parse(editor.text) }
+            if reading != nil { reading = readingNote }
         }
         .onAppear {
             editor.onOpenLink = { follow($0) }
@@ -86,6 +96,10 @@ struct NoteScreen: View {
     }
 
     @ViewBuilder private var menu: some View {
+        Button("排列區塊", systemImage: "arrow.up.arrow.down") {
+            editor.textView.endEditing(true)
+            arranging = true
+        }
         Button("大綱", systemImage: "list.bullet.indent") { outline = PlinthCore.parse(editor.text) }
         if reading == nil {
             Button("在筆記中尋找", systemImage: "magnifyingglass") {
@@ -106,10 +120,14 @@ struct NoteScreen: View {
         return !document.isLocal
     }
 
+    private var readingNote: ParsedNote {
+        PlinthCore.parse(editor.text, images: editor.spans.filter { $0.kind == .image })
+    }
+
     private func toggleReading() {
         if reading == nil {
             editor.textView.resignFirstResponder()
-            reading = PlinthCore.parse(editor.text)
+            reading = readingNote
         } else {
             reading = nil
         }
@@ -117,7 +135,7 @@ struct NoteScreen: View {
 
     private func toggleTask(at location: Int) {
         editor.perform(.toggleTask, at: NSRange(location: location, length: 0))
-        reading = PlinthCore.parse(editor.text)
+        reading = readingNote
     }
 
     private func follow(_ link: String) {

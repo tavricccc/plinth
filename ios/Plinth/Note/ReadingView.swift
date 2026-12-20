@@ -53,6 +53,15 @@ struct ReadingView: View {
 private struct NoteFolderKey: EnvironmentKey { static let defaultValue = Vault.root }
 private struct ToggleTaskKey: EnvironmentKey { static let defaultValue: (Int) -> Void = { _ in } }
 
+private struct RemovePictureKey: EnvironmentKey { static let defaultValue: (Span) -> Void = { _ in } }
+
+extension EnvironmentValues {
+    var removePicture: (Span) -> Void {
+        get { self[RemovePictureKey.self] }
+        set { self[RemovePictureKey.self] = newValue }
+    }
+}
+
 private extension EnvironmentValues {
     var noteFolder: URL {
         get { self[NoteFolderKey.self] }
@@ -225,7 +234,7 @@ private struct RunsView: View {
 
     private enum Piece {
         case text(AttributedString)
-        case picture(url: String, label: String)
+        case picture(url: ImageReference, label: String)
     }
 
     var body: some View {
@@ -239,7 +248,7 @@ private struct RunsView: View {
                         .textSelection(.enabled)
                         .tint(theme.accent.color)
                 case .picture(let url, let label):
-                    PictureView(link: url, folder: folder, label: label)
+                    PictureView(reference: url, folder: folder, label: label)
                 }
             }
         }
@@ -288,7 +297,9 @@ private struct RunsView: View {
 }
 
 private struct PictureView: View {
-    let link: String
+    let reference: ImageReference
+    private var link: String { reference.url }
+    @Environment(\.removePicture) private var removePicture
     let folder: URL
     let label: String
     @State private var image: UIImage?
@@ -310,7 +321,19 @@ private struct PictureView: View {
             }
         }
         .accessibilityLabel(label.isEmpty ? "圖片" : label)
-        .task(id: link) { await load() }
+        .contextMenu {
+            if let image {
+                Button("拷貝圖片", systemImage: "doc.on.doc") { UIPasteboard.general.image = image }
+            }
+            if let span = reference.span {
+                Button("刪除圖片", systemImage: "trash", role: .destructive) { removePicture(span) }
+            }
+        }
+        .task(id: link) {
+            image = nil
+            isMissing = false
+            await load()
+        }
     }
 
     private func load() async {

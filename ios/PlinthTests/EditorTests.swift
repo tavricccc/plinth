@@ -51,6 +51,35 @@ final class EditorTests: XCTestCase {
         if text.isEmpty { view.deleteBackward() } else { view.insertText(text) }
     }
 
+    func testPictureDeletionAndUndo() {
+        let text = "甲🐈\n\n![圖](a.png)\n\n乙"
+        let editor = editor(text, caret: (text as NSString).range(of: ")").location + 1)
+        replaceSelection(in: editor, with: "")
+        XCTAssertEqual(editor.text, "甲🐈\n\n乙")
+        editor.textView.undoManager?.undo()
+        XCTAssertEqual(editor.text, text)
+    }
+
+    func testRepeatedPictures() throws {
+        let text = "甲![](a.png)乙![](a.png)丙"
+        let editor = editor(text)
+        let note = PlinthCore.parse(text, images: editor.spans.filter { $0.kind == .image })
+        guard case .paragraph(let runs) = note.blocks.first else { return XCTFail() }
+        editor.removeImage(try XCTUnwrap(runs.compactMap { $0.image?.span }.last))
+        XCTAssertEqual(editor.text, "甲![](a.png)乙丙")
+    }
+
+    func testBlockMove() throws {
+        let editor = editor("甲🐈\n\n乙\n")
+        let blocks = PlinthCore.blocks(editor.text)
+        XCTAssertEqual(blocks.count, 2)
+        let last = try XCTUnwrap(blocks.last)
+        editor.apply(try XCTUnwrap(PlinthCore.move(editor.text, from: last.start, to: 0, after: false)))
+        XCTAssertEqual(editor.text, "乙\n\n甲🐈\n")
+        XCTAssertEqual(UIFont.document(17).fontName, "SweiInter-Regular")
+        XCTAssertEqual(UIFont.document(17, bold: true).fontName, "SweiInter-Bold")
+    }
+
     func testMarksAreHiddenUntilTheCaretTouchesThem() {
         let editor = editor("# 標題\n\n這是**粗體**字\n")
         XCTAssertEqual(visible(editor), "標題\n\n這是粗體字\n")

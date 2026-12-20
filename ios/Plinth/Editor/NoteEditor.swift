@@ -45,6 +45,7 @@ final class NoteEditor: NSObject {
         super.init()
         textView.editor = self
         textView.delegate = self
+        textView.addInteraction(UIContextMenuInteraction(delegate: self))
         layout.delegate = self
         storage.delegate = self
         layout.pictures.onLoad = { [weak self] in
@@ -152,6 +153,23 @@ final class NoteEditor: NSObject {
         let caret = NSRange(location: end + insertion.utf16.count, length: 0)
         textView.selectedRange = caret
         textView.scrollRangeToVisible(caret)
+    }
+
+    func apply(_ edit: TextEdit) {
+        replace(NSRange(location: edit.start, length: edit.end - edit.start), with: edit.text)
+        textView.selectedRange = NSRange(location: edit.selectStart, length: edit.selectEnd - edit.selectStart)
+    }
+
+    func removeImage(_ span: Span) {
+        guard span.kind == .image, spans.contains(span) else { return }
+        if PlinthCore.blocks(text).contains(where: { $0.start == span.start && $0.end == span.end }),
+            let edit = PlinthCore.deleteBlock(text, at: span.start)
+        {
+            apply(edit)
+        } else {
+            replace(span.range, with: "")
+            textView.selectedRange = NSRange(location: span.start, length: 0)
+        }
     }
 
     private func replace(_ range: NSRange, with new: String) {
@@ -387,6 +405,12 @@ extension NoteEditor: UITextViewDelegate {
         guard textView.markedTextRange == nil else { return true }
         if new == "\n" { return !perform(.lineBreak) }
         let isBackspace = new.isEmpty && selection.length == 0 && NSMaxRange(range) == selection.location
+        if isBackspace, let picture = spans.first(where: {
+            $0.kind == .image && $0.start < selection.location && selection.location <= $0.end
+        }) {
+            removeImage(picture)
+            return false
+        }
         return !(isBackspace && perform(.delete))
     }
 
@@ -486,4 +510,35 @@ extension NoteEditor: NSLayoutManagerDelegate {
 
 private extension NSRange {
     mutating func formUnion(_ other: NSRange) { self = NSUnionRange(self, other) }
+}
+
+extension NoteEditor: UIContextMenuInteractionDelegate {
+    func contextMenuInteraction(
+        _ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint
+    ) -> UIContextMenuConfiguration? {
+        let inset = textView.textContainerInset
+        let point = CGPoint(x: location.x - inset.left, y: location.y - inset.top)
+        guard storage.length > 0 else { return nil }
+        let glyph = layout.glyphIndex(for: point, in: textView.textContainer)
+        guard glyph < layout.numberOfGlyphs else { return nil }
+        let offset = layout.characterIndexForGlyph(at: glyph)
+        guard let line = storage.attribute(.line, at: offset, effectiveRange: nil) as? LineStyle,
+            let picture = line.picture,
+            let span = spans.first(where: { $0.kind == .image && $0.start <= offset && offset <= $0.end })
+        else { return nil }
+        let rect = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+        let origin = CGPoint(x: rect.minX + line.indent, y: rect.maxY - line.after + 6)
+        guard CGRect(origin: origin, size: picture.size).contains(point) else { return nil }
+        let snapshot = text
+        return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
+            let copy = UIAction(title: "拷貝圖片", image: UIImage(systemName: "doc.on.doc")) { _ in
+                if let image = UIImage(contentsOfFile: picture.url.path) { UIPasteboard.general.image = image }
+            }
+            let remove = UIAction(title: "刪除圖片", image: UIImage(systemName: "trash"),
+                                  attributes: .destructive) { [weak self] _ in
+                if self?.text == snapshot { self?.removeImage(span) }
+            }
+            return UIMenu(children: [copy, remove])
+        }
+    }
 }

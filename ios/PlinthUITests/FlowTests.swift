@@ -23,7 +23,7 @@ final class FlowTests: XCTestCase {
     private func settle() { Thread.sleep(forTimeInterval: 0.8) }
 
     private func openNote(_ name: String) {
-        app.staticTexts[name].firstMatch.tap()
+        app.buttons[name].firstMatch.tap()
         XCTAssertTrue(app.textViews["editor"].waitForExistence(timeout: 5))
         settle()
     }
@@ -35,7 +35,7 @@ final class FlowTests: XCTestCase {
 
     func testReadingAndWriting() {
         launch()
-        XCTAssertTrue(app.staticTexts["格式總覽"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["格式總覽"].waitForExistence(timeout: 20))
         settle()
         capture("01-list")
 
@@ -54,6 +54,12 @@ final class FlowTests: XCTestCase {
         app.buttons["更多"].firstMatch.tap()
         settle()
         capture("06-menu")
+        app.buttons["排列區塊"].tap()
+        settle()
+        capture("06-blocks")
+        app.buttons["完成"].tap()
+        settle()
+        app.buttons["更多"].firstMatch.tap()
         app.buttons["大綱"].tap()
         settle()
         capture("07-outline")
@@ -74,17 +80,18 @@ final class FlowTests: XCTestCase {
         settle()
         capture("10-written")
         back()
-        XCTAssertTrue(app.staticTexts["Night rain"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Night rain"].waitForExistence(timeout: 5))
 
-        app.staticTexts["會議記錄"].firstMatch.swipeLeft()
+        app.buttons["會議記錄"].firstMatch.press(forDuration: 1)
         settle()
-        capture("11-swipe")
+        settle()
+        capture("11-actions")
         app.buttons["刪除"].firstMatch.tap()
         XCTAssertTrue(app.buttons["復原"].waitForExistence(timeout: 3))
         settle()
         capture("12-deleted")
         app.buttons["復原"].tap()
-        XCTAssertTrue(app.staticTexts["會議記錄"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["會議記錄"].waitForExistence(timeout: 5))
 
         app.swipeDown()
         let search = app.searchFields.firstMatch
@@ -96,8 +103,8 @@ final class FlowTests: XCTestCase {
     }
 
     func testSettingsInTheDark() {
-        launch("--theme", "study")
-        XCTAssertTrue(app.staticTexts["格式總覽"].waitForExistence(timeout: 20))
+        launch("--theme", "night")
+        XCTAssertTrue(app.buttons["格式總覽"].waitForExistence(timeout: 20))
         capture("20-list-dark")
         openNote("格式總覽")
         app.textViews["editor"].coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.17)).tap()
@@ -109,9 +116,9 @@ final class FlowTests: XCTestCase {
         app.buttons["設定"].tap()
         settle()
         capture("22-settings-dark")
-        app.buttons["羅盤"].tap()
+        app.buttons["theme-day"].tap()
         settle()
-        capture("23-settings-compass")
+        capture("23-settings-day")
         app.buttons["完成"].tap()
         app.buttons["更多"].firstMatch.tap()
         app.buttons["最近刪除"].tap()
@@ -121,7 +128,7 @@ final class FlowTests: XCTestCase {
 
     func testFilesOutsideOfTheLibrary() {
         launch()
-        XCTAssertTrue(app.staticTexts["採訪逐字稿"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["採訪逐字稿"].waitForExistence(timeout: 20))
         app.buttons["更多"].firstMatch.tap()
         settle()
         capture("50-library-menu")
@@ -138,7 +145,7 @@ final class FlowTests: XCTestCase {
         XCTAssertFalse(app.buttons["匯入"].exists)
         back()
         XCTAssertFalse(app.staticTexts["未同步的檔案"].exists)
-        XCTAssertTrue(app.staticTexts["採訪逐字稿"].exists)
+        XCTAssertTrue(app.buttons["採訪逐字稿"].exists)
         capture("53-imported")
     }
 
@@ -169,7 +176,7 @@ final class FlowTests: XCTestCase {
         _ = try await agent("create_note", ["path": "來自代理", "content": "# 來自代理\n\n哈囉\n"])
 
         launch()
-        XCTAssertTrue(app.staticTexts["格式總覽"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["格式總覽"].waitForExistence(timeout: 20))
         app.buttons["更多"].firstMatch.tap()
         app.buttons["設定"].tap()
         app.textFields["伺服器"].tap()
@@ -181,7 +188,7 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(done.waitForExistence(timeout: 30))
         capture("40-synced")
         app.buttons["完成"].tap()
-        XCTAssertTrue(app.staticTexts["來自代理"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["來自代理"].waitForExistence(timeout: 10))
         capture("41-from-agent")
         let found = try await agent("search_notes", ["query": "黑貓踩過去"])
         XCTAssertTrue(found.contains("第三章 雨夜"), found)
