@@ -93,6 +93,9 @@ pub struct Backup {
     body: u64,
     /// 写备份时磁盘文件的修改时间。
     pub mtime: Option<Stamp>,
+    /// 写备份时磁盘文件内容的 SHA-256 摘要（十六进制），用于在大小与修改时间均未变化时
+    /// 仍能识别外部修改。
+    pub disk_hash: Option<String>,
     /// 备份时的选区，恢复后光标回到原处。
     pub selection: Selection,
     /// 备份时的标签序号（从 0 起）；备份头中缺失时为 `usize::MAX`。
@@ -258,6 +261,9 @@ impl Backups {
                 Json::Number(f64::from(stamp.nanos)),
             ];
             fields.push(("mtime".to_owned(), Json::Array(mtime)));
+        }
+        if let Some(hash) = doc.disk_hash() {
+            fields.push(("diskHash".to_owned(), Json::String(hash.to_owned())));
         }
         if doc.in_conflict() {
             fields.push(("conflict".to_owned(), Json::Bool(true)));
@@ -453,9 +459,13 @@ impl Editor {
 
         if let Some(index) = index {
             let doc = &mut self.documents[index];
-            if let Some(conflict) =
-                doc.restore_unsaved(&text, backup.mtime, backup.selection, backup.conflict)
-            {
+            if let Some(conflict) = doc.restore_unsaved_with_hash(
+                &text,
+                backup.mtime,
+                backup.disk_hash.as_deref(),
+                backup.selection,
+                backup.conflict,
+            ) {
                 restore_format(doc, backup);
                 return Some((index, conflict));
             }
@@ -526,6 +536,11 @@ fn read_header(file: &Path) -> Option<Backup> {
         untitled_markdown: header.get("untitledMarkdown").and_then(Json::as_bool) == Some(true),
         body: first.len() as u64,
         mtime,
+        disk_hash: header
+            .get("diskHash")
+            .and_then(Json::as_str)
+            .filter(|h| crate::document::disk::hash::is_valid_hex(h))
+            .map(str::to_ascii_lowercase),
         selection: Selection::new(count("anchor")?, count("head")?),
         tab: count("tab").unwrap_or(usize::MAX),
         conflict: header

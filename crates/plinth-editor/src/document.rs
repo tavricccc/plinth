@@ -242,6 +242,8 @@ pub enum Unsupported {
     DocxXml,
     /// EPUB 电子书：与 [`Unsupported::Docx`] 相同，显示转换成 Markdown 后排版的阅读视图。
     Epub,
+    /// 静态 HTML 文档：与 [`Unsupported::Docx`] 相同，剥离脚本后转换成 Markdown 排版的离线阅读视图。
+    Html,
     /// PDF（只在能预览 PDF 的平台上，见 `plinth_preview::pdf::supported`）：
     /// 编辑区逐页显示，由界面读取和渲染。
     Pdf,
@@ -254,11 +256,11 @@ pub enum Unsupported {
 }
 
 impl Unsupported {
-    /// 是否显示转换成 Markdown 后排版的阅读视图（docx、DocxXML、EPUB）。
+    /// 是否显示转换成 Markdown 后排版的阅读视图（docx、DocxXML、EPUB、静态 HTML）。
     pub fn reads_as_markdown(&self) -> bool {
         matches!(
             self,
-            Unsupported::Docx | Unsupported::DocxXml | Unsupported::Epub
+            Unsupported::Docx | Unsupported::DocxXml | Unsupported::Epub | Unsupported::Html
         )
     }
 }
@@ -285,6 +287,7 @@ impl std::fmt::Display for Unsupported {
             Unsupported::Docx => f.write_str(t!("editor-unsupported-docx")),
             Unsupported::DocxXml => f.write_str(t!("editor-unsupported-docxml")),
             Unsupported::Epub => f.write_str(t!("editor-unsupported-epub")),
+            Unsupported::Html => f.write_str("HTML"),
             Unsupported::Pdf => f.write_str(t!("editor-unsupported-pdf")),
             Unsupported::Binary(size) => {
                 f.write_str(&t!("editor-unsupported-binary", size = size_text(*size)))
@@ -591,6 +594,9 @@ pub struct Document {
     disk_mtime: Option<Stamp>,
     /// 最近一次读写时磁盘文件的大小（字节，含 BOM），用于判断文件是否只在末尾追加了内容。
     disk_len: u64,
+    /// 最近一次读写时磁盘文件内容的 SHA-256 摘要（十六进制），用于在大小与修改时间都未变化时
+    /// 仍然发现外部修改。
+    disk_hash: Option<String>,
     /// 最近一次读取或保存时本机持有的磁盘基线正文（用于无损三方自动合并）。
     disk_base: Option<String>,
     /// 磁盘文件已被其他程序修改，而文档也有未保存的修改：任何一边的内容都不能被静默覆盖。
@@ -622,6 +628,8 @@ struct Loaded {
     mtime: Option<Stamp>,
     /// 读取时文件的大小（字节）。
     len: u64,
+    /// 读取时磁盘文件内容的 SHA-256 摘要（大文件为 `None`）。
+    hash: Option<String>,
 }
 
 impl Document {
@@ -692,6 +700,7 @@ impl Document {
             text,
             disk_mtime: None,
             disk_len: 0,
+            disk_hash: None,
             disk_base: None,
             conflict: false,
             disk_deleted: false,
@@ -1187,6 +1196,11 @@ impl Document {
         self.disk_mtime
     }
 
+    /// 最近一次读写时磁盘文件内容的 SHA-256 摘要（十六进制）；大文件或未保存文件为 `None`。
+    pub fn disk_hash(&self) -> Option<&str> {
+        self.disk_hash.as_deref()
+    }
+
     /// 恢复备份中上次未保存的内容，返回备份写入后磁盘文件是否被外部修改；无法恢复时返回 `None`。
     ///
     /// 调用前文档应已按磁盘上当前的内容打开。恢复时把内容替换为 `text`，记为一次修改，⌘Z 可回到
@@ -1197,6 +1211,19 @@ impl Document {
         &mut self,
         text: &str,
         mtime: Option<Stamp>,
+        selection: Selection,
+        conflict: bool,
+    ) -> Option<bool> {
+        self.restore_unsaved_with_hash(text, mtime, None, selection, conflict)
+    }
+
+    /// 同 [`Document::restore_unsaved`]，额外比对备份时记录的磁盘内容哈希 `disk_hash`，
+    /// 即使外部修改保持了相同的字节数与修改时间也能识别冲突。
+    pub(crate) fn restore_unsaved_with_hash(
+        &mut self,
+        text: &str,
+        mtime: Option<Stamp>,
+        disk_hash: Option<&str>,
         selection: Selection,
         conflict: bool,
     ) -> Option<bool> {
@@ -1215,7 +1242,12 @@ impl Document {
         }
         self.selection = selection.clamped(self.text.end_pos());
 
-        let changed = conflict || (self.disk_mtime.is_some() && mtime != self.disk_mtime);
+        let mtime_changed = self.disk_mtime.is_some() && mtime != self.disk_mtime;
+        let hash_changed = match (disk_hash, self.disk_hash.as_deref()) {
+            (Some(saved), Some(current)) => saved != current,
+            _ => false,
+        };
+        let changed = conflict || mtime_changed || hash_changed;
         if changed && self.is_dirty() {
             self.conflict = true;
         }

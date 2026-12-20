@@ -56,10 +56,14 @@ impl HandedSave {
     pub fn finish(self, result: io::Result<()>) -> Saved {
         let result = result.and_then(|()| {
             let metadata = plinth_backend::fs::metadata(&self.target)?;
+            let hash = (metadata.len <= LARGE_FILE)
+                .then(|| super::hash::hash_file(&self.target).ok())
+                .flatten();
             Ok(Written {
                 fresh: None,
                 mtime: metadata.modified,
                 len: metadata.len,
+                hash,
             })
         });
         Saved {
@@ -78,6 +82,7 @@ struct Written {
     fresh: Option<LargeText>,
     mtime: Option<Stamp>,
     len: u64,
+    hash: Option<String>,
 }
 
 impl SaveJob {
@@ -97,6 +102,7 @@ impl SaveJob {
                         .flatten(),
                     mtime: written.modified,
                     len: written.len,
+                    hash: None,
                 }
             });
         let changed = if result.is_err() {
@@ -222,6 +228,7 @@ impl Document {
         }
         self.disk_mtime = written.mtime;
         self.disk_len = written.len;
+        self.disk_hash = written.hash;
         self.conflict = false;
         self.disk_deleted = false;
         Ok(())

@@ -742,3 +742,220 @@ fn workspace_lock_times_out_instead_of_hanging_forever() {
     drop(held);
     let _ = std::fs::remove_dir_all(&ws);
 }
+
+#[test]
+fn workspace_outline_search_and_props_end_to_end() {
+    let ws = temp_dir("outline-search-props");
+    let locks = ws.join("_locks");
+    std::fs::create_dir_all(ws.join("docs")).unwrap();
+    std::fs::create_dir_all(ws.join("ignored")).unwrap();
+    std::fs::create_dir_all(ws.join(".git")).unwrap();
+    std::fs::write(ws.join(".gitignore"), "ignored/\n").unwrap();
+
+    std::fs::write(
+        ws.join("docs/alpha.md"),
+        "---\ntitle: Alpha Note\ntags: [rust, cli]\n---\n\n# Alpha\n\n## Details\nPlinth search target here.\n",
+    )
+    .unwrap();
+    std::fs::write(ws.join("beta.md"), "# Beta\n\nAnother SEARCH hit.\n").unwrap();
+    std::fs::write(
+        ws.join("ignored/skip.md"),
+        "# Ignored\n\nsearch should skip this.\n",
+    )
+    .unwrap();
+
+    // 1. Workspace-wide outline (--json)
+    let out = run_cli(&ws, &locks, &["--json", "outline"], None, &[]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let json = Json::parse(&String::from_utf8(out.stdout).unwrap()).unwrap();
+    let files = json
+        .as_object()
+        .unwrap()
+        .get("files")
+        .unwrap()
+        .as_array()
+        .unwrap();
+    assert_eq!(files.len(), 2);
+    assert_eq!(
+        files[0]
+            .as_object()
+            .unwrap()
+            .get("file")
+            .unwrap()
+            .as_str()
+            .unwrap(),
+        "beta.md"
+    );
+    assert_eq!(
+        files[1]
+            .as_object()
+            .unwrap()
+            .get("file")
+            .unwrap()
+            .as_str()
+            .unwrap(),
+        "docs/alpha.md"
+    );
+
+    // Subdirectory outline
+    let sub = run_cli(&ws, &locks, &["--json", "outline", "docs"], None, &[]);
+    assert!(sub.status.success());
+    let sub_json = Json::parse(&String::from_utf8(sub.stdout).unwrap()).unwrap();
+    let sub_files = sub_json
+        .as_object()
+        .unwrap()
+        .get("files")
+        .unwrap()
+        .as_array()
+        .unwrap();
+    assert_eq!(sub_files.len(), 1);
+
+    // 2. Full-text search (--json, case-insensitive, regex, ignoring .gitignore)
+    let searched = run_cli(&ws, &locks, &["--json", "search", "search"], None, &[]);
+    assert!(searched.status.success());
+    let sjson = Json::parse(&String::from_utf8(searched.stdout).unwrap()).unwrap();
+    let sobj = sjson.as_object().unwrap();
+    assert_eq!(sobj.get("totalMatches").unwrap().as_number(), Some(2.0));
+    assert_eq!(sobj.get("filesMatched").unwrap().as_number(), Some(2.0));
+
+    let searched_cs = run_cli(
+        &ws,
+        &locks,
+        &["--json", "search", "SEARCH", "--case-sensitive"],
+        None,
+        &[],
+    );
+    assert!(searched_cs.status.success());
+    let cs_json = Json::parse(&String::from_utf8(searched_cs.stdout).unwrap()).unwrap();
+    assert_eq!(
+        cs_json
+            .as_object()
+            .unwrap()
+            .get("totalMatches")
+            .unwrap()
+            .as_number(),
+        Some(1.0)
+    );
+
+    // 3. Props list / get / set (--dry-run + real + --expect-rev) / remove
+    let listed = run_cli(
+        &ws,
+        &locks,
+        &["--json", "props", "list", "docs/alpha.md"],
+        None,
+        &[],
+    );
+    assert!(listed.status.success());
+    let ljson = Json::parse(&String::from_utf8(listed.stdout).unwrap()).unwrap();
+    let props_obj = ljson
+        .as_object()
+        .unwrap()
+        .get("properties")
+        .unwrap()
+        .as_object()
+        .unwrap();
+    assert_eq!(props_obj.get("title").unwrap().as_str(), Some("Alpha Note"));
+
+    let got = run_cli(
+        &ws,
+        &locks,
+        &["properties", "get", "docs/alpha.md", "title"],
+        None,
+        &[],
+    );
+    assert!(got.status.success());
+    assert_eq!(String::from_utf8(got.stdout).unwrap().trim(), "Alpha Note");
+
+    // Dry-run set must not modify the file on disk.
+    let dry = run_cli(
+        &ws,
+        &locks,
+        &[
+            "--json",
+            "props",
+            "set",
+            "beta.md",
+            "status",
+            "draft",
+            "--dry-run",
+        ],
+        None,
+        &[],
+    );
+    assert!(dry.status.success());
+    assert!(
+        !std::fs::read_to_string(ws.join("beta.md"))
+            .unwrap()
+            .contains("status:")
+    );
+
+    // Real set creates frontmatter on beta.md.
+    let set = run_cli(
+        &ws,
+        &locks,
+        &["--json", "props", "set", "beta.md", "status", "draft"],
+        None,
+        &[],
+    );
+    assert!(set.status.success());
+    let set_json = Json::parse(&String::from_utf8(set.stdout).unwrap()).unwrap();
+    let rev = set_json
+        .as_object()
+        .unwrap()
+        .get("rev")
+        .unwrap()
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // Wrong --expect-rev fails with conflict exit code 4.
+    let bad_rev = run_cli(
+        &ws,
+        &locks,
+        &[
+            "props",
+            "set",
+            "beta.md",
+            "status",
+            "published",
+            "--expect-rev",
+            "deadbeef",
+        ],
+        None,
+        &[],
+    );
+    assert_eq!(bad_rev.status.code(), Some(4));
+
+    // Remove with matching --expect-rev removes the property and cleans empty frontmatter.
+    let removed = run_cli(
+        &ws,
+        &locks,
+        &[
+            "--json",
+            "props",
+            "remove",
+            "beta.md",
+            "status",
+            "--expect-rev",
+            &rev,
+        ],
+        None,
+        &[],
+    );
+    assert!(removed.status.success());
+    let rjson = Json::parse(&String::from_utf8(removed.stdout).unwrap()).unwrap();
+    assert_eq!(
+        rjson.as_object().unwrap().get("removed").unwrap().as_bool(),
+        Some(true)
+    );
+    assert_eq!(
+        std::fs::read_to_string(ws.join("beta.md")).unwrap(),
+        "# Beta\n\nAnother SEARCH hit.\n"
+    );
+
+    let _ = std::fs::remove_dir_all(&ws);
+}

@@ -16,6 +16,7 @@ path = "src/main.rs"
 plinth-theme.workspace = true
 serde_json.workspace = true
 ignore.workspace = true
+regex.workspace = true
 plinth-config.workspace = true
 plinth-core.workspace = true
 plinth-preview.workspace = true

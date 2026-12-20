@@ -13,6 +13,8 @@ use plinth_core::diff::line_hunks;
 use crate::disk::preserve_document_format;
 use crate::identity::{ExplicitIdentity, HookPayload, resolve_identity};
 use crate::outline::extract_headings;
+use crate::props::{parse_frontmatter, remove_property, set_property, validate_key};
+use crate::search::{SearchOptions, search_workspace};
 use crate::workspace_fs::{
     read_optional_regular_utf8, read_regular_utf8, resolve_workspace_dir, resolve_workspace_file,
     write_confined_bytes,
@@ -166,6 +168,8 @@ pub fn run(args: &[String]) -> Result<String> {
         "init" => cmd_init(&opts, tail),
         "ls" => cmd_ls(&opts, tail),
         "outline" => cmd_outline(&opts, tail),
+        "search" => cmd_search(&opts, tail),
+        "props" | "properties" => cmd_props(&opts, tail),
         "read" => cmd_read(&opts, tail),
         "write" => cmd_write(&opts, tail),
         "attr" => cmd_attr(&opts, tail),
@@ -272,49 +276,445 @@ fn cmd_ls(opts: &GlobalOpts, args: &[String]) -> Result<String> {
 }
 
 fn cmd_outline(opts: &GlobalOpts, args: &[String]) -> Result<String> {
-    if args.len() != 1 {
-        return Err(CliError::usage("用法：plinth-cli outline <FILE>"));
+    let mut target: Option<String> = None;
+    for arg in args {
+        match arg.as_str() {
+            "--all" => {}
+            s if s.starts_with('-') => {
+                return Err(CliError::usage(format!("outline 不支持参数：{s}")));
+            }
+            pos => {
+                if target.is_some() {
+                    return Err(CliError::usage("用法：plinth-cli outline [FILE|SUBDIR]"));
+                }
+                target = Some(pos.to_owned());
+            }
+        }
     }
+
     let layout = WorkspaceLayout::new(&opts.workspace);
-    let (norm, disk_path) = resolve_workspace_file(&layout, &args[0])?;
+    let Some(raw_target) = target else {
+        return outline_directory(opts, &layout, layout.root());
+    };
+
+    let (norm, disk_path) = resolve_workspace_file(&layout, &raw_target)?;
+    if std::fs::metadata(&disk_path).is_ok_and(|m| m.file_type().is_dir()) {
+        return outline_directory(opts, &layout, &disk_path);
+    }
+
     let text = read_existing_utf8(&disk_path, &norm)?;
     let rev = AttributionMap::fingerprint(&text);
     let headings = extract_headings(&text);
 
     if opts.json {
-        let items = headings
+        let out = outline_file_json(&norm, &rev, &text, &headings);
+        Ok(format!("{}\n", out.write(0)))
+    } else {
+        Ok(format_outline_file_text(&norm, &rev, &text, &headings))
+    }
+}
+
+fn outline_directory(opts: &GlobalOpts, layout: &WorkspaceLayout, base: &Path) -> Result<String> {
+    let mut files: Vec<(String, PathBuf)> = Vec::new();
+    let walker = WalkBuilder::new(base)
+        .hidden(false)
+        .filter_entry(|entry| {
+            let name = entry.file_name().to_string_lossy();
+            name != WORKSPACE_DIR && name != ".git"
+        })
+        .build();
+
+    for item in walker {
+        let Ok(entry) = item else { continue };
+        if !entry.file_type().is_some_and(|ft| ft.is_file()) {
+            continue;
+        }
+        let path = entry.path();
+        if !is_markdown_path(path) {
+            continue;
+        }
+        let Some(norm) = layout.normalize_relative(path) else {
+            continue;
+        };
+        files.push((norm, path.to_path_buf()));
+    }
+    files.sort_by(|a, b| a.0.cmp(&b.0));
+
+    let mut json_items = Vec::new();
+    let mut text_out = String::new();
+    for (norm, path) in files {
+        let Ok(text) = read_regular_utf8(&path, &norm) else {
+            continue;
+        };
+        let rev = AttributionMap::fingerprint(&text);
+        let headings = extract_headings(&text);
+        if opts.json {
+            json_items.push(outline_file_json(&norm, &rev, &text, &headings));
+        } else {
+            text_out.push_str(&format_outline_file_text(&norm, &rev, &text, &headings));
+        }
+    }
+
+    if opts.json {
+        let out = Json::object([("files", Json::Array(json_items))]);
+        Ok(format!("{}\n", out.write(0)))
+    } else {
+        Ok(text_out)
+    }
+}
+
+fn outline_file_json(
+    norm: &str,
+    rev: &str,
+    text: &str,
+    headings: &[crate::outline::HeadingItem],
+) -> Json {
+    let items = headings
+        .iter()
+        .map(|h| {
+            Json::object([
+                ("level", Json::Number(f64::from(h.level))),
+                ("line", Json::Number(h.line as f64)),
+                ("text", Json::String(h.text.clone())),
+            ])
+        })
+        .collect();
+    Json::object([
+        ("file", Json::String(norm.to_owned())),
+        ("rev", Json::String(rev.to_owned())),
+        ("lines", Json::Number(count_lines(text) as f64)),
+        ("chars", Json::Number(text.chars().count() as f64)),
+        ("headings", Json::Array(items)),
+    ])
+}
+
+fn format_outline_file_text(
+    norm: &str,
+    rev: &str,
+    text: &str,
+    headings: &[crate::outline::HeadingItem],
+) -> String {
+    let mut out = format!(
+        "{norm}\trev:{rev}\tlines:{}\tchars:{}\n",
+        count_lines(text),
+        text.chars().count()
+    );
+    for h in headings {
+        out.push_str(&format!(
+            "L{}\t{} {}\n",
+            h.line,
+            "#".repeat(usize::from(h.level)),
+            h.text
+        ));
+    }
+    out
+}
+
+fn cmd_search(opts: &GlobalOpts, args: &[String]) -> Result<String> {
+    let mut query: Option<String> = None;
+    let mut subdir: Option<String> = None;
+    let mut case_sensitive = false;
+    let mut regex = false;
+    let mut max_results: Option<usize> = None;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "-i" | "--ignore-case" => case_sensitive = false,
+            "-s" | "--case-sensitive" => case_sensitive = true,
+            "-E" | "--regex" => regex = true,
+            flag @ ("--max-results" | "--limit") => {
+                let raw = next_value(args, &mut i, flag)?;
+                let n: usize = raw
+                    .trim()
+                    .parse()
+                    .map_err(|_| CliError::usage(format!("非法的数量上限：{raw}")))?;
+                max_results = Some(n);
+            }
+            "--path" => subdir = Some(next_value(args, &mut i, "--path")?),
+            s if s.starts_with('-') => {
+                return Err(CliError::usage(format!("search 不支持参数：{s}")));
+            }
+            pos => {
+                if query.is_none() {
+                    query = Some(pos.to_owned());
+                } else if subdir.is_none() {
+                    subdir = Some(pos.to_owned());
+                } else {
+                    return Err(CliError::usage(
+                        "用法：plinth-cli search <QUERY> [SUBDIR] [-i|-s] [-E|--regex] [--max-results N]",
+                    ));
+                }
+            }
+        }
+        i += 1;
+    }
+
+    let query = query.ok_or_else(|| {
+        CliError::usage(
+            "用法：plinth-cli search <QUERY> [SUBDIR] [-i|-s] [-E|--regex] [--max-results N]",
+        )
+    })?;
+    let layout = WorkspaceLayout::new(&opts.workspace);
+    let base = match subdir.as_deref() {
+        Some(sub) => resolve_workspace_dir(&layout, sub)?.1,
+        None => layout.root().to_path_buf(),
+    };
+
+    let summary = search_workspace(
+        &layout,
+        &base,
+        &SearchOptions {
+            query: query.clone(),
+            case_sensitive,
+            regex,
+            max_results,
+        },
+    )?;
+
+    if opts.json {
+        let items = summary
+            .matches
             .iter()
-            .map(|h| {
+            .map(|m| {
                 Json::object([
-                    ("level", Json::Number(f64::from(h.level))),
-                    ("line", Json::Number(h.line as f64)),
-                    ("text", Json::String(h.text.clone())),
+                    ("file", Json::String(m.file.clone())),
+                    ("line", Json::Number(m.line as f64)),
+                    ("column", Json::Number(m.column as f64)),
+                    ("text", Json::String(m.text.clone())),
                 ])
             })
             .collect();
         let out = Json::object([
-            ("file", Json::String(norm)),
-            ("rev", Json::String(rev)),
-            ("lines", Json::Number(count_lines(&text) as f64)),
-            ("chars", Json::Number(text.chars().count() as f64)),
-            ("headings", Json::Array(items)),
+            ("query", Json::String(query)),
+            ("totalMatches", Json::Number(summary.matches.len() as f64)),
+            ("filesMatched", Json::Number(summary.files_matched as f64)),
+            ("truncated", Json::Bool(summary.truncated)),
+            ("matches", Json::Array(items)),
         ]);
         Ok(format!("{}\n", out.write(0)))
     } else {
-        let mut out = format!(
-            "{norm}\trev:{rev}\tlines:{}\tchars:{}\n",
-            count_lines(&text),
-            text.chars().count()
-        );
-        for h in headings {
-            out.push_str(&format!(
-                "L{}\t{} {}\n",
-                h.line,
-                "#".repeat(usize::from(h.level)),
-                h.text
-            ));
+        let mut out = String::new();
+        for m in summary.matches {
+            out.push_str(&format!("{}:{}:{}: {}\n", m.file, m.line, m.column, m.text));
         }
         Ok(out)
+    }
+}
+
+fn cmd_props(opts: &GlobalOpts, args: &[String]) -> Result<String> {
+    let Some(sub) = args.first().map(String::as_str) else {
+        return Err(CliError::usage(
+            "用法：plinth-cli props <list|get|set|remove> ...",
+        ));
+    };
+    let tail = &args[1..];
+    match sub {
+        "list" | "ls" => cmd_props_list(opts, tail),
+        "get" => cmd_props_get(opts, tail),
+        "set" => cmd_props_set(opts, tail),
+        "remove" | "rm" | "delete" => cmd_props_remove(opts, tail),
+        other => Err(CliError::usage(format!("未知 props 子命令：{other}"))),
+    }
+}
+
+fn cmd_props_list(opts: &GlobalOpts, args: &[String]) -> Result<String> {
+    if args.len() != 1 {
+        return Err(CliError::usage("用法：plinth-cli props list <FILE>"));
+    }
+    let layout = WorkspaceLayout::new(&opts.workspace);
+    let (norm, disk_path) = resolve_workspace_file(&layout, &args[0])?;
+    let text = read_existing_utf8(&disk_path, &norm)?;
+    let rev = AttributionMap::fingerprint(&text);
+    let fm = parse_frontmatter(&text);
+
+    if opts.json {
+        let props_obj = Json::object(
+            fm.entries
+                .iter()
+                .map(|entry| (entry.key.clone(), entry.value.to_json())),
+        );
+        let out = Json::object([
+            ("file", Json::String(norm)),
+            ("rev", Json::String(rev)),
+            ("hasFrontmatter", Json::Bool(fm.has_frontmatter)),
+            ("properties", props_obj),
+        ]);
+        Ok(format!("{}\n", out.write(0)))
+    } else {
+        let mut out = String::new();
+        for entry in fm.entries {
+            out.push_str(&format!("{}: {}\n", entry.key, entry.value.display_text()));
+        }
+        Ok(out)
+    }
+}
+
+fn cmd_props_get(opts: &GlobalOpts, args: &[String]) -> Result<String> {
+    if args.len() != 2 {
+        return Err(CliError::usage("用法：plinth-cli props get <FILE> <KEY>"));
+    }
+    let key = &args[1];
+    validate_key(key).map_err(CliError::usage)?;
+
+    let layout = WorkspaceLayout::new(&opts.workspace);
+    let (norm, disk_path) = resolve_workspace_file(&layout, &args[0])?;
+    let text = read_existing_utf8(&disk_path, &norm)?;
+    let rev = AttributionMap::fingerprint(&text);
+    let fm = parse_frontmatter(&text);
+    let Some(value) = fm.get(key) else {
+        return Err(CliError::not_found(format!("属性不存在：{key}")));
+    };
+
+    if opts.json {
+        let out = Json::object([
+            ("file", Json::String(norm)),
+            ("rev", Json::String(rev)),
+            ("key", Json::String(key.clone())),
+            ("found", Json::Bool(true)),
+            ("value", value.to_json()),
+        ]);
+        Ok(format!("{}\n", out.write(0)))
+    } else {
+        Ok(format!("{}\n", value.display_text()))
+    }
+}
+
+fn cmd_props_set(opts: &GlobalOpts, args: &[String]) -> Result<String> {
+    let mut positional: Vec<String> = Vec::new();
+    let mut expect_rev: Option<String> = None;
+    let mut dry_run = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--dry-run" => dry_run = true,
+            "--expect-rev" => expect_rev = Some(next_value(args, &mut i, "--expect-rev")?),
+            s if s.starts_with('-') => {
+                return Err(CliError::usage(format!("props set 不支持参数：{s}")));
+            }
+            pos => positional.push(pos.to_owned()),
+        }
+        i += 1;
+    }
+
+    if positional.len() != 3 {
+        return Err(CliError::usage(
+            "用法：plinth-cli props set <FILE> <KEY> <VALUE> [--expect-rev REV] [--dry-run]",
+        ));
+    }
+    let (file, key, value) = (&positional[0], &positional[1], &positional[2]);
+    validate_key(key).map_err(CliError::usage)?;
+
+    let layout = WorkspaceLayout::new(&opts.workspace);
+    let _ = resolve_workspace_file(&layout, file)?;
+    let _lock = acquire_workspace_lock(&layout)?;
+    let (norm, disk_path) = resolve_workspace_file(&layout, file)?;
+    let old_text = read_existing_utf8(&disk_path, &norm)?;
+    let old_rev = AttributionMap::fingerprint(&old_text);
+    if let Some(expected) = expect_rev.as_deref()
+        && old_rev != expected
+    {
+        return Err(CliError::conflict(format!(
+            "文件 {norm} 的版本不匹配：期望 {expected}，当前为 {old_rev}"
+        )));
+    }
+
+    let updated = set_property(&old_text, key, value);
+    let final_text = preserve_document_format(Some(&old_text), &updated);
+    let new_rev = AttributionMap::fingerprint(&final_text);
+
+    if !dry_run {
+        write_confined_bytes(&layout, file, &disk_path, &norm, final_text.as_bytes())?;
+    }
+
+    if opts.json {
+        let out = Json::object([
+            ("file", Json::String(norm)),
+            ("key", Json::String(key.clone())),
+            ("value", Json::String(value.clone())),
+            ("rev", Json::String(new_rev)),
+            ("dryRun", Json::Bool(dry_run)),
+        ]);
+        Ok(format!("{}\n", out.write(0)))
+    } else if dry_run {
+        Ok(format!(
+            "dry-run set {norm} {key}={value} (rev:{new_rev})\n"
+        ))
+    } else {
+        Ok(format!("set {norm} {key}={value} (rev:{new_rev})\n"))
+    }
+}
+
+fn cmd_props_remove(opts: &GlobalOpts, args: &[String]) -> Result<String> {
+    let mut positional: Vec<String> = Vec::new();
+    let mut expect_rev: Option<String> = None;
+    let mut dry_run = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--dry-run" => dry_run = true,
+            "--expect-rev" => expect_rev = Some(next_value(args, &mut i, "--expect-rev")?),
+            s if s.starts_with('-') => {
+                return Err(CliError::usage(format!("props remove 不支持参数：{s}")));
+            }
+            pos => positional.push(pos.to_owned()),
+        }
+        i += 1;
+    }
+
+    if positional.len() != 2 {
+        return Err(CliError::usage(
+            "用法：plinth-cli props remove <FILE> <KEY> [--expect-rev REV] [--dry-run]",
+        ));
+    }
+    let (file, key) = (&positional[0], &positional[1]);
+    validate_key(key).map_err(CliError::usage)?;
+
+    let layout = WorkspaceLayout::new(&opts.workspace);
+    let _ = resolve_workspace_file(&layout, file)?;
+    let _lock = acquire_workspace_lock(&layout)?;
+    let (norm, disk_path) = resolve_workspace_file(&layout, file)?;
+    let old_text = read_existing_utf8(&disk_path, &norm)?;
+    let old_rev = AttributionMap::fingerprint(&old_text);
+    if let Some(expected) = expect_rev.as_deref()
+        && old_rev != expected
+    {
+        return Err(CliError::conflict(format!(
+            "文件 {norm} 的版本不匹配：期望 {expected}，当前为 {old_rev}"
+        )));
+    }
+
+    let (updated, removed) = remove_property(&old_text, key);
+    let final_text = if removed {
+        preserve_document_format(Some(&old_text), &updated)
+    } else {
+        old_text.clone()
+    };
+    let new_rev = AttributionMap::fingerprint(&final_text);
+
+    if removed && !dry_run {
+        write_confined_bytes(&layout, file, &disk_path, &norm, final_text.as_bytes())?;
+    }
+
+    if opts.json {
+        let out = Json::object([
+            ("file", Json::String(norm)),
+            ("key", Json::String(key.clone())),
+            ("removed", Json::Bool(removed)),
+            ("rev", Json::String(new_rev)),
+            ("dryRun", Json::Bool(dry_run)),
+        ]);
+        Ok(format!("{}\n", out.write(0)))
+    } else if !removed {
+        Ok(format!(
+            "unchanged {norm} (key not found: {key}, rev:{new_rev})\n"
+        ))
+    } else if dry_run {
+        Ok(format!("dry-run remove {norm} {key} (rev:{new_rev})\n"))
+    } else {
+        Ok(format!("removed {norm} {key} (rev:{new_rev})\n"))
     }
 }
 
@@ -986,6 +1386,9 @@ fn takes_subcommand_value(flag: &str) -> bool {
             | "--before"
             | "--harness"
             | "--event"
+            | "--max-results"
+            | "--limit"
+            | "--path"
     )
 }
 
@@ -1246,7 +1649,10 @@ plinth-cli — Plinth 本地 Markdown 工作区与 AI 归属命令行工具
 命令:
   init                                初始化工作区 `.plinth/` 与默认 `.gitignore`
   ls [SUBDIR]                         列出工作区内的 Markdown 文件及 rev
-  outline <FILE>                      提取文档标题大纲与行号
+  outline [FILE|SUBDIR]               提取单文件或工作区全部 Markdown 标题大纲与行号
+  search <QUERY> [SUBDIR] [-i|-s] [-E|--regex] [--max-results N]
+                                      在工作区 Markdown 笔记中执行全文搜索
+  props <list|get|set|remove> ...     读写笔记 YAML frontmatter 属性（支持 --dry-run / --expect-rev）
   read <FILE> [--lines START-END]     读取文档正文（或行切片）与 rev
   write <FILE> (--text STR|--stdin|--from PATH)
         [--expect-rev REV] [--dry-run]

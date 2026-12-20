@@ -14,6 +14,7 @@ pub mod docx;
 pub mod docxml;
 pub mod epub;
 pub mod export;
+pub mod html;
 pub mod image;
 pub mod import;
 pub mod json;

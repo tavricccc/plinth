@@ -334,6 +334,15 @@ impl App {
                             )
                         })
                     }
+                    plinth_editor::Unsupported::Html => {
+                        plinth_preview::html::load(&path).map(|c| {
+                            (
+                                markdown::parse_with_options(&c.markdown, opts),
+                                c.media,
+                                None,
+                            )
+                        })
+                    }
                     _ => plinth_preview::docx::load(&path).map(|c| {
                         (
                             markdown::parse_with_options(&c.markdown, opts),

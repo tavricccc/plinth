@@ -12,6 +12,7 @@ pub fn is_supported_file(path: &Path) -> bool {
         || plinth_preview::pdf::is_pdf(path)
         || plinth_preview::docx::is_docx(path)
         || plinth_preview::epub::is_epub(path)
+        || plinth_preview::html::is_html(path)
         || plinth_preview::table::is_workbook(path)
         || plinth_preview::table::is_delimited(path)
         || plinth_preview::docxml::is_docxml_extension(path)

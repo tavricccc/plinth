@@ -2133,6 +2133,7 @@ dependencies = [
  "plinth-core",
  "plinth-preview",
  "plinth-theme",
+ "regex",
  "serde_json",
 ]
 

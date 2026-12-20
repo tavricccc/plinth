@@ -179,6 +179,10 @@ impl Document {
         self.whole.forget();
         match appended {
             Appended::Rope { rope, len, mtime } => {
+                self.disk_hash = Some(super::hash::hash_rope(
+                    &rope,
+                    self.encoding == Encoding::Utf8Bom,
+                ));
                 self.disk_base = Some(rope.to_string());
                 self.text = Content::Rope(rope);
                 (self.disk_len, self.disk_mtime) = (len, mtime);
@@ -186,6 +190,7 @@ impl Document {
             }
             // 大文件：原文留在磁盘上，换上行索引向后扩展过的那份。
             Appended::Large { text, len, mtime } => {
+                self.disk_hash = None;
                 self.disk_base = None;
                 self.text = Content::Large(text);
                 (self.disk_len, self.disk_mtime) = (len, mtime);

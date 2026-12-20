@@ -5,6 +5,8 @@ mod disk;
 mod identity;
 mod import;
 mod outline;
+mod props;
+mod search;
 mod theme;
 mod workspace_fs;
 

@@ -327,3 +327,101 @@ fn encoding_and_line_endings_survive_a_restore() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn same_size_and_mtime_external_edit_triggers_conflict_on_recovery() {
+    let dir = scratch("same-size-mtime-recover");
+    let file = dir.join("note.md");
+    fs::write(&file, "aaaa\n").unwrap();
+    let original_mtime = fs::metadata(&file).unwrap().modified().unwrap();
+    let backups = Backups::new(&dir.join("backups"), None);
+
+    let mut editor = Editor::default();
+    editor.open(&file);
+    type_into(&mut editor.documents[0], 0, "draft ");
+    backups
+        .snapshot(&editor.documents[0], "", 0)
+        .unwrap()
+        .write()
+        .unwrap();
+
+    // External modification keeps the exact same byte length (5 bytes) and mtime.
+    fs::write(&file, "bbbb\n").unwrap();
+    fs::File::options()
+        .write(true)
+        .open(&file)
+        .unwrap()
+        .set_modified(original_mtime)
+        .unwrap();
+    assert_eq!(fs::metadata(&file).unwrap().len(), 5);
+    assert_eq!(
+        fs::metadata(&file).unwrap().modified().unwrap(),
+        original_mtime
+    );
+
+    let read = backups.read_all();
+    assert!(read[0].disk_hash.is_some());
+    let mut next = Editor::default();
+    let (idx, conflict) = next.restore_backup(&read[0]).unwrap();
+    assert!(
+        conflict,
+        "content hash mismatch must be detected as conflict"
+    );
+    assert!(next.documents[idx].in_conflict());
+    assert!(next.documents[idx].check_overwrite());
+    assert!(!next.documents[idx].can_save_quietly());
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn same_size_and_mtime_external_edit_triggers_conflict_before_saving_recovered_draft() {
+    let dir = scratch("same-size-mtime-save");
+    let file = dir.join("note.md");
+    fs::write(&file, "aaaa\n").unwrap();
+    let original_mtime = fs::metadata(&file).unwrap().modified().unwrap();
+    let backups = Backups::new(&dir.join("backups"), None);
+
+    let mut editor = Editor::default();
+    editor.open(&file);
+    type_into(&mut editor.documents[0], 0, "draft ");
+    backups
+        .snapshot(&editor.documents[0], "", 0)
+        .unwrap()
+        .write()
+        .unwrap();
+
+    // Recover while disk file is still unchanged.
+    let read = backups.read_all();
+    let mut next = Editor::default();
+    let (idx, conflict) = next.restore_backup(&read[0]).unwrap();
+    assert!(!conflict);
+    let doc = &mut next.documents[idx];
+    assert!(doc.can_save_quietly());
+
+    // Now an external writer changes content while preserving size and mtime.
+    fs::write(&file, "cccc\n").unwrap();
+    fs::File::options()
+        .write(true)
+        .open(&file)
+        .unwrap()
+        .set_modified(original_mtime)
+        .unwrap();
+    assert_eq!(fs::metadata(&file).unwrap().len(), 5);
+    assert_eq!(
+        fs::metadata(&file).unwrap().modified().unwrap(),
+        original_mtime
+    );
+
+    assert!(
+        !doc.can_save_quietly(),
+        "autosave must not overwrite external same-size/same-mtime edit"
+    );
+    assert!(
+        doc.check_overwrite(),
+        "manual save check must warn before overwriting external edit"
+    );
+    assert!(doc.in_conflict());
+
+    let _ = fs::remove_dir_all(&dir);
+}

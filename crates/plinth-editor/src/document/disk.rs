@@ -9,6 +9,7 @@ use plinth_i18n::t;
 use super::progress::{Counted, ReadProgress};
 
 mod append;
+pub(crate) mod hash;
 #[cfg(not(target_arch = "wasm32"))]
 mod legacy_large;
 mod save_job;
@@ -187,6 +188,8 @@ enum OpenedContent {
     DocxXml(Option<Stamp>),
     /// EPUB 电子书：只有修改时间，读取和转换另外做。
     Epub(Option<Stamp>),
+    /// 静态 HTML 文档：只有修改时间，离线读取和转换另外做。
+    Html(Option<Stamp>),
     /// PDF：只有修改时间，读取和渲染另外做。
     Pdf(Option<Stamp>),
     /// 文本，或者打不开的原因。
@@ -231,9 +234,10 @@ impl Document {
 
         // 符号链接写入其指向的文件，不替换链接本身。
         let target = plinth_config::files::canonicalize(path).unwrap_or_else(|_| path.clone());
-        let written = self.write_content(&target)?;
+        let (written, written_hash) = self.write_content(&target)?;
         self.history.mark_saved();
         (self.disk_mtime, self.disk_len) = (written.modified, written.len);
+        self.disk_hash = written_hash;
         self.disk_base = match &self.text {
             Content::Rope(rope) if !matches!(self.encoding, Encoding::Lossy | Encoding::Binary) => {
                 Some(rope.to_string())
@@ -257,10 +261,13 @@ impl Document {
         self.write_content(&target).map(drop)
     }
 
-    /// 把文档的内容按当前的编码写到 `target`，先写临时文件再改名替换，返回写入后的文件信息。
-    fn write_content(&self, target: &Path) -> io::Result<Metadata> {
+    /// 把文档的内容按当前的编码写到 `target`，先写临时文件再改名替换，返回写入后的文件信息与内容哈希。
+    fn write_content(&self, target: &Path) -> io::Result<(Metadata, Option<String>)> {
         let written = match &self.text {
-            Content::Rope(rope) => write_rope(target, rope, self.encoding)?,
+            Content::Rope(rope) => {
+                let (meta, digest) = write_rope(target, rope, self.encoding)?;
+                (meta, Some(digest))
+            }
             Content::Large(large) => {
                 // 改动表中的片段引用原文件的字节范围；原文件被其他程序原地修改后，按这些范围
                 // 写出的内容是错误的。
@@ -269,7 +276,10 @@ impl Document {
                 }
 
                 // 片段引用原文件的字节范围，原地写入会在读取这些片段之前截断原文件。
-                write_large(target, large, self.encoding, SaveDestination::read(target)?)?
+                (
+                    write_large(target, large, self.encoding, SaveDestination::read(target)?)?,
+                    None,
+                )
                 // 继续引用被替换掉的原文件（打开着的句柄仍指向原来的内容），与新文件内容相同：
                 // 重新打开要按文件大小重建行索引，同步保存在界面线程上执行（另存为、关闭前保存），
                 // 不在这里做。原文件占的磁盘空间在文档关闭或重新载入时释放。
@@ -320,8 +330,11 @@ impl Document {
         let Some(path) = &self.path else {
             return false;
         };
-        plinth_backend::fs::metadata(path)
-            .is_ok_and(|metadata| !metadata.readonly && !self.disk_differs(&metadata))
+        plinth_backend::fs::metadata(path).is_ok_and(|metadata| {
+            !metadata.readonly
+                && !self.disk_differs(&metadata)
+                && self.disk_content_differs(path, &metadata).is_none()
+        })
     }
 
     /// 文件在最近一次读写时还在，现在磁盘上没有了（被其他程序删除、移动、重命名，或切换分支）。
@@ -356,13 +369,24 @@ impl Document {
         metadata.modified != self.disk_mtime || metadata.len != self.disk_len
     }
 
+    /// 在元数据（修改时间与大小）相同的情况下，再按内容哈希检查磁盘文件是否已被其他程序修改；
+    /// 若内容不同，返回磁盘文件当前的内容哈希。
+    fn disk_content_differs(&self, path: &Path, metadata: &Metadata) -> Option<String> {
+        let expected = self.disk_hash.as_deref()?;
+        if metadata.len > LARGE_FILE {
+            return None;
+        }
+        let actual = hash::hash_file(path).ok()?;
+        (actual != expected).then_some(actual)
+    }
+
     /// 磁盘文件是否已被其他程序修改，而文档也有未保存的修改，用户还没有决定保留哪一边。
     pub fn in_conflict(&self) -> bool {
         self.conflict
     }
 
     /// 是否在保存时会覆盖其他程序对磁盘文件所做的修改：已经标记为冲突，或者磁盘文件自上次读写后
-    /// 又被修改了（文件监视还没来得及通知）。
+    /// 又被修改了（文件监视还没来得及通知，或修改保持了相同大小与修改时间）。
     ///
     /// 后一种情况同时标记为冲突。
     ///
@@ -379,6 +403,14 @@ impl Document {
         };
         if self.disk_differs(&metadata) {
             (self.disk_mtime, self.disk_len) = (metadata.modified, metadata.len);
+            if metadata.len <= LARGE_FILE {
+                self.disk_hash = hash::hash_file(path).ok();
+            } else {
+                self.disk_hash = None;
+            }
+            self.conflict = true;
+        } else if let Some(actual) = self.disk_content_differs(path, &metadata) {
+            self.disk_hash = Some(actual);
             self.conflict = true;
         }
         self.conflict
@@ -477,6 +509,7 @@ impl Document {
         self.line_ending = loaded.line_ending;
         self.disk_mtime = loaded.mtime;
         self.disk_len = loaded.len;
+        self.disk_hash = loaded.hash;
         self.disk_base = match &self.text {
             Content::Rope(rope) if !matches!(self.encoding, Encoding::Lossy | Encoding::Binary) => {
                 Some(rope.to_string())
@@ -534,6 +567,11 @@ impl Document {
                 }
                 if let Some(meta) = meta {
                     (self.disk_mtime, self.disk_len) = (meta.modified, meta.len);
+                    self.disk_hash = self
+                        .path
+                        .as_deref()
+                        .filter(|_| meta.len <= LARGE_FILE)
+                        .and_then(|p| hash::hash_file(p).ok());
                 }
                 self.disk_base = Some(disk);
                 self.conflict = false;
@@ -549,6 +587,9 @@ impl Document {
             && let Ok(metadata) = plinth_backend::fs::metadata(path)
         {
             (self.disk_mtime, self.disk_len) = (metadata.modified, metadata.len);
+            self.disk_hash = (metadata.len <= LARGE_FILE)
+                .then(|| hash::hash_file(path).ok())
+                .flatten();
         }
         if let Ok(disk) = self.disk_text() {
             self.disk_base = Some(disk);
@@ -612,6 +653,7 @@ impl Document {
                     | Unsupported::Docx
                     | Unsupported::DocxXml
                     | Unsupported::Epub
+                    | Unsupported::Html
                     | Unsupported::Pdf
             )
         ) {
@@ -881,6 +923,8 @@ impl Document {
                 OpenedContent::DocxXml(mtime())
             } else if !as_text && plinth_preview::epub::is_epub(path) {
                 OpenedContent::Epub(mtime())
+            } else if !as_text && plinth_preview::html::is_html(path) {
+                OpenedContent::Html(mtime())
             } else if !as_text
                 && plinth_preview::pdf::supported()
                 && plinth_preview::pdf::is_pdf(path)
@@ -930,6 +974,11 @@ impl Document {
                 document.unsupported = Some(Unsupported::Epub);
                 document.disk_mtime = mtime;
             }
+            OpenedContent::Html(mtime) => {
+                document.readonly = true;
+                document.unsupported = Some(Unsupported::Html);
+                document.disk_mtime = mtime;
+            }
             OpenedContent::Pdf(mtime) => {
                 document.readonly = true;
                 document.unsupported = Some(Unsupported::Pdf);
@@ -972,6 +1021,7 @@ impl Document {
         self.line_ending = loaded.line_ending;
         self.disk_mtime = loaded.mtime;
         self.disk_len = loaded.len;
+        self.disk_hash = loaded.hash;
         self.disk_base = match &self.text {
             Content::Rope(rope) if !self.readonly => Some(rope.to_string()),
             _ => None,
@@ -1035,12 +1085,14 @@ fn load_as(path: &Path, encoding: Encoding) -> Result<Loaded, OpenError> {
     }
     let (text, damaged) = charset::decode_as(&bytes, encoding);
     let rope = Rope::from_str(&text);
+    let digest = hash::hash_bytes(&bytes);
     Ok(Loaded {
         line_ending: LineEnding::detect(&rope),
         text: Content::Rope(rope),
         encoding: if damaged { Encoding::Lossy } else { encoding },
         mtime,
         len: bytes.len() as u64,
+        hash: Some(digest),
     })
 }
 
@@ -1121,17 +1173,18 @@ fn load_with(
     // 合法的 UTF-8 边读边建 rope，内存中不会同时存在整个文件的另一份副本；BOM 的处理与
     // `decode` 相同。只有非 UTF-8（GBK、UTF-16 等）才把整个文件读入内存，交给 `decode` 识别编码。
     // 不带 BOM 的 UTF-16 也可能是合法的 UTF-8（夹着 NUL）：直接整个读入识别编码。
+    let mut utf8_hasher = hash::Sha256::new();
     let read = match utf16_unmarked(&head) {
         Some(_) => Err(io::ErrorKind::InvalidData.into()),
         None => {
-            let inner = opened.reader()?;
+            let inner = hash::HashingReader::new(opened.reader()?, &mut utf8_hasher);
             Rope::from_reader(BufReader::with_capacity(
                 64 << 10,
                 Counted { inner, progress },
             ))
         }
     };
-    let (rope, encoding) = match read {
+    let (rope, encoding, digest) = match read {
         Ok(mut rope) => {
             let bom = head.starts_with(&UTF8_BOM);
             if bom {
@@ -1142,16 +1195,18 @@ fn load_with(
             } else {
                 Encoding::Utf8
             };
-            (rope, encoding)
+            (rope, encoding, utf8_hasher.finalize_hex())
         }
         Err(e) if e.kind() == io::ErrorKind::InvalidData => {
             let mut bytes = Vec::with_capacity(size as usize);
             opened.reader()?.read_to_end(&mut bytes)?;
+            let digest = hash::hash_bytes(&bytes);
             // 二进制文件以文本方式打开：不检测编码，非法字节显示为 U+FFFD。
             if binary {
                 (
                     Rope::from_str(&String::from_utf8_lossy(&bytes)),
                     Encoding::Binary,
+                    digest,
                 )
             } else if let Encoding::Legacy(_) = prefer {
                 // 用户指定了编码：按该编码解码，无法解码的字节替换为 U+FFFD（文档只读）。
@@ -1159,10 +1214,11 @@ fn load_with(
                 (
                     Rope::from_str(&text),
                     if damaged { Encoding::Lossy } else { prefer },
+                    digest,
                 )
             } else {
                 let decoded = charset::decode(&bytes);
-                (Rope::from_str(&decoded.text), decoded.encoding)
+                (Rope::from_str(&decoded.text), decoded.encoding, digest)
             }
         }
         Err(e) => return Err(e.into()),
@@ -1176,6 +1232,7 @@ fn load_with(
         line_ending,
         mtime,
         len: size,
+        hash: Some(digest),
     })
 }
 
@@ -1241,6 +1298,7 @@ fn loaded_large(large: LargeText, encoding: Encoding, mtime: Option<Stamp>, len:
         line_ending,
         mtime,
         len,
+        hash: None,
     }
 }
 
@@ -1287,16 +1345,18 @@ fn write_large(
     })
 }
 
-/// 把 `rope` 按编码 `encoding` 写到 `target`，先写临时文件再改名替换，返回写入后的文件信息。
+/// 把 `rope` 按编码 `encoding` 写到 `target`，先写临时文件再改名替换，返回写入后的文件信息与内容哈希。
 ///
 /// 非 UTF-8 编码（GBK、UTF-16 等）按原编码写回；遇到该编码无法表示的字符时不写入，并在错误
 /// 信息中指出该字符。
-fn write_rope(target: &Path, rope: &Rope, encoding: Encoding) -> io::Result<Metadata> {
+fn write_rope(target: &Path, rope: &Rope, encoding: Encoding) -> io::Result<(Metadata, String)> {
     if matches!(encoding, Encoding::Utf8 | Encoding::Utf8Bom) {
-        return write_atomic(target, encoding == Encoding::Utf8Bom, true, |out| {
+        let bom = encoding == Encoding::Utf8Bom;
+        let meta = write_atomic(target, bom, true, |out| {
             rope.chunks()
                 .try_for_each(|chunk| out.write_all(chunk.as_bytes()))
-        });
+        })?;
+        return Ok((meta, hash::hash_rope(rope, bom)));
     }
     let bytes = charset::encode(&rope.to_string(), encoding).map_err(|c| {
         let (char, encoding) = (c.to_string(), encoding.label());
@@ -1307,5 +1367,6 @@ fn write_rope(target: &Path, rope: &Rope, encoding: Encoding) -> io::Result<Meta
         );
         io::Error::other(message)
     })?;
-    write_atomic(target, false, true, |out| out.write_all(&bytes))
+    let meta = write_atomic(target, false, true, |out| out.write_all(&bytes))?;
+    Ok((meta, hash::hash_bytes(&bytes)))
 }

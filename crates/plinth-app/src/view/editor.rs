@@ -315,6 +315,7 @@ pub(super) fn draw_editor(app: &mut App, frame: &mut Frame<'_>) -> PaneView {
                         | Unsupported::Docx
                         | Unsupported::DocxXml
                         | Unsupported::Epub
+                        | Unsupported::Html
                         | Unsupported::Pdf => &[
                             (Retry, t!("editor-retry")),
                             (Reveal, system::reveal_label()),
