@@ -82,6 +82,8 @@ final class FlowTests: XCTestCase {
         back()
         XCTAssertTrue(app.buttons["Night rain"].waitForExistence(timeout: 5))
 
+        app.swipeUp()
+        settle()
         app.buttons["會議記錄"].firstMatch.press(forDuration: 1)
         settle()
         capture("11-actions")
@@ -152,17 +154,17 @@ final class FlowTests: XCTestCase {
         launch("--gestures")
         XCTAssertTrue(app.buttons["格式總覽"].waitForExistence(timeout: 20))
         openNote("格式總覽")
-        let editor = app.textViews["editor"]
-        editor.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).press(forDuration: 1)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.32)).press(forDuration: 1)
         let remove = app.buttons["刪除圖片"].firstMatch
         XCTAssertTrue(remove.waitForExistence(timeout: 5))
         capture("60-picture-menu")
         remove.tap()
         settle()
-        XCTAssertFalse((editor.value as? String ?? "").contains("night.png"))
+        XCTAssertTrue(app.buttons["閱讀"].waitForExistence(timeout: 5))
         app.buttons["更多"].firstMatch.tap()
         app.buttons["排列區塊"].tap()
         settle()
+        XCTAssertFalse(app.staticTexts["月亮"].exists)
         let first = app.cells.containing(.staticText, identifier: "第一段").firstMatch
         let second = app.cells.containing(.staticText, identifier: "第二段").firstMatch
         XCTAssertTrue(first.waitForExistence(timeout: 5))

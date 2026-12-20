@@ -9,6 +9,16 @@ struct BlockOrganizer: View {
     @State private var blocks: [DocumentBlock] = []
     @State private var invalidDrop = false
 
+    private func preview(_ line: String) -> String {
+        if line.hasPrefix("!["), let end = line.firstIndex(of: "]") {
+            let alt = String(line[line.index(line.startIndex, offsetBy: 2)..<end])
+            return alt.isEmpty ? "圖片" : alt
+        }
+        guard let styled = try? AttributedString(markdown: line) else { return line }
+        let plain = String(styled.characters)
+        return plain.isEmpty ? line : plain
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -19,8 +29,9 @@ struct BlockOrganizer: View {
                     HStack {
                         Image(systemName: first.hasPrefix("![") ? "photo" : block.list ? "list.bullet" : "paragraph")
                             .foregroundStyle(theme.textMuted.color)
-                        Text(first).font(.custom("SweiInter-Regular", size: 16)).lineLimit(2)
+                        Text(preview(first)).font(.custom("SweiInter-Regular", size: 16)).lineLimit(2)
                     }
+                    .accessibilityElement(children: .contain)
                     .padding(.leading, CGFloat(block.depth) * 14)
                     .listRowBackground(theme.editorBg.color)
                 }

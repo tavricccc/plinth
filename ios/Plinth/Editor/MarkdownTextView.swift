@@ -64,6 +64,51 @@ final class MarkdownTextView: UITextView {
         return caret
     }
 
+    private final class PictureButton: UIButton {
+        var span: Span?
+        var url: URL?
+    }
+
+    private var pictures: [Int: PictureButton] = [:]
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard let editor else { return }
+        var previous = pictures
+        for (span, url, frame) in editor.pictureFrames(in: bounds) {
+            let button: PictureButton
+            if let current = previous.removeValue(forKey: span.start) {
+                button = current
+            } else {
+                button = PictureButton(frame: .zero)
+                button.accessibilityLabel = "圖片"
+                button.showsMenuAsPrimaryAction = true
+                addSubview(button)
+            }
+            button.frame = frame
+            pictures[span.start] = button
+            if button.span == span && button.url == url { continue }
+            button.span = span
+            button.url = url
+            button.menu = UIMenu(children: [
+                UIAction(title: "拷貝圖片", image: UIImage(systemName: "doc.on.doc")) { _ in
+                    if let image = UIImage(contentsOfFile: url.path) { UIPasteboard.general.image = image }
+                },
+                UIAction(title: "編輯圖片連結", image: UIImage(systemName: "pencil")) { [weak editor] _ in
+                    guard let editor, editor.spans.contains(span) else { return }
+                    editor.textView.becomeFirstResponder()
+                    editor.textView.selectedRange = NSRange(location: span.b, length: 0)
+                },
+                UIAction(title: "刪除圖片", image: UIImage(systemName: "trash"),
+                         attributes: .destructive) { [weak editor] _ in editor?.removeImage(span) },
+            ])
+        }
+        for (start, button) in previous {
+            button.removeFromSuperview()
+            pictures[start] = nil
+        }
+    }
+
     // MARK: Pasting
 
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {

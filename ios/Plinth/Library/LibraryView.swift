@@ -142,7 +142,9 @@ struct LibraryView: View {
                     ForEach(ordered) { note in
                         Button { library.open(note.id) } label: {
                             PageCard(note: note, pinned: pinned.contains(note.id))
+                                .contentShape(Rectangle())
                         }
+                        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 14))
                         .accessibilityLabel(note.name)
                         .contextMenu {
                             NoteActions(path: note.id) { renaming = note }
@@ -407,7 +409,8 @@ private struct FolderShape: Shape {
         path.addLine(to: CGPoint(x: x, y: 0))
         path.addCurve(to: CGPoint(x: x + 32, y: 13),
                       control1: CGPoint(x: x + 16, y: 0), control2: CGPoint(x: x + 16, y: 13))
-        path.addLine(to: CGPoint(x: rect.width, y: 13))
+        path.addLine(to: CGPoint(x: rect.width - 14, y: 13))
+        path.addQuadCurve(to: CGPoint(x: rect.width, y: 27), control: CGPoint(x: rect.width, y: 13))
         path.addLine(to: CGPoint(x: rect.width, y: rect.height))
         path.addLine(to: CGPoint(x: 0, y: rect.height))
         path.closeSubpath()
@@ -427,10 +430,14 @@ private struct FolderCard: View {
                 PageCard(note: first)
                     .shadow(color: .black.opacity(0.13), radius: 4, y: 2)
                     .padding(.horizontal, 16)
-                    .offset(y: 16)
+                    .offset(y: 3)
             }
             FolderShape().fill(.ultraThinMaterial)
-                .background(theme.frameBg.color.opacity(0.84), in: FolderShape())
+                .overlay {
+                    FolderShape().fill(LinearGradient(
+                        colors: [theme.editorBg.color.opacity(0.67), theme.frameBg.color],
+                        startPoint: .top, endPoint: .bottom))
+                }
                 .frame(height: 108)
             VStack(alignment: .leading, spacing: 3) {
                 Text((path as NSString).lastPathComponent).font(.custom("SweiInter-Bold", size: 17)).lineLimit(1)
@@ -440,6 +447,7 @@ private struct FolderCard: View {
         .foregroundStyle(theme.text.color)
         .clipShape(.rect(cornerRadius: 14))
         .aspectRatio(0.8, contentMode: .fit)
+        .contentShape(Rectangle())
         .shadow(color: .black.opacity(0.06), radius: 6, y: 4)
     }
 }

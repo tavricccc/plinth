@@ -45,7 +45,6 @@ final class NoteEditor: NSObject {
         super.init()
         textView.editor = self
         textView.delegate = self
-        textView.addInteraction(UIContextMenuInteraction(delegate: self))
         layout.delegate = self
         storage.delegate = self
         layout.pictures.onLoad = { [weak self] in
@@ -512,33 +511,25 @@ private extension NSRange {
     mutating func formUnion(_ other: NSRange) { self = NSUnionRange(self, other) }
 }
 
-extension NoteEditor: UIContextMenuInteractionDelegate {
-    func contextMenuInteraction(
-        _ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint
-    ) -> UIContextMenuConfiguration? {
+extension NoteEditor {
+    /// Give visible pictures their own hit targets so text selection doesn't steal long presses.
+    func pictureFrames(in bounds: CGRect) -> [(Span, URL, CGRect)] {
+        guard storage.length > 0, spans.contains(where: { $0.kind == .image }) else { return [] }
         let inset = textView.textContainerInset
-        let point = CGPoint(x: location.x - inset.left, y: location.y - inset.top)
-        guard storage.length > 0 else { return nil }
-        let glyph = layout.glyphIndex(for: point, in: textView.textContainer)
-        guard glyph < layout.numberOfGlyphs else { return nil }
-        let offset = layout.characterIndexForGlyph(at: glyph)
-        guard let line = storage.attribute(.line, at: offset, effectiveRange: nil) as? LineStyle,
-            let picture = line.picture,
-            let span = spans.first(where: { $0.kind == .image && $0.start <= offset && offset <= $0.end })
-        else { return nil }
-        let rect = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
-        let origin = CGPoint(x: rect.minX + line.indent, y: rect.maxY - line.after + 6)
-        guard CGRect(origin: origin, size: picture.size).contains(point) else { return nil }
-        let snapshot = text
-        return UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
-            let copy = UIAction(title: "拷貝圖片", image: UIImage(systemName: "doc.on.doc")) { _ in
-                if let image = UIImage(contentsOfFile: picture.url.path) { UIPasteboard.general.image = image }
-            }
-            let remove = UIAction(title: "刪除圖片", image: UIImage(systemName: "trash"),
-                                  attributes: .destructive) { [weak self] _ in
-                if self?.text == snapshot { self?.removeImage(span) }
-            }
-            return UIMenu(children: [copy, remove])
+        let rect = bounds.offsetBy(dx: -inset.left, dy: -inset.top)
+        let glyphs = layout.glyphRange(forBoundingRect: rect, in: textView.textContainer)
+        let visible = layout.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+        var frames: [(Span, URL, CGRect)] = []
+        for span in spans where span.kind == .image && NSIntersectionRange(span.range, visible).length > 0 {
+            guard span.end <= storage.length,
+                let line = storage.attribute(.line, at: span.start, effectiveRange: nil) as? LineStyle,
+                let picture = line.picture else { continue }
+            let glyph = layout.glyphIndexForCharacter(at: span.end - 1)
+            let fragment = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+            let origin = CGPoint(x: inset.left + fragment.minX + line.indent,
+                                 y: inset.top + fragment.maxY - line.after + 6)
+            frames.append((span, picture.url, CGRect(origin: origin, size: picture.size)))
         }
+        return frames
     }
 }
