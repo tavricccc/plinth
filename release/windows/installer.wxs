@@ -25,9 +25,9 @@
 <?define OtherFileList = $(var.JsonTypes);$(var.ConfigTypes);$(var.MarkupTypes);$(var.StyleTypes);$(var.ScriptTypes);$(var.TableTypes);$(var.TextTypes);$(var.JavascriptTypes);$(var.TypescriptTypes);$(var.PythonTypes);$(var.RustTypes);$(var.GoTypes);$(var.CTypes);$(var.CodeTypes)?>
 <?define FileTypes = $(var.MarkdownTypes);$(var.JsonTypes);$(var.ConfigTypes);$(var.MarkupTypes);$(var.StyleTypes);$(var.ScriptTypes);$(var.TableTypes);$(var.TextTypes);$(var.JavascriptTypes);$(var.TypescriptTypes);$(var.PythonTypes);$(var.RustTypes);$(var.GoTypes);$(var.CTypes);$(var.CodeTypes)?>
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
-  <!-- UUIDv5(DNS, io.github.loosand.plinth); keep this product family stable across releases. -->
+  <!-- Unique Plinth UpgradeCode (distinct from Winc's UpgradeCode, #312); keep stable across releases. -->
   <Product Id="*" Name="Plinth" Language="1033" Version="$(var.Version)" Manufacturer="Plinth"
-           UpgradeCode="00FDC6A5-D527-59AE-B4A5-E051B25222F3">
+           UpgradeCode="A7E4C912-3B68-5D4F-9C21-8E5A7B3D6F14">
     <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine" Platform="x64"/>
     <MajorUpgrade AllowDowngrades="yes" Schedule="afterInstallInitialize"/>
     <Property Id="REINSTALLMODE" Value="amus"/>
