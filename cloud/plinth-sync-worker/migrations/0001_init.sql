@@ -1,5 +1,5 @@
 -- File contents, addressed by SHA-256. `storage` says what `body` holds:
--- 'text' (searchable), 'base64', or 'r2' (body is NULL, the bytes are in the bucket).
+-- 'text' (searchable), 'base64', or 'r2' (the key of the object in the bucket).
 CREATE TABLE blobs (
   sha256 TEXT PRIMARY KEY,
   size INTEGER NOT NULL,
@@ -28,6 +28,14 @@ CREATE TABLE files (
   PRIMARY KEY (vault, path)
 ) WITHOUT ROWID;
 CREATE INDEX files_by_blob ON files (sha256);
+
+-- The file list of the newest version as it is sent to devices. They ask for it every minute, and
+-- one row costs far less than reading all files.
+CREATE TABLE manifests (
+  vault TEXT PRIMARY KEY,
+  version INTEGER NOT NULL,
+  body TEXT NOT NULL
+) WITHOUT ROWID;
 
 -- What each commit did to each path; `sha256` is NULL for a deletion.
 CREATE TABLE revisions (

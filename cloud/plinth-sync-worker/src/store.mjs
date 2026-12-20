@@ -1,9 +1,11 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 
 import { decodeText, foldCase, titleOf } from "./text.mjs";
 
 /** Largest file kept in D1, whose rows end at 2 MB; base64 adds a third. */
 const D1_LIMIT = 1_400_000;
+/** Largest file list that is stored ready to send; the limit of a row again. */
+const MANIFEST_LIMIT = 1_900_000;
 /** Largest file kept in R2: a Worker has 128 MB of memory. */
 const R2_LIMIT = 50_000_000;
 const DAY = 86_400;
@@ -52,6 +54,36 @@ export class Store {
         .bind(vault),
     ]);
     return { version: version.results[0].version, files: files.results };
+  }
+
+  /** The newest file list as JSON, with its version. */
+  async manifest(vault) {
+    const stored = await this.db
+      .prepare(
+        `SELECT version, body FROM manifests WHERE vault = ?1
+           AND version = (SELECT max(version) FROM commits WHERE vault = ?1)`,
+      )
+      .bind(vault)
+      .first();
+    if (stored !== null) return stored;
+
+    const { version, files } = await this.snapshot(vault);
+    const entries = files.map((file) => [
+      file.path,
+      { blobHash: file.sha256, size: file.size, modifiedUnix: file.modified },
+    ]);
+    const body = JSON.stringify({ version: 1, files: Object.fromEntries(entries) });
+    if (version > 0 && Buffer.byteLength(body) <= MANIFEST_LIMIT) {
+      await this.db
+        .prepare(
+          `INSERT INTO manifests (vault, version, body) VALUES (?, ?, ?)
+           ON CONFLICT (vault) DO UPDATE SET version = excluded.version, body = excluded.body
+           WHERE excluded.version > version`,
+        )
+        .bind(vault, version, body)
+        .run();
+    }
+    return { version, body };
   }
 
   /**
@@ -114,7 +146,7 @@ export class Store {
     if (row === null) return null;
     if (row.storage === "text") return row.body;
     if (row.storage === "base64") return Buffer.from(row.body, "base64");
-    return (await this.bucket?.get(sha256))?.body ?? null;
+    return (await this.bucket?.get(row.body))?.body ?? null;
   }
 
   /** Stores `bytes` and returns their SHA-256. */
@@ -130,17 +162,20 @@ export class Store {
         throw new TooLarge("Files over 1.4 MB need an R2 bucket; see the README");
       }
       if (bytes.byteLength > R2_LIMIT) throw new TooLarge("Files over 50 MB are not synced");
-      body = this.bucket ? null : Buffer.from(bytes).toString("base64");
-      await this.bucket?.put(sha256, bytes);
+      // Every upload gets its own key, so the cleanup of an old copy cannot hit a new one.
+      body = this.bucket ? `${sha256}/${randomUUID()}` : Buffer.from(bytes).toString("base64");
+      await this.bucket?.put(body, bytes);
     }
-    await this.db
+    const row = await this.db
       .prepare(
         `INSERT INTO blobs (sha256, size, storage, title, body, touched_at)
          VALUES (?, ?, ?, ?, ?, ?)
-         ON CONFLICT (sha256) DO UPDATE SET touched_at = excluded.touched_at`,
+         ON CONFLICT (sha256) DO UPDATE SET touched_at = excluded.touched_at
+         RETURNING CASE storage WHEN 'r2' THEN body END AS key`,
       )
       .bind(sha256, bytes.byteLength, storage, text === null ? null : titleOf(text), body, now())
-      .run();
+      .first();
+    if (storage === "r2" && row.key !== body) await this.bucket.delete(body);
     return sha256;
   }
 
@@ -156,11 +191,20 @@ export class Store {
       .first();
   }
 
-  /** Path of any file at `path`, ignoring letter case. */
-  async fileAt(vault, path) {
+  /**
+   * Path of a file other than `except` that keeps `path` from being created: one at the same path,
+   * ignoring letter case, one where `path` needs a folder, or one in a folder named `path`.
+   */
+  async blocking(vault, path, except = "") {
     const row = await this.db
-      .prepare("SELECT path FROM files WHERE vault = ? AND path = ? COLLATE NOCASE LIMIT 1")
-      .bind(vault, path)
+      .prepare(
+        `SELECT path FROM files WHERE vault = ?1 AND path <> ?3 AND (
+           lower(path) = ?2
+           OR substr(?2, 1, length(path) + 1) = lower(path) || '/'
+           OR substr(lower(path), 1, length(?2) + 1) = ?2 || '/'
+         ) LIMIT 1`,
+      )
+      .bind(vault, foldCase(path), except)
       .first();
     return row?.path ?? null;
   }
@@ -249,11 +293,11 @@ export class Store {
           `DELETE FROM blobs WHERE touched_at < ?
              AND NOT EXISTS (SELECT 1 FROM files f WHERE f.sha256 = blobs.sha256)
              AND NOT EXISTS (SELECT 1 FROM revisions r WHERE r.sha256 = blobs.sha256)
-           RETURNING sha256, storage`,
+           RETURNING storage, body`,
         )
         .bind(time - UNUSED_BLOB_DAYS * DAY),
     ]);
-    const keys = removed.results.filter((row) => row.storage === "r2").map((row) => row.sha256);
+    const keys = removed.results.filter((row) => row.storage === "r2").map((row) => row.body);
     for (let i = 0; i < keys.length; i += 1000) {
       await this.bucket?.delete(keys.slice(i, i + 1000));
     }

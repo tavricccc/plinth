@@ -14,23 +14,27 @@ const TOKEN = "test-token";
 const path = (relative) => fileURLToPath(new URL(relative, import.meta.url));
 const sha = (data) => createHash("sha256").update(data).digest("hex");
 
-/** The worker as it is deployed, and one with the optional bucket. */
-const plain = createTestHarness({
-  workers: [{ configPath: path("../wrangler.jsonc"), secrets: { PLINTH_API_TOKEN: TOKEN } }],
-});
+/** The worker as it is deployed, and one without the optional bucket. */
 const server = createTestHarness({
   workers: [
     {
+      configPath: path("../wrangler.jsonc"),
+      secrets: { PLINTH_API_TOKEN: `other, ${TOKEN}` },
+    },
+  ],
+});
+const plain = createTestHarness({
+  workers: [
+    {
       config: {
-        name: "with-bucket",
+        name: "without-bucket",
         main: path("../src/index.mjs"),
         compatibility_date: "2026-12-01",
         compatibility_flags: ["nodejs_compat"],
-        vars: { PLINTH_API_TOKEN: `other, ${TOKEN}` },
+        vars: { PLINTH_API_TOKEN: TOKEN },
         d1_databases: [
           { binding: "DB", database_id: "test", migrations_dir: path("../migrations") },
         ],
-        r2_buckets: [{ binding: "BLOBS", bucket_name: "test" }],
       },
     },
   ],
@@ -150,7 +154,7 @@ test("only one of two simultaneous writers wins and nothing is half written", as
 test("a manifest is refused unless it is safe, based on a version and fully uploaded", async () => {
   const entry = (hash) => ({ blobHash: hash, size: 1, modifiedUnix: 1 });
   const put = async (files, headers = { "If-Match": '"0"' }) =>
-    (await call("PUT", "strict/manifest.json", { body: JSON.stringify({ files }), headers })).status;
+    (await call("PUT", "strict/manifest.json", { body: JSON.stringify({ version: 1, files }), headers })).status;
   assert.equal(await put({ "a.md": entry(sha("never uploaded")) }), 409);
   assert.equal(await put({ "../a.md": entry(sha("x")) }), 400);
   assert.equal(await put({ "a:b.md": entry(sha("x")) }), 400);
@@ -257,8 +261,51 @@ test("cleanup removes old history but never current notes", async () => {
   await store.collectGarbage(days(91));
   assert.equal(await exists("gc old"), false);
   assert.equal(await exists(Buffer.from([0, 7])), false);
-  assert.equal(await env.BLOBS.head(sha(Buffer.from([0, 7]))), null);
+  assert.deepEqual((await env.BLOBS.list({ prefix: sha(Buffer.from([0, 7])) })).objects, []);
   assert.ok(await exists("gc new"));
   assert.equal(await store.version("gc"), 2);
   assert.equal((await push("gc", { "a.md": "gc newer" })).headers.get("etag"), '"3"');
+});
+
+test("a manifest that is not complete never deletes anything", async () => {
+  await push("whole", { "a.md": "whole" });
+  const whole = JSON.stringify(await pull("whole"));
+  const bad = ["", "{}", "null", "[]", '{"version":1}', '{"version":1,"files":[]}', whole.slice(0, -2)];
+  for (const body of bad) {
+    const put = await call("PUT", "whole/manifest.json", { body, headers: { "If-Match": '"1"' } });
+    assert.equal(put.status, 400, body);
+  }
+  assert.equal(JSON.stringify(await pull("whole")), whole);
+  assert.equal((await push("whole", {})).status, 204);
+  assert.deepEqual((await pull("whole")).files, {});
+});
+
+test("a path is never both a file and a folder", async () => {
+  await push("paths", { "日記.md": "a", "Folder.md/b.md": "b" });
+  const { client, tool } = await agent("paths");
+  for (const path of ["日記.md/今天.md", "folder.md"]) {
+    await assert.rejects(tool("create_note", { path, content: "" }), /already exists/, path);
+  }
+  await tool("move_note", { path: "日記.md", new_path: "日記.md/今天.md" });
+  assert.equal((await push("paths", { "x.md": "1", "x.md/y.md": "2" })).status, 400);
+  await client.close();
+});
+
+test("uploading a file again survives the cleanup of its old copy", async () => {
+  const env = await server.getWorker().getEnv();
+  const data = new Uint8Array([0, 1, 2]);
+  const key = await new Store(env).putBlob(data);
+  await new Store(env).putBlob(data);
+  assert.equal((await env.BLOBS.list({ prefix: key })).objects.length, 1, "no second copy is kept");
+  // The other device uploads after the cleanup has removed the row, but before it empties the bucket.
+  let again;
+  const BLOBS = {
+    delete: async (keys) => {
+      again = await new Store(env).putBlob(data);
+      await env.BLOBS.delete(keys);
+    },
+  };
+  await new Store({ DB: env.DB, BLOBS }).collectGarbage(Math.floor(Date.now() / 1000) + 8 * 86_400);
+  assert.equal(again, key);
+  assert.notEqual(await new Store(env).blob(key), null);
 });

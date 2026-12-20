@@ -17,4 +17,5 @@ ios/*.log
 ios/shots/
 cloud/plinth-sync-worker/node_modules/
 cloud/plinth-sync-worker/.wrangler/
+cloud/plinth-sync-worker/.cloudflare/
 cloud/plinth-sync-worker/.dev.vars

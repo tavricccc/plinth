@@ -49,26 +49,38 @@ export async function handleSync(request, store, vault, key) {
 }
 
 async function getManifest(store, vault) {
-  const { version, files } = await store.snapshot(vault);
-  const entries = files.map((file) => [
-    file.path,
-    { blobHash: file.sha256, size: file.size, modifiedUnix: file.modified },
-  ]);
-  return Response.json(
-    { version: 1, files: Object.fromEntries(entries) },
-    { headers: { ETag: `"${version}"`, "Cache-Control": "no-store" } },
-  );
+  const { version, body } = await store.manifest(vault);
+  return reply(200, body, {
+    "Content-Type": "application/json",
+    ETag: `"${version}"`,
+    "Cache-Control": "no-store",
+  });
+}
+
+/** The files of a manifest as a map. Throws unless it is complete: what it lacks gets deleted. */
+function parseManifest(text) {
+  const { version, files } = JSON.parse(text) ?? {};
+  if (version !== 1 || typeof files !== "object" || files === null || Array.isArray(files)) {
+    throw new Error("not a manifest");
+  }
+  for (const [path, entry] of Object.entries(files)) {
+    if (!isSafePath(path) || !/^[0-9a-f]{64}$/.test(entry?.blobHash)) throw new Error(path);
+    for (let end = path.indexOf("/"); end >= 0; end = path.indexOf("/", end + 1)) {
+      if (Object.hasOwn(files, path.slice(0, end))) throw new Error(`${path} lies in a file`);
+    }
+  }
+  return new Map(Object.entries(files));
 }
 
 async function putManifest(request, store, vault) {
   // Proxies may turn the tag into a weak one, and not every client takes that apart.
   const base = request.headers.get("If-Match")?.match(/(\d+)"*$/)?.[1];
   if (base === undefined) return reply(428, "If-Match is required\n");
-  const files = new Map(Object.entries((await request.json().catch(() => null))?.files ?? {}));
-  for (const [path, entry] of files) {
-    if (!isSafePath(path) || !/^[0-9a-f]{64}$/.test(entry?.blobHash)) {
-      return reply(400, `Invalid manifest entry: ${path}\n`);
-    }
+  let files;
+  try {
+    files = parseManifest(await request.text());
+  } catch (error) {
+    return reply(400, `Invalid manifest: ${error.message}\n`);
   }
   const current = await store.snapshot(vault);
   if (current.version !== Number(base)) throw new VersionConflict();

@@ -6,16 +6,19 @@
 
 ```bash
 npm install
-npx wrangler login
-npx wrangler d1 create plinth-sync --location apac   # 把印出的 database_id 填進 wrangler.jsonc
-npm run migrate
-npm run deploy
-npx wrangler secret put PLINTH_API_TOKEN             # 例如 openssl rand -hex 32 的結果
+npx cf auth login
+npx cf d1 create --name plinth-sync --primary-location-hint apac
+npx cf r2 buckets create --name plinth-sync --location-hint apac
+# 把印出的資料庫 uuid 填進 cloudflare.config.ts 和 wrangler.jsonc
+npx cf d1 migrations apply <資料庫 uuid> --dir migrations
+npx cf deploy --secrets-file <檔案>    # 內容是 {"PLINTH_API_TOKEN": "<openssl rand -hex 16 的結果>"}
 ```
+
+之後更新只要 `npm run deploy`，金鑰會保留。
 
 `PLINTH_API_TOKEN` 可以用逗號放多組，每台裝置一組，弄丟一台時只換那一組。
 
-要同步大附件：在 Cloudflare 後台啟用 R2，執行 `npx wrangler r2 bucket create plinth-sync`，取消 `wrangler.jsonc` 裡 `r2_buckets` 的註解，再部署一次。
+不想用 R2：刪掉 `cloudflare.config.ts` 和 `wrangler.jsonc` 裡的 `BLOBS`，超過 1.4 MB 的附件就不會同步。
 
 ## 連線
 

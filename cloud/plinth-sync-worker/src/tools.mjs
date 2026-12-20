@@ -258,8 +258,8 @@ async function find(store, vault, path) {
 }
 
 async function ensureFree({ store, vault }, path, except) {
-  const taken = await store.fileAt(vault, path);
-  if (taken !== null && taken !== except) throw new Error(`${taken} already exists`);
+  const taken = await store.blocking(vault, path, except);
+  if (taken !== null) throw new Error(`${taken} already exists`);
 }
 
 const prefix = (folder = "") => {
