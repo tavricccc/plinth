@@ -257,7 +257,7 @@ struct LibraryView: View {
                 if let selection { SelectionDot(isOn: selection.contains(path)).transition(.scale) }
                 Image(systemName: "folder.fill")
                     .font(.system(size: 21))
-                    .foregroundStyle(library.color(of: path).color)
+                    .foregroundStyle(library.color(of: path).symbol)
                 Text((path as NSString).lastPathComponent)
                     .font(.interface(17, bold: true)).foregroundStyle(theme.text.color).lineLimit(1)
                 Spacer()
@@ -322,7 +322,7 @@ struct LibraryView: View {
                 withAnimation(.quick) { library.setColor(color, of: path) }
             }) {
                 ForEach(FolderColor.allCases) { color in
-                    Label(color.name, systemImage: "circle.fill").tint(color.color).tag(color)
+                    Label(color.name, systemImage: "circle.fill").tint(color.symbol).tag(color)
                 }
             }
             .pickerStyle(.palette)

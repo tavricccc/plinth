@@ -22,7 +22,7 @@ struct FolderCard: View {
                 .zoomSource(path, in: zoom)
                 .background {
                     FolderSide(isFront: false).fill(color.color)
-                        .shadow(color: color.color.opacity(theme.dark ? 0.22 : 0.32), radius: 14, y: 8)
+                        .shadow(color: shadow, radius: 14, y: 8)
                 }
                 .contentShape(.contextMenuPreview, .rect(cornerRadius: 18))
             VStack(alignment: .leading, spacing: 2) {
@@ -35,13 +35,17 @@ struct FolderCard: View {
         .contentShape(.rect)
     }
 
+    private var shadow: Color {
+        color == .gray ? .black.opacity(theme.dark ? 0.4 : 0.1) : color.color.opacity(theme.dark ? 0.22 : 0.32)
+    }
+
     private func folder(in size: CGSize) -> some View {
         let flap: CGFloat = isOpen || isTarget ? 1 : 0
         let mouth: CGFloat = isTarget ? 1 : 0
         return ZStack(alignment: .topLeading) {
             FolderSide(isFront: false)
                 .fill(color.color.gradient)
-                .brightness(-0.1)
+                .brightness(color == .gray ? -0.13 : -0.1)
             ForEach(Array(notes.prefix(3).enumerated()).reversed(), id: \.element.id) { index, note in
                 paper(note, at: index, in: size, flap: flap, mouth: mouth)
             }
@@ -60,6 +64,11 @@ struct FolderCard: View {
                                 colors: [.white.opacity(0.65), .white.opacity(0)],
                                 startPoint: .center, endPoint: .bottom),
                             lineWidth: 1.2)
+                }
+                .overlay {
+                    if color == .gray {
+                        FolderSide(isFront: true, flap: flap, mouth: mouth).stroke(theme.border.color, lineWidth: 0.75)
+                    }
                 }
                 .shadow(color: .black.opacity(0.12), radius: 5, y: -2)
                 .animation(.interpolatingSpring(stiffness: 260, damping: 21), value: isOpen)

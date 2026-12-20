@@ -49,14 +49,13 @@ struct HexColor: Decodable, Equatable {
 
 /// Colors a folder can have.
 enum FolderColor: Int, CaseIterable, Identifiable {
-    case graphite = 8, blue = 0, purple = 3, pink, red = 7, orange = 1, yellow = 5, green = 2, teal = 6
+    case gray = 8, blue = 0, purple = 3, pink, red = 7, orange = 1, yellow = 5, green = 2, teal = 6
 
     var id: Int { rawValue }
 
     var ui: UIColor {
         let hex: UInt32 = switch self {
-        case .graphite:
-            return UIColor { UIColor(white: $0.userInterfaceStyle == .dark ? 0.32 : 0.17, alpha: 1) }
+        case .gray: 0xFAFAFA
         case .blue: 0x1784FF
         case .purple: 0xA64BF4
         case .pink: 0xFF3D8B
@@ -67,14 +66,19 @@ enum FolderColor: Int, CaseIterable, Identifiable {
         case .teal: 0x00BFC4
         }
         func channel(_ shift: UInt32) -> CGFloat { CGFloat((hex >> shift) & 0xFF) / 255 }
-        return UIColor(red: channel(16), green: channel(8), blue: channel(0), alpha: 1)
+        let light = UIColor(red: channel(16), green: channel(8), blue: channel(0), alpha: 1)
+        guard self == .gray else { return light }
+        return UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.2, alpha: 1) : light }
     }
 
     var color: Color { Color(uiColor: ui) }
 
+    /// For small symbols, where the gray of a whole card would be too faint.
+    var symbol: Color { self == .gray ? Color(uiColor: .label) : color }
+
     var name: String {
         switch self {
-        case .graphite: "深灰色"
+        case .gray: "灰色"
         case .blue: "藍色"
         case .purple: "紫色"
         case .pink: "粉紅色"

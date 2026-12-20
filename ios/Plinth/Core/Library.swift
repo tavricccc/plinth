@@ -89,7 +89,7 @@ final class Library {
     }
 
     func color(of folder: String) -> FolderColor {
-        colors[folder].flatMap { FolderColor(rawValue: $0) } ?? .graphite
+        colors[folder].flatMap { FolderColor(rawValue: $0) } ?? .gray
     }
 
     func setColor(_ color: FolderColor, of folder: String) { colors[folder] = color.rawValue }

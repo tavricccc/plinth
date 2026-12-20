@@ -100,7 +100,7 @@ struct MoveSheet: View {
         Button { move(to: path) } label: {
             HStack(spacing: 12) {
                 Image(systemName: path.isEmpty ? "house.fill" : "folder.fill")
-                    .foregroundStyle(path.isEmpty ? theme.ink : library.color(of: path).color)
+                    .foregroundStyle(path.isEmpty ? theme.ink : library.color(of: path).symbol)
                     .frame(width: 26)
                 Text(name).foregroundStyle(theme.text.color).lineLimit(1)
                 Spacer()

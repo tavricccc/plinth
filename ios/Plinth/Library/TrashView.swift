@@ -15,7 +15,7 @@ struct TrashView: View {
                     Image(systemName: item.isFolder ? "folder.fill" : "doc.text.fill")
                         .font(.system(size: 20))
                         .foregroundStyle(
-                            item.isFolder ? library.color(of: item.path).color : theme.textDim.color)
+                            item.isFolder ? library.color(of: item.path).symbol : theme.textDim.color)
                         .frame(width: 26)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(item.name).foregroundStyle(theme.text.color).lineLimit(1)

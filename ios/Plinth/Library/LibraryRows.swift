@@ -21,7 +21,7 @@ struct NoteRow: View {
             if showsFolder, !note.folder.isEmpty {
                 HStack(spacing: 5) {
                     Image(systemName: "folder.fill").imageScale(.small)
-                        .foregroundStyle(library.color(of: note.folder).color)
+                        .foregroundStyle(library.color(of: note.folder).symbol)
                     Text(note.folder).lineLimit(1)
                 }
                 .font(.footnote)

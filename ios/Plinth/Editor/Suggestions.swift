@@ -7,7 +7,7 @@ final class Suggestions {
         var title: String
         var detail: String?
         var symbol: String
-        var pick: () -> Void
+        var pick: @MainActor () -> Void
     }
 
     /// Notes that a link can lead to, newest first.
@@ -152,7 +152,7 @@ final class Suggestions {
         var title: String
         var words: String
         var symbol: String
-        var run: (NoteEditor) -> Void
+        var run: @MainActor (NoteEditor) -> Void
     }
 
     private static let entries: [Entry] = {
