@@ -434,6 +434,9 @@ impl ApplicationHandler<UserEvent> for App {
                 } else {
                     let ids: Vec<DocumentId> = self.editor.documents.iter().map(|d| d.id).collect();
                     self.auto_save(&ids);
+                    // 保存之后马上同步，其他设备上马上能看到。
+                    #[cfg(not(target_arch = "wasm32"))]
+                    self.auto_sync(Instant::now());
                     self.drop_drags();
                 }
 
@@ -746,6 +749,8 @@ impl App {
         earliest(&mut wake, self.cloud_rows_tick(now));
         earliest(&mut wake, self.terminal_settle_tick(now));
         earliest(&mut wake, self.auto_save_tick(now));
+        #[cfg(not(target_arch = "wasm32"))]
+        earliest(&mut wake, self.auto_sync_tick(now));
         earliest(&mut wake, self.saved_notice_tick(now));
         earliest(&mut wake, self.status_fade_tick(now));
         let copying = self.copy_tick(now);

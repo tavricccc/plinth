@@ -17,20 +17,38 @@ use std::path::PathBuf;
 
 #[cfg(not(target_arch = "wasm32"))]
 use plinth_config::sync::{
-    CredentialStore, FolderSyncProfile, SyncChannelKind, SyncCredentials, SyncSummary,
-    e2ee::derive_master_key, sync_workspace,
+    CredentialStore, FolderSyncProfile, LOCAL_CHANGED, SyncChannelKind, SyncCredentials,
+    SyncSummary, e2ee::derive_master_key, sync_workspace,
 };
 use plinth_i18n::t;
+#[cfg(not(target_arch = "wasm32"))]
+use web_time::{Duration, Instant};
 
 use crate::app::App;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::app::{NoticeKind, UserEvent};
+
+/// 窗口有焦点时自动同步的间隔。
+#[cfg(not(target_arch = "wasm32"))]
+const AUTO_SYNC_INTERVAL: Duration = Duration::from_secs(60);
+
+/// 自动同步的状态。
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Default)]
+pub(crate) struct AutoSync {
+    /// 上一次同步开始或结束的时刻。
+    last: Option<Instant>,
+    /// 最近一次自动同步失败，已经提示过。
+    failing: bool,
+}
 
 /// 后台工作区同步完成后的结果。
 #[cfg(not(target_arch = "wasm32"))]
 #[derive(Debug)]
 pub(crate) struct SyncOutcome {
     root: PathBuf,
+    /// 自动触发的同步：没有需要用户知道的事就不提示。
+    quiet: bool,
     kind: SyncOutcomeKind,
 }
 
@@ -61,11 +79,12 @@ enum SyncJob {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn run_sync_job(job: SyncJob) -> SyncOutcome {
+fn run_sync_job(job: SyncJob, quiet: bool) -> SyncOutcome {
     match job {
         SyncJob::Git { root } => SyncOutcome {
             kind: SyncOutcomeKind::Git(git::sync_git_repo(&root)),
             root,
+            quiet,
         },
         SyncJob::Remote(job) => {
             let RemoteSyncJob {
@@ -94,6 +113,7 @@ fn run_sync_job(job: SyncJob) -> SyncOutcome {
             };
             SyncOutcome {
                 root,
+                quiet,
                 kind: SyncOutcomeKind::Remote { profile, result },
             }
         }
@@ -171,34 +191,13 @@ impl App {
                 if profile.channel == SyncChannelKind::GitLocal {
                     SyncJob::Git { root }
                 } else {
-                    let creds = CredentialStore::load();
-                    let cred = creds.get(&root).cloned().unwrap_or_default();
-                    let key = if profile.e2ee_enabled {
-                        let Some(pass) = cred.e2ee_passphrase.as_deref().filter(|s| !s.is_empty())
-                        else {
-                            self.notify(NoticeKind::Warning, t!("sync-e2ee-passphrase-missing"));
+                    match self.remote_sync_job(root, profile) {
+                        Ok(job) => job,
+                        Err(reason) => {
+                            self.notify(NoticeKind::Warning, reason);
                             return;
-                        };
-                        let salt = format!("plinth:{}", profile.bucket_or_repo);
-                        Some(derive_master_key(pass, salt.as_bytes()))
-                    } else {
-                        None
-                    };
-                    let Some(state_dir) =
-                        plinth_config::state_path().and_then(|p| p.parent().map(Path::to_path_buf))
-                    else {
-                        self.notify(NoticeKind::Error, t!("sync-profiles-unavailable"));
-                        return;
-                    };
-                    let policy = self.config.sync_conflict_policy.unwrap_or_default();
-                    SyncJob::Remote(Box::new(RemoteSyncJob {
-                        root,
-                        state_dir,
-                        policy,
-                        profile,
-                        cred,
-                        key,
-                    }))
+                        }
+                    }
                 }
             } else if git::is_git_repo(&root) {
                 SyncJob::Git { root }
@@ -211,18 +210,117 @@ impl App {
                 self.tasks.syncing = true;
                 self.flash(t!("sync-started"));
                 plinth_editor::background::spawn_blocking(move || {
-                    let outcome = run_sync_job(job);
+                    let outcome = run_sync_job(job, false);
                     let _ = proxy.send_event(UserEvent::SyncDone(Box::new(outcome)));
                 });
             } else {
-                self.finish_sync_workspace(run_sync_job(job));
+                self.finish_sync_workspace(run_sync_job(job, false));
             }
+        }
+    }
+
+    /// 准备一次远端同步：读取凭据，开启加密时派生密钥。
+    #[cfg(not(target_arch = "wasm32"))]
+    fn remote_sync_job(
+        &self,
+        root: PathBuf,
+        profile: FolderSyncProfile,
+    ) -> Result<SyncJob, String> {
+        let cred = CredentialStore::load()
+            .get(&root)
+            .cloned()
+            .unwrap_or_default();
+        let key = if profile.e2ee_enabled {
+            let pass = (cred.e2ee_passphrase.as_deref())
+                .filter(|s| !s.is_empty())
+                .ok_or_else(|| t!("sync-e2ee-passphrase-missing").to_owned())?;
+            let salt = format!("plinth:{}", profile.bucket_or_repo);
+            Some(derive_master_key(pass, salt.as_bytes()))
+        } else {
+            None
+        };
+        let state_dir = plinth_config::state_path()
+            .and_then(|p| p.parent().map(Path::to_path_buf))
+            .ok_or_else(|| t!("sync-profiles-unavailable").to_owned())?;
+        Ok(SyncJob::Remote(Box::new(RemoteSyncJob {
+            root,
+            state_dir,
+            policy: self.config.sync_conflict_policy.unwrap_or_default(),
+            profile,
+            cred,
+            key,
+        })))
+    }
+
+    /// 事件循环空闲时调用：窗口有焦点时每隔 [`AUTO_SYNC_INTERVAL`] 在后台同步一次已启用的远端
+    /// 绑定，取回其他设备的改动。返回下一次需要调用的时刻。
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(in crate::app) fn auto_sync_tick(&mut self, now: Instant) -> Option<Instant> {
+        if !self.window.focused {
+            return None;
+        }
+        if let Some(due) = self.tasks.auto_sync.last.map(|at| at + AUTO_SYNC_INTERVAL)
+            && now < due
+        {
+            return self.auto_sync_profile().map(|_| due);
+        }
+        self.auto_sync(now);
+        self.auto_sync_profile().map(|_| now + AUTO_SYNC_INTERVAL)
+    }
+
+    /// 在后台同步当前工作区；没有启用远端绑定或正在同步时什么也不做。
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(in crate::app) fn auto_sync(&mut self, now: Instant) {
+        let Some(proxy) = self.link.proxy.clone() else {
+            return;
+        };
+        if self.tasks.syncing {
+            return;
+        }
+        let Some((root, profile)) = self.auto_sync_profile() else {
+            return;
+        };
+        self.tasks.auto_sync.last = Some(now);
+        if validate_sync_binding(&root).is_err() {
+            return;
+        }
+        let Ok(job) = self.remote_sync_job(root, profile) else {
+            return;
+        };
+        self.tasks.syncing = true;
+        plinth_editor::background::spawn_blocking(move || {
+            let outcome = run_sync_job(job, true);
+            let _ = proxy.send_event(UserEvent::SyncDone(Box::new(outcome)));
+        });
+    }
+
+    /// 当前工作区中已启用的远端绑定。Git 通道会产生提交，只在用户要求时同步。
+    #[cfg(not(target_arch = "wasm32"))]
+    fn auto_sync_profile(&self) -> Option<(PathBuf, FolderSyncProfile)> {
+        let root = self.editor.root()?;
+        let profile = self.sync_profiles.for_folder(root)?;
+        (profile.enabled && profile.channel != SyncChannelKind::GitLocal)
+            .then(|| (root.to_path_buf(), profile.clone()))
+    }
+
+    /// 自动同步失败时只在第一次提示；传输期间本地又有保存属于正常情况，下一轮会重试。
+    #[cfg(not(target_arch = "wasm32"))]
+    fn report_auto_sync_failure(&mut self, error: &str) {
+        if error.starts_with(LOCAL_CHANGED) {
+            return;
+        }
+        if !std::mem::replace(&mut self.tasks.auto_sync.failing, true) {
+            self.notify(
+                NoticeKind::Warning,
+                t!("sync-failed", error = error.to_owned()),
+            );
         }
     }
 
     #[cfg(not(target_arch = "wasm32"))]
     pub(in crate::app) fn finish_sync_workspace(&mut self, outcome: SyncOutcome) {
         self.tasks.syncing = false;
+        self.tasks.auto_sync.last = Some(Instant::now());
         let same_root = self.editor.root() == Some(outcome.root.as_path());
         match outcome.kind {
             SyncOutcomeKind::Git(Ok(msg)) => {
@@ -242,14 +340,24 @@ impl App {
                     .duration_since(std::time::UNIX_EPOCH)
                     .ok()
                     .map(|d| d.as_secs());
+                self.tasks.auto_sync.failing = false;
                 self.sync_profiles.upsert(profile);
                 if let Some(path) = plinth_config::sync::sync_profiles_path() {
                     let _ = self.sync_profiles.save_to(&path);
                 }
-                self.report_sync_summary(&summary);
-                if same_root {
+                let local_changes =
+                    summary.downloaded + summary.merged + summary.deleted_local + summary.conflicts;
+                if !outcome.quiet || summary.conflicts > 0 {
+                    self.report_sync_summary(&summary);
+                }
+                if same_root && (!outcome.quiet || local_changes > 0) {
                     self.after_workspace_sync();
                 }
+            }
+            SyncOutcomeKind::Remote {
+                result: Err(error), ..
+            } if outcome.quiet => {
+                self.report_auto_sync_failure(&error);
             }
             SyncOutcomeKind::Remote {
                 result: Err(error), ..

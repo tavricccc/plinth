@@ -22,7 +22,7 @@ npx wrangler secret put PLINTH_API_TOKEN             # 例如 openssl rand -hex 
 | 用戶端 | 網址 |
 | --- | --- |
 | iPhone、iPad | `https://<worker>` 加金鑰 |
-| 桌面版 | 同步通道選 WebDAV，網址 `https://<worker>/v1/vaults/default`，金鑰放 `credentials.json` 的 `token` |
+| 桌面版 | 設定 › 同步 › 同步通道設定：通道選 WebDAV，填網址 `https://<worker>/v1/vaults/default` 和存取權杖，前綴留空 |
 | AI 代理（MCP） | `https://<worker>/mcp` |
 
 ```bash

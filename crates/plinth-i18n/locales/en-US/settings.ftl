@@ -704,6 +704,7 @@ settings-sync-channel-s3 = S3 / R2
 settings-sync-channel-webdav = WebDAV
 settings-sync-form-remote-url = Endpoint / Base URL
 settings-sync-form-remote-url-placeholder = https://s3.example.com or WebDAV URL
+settings-sync-form-token = Access token
 settings-sync-form-bucket-or-repo = Bucket or owner/repo
 settings-sync-form-bucket-placeholder = my-bucket or owner/repo
 settings-sync-form-prefix-or-branch = Prefix or Branch

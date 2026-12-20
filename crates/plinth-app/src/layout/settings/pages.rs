@@ -716,6 +716,7 @@ pub(crate) fn subpage_sections(entry: Setting) -> Vec<Section> {
                 t!("settings-section-sync-form-endpoint"),
                 vec![
                     Setting::SyncFormRemoteUrl,
+                    Setting::SyncFormToken,
                     Setting::SyncFormBucketOrRepo,
                     Setting::SyncFormPrefixOrBranch,
                     Setting::SyncFormRegion,

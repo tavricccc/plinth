@@ -700,6 +700,7 @@ settings-sync-channel-s3 = S3 / R2
 settings-sync-channel-webdav = WebDAV
 settings-sync-form-remote-url = 服務網址 / Base URL
 settings-sync-form-remote-url-placeholder = https://s3.example.com 或 WebDAV URL
+settings-sync-form-token = 存取權杖
 settings-sync-form-bucket-or-repo = 儲存桶或 owner/repo
 settings-sync-form-bucket-placeholder = my-bucket 或 owner/repo
 settings-sync-form-prefix-or-branch = 路徑前綴或分支名稱

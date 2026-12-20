@@ -68,7 +68,8 @@ impl App {
             | Setting::SyncFormRemoteUrl
             | Setting::SyncFormBucketOrRepo
             | Setting::SyncFormPrefixOrBranch
-            | Setting::SyncFormRegion => self.detail_subpage_field_raw(setting),
+            | Setting::SyncFormRegion
+            | Setting::SyncFormToken => self.detail_subpage_field_raw(setting),
             Setting::ImageFolder => self.config.markdown_image_folder.clone(),
             Setting::ImageName => self.config.markdown_image_name.clone(),
             Setting::FilesExclude => (!self.config.files_exclude.is_empty())
@@ -260,7 +261,8 @@ impl App {
             | Setting::SyncFormRemoteUrl
             | Setting::SyncFormBucketOrRepo
             | Setting::SyncFormPrefixOrBranch
-            | Setting::SyncFormRegion => {
+            | Setting::SyncFormRegion
+            | Setting::SyncFormToken => {
                 self.commit_detail_subpage_field(setting, value);
             }
             Setting::EditorSize => {

@@ -823,7 +823,8 @@ fn draw_field(app: &mut App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect
         | Setting::SyncFormRemoteUrl
         | Setting::SyncFormBucketOrRepo
         | Setting::SyncFormPrefixOrBranch
-        | Setting::SyncFormRegion => app.detail_subpage_field_display(row.setting),
+        | Setting::SyncFormRegion
+        | Setting::SyncFormToken => app.detail_subpage_field_display(row.setting),
         _ => (app.config.editor_font.clone(), t!("settings-font-default")),
     };
 

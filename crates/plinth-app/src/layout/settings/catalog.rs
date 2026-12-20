@@ -664,6 +664,8 @@ pub enum Setting {
     SyncFormPrefixOrBranch,
     /// 同步二级页：S3 / R2 区域标识。
     SyncFormRegion,
+    /// 同步二级页：WebDAV 或 GitHub 的访问令牌，保存在独立的凭据文件里。
+    SyncFormToken,
     /// 同步二级页：启用客户端端到端加密（E2EE）。
     SyncFormE2ee,
     /// 同步二级页：保存当前工作区同步通道配置。

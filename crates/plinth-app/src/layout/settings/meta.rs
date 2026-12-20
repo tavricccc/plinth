@@ -235,6 +235,7 @@ impl Setting {
             Setting::SyncFormBucketOrRepo => t!("settings-sync-form-bucket-or-repo"),
             Setting::SyncFormPrefixOrBranch => t!("settings-sync-form-prefix-or-branch"),
             Setting::SyncFormRegion => t!("settings-sync-form-region"),
+            Setting::SyncFormToken => t!("settings-sync-form-token"),
             Setting::SyncFormE2ee => t!("settings-sync-form-e2ee"),
             Setting::SyncFormSave => t!("settings-sync-form-save"),
             Setting::SyncFormRemove => t!("settings-sync-form-remove"),
@@ -479,6 +480,7 @@ impl Setting {
                 | Setting::SyncFormBucketOrRepo
                 | Setting::SyncFormPrefixOrBranch
                 | Setting::SyncFormRegion
+                | Setting::SyncFormToken
                 | Setting::SyncFormE2ee
         )
     }
@@ -518,7 +520,8 @@ impl Setting {
             | Setting::SyncFormRemoteUrl
             | Setting::SyncFormBucketOrRepo
             | Setting::SyncFormPrefixOrBranch
-            | Setting::SyncFormRegion => SettingControl::Text,
+            | Setting::SyncFormRegion
+            | Setting::SyncFormToken => SettingControl::Text,
             #[cfg(not(target_arch = "wasm32"))]
             Setting::ExportPandocPath => SettingControl::Text,
             Setting::Theme

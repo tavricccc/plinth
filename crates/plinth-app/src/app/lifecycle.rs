@@ -173,6 +173,8 @@ pub(crate) struct BackgroundTasks {
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) syncing: bool,
     #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) auto_sync: crate::app::sync::AutoSync,
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) importing: bool,
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) exporting: bool,

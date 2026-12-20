@@ -2,7 +2,9 @@
 
 use std::path::{Path, PathBuf};
 
-use plinth_config::sync::{FolderSyncProfile, SyncChannelKind};
+#[cfg(not(test))]
+use plinth_config::sync::CredentialStore;
+use plinth_config::sync::{FolderSyncProfile, SyncChannelKind, SyncCredentials};
 use plinth_i18n::t;
 
 use crate::app::settings::ActiveSubpage;
@@ -22,6 +24,8 @@ pub struct SyncSubpageState {
     pub cloud_blocked_reason: Option<String>,
     /// 表单草稿，点击「保存配置」后正式写入 `SyncProfiles`。
     pub draft: FolderSyncProfile,
+    /// 凭据草稿，与绑定一起保存，但写入独立的凭据文件。
+    pub credentials: SyncCredentials,
 }
 
 fn default_draft(root: Option<&Path>) -> FolderSyncProfile {
@@ -36,6 +40,20 @@ fn default_draft(root: Option<&Path>) -> FolderSyncProfile {
         e2ee_enabled: false,
         last_synced_unix: None,
     }
+}
+
+/// 工作区已保存的凭据；测试不读取用户的凭据文件。
+fn load_credentials(root: &Path) -> SyncCredentials {
+    #[cfg(test)]
+    {
+        let _ = root;
+        SyncCredentials::default()
+    }
+    #[cfg(not(test))]
+    CredentialStore::load()
+        .get(root)
+        .cloned()
+        .unwrap_or_default()
 }
 
 impl App {
@@ -57,12 +75,18 @@ impl App {
             .and_then(|root| self.sync_profiles.for_folder(root).cloned())
             .unwrap_or_else(|| default_draft(workspace_root.as_deref()));
 
+        let credentials = workspace_root
+            .as_deref()
+            .map(load_credentials)
+            .unwrap_or_default();
+
         let subpage = ActiveSubpage::Sync(SyncSubpageState {
             return_scroll,
             return_selected,
             workspace_root,
             cloud_blocked_reason,
             draft,
+            credentials,
         });
         self.enter_settings_subpage(subpage, Setting::SyncFormEnabled);
     }
@@ -155,8 +179,10 @@ impl App {
         };
         let mut profile = sub.draft.clone();
         profile.folder = root.to_path_buf();
+        let (root, credentials) = (root.to_path_buf(), sub.credentials.clone());
         self.sync_profiles.upsert(profile);
         self.persist_sync_profiles();
+        self.persist_credentials(&root, credentials);
         self.flash_done(t!("settings-sync-form-saved"));
         self.request_redraw();
     }
@@ -190,6 +216,26 @@ impl App {
                 t!("sync-failed", error = error.to_string()),
             );
         }
+    }
+
+    /// 凭据有变化时写入凭据文件。
+    fn persist_credentials(&mut self, root: &Path, credentials: SyncCredentials) {
+        #[cfg(all(not(target_arch = "wasm32"), not(test)))]
+        {
+            let mut store = CredentialStore::load();
+            if store.get(root).cloned().unwrap_or_default() == credentials {
+                return;
+            }
+            store.set(root, credentials);
+            if let Err(error) = store.save() {
+                self.notify(
+                    NoticeKind::Error,
+                    t!("sync-failed", error = error.to_string()),
+                );
+            }
+        }
+        #[cfg(any(target_arch = "wasm32", test))]
+        let _ = (root, credentials);
     }
 
     /// 返回「同步通道配置」二级页文本框的当前存储值和占位符。
@@ -226,6 +272,14 @@ impl App {
                     .and_then(|sub| non_empty(&sub.draft.region)),
                 t!("settings-sync-form-region-placeholder"),
             ),
+            // 已保存的令牌只显示圆点，开始编辑后才能看到内容。
+            Setting::SyncFormToken => (
+                self.settings
+                    .sync_subpage()
+                    .and_then(|sub| sub.credentials.token.as_ref())
+                    .map(|_| "•".repeat(12)),
+                "",
+            ),
             _ => (None, ""),
         }
     }
@@ -238,6 +292,7 @@ impl App {
             Setting::SyncFormBucketOrRepo => Some(sub.draft.bucket_or_repo.clone()),
             Setting::SyncFormPrefixOrBranch => Some(sub.draft.prefix_or_branch.clone()),
             Setting::SyncFormRegion => Some(sub.draft.region.clone()),
+            Setting::SyncFormToken => sub.credentials.token.clone(),
             _ => None,
         }
     }
@@ -252,7 +307,8 @@ impl App {
             Setting::SyncFormRemoteUrl
             | Setting::SyncFormBucketOrRepo
             | Setting::SyncFormPrefixOrBranch
-            | Setting::SyncFormRegion => {
+            | Setting::SyncFormRegion
+            | Setting::SyncFormToken => {
                 if let Some(sub) = self.settings.sync_subpage_mut() {
                     let text = value.unwrap_or_default();
                     match setting {
@@ -260,6 +316,10 @@ impl App {
                         Setting::SyncFormBucketOrRepo => sub.draft.bucket_or_repo = text,
                         Setting::SyncFormPrefixOrBranch => sub.draft.prefix_or_branch = text,
                         Setting::SyncFormRegion => sub.draft.region = text,
+                        Setting::SyncFormToken => {
+                            let text = text.trim();
+                            sub.credentials.token = (!text.is_empty()).then(|| text.to_owned());
+                        }
                         _ => {}
                     }
                 }
