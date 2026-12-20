@@ -45,6 +45,11 @@ PlinthBuffer plinth_move_blocks(PlinthBytes text, const size_t *_Nullable from, 
                                 size_t to, bool after);
 PlinthBuffer plinth_delete_blocks(PlinthBytes text, const size_t *_Nullable at, size_t count);
 PlinthBuffer plinth_duplicate_blocks(PlinthBytes text, const size_t *_Nullable at, size_t count);
+/** Puts `replacement` in the place of the blocks; the edit selects it. */
+PlinthBuffer plinth_replace_blocks(PlinthBytes text, const size_t *_Nullable at, size_t count,
+                                   PlinthBytes replacement);
+/** JSON: link, start, query for what a line up to the caret asks to complete. */
+PlinthBuffer plinth_trigger(PlinthBytes before);
 /** Markdown of the blocks that start at the given offsets. */
 PlinthBuffer plinth_extract_blocks(PlinthBytes text, const size_t *_Nullable at, size_t count);
 PlinthBuffer plinth_link_at(PlinthBytes text, size_t at);

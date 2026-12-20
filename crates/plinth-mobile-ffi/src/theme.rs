@@ -1,7 +1,7 @@
 //! Colors of the mobile app.
 //!
 //! The surfaces are pure neutrals and the controls black or white; color is left to what means
-//! something by it (links, callouts, highlights, errors) and is then fully saturated.
+//! something by it (callouts, highlights, errors) and is then fully saturated.
 
 use plinth_theme::Rgba;
 use serde::Serialize;
@@ -30,7 +30,7 @@ pub struct MobileTheme {
     pub text_muted: String,
     /// Visible Markdown marks and finished tasks.
     pub text_dim: String,
-    /// Links.
+    /// Links, which are told apart by their underline.
     pub accent: String,
     /// Checked boxes and primary buttons.
     pub accent_fill: String,
@@ -82,7 +82,6 @@ struct Base {
     text: u32,
     muted: u32,
     dim: u32,
-    link: u32,
     highlight: Rgba,
     alerts: [u32; 5],
 }
@@ -103,7 +102,7 @@ fn theme(base: Base) -> MobileTheme {
         text: solid(base.text),
         text_muted: solid(base.muted),
         text_dim: solid(base.dim),
-        accent: solid(base.link),
+        accent: solid(base.text),
         accent_fill: solid(base.text),
         text_on_accent: solid(base.page),
         border: ink(0.12, 0.08),
@@ -133,7 +132,6 @@ pub fn mobile_themes() -> Vec<MobileTheme> {
             text: 0x0a0a0a,
             muted: 0x6b6b6b,
             dim: 0xa0a0a0,
-            link: 0x007aff,
             highlight: Rgba::hex(0xffe600).alpha(0.65),
             alerts: [0x007aff, 0x00a838, 0xaf52de, 0xff7a00, 0xff3b30],
         }),
@@ -148,7 +146,6 @@ pub fn mobile_themes() -> Vec<MobileTheme> {
             text: 0xf7f7f7,
             muted: 0xa3a3a3,
             dim: 0x6e6e6e,
-            link: 0x3d9bff,
             highlight: Rgba::hex(0xffd60a).alpha(0.42),
             alerts: [0x0a84ff, 0x30d158, 0xbf5af2, 0xff9f0a, 0xff453a],
         }),

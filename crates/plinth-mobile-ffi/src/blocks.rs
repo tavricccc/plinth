@@ -85,6 +85,62 @@ pub fn duplicate_units(text: &str, at: &[usize]) -> Option<Edit> {
     Some(source.edit(plan, normalize_ranges(&ranges).len()))
 }
 
+/// Puts `new` in the place of the units that start at `at`, and selects it. In a list it becomes an
+/// item like the first of them.
+pub fn replace_units(text: &str, at: &[usize], new: &str) -> Option<Edit> {
+    let source = Source::new(text);
+    let ranges = normalize_ranges(&ranges(&source.find_all(at)?));
+    let (first, rest) = ranges.split_first()?;
+    let in_list =
+        (source.units.iter()).any(|unit| unit.range.start == first.start && is_item(unit));
+    let line = text[first.clone()].lines().next().unwrap_or_default();
+    let body = first.start + if in_list { item_prefix(line) } else { 0 };
+
+    let mut next = text.to_owned();
+    if !rest.is_empty() {
+        // All of them come after the first, so it stays where it is.
+        let (range, left, _) = plan_delete_units(text, &source.doc, rest, false)?;
+        next.replace_range(range, &left);
+    }
+    next.replace_range(body..first.end, new);
+    let head = common_prefix(text, &next).min(body);
+    let tail = common_suffix(&text[head..], &next[head..]);
+    let after = Utf16Index::new(&next);
+    Some(Edit {
+        start: source.index.utf16(head),
+        end: source.index.utf16(text.len() - tail),
+        text: next[head..next.len() - tail].to_owned(),
+        select_start: after.utf16(body),
+        select_end: after.utf16(body + new.len()),
+    })
+}
+
+/// Length of the indent, the marker and the checkbox at the start of a list item.
+fn item_prefix(line: &str) -> usize {
+    let content = line.trim_start();
+    let marker = content.find(char::is_whitespace).unwrap_or(content.len());
+    let rest = content[marker..].trim_start();
+    let rest = ["[ ]", "[x]", "[X]"]
+        .iter()
+        .find_map(|check| rest.strip_prefix(check))
+        .map_or(rest, str::trim_start);
+    line.len() - rest.len()
+}
+
+fn common_prefix(a: &str, b: &str) -> usize {
+    let same = a.chars().zip(b.chars()).take_while(|(a, b)| a == b);
+    same.map(|(c, _)| c.len_utf8()).sum()
+}
+
+fn common_suffix(a: &str, b: &str) -> usize {
+    let same = a
+        .chars()
+        .rev()
+        .zip(b.chars().rev())
+        .take_while(|(a, b)| a == b);
+    same.map(|(c, _)| c.len_utf8()).sum()
+}
+
 /// Markdown of the units that start at `at`, for the pasteboard.
 pub fn extract_units(text: &str, at: &[usize]) -> Option<String> {
     let units = ranges(&Source::new(text).find_all(at)?);
@@ -258,5 +314,21 @@ mod tests {
         let numbers = "1. 甲\n2. 乙\n";
         let edit = duplicate_units(numbers, &[0]).expect("doubles");
         assert_eq!(apply(numbers, &edit), "1. 甲\n2. 甲\n3. 乙\n");
+    }
+
+    #[test]
+    fn blocks_make_room_for_a_link() {
+        let text = "甲\n\n乙🐈\n\n丙\n\n丁\n";
+        let edit = replace_units(text, &[at(text, "丙"), at(text, "甲")], "[[新]]").expect("edits");
+        assert_eq!(apply(text, &edit), "[[新]]\n\n乙🐈\n\n丁\n");
+        assert_eq!(selected(text, &edit), "[[新]]");
+        // The last one, with nothing after it.
+        let edit = replace_units("甲\n\n乙", &[3], "[[新]]").expect("edits");
+        assert_eq!(apply("甲\n\n乙", &edit), "甲\n\n[[新]]");
+        let list = "- 一\n  - [x] 二\n    - 三\n- 四\n";
+        let edit = replace_units(list, &[at(list, "  - [x]")], "[[新]]").expect("edits");
+        assert_eq!(apply(list, &edit), "- 一\n  - [x] [[新]]\n- 四\n");
+        assert_eq!(selected(list, &edit), "[[新]]");
+        assert_eq!(replace_units(text, &[1], "x"), None);
     }
 }

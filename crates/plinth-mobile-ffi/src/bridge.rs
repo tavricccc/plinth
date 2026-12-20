@@ -11,7 +11,7 @@ use crate::sync::{Reply, Request};
 use crate::{blocks, edit, markdown, spans, sync, theme};
 
 /// Version of the interface in `plinth_mobile.h`.
-pub const ABI_VERSION: u32 = 4;
+pub const ABI_VERSION: u32 = 5;
 
 /// Bytes borrowed for the duration of a call. A null `ptr` means "absent".
 #[repr(C)]
@@ -227,6 +227,37 @@ pub unsafe extern "C" fn plinth_duplicate_blocks(
     let (text, at) = unsafe { (text.text(), offsets(at, count)) };
     blocks::duplicate_units(&text, at)
         .map_or_else(PlinthBuffer::none, |edit| PlinthBuffer::json(&edit))
+}
+
+/// Plans putting `new` in the place of the blocks that start at `at`, as JSON.
+///
+/// # Safety
+///
+/// `text`, `new` and the `count` offsets at `at` are valid for the duration of the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plinth_replace_blocks(
+    text: PlinthBytes,
+    at: *const usize,
+    count: usize,
+    new: PlinthBytes,
+) -> PlinthBuffer {
+    // SAFETY: guaranteed by the caller.
+    let (text, at, new) = unsafe { (text.text(), offsets(at, count), new.text()) };
+    blocks::replace_units(&text, at, &new)
+        .map_or_else(PlinthBuffer::none, |edit| PlinthBuffer::json(&edit))
+}
+
+/// What the end of `before`, a line up to the caret, asks to complete, as JSON; no result when it
+/// is ordinary text.
+///
+/// # Safety
+///
+/// `before` is valid for the duration of the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plinth_trigger(before: PlinthBytes) -> PlinthBuffer {
+    // SAFETY: guaranteed by the caller.
+    let before = unsafe { before.text() };
+    edit::trigger(&before).map_or_else(PlinthBuffer::none, |found| PlinthBuffer::json(&found))
 }
 
 /// Markdown of the blocks that start at `at`.

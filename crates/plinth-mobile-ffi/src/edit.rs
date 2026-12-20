@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use plinth_markdown::{enter, format, parse, task_markers};
+use plinth_markdown::{enter, format, paragraph, parse, task_markers};
 use serde::Serialize;
 
 use crate::utf16::Utf16Index;
@@ -94,6 +94,35 @@ pub fn link_at(text: &str, at: usize) -> Option<String> {
         .into_iter()
         .find(|(range, _)| range.start <= byte && byte <= range.end)
         .map(|(_, target)| target.to_owned())
+}
+
+/// Something that is being typed and can be completed from a list.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct Trigger {
+    /// `[[`, a link to a note; otherwise `/`, a command.
+    pub link: bool,
+    /// Where it starts, with the characters that opened it.
+    pub start: usize,
+    /// What has been typed of it so far.
+    pub query: String,
+}
+
+/// Finds a [`Trigger`] at the end of `before`, the line up to the caret, with the rules of the
+/// desktop app.
+pub fn trigger(before: &str) -> Option<Trigger> {
+    let (link, start, query) = match paragraph::wiki_link_target(before) {
+        Some((at, paragraph::WikiTarget::Note)) => (true, at - 2, at),
+        Some(_) => return None,
+        None => {
+            let at = paragraph::slash(before)?;
+            (false, at, at + before[at..].chars().next()?.len_utf8())
+        }
+    };
+    Some(Trigger {
+        link,
+        start: before[..start].encode_utf16().count(),
+        query: before[query..].to_owned(),
+    })
 }
 
 fn line_start(text: &str, at: usize) -> usize {
@@ -607,5 +636,16 @@ mod tests {
             run("- [ ] 一\n- [ ] 二|", "toggleTask"),
             "- [ ] 一\n- [x] 二|"
         );
+    }
+
+    #[test]
+    fn slashes_and_brackets_ask_for_a_list() {
+        let found = |before| trigger(before).map(|t| (t.link, t.start, t.query));
+        assert_eq!(found("/ta"), Some((false, 0, "ta".into())));
+        assert_eq!(found("🐈 /"), Some((false, 3, String::new())));
+        assert_eq!(found("見 [[讀書"), Some((true, 2, "讀書".into())));
+        for text in ["", "1/2", "/a b", "[[讀書]] ", "`/", "見 [[#節"] {
+            assert_eq!(found(text), None, "{text}");
+        }
     }
 }
