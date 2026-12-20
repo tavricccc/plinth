@@ -1,15 +1,24 @@
 import SwiftUI
 
-/// A note as a small page that shows how it begins.
+/// A note as a small page that shows how it begins, with its name below.
 struct NoteCard: View {
     let note: Note
     var isPinned = false
+    var zoom: Namespace.ID?
     @Environment(\.theme) private var theme
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            page.zoomSource(note.id, in: zoom).paperShadow(theme)
+            CardLabel(name: note.name, detail: note.modified.listLabel)
+        }
+        .contentShape(.rect)
+    }
+
+    private var page: some View {
         Color.clear
-            .aspectRatio(0.8, contentMode: .fit)
-            .overlay { Miniature(note: note) }
+            .aspectRatio(CardMetrics.aspect, contentMode: .fit)
+            .overlay { Miniature(lines: note.lines) }
             .flatPaper(theme)
             .overlay(alignment: .topTrailing) {
                 if isPinned {
@@ -22,26 +31,29 @@ struct NoteCard: View {
                         .transition(.scale.combined(with: .opacity))
                 }
             }
-            .contentShape(.rect(cornerRadius: 18))
     }
 }
 
 /// The first lines of a note at the scale of the card they are on.
 struct Miniature: View {
-    let note: Note
+    /// Only where it does not stand next to the page.
+    var name: String?
+    let lines: [PreviewLine]
     @Environment(\.theme) private var theme
 
     var body: some View {
         GeometryReader { geometry in
             let unit = geometry.size.width / 100
             VStack(alignment: .leading, spacing: 2.6 * unit) {
-                Text(note.name)
-                    .font(.document(9 * unit, bold: true))
-                    .lineSpacing(unit)
-                    .lineLimit(2)
-                    .padding(.trailing, 6 * unit)
-                    .padding(.bottom, 1.4 * unit)
-                ForEach(note.lines.indices, id: \.self) { PreviewLineView(line: note.lines[$0], unit: unit) }
+                if let name {
+                    Text(name)
+                        .font(.document(8 * unit, bold: true))
+                        .lineSpacing(unit)
+                        .lineLimit(2)
+                        .padding(.trailing, 6 * unit)
+                        .padding(.bottom, 1.4 * unit)
+                }
+                ForEach(lines.indices, id: \.self) { PreviewLineView(line: lines[$0], unit: unit) }
             }
             .multilineTextAlignment(.leading)
             .foregroundStyle(theme.text.color)

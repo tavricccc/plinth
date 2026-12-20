@@ -116,12 +116,8 @@ struct LibraryView: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 syncProblem
-                if !folders.isEmpty {
-                    LazyVGrid(columns: columns, spacing: 20) {
-                        ForEach(folders, id: \.self) { folderCard($0).transition(appearing) }
-                    }
-                }
-                LazyVGrid(columns: columns, spacing: 16) {
+                LazyVGrid(columns: columns, spacing: 20) {
+                    ForEach(folders, id: \.self) { folderCard($0).transition(appearing) }
                     ForEach(notes) { noteCard($0).transition(appearing) }
                 }
                 if isHome, !library.localFiles.isEmpty { localFiles }
@@ -144,10 +140,10 @@ struct LibraryView: View {
             .buttonStyle(FolderButtonStyle { isPressed in
                 FolderCard(
                     name: name, notes: Array(contents.prefix(3)), count: contents.count,
-                    color: library.color(of: path), isOpen: isPressed && !isSelecting,
+                    color: library.color(of: path), icon: library.icon(of: path), isOpen: isPressed && !isSelecting,
                     isTarget: dropTarget == path, path: path, zoom: zoom)
             })
-            .modifier(Selectable(isOn: selection?.contains(path), inset: 34))
+            .modifier(Selectable(isOn: selection?.contains(path), inset: CardMetrics.label))
             .contextMenu { if !isSelecting { folderActions(path) } }
             .dropDestination(for: String.self) { items, _ in
                 drop(items, into: path)
@@ -160,12 +156,10 @@ struct LibraryView: View {
 
     private func noteCard(_ note: Note) -> some View {
         Button { tap(note.id) { library.open(note.id) } } label: {
-            NoteCard(note: note, isPinned: library.pinned.contains(note.id))
-                .zoomSource(note.id, in: zoom)
-                .paperShadow(theme)
+            NoteCard(note: note, isPinned: library.pinned.contains(note.id), zoom: zoom)
         }
         .buttonStyle(PressStyle())
-        .modifier(Selectable(isOn: selection?.contains(note.id)))
+        .modifier(Selectable(isOn: selection?.contains(note.id), inset: CardMetrics.label))
         .contentShape(.contextMenuPreview, .rect(cornerRadius: 18))
         .contextMenu { if !isSelecting { noteActions(note) } }
         .draggable(note.id) {
@@ -243,17 +237,10 @@ struct LibraryView: View {
         return Button { tap(path) { library.folder = path } } label: {
             HStack(spacing: 14) {
                 if let selection { SelectionDot(isOn: selection.contains(path)).transition(.scale) }
-                Image(systemName: "folder.fill")
-                    .font(.system(size: 21))
-                    .foregroundStyle(library.color(of: path).symbol)
-                Text((path as NSString).lastPathComponent)
-                    .font(.interface(17, bold: true)).foregroundStyle(theme.text.color).lineLimit(1)
-                Spacer()
-                Text(count.formatted()).foregroundStyle(theme.textMuted.color)
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold)).foregroundStyle(theme.textDim.color)
+                FolderLabel(
+                    name: (path as NSString).lastPathComponent, symbol: library.icon(of: path).symbol,
+                    color: library.color(of: path).symbol, count: count)
             }
-            .frame(minHeight: 36)
         }
         .contextMenu { if !isSelecting { folderActions(path) } }
         .swipeActions {
@@ -284,7 +271,7 @@ struct LibraryView: View {
     }
 
     private func header(_ title: String) -> some View {
-        Text(title).font(.footnote.weight(.semibold)).foregroundStyle(theme.textMuted.color).textCase(nil)
+        Text(title).font(.caption.weight(.semibold)).foregroundStyle(theme.textMuted.color).textCase(nil)
     }
 
     // MARK: Actions
@@ -315,6 +302,17 @@ struct LibraryView: View {
             }
             .pickerStyle(.palette)
             .paletteSelectionEffect(.symbolVariant(.slash))
+            Menu("圖示", systemImage: library.icon(of: path).symbol) {
+                Picker("圖示", selection: Binding {
+                    library.icon(of: path)
+                } set: { icon in
+                    withAnimation(.quick) { library.setIcon(icon, of: path) }
+                }) {
+                    ForEach(FolderIcon.allCases) { Label($0.name, systemImage: $0.symbol).tag($0) }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            }
         }
         Button("在此新增筆記", systemImage: "square.and.pencil") {
             library.folder = path
@@ -430,7 +428,7 @@ struct LibraryView: View {
         if isHome, case .failed = sync.state {
             Button { sheet = .settings } label: {
                 Label("無法同步", systemImage: "exclamationmark.icloud.fill")
-                    .font(.subheadline.weight(.semibold))
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(theme.error.color)
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .background(theme.error.color.opacity(0.12), in: .rect(cornerRadius: 14))
@@ -451,13 +449,13 @@ struct LibraryView: View {
             !isHome || library.localFiles.isEmpty
         {
             VStack(spacing: 18) {
-                Text("還沒有筆記").foregroundStyle(theme.textMuted.color)
+                EmptyMessage("還沒有筆記", symbol: "square.and.pencil")
                 Button { library.create(in: folder) } label: {
                     Text("新增筆記")
-                        .font(.body.weight(.semibold))
+                        .font(.subheadline.weight(.semibold))
                         .foregroundStyle(theme.onInk)
                         .padding(.horizontal, 24)
-                        .frame(minHeight: 50)
+                        .frame(minHeight: 46)
                         .background(theme.ink, in: .capsule)
                 }
                 .buttonStyle(PressStyle())

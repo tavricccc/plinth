@@ -119,9 +119,10 @@ struct ActionLabel: View {
     }
 }
 
-/// One of a few things next to each other, of which one is chosen.
+/// One of a few things next to each other. Only the chosen one says its name.
 struct SegmentButton: View {
     let title: String
+    let symbol: String
     /// How much there is to see; nothing is said about none.
     var count = 0
     let isOn: Bool
@@ -131,13 +132,16 @@ struct SegmentButton: View {
     var body: some View {
         Button(action: choose) {
             HStack(spacing: 6) {
-                Text(title)
+                Image(systemName: symbol).font(.system(size: 16, weight: .medium))
+                if isOn { Text(title).transition(.opacity) }
                 if count > 0 { Text(count.formatted()).opacity(0.62) }
             }
-            .font(.interface(15, bold: isOn, style: .subheadline))
+            .font(.interface(14, bold: isOn, style: .subheadline))
             .foregroundStyle(isOn ? theme.accent.text.color : theme.textMuted.color)
-            .padding(.horizontal, 14)
-            .frame(minHeight: 38)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 12)
+            .frame(minWidth: 42, minHeight: 36)
             .background(isOn ? theme.accent.soft.color : .clear, in: .rect(cornerRadius: 12))
             .contentShape(.rect.inset(by: -3))
         }

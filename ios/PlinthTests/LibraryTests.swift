@@ -19,6 +19,48 @@ final class LibraryTests: XCTestCase {
         for path in library.pinned { library.togglePin(path) }
     }
 
+    /// A font file becomes one of the fonts to choose from, and goes away again.
+    func testOwnFonts() throws {
+        defer { Typeface.current = .builtIn }
+        let file = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "PlinthTest", withExtension: "ttf"))
+        let added = try FontFiles.add(file)
+        XCTAssertEqual(added.id, "Plinth Test")
+        XCTAssertTrue(added.isChinese)
+        XCTAssertTrue(added.lacksBold)
+        XCTAssertEqual(FontFiles.families, ["Plinth Test"])
+        Typeface.current = added
+        XCTAssertEqual(UIFont.document(17, bold: true).fontName, "PlinthTest-Regular")
+        // The same file again takes the place of the first.
+        XCTAssertEqual(try FontFiles.add(file), added)
+        XCTAssertEqual(FontFiles.families, ["Plinth Test"])
+        XCTAssertFalse(Typeface.installed().contains { $0.id == added.id })
+
+        try FontFiles.remove(added)
+        XCTAssertEqual(FontFiles.families, [])
+        XCTAssertNil(Typeface.with(id: added.id))
+        XCTAssertThrowsError(try FontFiles.add(outside("not a font", "broken.ttf")))
+        XCTAssertEqual(FontFiles.families, [])
+    }
+
+    func testFontsOfTheSystem() throws {
+        let installed = Typeface.installed()
+        let georgia = try XCTUnwrap(installed.first { $0.id == "Georgia" })
+        XCTAssertFalse(georgia.isChinese)
+        XCTAssertEqual(georgia.font(17).fontName, "Georgia")
+        XCTAssertEqual(georgia.font(17, bold: true).fontName, "Georgia-Bold")
+        XCTAssertEqual(installed.first { $0.id == "PingFang TC" }?.isChinese, true)
+        XCTAssertFalse(installed.contains { $0.id == "Apple Color Emoji" || $0.id == "Zapf Dingbats" })
+        XCTAssertEqual(Typeface.system.font(17), UIFont.systemFont(ofSize: 17))
+    }
+
+    func testFolderIcons() {
+        XCTAssertEqual(library.icon(of: "日記"), .diary)
+        XCTAssertEqual(library.icon(of: "小說"), .folder)
+        library.setIcon(.star, of: "小說")
+        XCTAssertEqual(library.icon(of: "小說"), .star)
+        UserDefaults.standard.removeObject(forKey: "folderIcons")
+    }
+
     /// A file that does not belong to the vault.
     private func outside(_ text: String, _ name: String) throws -> URL {
         let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)

@@ -21,6 +21,8 @@ struct Theme: Decodable, Identifiable, Equatable {
     var alerts: [HexColor]
     /// Chosen by the user; not part of what the core knows.
     var hue: Hue?
+    /// Changes with the font and the text size of the system, so that everything is drawn again.
+    var fonts: String?
 
     var accent: Accent { Accent.of(hue ?? .blue, dark: dark) }
     /// Controls are black on light and white on dark surfaces.
@@ -53,7 +55,7 @@ struct HexColor: Decodable, Equatable {
 @MainActor
 @Observable
 final class Appearance {
-    static let sizes: ClosedRange<Double> = 14...24
+    static let sizes: ClosedRange<Double> = 12...22
 
     /// Theme identifier, or `nil` to follow the system.
     var themeID: String? {
@@ -68,11 +70,22 @@ final class Appearance {
         didSet { UserDefaults.standard.set(hue.rawValue, forKey: "accent") }
     }
 
+    var typeface: Typeface {
+        didSet {
+            Typeface.current = typeface
+            UserDefaults.standard.set(typeface.id, forKey: "typeface")
+        }
+    }
+
     init() {
+        FontFiles.register()
+        let typeface = UserDefaults.standard.string(forKey: "typeface").flatMap(Typeface.with) ?? .builtIn
+        Typeface.current = typeface
+        self.typeface = typeface
         let id = UserDefaults.standard.string(forKey: "theme")
         themeID = Theme.all.contains { $0.id == id } ? id : nil
         let size = UserDefaults.standard.double(forKey: "textSize")
-        textSize = Self.sizes.contains(size) ? size : 17
+        textSize = Self.sizes.contains(size) ? size : 16
         hue = (UserDefaults.standard.object(forKey: "accent") as? Int).flatMap(Hue.init) ?? .blue
     }
 
@@ -81,10 +94,11 @@ final class Appearance {
     /// `nil` lets the system decide between light and dark.
     var colorScheme: ColorScheme? { chosen.map { $0.dark ? .dark : .light } }
 
-    func theme(for scheme: ColorScheme) -> Theme {
+    func theme(for scheme: ColorScheme, typeSize: DynamicTypeSize) -> Theme {
         let automatic = scheme == .dark ? "night" : "day"
         var theme = chosen ?? Theme.all.first { $0.id == automatic } ?? Theme.all[0]
         theme.hue = hue
+        theme.fonts = "\(typeface.look) \(typeSize)"
         return theme
     }
 }
@@ -97,24 +111,5 @@ extension EnvironmentValues {
     var theme: Theme {
         get { self[ThemeKey.self] }
         set { self[ThemeKey.self] = newValue }
-    }
-}
-
-extension UIFont {
-    static func document(_ size: CGFloat, bold: Bool = false) -> UIFont {
-        UIFont(name: bold ? "SweiInter-Bold" : "SweiInter-Regular", size: size)
-            ?? .systemFont(ofSize: size, weight: bold ? .bold : .regular)
-    }
-}
-
-extension Font {
-    /// The font of notes at a fixed size, for miniatures that scale as a whole.
-    static func document(_ size: CGFloat, bold: Bool = false) -> Font {
-        Font(UIFont.document(size, bold: bold))
-    }
-
-    /// The font of notes in the interface, following the text size of the system.
-    static func interface(_ size: CGFloat, bold: Bool = false, style: TextStyle = .body) -> Font {
-        .custom(bold ? "SweiInter-Bold" : "SweiInter-Regular", size: size, relativeTo: style)
     }
 }

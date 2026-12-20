@@ -10,6 +10,8 @@ struct Styler {
     /// Folder that relative image paths start from.
     var folder: URL
 
+    /// Width of the line around letters that have no bold face, in percent of their size.
+    private static let outline = -3.5
     private static let newline = UInt16(UnicodeScalar("\n").value)
     private static let bracket = UInt16(UnicodeScalar("[").value)
     private static let h = UInt16(UnicodeScalar("h").value)
@@ -70,16 +72,17 @@ struct Styler {
         var font = UIFont.document(size)
         var color = theme.text.ui
         var tail: CGFloat = 0
+        var isBold = false
 
         // What the whole paragraph is.
         for span in spans {
             switch span.kind {
             case .heading:
-                let scale: CGFloat = [1.95, 1.5, 1.2][safe: span.a - 1] ?? 1.05
-                line.textSize = (size * scale).rounded()
+                line.textSize = (size * TextScale.heading(span.a)).rounded()
                 line.height = (line.textSize * 1.4).rounded()
-                line.before = paragraph.location == 0 ? 0 : (size * 0.5).rounded()
+                line.before = paragraph.location == 0 ? 0 : (size * 0.6).rounded()
                 font = .document(line.textSize, bold: true)
+                isBold = true
             case .codeBlock:
                 let isFirst = span.start >= paragraph.location
                 let isLast = span.end <= NSMaxRange(paragraph)
@@ -156,6 +159,7 @@ struct Styler {
             line.indent = link == nil ? 46 : 58
             tail = -36
             font = .document(link == nil ? size : size * 0.94, bold: true)
+            isBold = true
             if link?.isTitled == true { line.lift = (size * 0.62).rounded() }
         }
 
@@ -165,6 +169,7 @@ struct Styler {
             [.font: font, .foregroundColor: color, .paragraphStyle: style, .line: line],
             range: paragraph
         )
+        if isBold, Typeface.current.lacksBold { storage.addAttribute(.strokeWidth, value: Self.outline, range: paragraph) }
         if !revealed {
             storage.addAttribute(.collapsed, value: true, range: content)
             return
@@ -201,6 +206,7 @@ struct Styler {
                     ? .monospacedSystemFont(ofSize: font.pointSize, weight: .semibold)
                     : .document(font.pointSize, bold: true)
             }
+            if Typeface.current.lacksBold { add(.strokeWidth, Self.outline) }
         case .emphasis:
             // Slants Chinese as well, which has no italic font.
             add(.obliqueness, 0.18)
@@ -265,8 +271,4 @@ struct Styler {
         style.tailIndent = tail
         return style
     }
-}
-
-private extension Array {
-    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }

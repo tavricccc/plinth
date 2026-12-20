@@ -11,10 +11,10 @@ struct FormatPanel: View {
     var body: some View {
         VStack(spacing: 8) {
             row {
-                tile(.heading1, "標題 1") { Text("標題").font(.document(21, bold: true)) }
+                tile(.heading1, "標題 1") { Text("標題").font(.document(20, bold: true)) }
                 tile(.heading2, "標題 2") { Text("標題").font(.document(17.5, bold: true)) }
-                tile(.heading3, "標題 3") { Text("標題").font(.document(14.5, bold: true)) }
-                tile(.body, "內文") { Text("內文").font(.document(15.5)) }
+                tile(.heading3, "標題 3") { Text("標題").font(.document(15.5, bold: true)) }
+                tile(.body, "內文") { Text("內文").font(.document(14.5)) }
             }
             row {
                 tile(.task, "待辦", "checklist")

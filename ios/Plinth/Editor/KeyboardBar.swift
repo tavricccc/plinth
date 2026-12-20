@@ -16,7 +16,7 @@ final class KeyboardBar: UIInputView {
     var showsPanel = false {
         didSet {
             panel.accessibilityLabel = showsPanel ? "鍵盤" : "格式"
-            panel.setImage(Self.image(showsPanel ? "keyboard" : "textformat"), for: .normal)
+            panel.setImage(Self.image(showsPanel ? "keyboard" : "paintbrush"), for: .normal)
         }
     }
 
@@ -35,7 +35,7 @@ final class KeyboardBar: UIInputView {
             button.accessibilityLabel = label
             return button
         }
-        panel = button("textformat", "格式", .togglePanel)
+        panel = button("paintbrush", "格式", .togglePanel)
         task = button("checklist", "待辦", .format(.task))
         undo = button("arrow.uturn.backward", "復原", .undo)
         undo.menu = UIMenu(children: [

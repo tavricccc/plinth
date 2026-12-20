@@ -86,7 +86,7 @@ struct NoteScreen: View {
         .safeAreaInset(edge: .top, spacing: 0) {
             if let problem = document.problem {
                 Text(problem)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.footnote.weight(.semibold))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 10)
@@ -156,7 +156,7 @@ struct NoteScreen: View {
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .principal) {
             Text(title)
-                .font(.headline)
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(theme.text.color)
                 .lineLimit(1)
                 .contentTransition(.numericText())
@@ -175,7 +175,7 @@ struct NoteScreen: View {
         } else if !showsThoughts {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if document.isLocal {
-                    Button("匯入") { library.addOpenFile() }
+                    Button("匯入", systemImage: "square.and.arrow.down") { library.addOpenFile() }
                 }
                 Button(reading == nil ? "閱讀" : "編輯", systemImage: reading == nil ? "book" : "pencil") {
                     toggleReading()
@@ -189,12 +189,12 @@ struct NoteScreen: View {
     /// Undo and the button to add something, while nothing else is going on.
     private var bar: some View {
         ZStack(alignment: .bottom) {
-            if isIdle, document.problem == nil, showsThoughts || reading == nil {
+            if isIdle, !capture.isOpen, document.problem == nil, showsThoughts || reading == nil {
                 FloatingBar(maxWidth: 740) {
                     if !showsThoughts { history.transition(.opacity) }
                 } trailing: {
                     if let day, showsThoughts {
-                        Button { capture.openThought(for: day) } label: { PlusLabel() }
+                        Button { capture.openThought(for: day) } label: { InsertLabel() }
                             .buttonStyle(PressStyle(scale: 0.92))
                             .accessibilityLabel("新增")
                     } else {
@@ -205,6 +205,7 @@ struct NoteScreen: View {
             }
         }
         .animation(.quick, value: isIdle)
+        .animation(.quick, value: capture.isOpen)
         .ignoresSafeArea(.keyboard)
     }
 
@@ -214,7 +215,7 @@ struct NoteScreen: View {
             historyButton("重做", "arrow.uturn.forward", isOn: state.canRedo) { editor.textView.undoManager?.redo() }
         }
         .padding(4)
-        .floating(theme, radius: 29)
+        .floating(theme, radius: InsertLabel.side / 2)
     }
 
     private func historyButton(
@@ -222,9 +223,9 @@ struct NoteScreen: View {
     ) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 18, weight: .medium))
+                .font(.system(size: 17, weight: .medium))
                 .foregroundStyle(isOn ? theme.ink : theme.textDim.color)
-                .frame(width: 54, height: 48)
+                .frame(width: 48, height: InsertLabel.side - 8)
                 .contentShape(.rect)
         }
         .buttonStyle(PressStyle(scale: 0.92))
@@ -242,7 +243,7 @@ struct NoteScreen: View {
                 }
             }
         } label: {
-            PlusLabel()
+            InsertLabel()
         }
         .accessibilityLabel("新增")
     }
@@ -268,7 +269,7 @@ struct NoteScreen: View {
                             reduceMotion ? .opacity : .scale(scale: 0.92, anchor: .bottom).combined(with: .opacity))
                 }
                 HStack(spacing: 7) {
-                    ActionTile(title: "樣式", symbol: "textformat", isOn: showsFormat) {
+                    ActionTile(title: "樣式", symbol: "paintbrush", isOn: showsFormat) {
                         withAnimation(.glide) { showsFormat.toggle() }
                     }
                     // Links and pictures need a place in the library.
@@ -409,7 +410,7 @@ struct OutlineView: View {
         NavigationStack {
             Group {
                 if note.headings.isEmpty, mentions.isEmpty {
-                    Text("還沒有標題").foregroundStyle(theme.textMuted.color)
+                    EmptyMessage("還沒有標題", symbol: "list.bullet.indent")
                 } else {
                     List {
                         Section {
@@ -436,6 +437,7 @@ struct OutlineView: View {
                             .listRowSeparatorTint(theme.border.color)
                         }
                     }
+                    .font(.subheadline)
                     .scrollContentBackground(.hidden)
                 }
             }

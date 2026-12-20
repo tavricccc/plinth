@@ -33,10 +33,10 @@ struct TodoRow: View {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(todo.text).strikethrough(todo.isDone)
-                            .font(.interface(17))
+                            .font(.interface(15))
                             .foregroundStyle(todo.isDone ? theme.textDim.color : theme.text.color)
                         if let date {
-                            Text(Day.label(of: date)).font(.interface(14, style: .subheadline))
+                            Text(Day.label(of: date)).font(.interface(13, style: .subheadline))
                                 .foregroundStyle(dateColor)
                         }
                     }
@@ -85,7 +85,7 @@ private struct TagLabels: View {
 
     private func label(_ text: String) -> some View {
         Text(text)
-            .font(.interface(13, style: .footnote))
+            .font(.interface(12, style: .footnote))
             .foregroundStyle(theme.textMuted.color)
             .lineLimit(1)
             .frame(maxWidth: 110)

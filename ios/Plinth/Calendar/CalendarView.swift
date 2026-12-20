@@ -98,7 +98,7 @@ struct CalendarView: View {
 
     private func pastDays(_ title: String, _ days: [WrittenDay]) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            DayLine { Text(title).font(.interface(18, bold: true)).foregroundStyle(theme.text.color) }
+            DayLine { Text(title).font(.interface(16, bold: true)).foregroundStyle(theme.text.color) }
                 .padding(.horizontal, Self.margin)
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
@@ -174,11 +174,11 @@ private struct Today: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .lastTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(Day.name(of: .now)).font(.interface(26, bold: true, style: .title))
+                    Text(Day.name(of: .now)).font(.interface(20, bold: true, style: .title))
                         .foregroundStyle(theme.text.color)
                     (Text("今天").foregroundStyle(theme.accent.text.color).bold()
                         + Text(" · \(Day.weekday(of: .now))").foregroundStyle(theme.textMuted.color))
-                        .font(.interface(17))
+                        .font(.interface(15))
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
@@ -221,7 +221,11 @@ private struct Today: View {
         _ part: Day.Part, minHeight: CGFloat, @ViewBuilder content: () -> some View
     ) -> some View {
         VStack(alignment: .leading, spacing: 9) {
-            Text(part.title).font(.interface(16, bold: true)).foregroundStyle(theme.text.color)
+            HStack(spacing: 7) {
+                Image(systemName: part.symbol).font(.system(size: 14, weight: .medium))
+                Text(part.title).font(.interface(14, bold: true))
+            }
+            .foregroundStyle(theme.textMuted.color)
             content()
         }
         .multilineTextAlignment(.leading)
@@ -244,10 +248,10 @@ private struct UpcomingDay: View {
             DayLine {
                 HStack(alignment: .firstTextBaseline) {
                     Button { library.open(day: day) } label: {
-                        (Text(Day.name(of: day)).font(.interface(18, bold: true)).foregroundStyle(theme.text.color)
+                        (Text(Day.name(of: day)).font(.interface(16, bold: true)).foregroundStyle(theme.text.color)
                             + Text(Day.days(from: .now, to: day) == 1 ? "  明天 · " : "  ")
                             + Text(Day.weekday(of: day)))
-                            .font(.interface(16)).foregroundStyle(theme.textMuted.color)
+                            .font(.interface(15)).foregroundStyle(theme.textMuted.color)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .contentShape(.rect.inset(by: -8))
                     }
@@ -259,7 +263,7 @@ private struct UpcomingDay: View {
             DayTodos(day: day, showsLine: false)
             if !excerpt.isEmpty {
                 Button { library.open(day: day) } label: {
-                    Text(excerpt).font(.interface(15, style: .subheadline)).foregroundStyle(theme.textMuted.color)
+                    Text(excerpt).font(.interface(14, style: .subheadline)).foregroundStyle(theme.textMuted.color)
                         .lineLimit(2).multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -272,21 +276,23 @@ private struct UpcomingDay: View {
 }
 
 /// Plans something for a day.
-private struct AddTaskButton: View {
+struct AddTaskButton: View {
     let day: Date
+    var label: String?
     @Environment(Capture.self) private var capture
     @Environment(\.theme) private var theme
 
     var body: some View {
         Button { capture.openTask(for: day) } label: {
             Image(systemName: "plus")
-                .font(.system(size: 15, weight: .medium))
+                .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(theme.textMuted.color)
-                .frame(width: 24, height: 24)
-                .contentShape(.rect.inset(by: -10))
+                .frame(width: 26, height: 26)
+                .background(theme.ink.opacity(theme.dark ? 0.1 : 0.055), in: .circle)
+                .contentShape(.rect.inset(by: -9))
         }
         .buttonStyle(PressStyle(scale: 0.9))
-        .accessibilityLabel("新增\(Day.label(of: day))的待辦")
+        .accessibilityLabel(label ?? "新增\(Day.label(of: day))的待辦")
     }
 }
 

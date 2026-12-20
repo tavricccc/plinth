@@ -10,7 +10,7 @@ struct CapturePanel: View {
         ZStack(alignment: .bottom) {
             if capture.isOpen {
                 Button { capture.close() } label: {
-                    Color.black.opacity(theme.dark ? 0.55 : 0.26).contentShape(.rect)
+                    Color.black.opacity(theme.dark ? 0.4 : 0.12).contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("關閉")
@@ -44,7 +44,7 @@ private struct Panel: View {
         @Bindable var capture = capture
         VStack(alignment: .leading, spacing: 12) {
             TextField("", text: $capture.text, axis: .vertical)
-                .font(.interface(18))
+                .font(.interface(16))
                 .lineSpacing(3)
                 .lineLimit(capture.mode == .task ? 1...6 : 3...9)
                 .foregroundStyle(theme.text.color)
@@ -53,7 +53,7 @@ private struct Panel: View {
                 .padding(.horizontal, 10)
                 .accessibilityLabel(capture.mode.title)
                 .onChange(of: capture.text) { finishLine(from: $0, to: $1) }
-            if capture.mode == .task { options }
+            if capture.mode == .task, choosing != nil || capture.day != nil || !capture.tags.isEmpty { options }
             HStack(spacing: 8) {
                 if let todo = capture.todo {
                     delete { library.delete(todo) }
@@ -63,12 +63,16 @@ private struct Panel: View {
                     modes
                 }
                 Spacer(minLength: 0)
+                if capture.mode == .task {
+                    toggle("日期", "calendar", .day, isOn: capture.day != nil)
+                    toggle("標籤", "tag", .tags, isOn: !capture.tags.isEmpty)
+                }
                 if capture.mode == .note { round("展開", "arrow.up.left.and.arrow.down.right") { capture.expand() } }
                 Button { capture.send() } label: {
                     Image(systemName: capture.isChanging ? "checkmark" : "arrow.up")
-                        .font(.system(size: 18, weight: .bold))
+                        .font(.system(size: 16, weight: .bold))
                         .foregroundStyle(theme.onInk)
-                        .frame(width: 44, height: 44)
+                        .frame(width: 38, height: 38)
                         .background(theme.ink, in: .circle)
                 }
                 .buttonStyle(PressStyle(scale: 0.9))
@@ -79,15 +83,13 @@ private struct Panel: View {
         }
         .padding(12)
         .padding(.top, 6)
-        .background {
-            RoundedRectangle(cornerRadius: 26, style: .continuous).fill(theme.popupBg.color)
-                .shadow(color: .black.opacity(theme.dark ? 0.5 : 0.2), radius: 24, y: 10)
-        }
+        .floating(theme, radius: 28)
         .frame(maxWidth: 560)
         .padding(.horizontal, 10)
         .padding(.bottom, 10)
         .animation(.quick, value: capture.mode)
         .animation(.quick, value: capture.isEmpty)
+        .animation(.quick, value: choosing)
         .sensoryFeedback(.selection, trigger: capture.mode)
         .sensoryFeedback(.success, trigger: sent)
         .accessibilityAddTraits(.isModal)
@@ -123,50 +125,52 @@ private struct Panel: View {
     private var modes: some View {
         HStack(spacing: 0) {
             ForEach(Capture.Mode.allCases, id: \.self) { mode in
-                SegmentButton(title: mode.title, isOn: capture.mode == mode) { capture.mode = mode }
+                SegmentButton(title: mode.title, symbol: mode.symbol, isOn: capture.mode == mode) { capture.mode = mode }
             }
         }
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
-    /// The date and the tags. A menu would put the keyboard away, so the choices open up in here.
+    /// What was chosen, or what there is to choose from. A menu would put the keyboard away.
     private var options: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let choosing {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        switch choosing {
-                        case .day: days
-                        case .tags: tags
-                        }
-                    }
-                    .padding(.horizontal, 2)
-                }
-                .scrollClipDisabled()
-                .transition(.opacity)
-                .id(choosing)
-            }
+        ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                chip(
-                    capture.day.map { Day.label(of: $0) } ?? "日期", "calendar",
-                    isOn: capture.day != nil || choosing == .day
-                ) { choosing = choosing == .day ? nil : .day }
-                chip(
-                    capture.tags.isEmpty ? "標籤" : capture.tags.joined(separator: "、"), "tag",
-                    isOn: !capture.tags.isEmpty || choosing == .tags
-                ) {
-                    if library.tags.isEmpty, capture.tags.isEmpty {
-                        isNamingTag = true
-                    } else {
-                        choosing = choosing == .tags ? nil : .tags
-                    }
+                switch choosing {
+                case .day: days
+                case .tags: tags
+                case nil:
+                    if let day = capture.day { chip(Day.label(of: day), "calendar", isOn: true) { choosing = .day } }
+                    ForEach(capture.tags, id: \.self) { tag in chip(tag, "tag", isOn: true) { choosing = .tags } }
                 }
             }
             .padding(.horizontal, 2)
         }
-        .animation(.quick, value: choosing)
+        .scrollClipDisabled()
+        .id(choosing)
+        .transition(.opacity)
         .animation(.quick, value: capture.day)
         .animation(.quick, value: capture.tags)
+    }
+
+    /// Opens the choices for the date or the tags.
+    private func toggle(_ title: String, _ symbol: String, _ choice: Choice, isOn: Bool) -> some View {
+        Button {
+            if choice == .tags, library.tags.isEmpty, capture.tags.isEmpty {
+                isNamingTag = true
+            } else {
+                choosing = choosing == choice ? nil : choice
+            }
+        } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(isOn || choosing == choice ? theme.accent.text.color : theme.text.color)
+                .frame(width: 38, height: 38)
+                .background(choosing == choice ? theme.accent.soft.color : .clear, in: .circle)
+                .contentShape(.circle)
+        }
+        .buttonStyle(PressStyle(scale: 0.9))
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(choosing == choice ? .isSelected : [])
     }
 
     @ViewBuilder private var days: some View {

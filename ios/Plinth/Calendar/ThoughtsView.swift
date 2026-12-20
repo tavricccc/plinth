@@ -16,8 +16,8 @@ struct ThoughtsView: View {
             }
             .animation(.glide, value: thoughts.map(\.id))
             if thoughts.isEmpty, library.isLoaded {
-                Text("還沒有隨手記").font(.interface(17)).foregroundStyle(theme.textMuted.color)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                EmptyMessage("還沒有隨手記", symbol: Day.Part.thoughts.symbol)
+                    .frame(maxWidth: .infinity).padding(.top, 90)
             }
         }
         .environment(\.noteFolder, Vault.url(Day.Part.thoughts.folder))
@@ -41,7 +41,7 @@ private struct ThoughtRow: View {
         .onTapGesture { capture.open(thought) }
         .contentShape(.contextMenuPreview, .rect(cornerRadius: 12).inset(by: -8))
         .contextMenu {
-            Button("放進日記", systemImage: "book") { library.moveToDiary(thought, of: day) }
+            Button("放進日記", systemImage: Day.Part.diary.symbol) { library.moveToDiary(thought, of: day) }
             Button("變成待辦", systemImage: "checkmark.square") { library.makeTask(of: thought) }
             Button("拷貝", systemImage: "doc.on.doc") { UIPasteboard.general.string = thought.text }
             Section {
@@ -59,6 +59,6 @@ struct TimeLabel: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
-        Text(time).font(.interface(13, style: .footnote).monospacedDigit()).foregroundStyle(theme.textMuted.color)
+        Text(time).font(.interface(12, style: .footnote).monospacedDigit()).foregroundStyle(theme.textMuted.color)
     }
 }

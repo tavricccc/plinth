@@ -7,6 +7,9 @@ import XCTest
 final class EditorTests: XCTestCase {
     private var window: UIWindow!
 
+    /// The app around the tests may have been left with another one.
+    override func setUp() async throws { Typeface.current = .builtIn }
+
     /// An editor on screen, with the caret at `caret`.
     private func editor(_ text: String, caret: Int? = nil) -> NoteEditor {
         let editor = NoteEditor()
@@ -79,6 +82,15 @@ final class EditorTests: XCTestCase {
         XCTAssertEqual(editor.text, "乙\n\n甲🐈\n")
         XCTAssertEqual(UIFont.document(17).fontName, "SweiInter-Regular")
         XCTAssertEqual(UIFont.document(17, bold: true).fontName, "SweiInter-Bold")
+    }
+
+    func testBlockMovesToTheEdgeOfACallout() throws {
+        let editor = editor("甲\n\n乙\n\n> [!TIP]\n> 丙\n")
+        let blocks = PlinthCore.blocks(editor.text).filter { $0.depth == 0 }
+        XCTAssertEqual(blocks.count, 3)
+        editor.apply(try XCTUnwrap(
+            PlinthCore.move(editor.text, from: [blocks[0].start], to: blocks[2].start, after: false)))
+        XCTAssertEqual(editor.text, "乙\n\n甲\n\n> [!TIP]\n> 丙\n")
     }
 
     func testChosenBlocksAreChangedTogether() throws {

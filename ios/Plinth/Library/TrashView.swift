@@ -12,15 +12,15 @@ struct TrashView: View {
         NavigationStack {
             List(items) { item in
                 HStack(spacing: 14) {
-                    Image(systemName: item.isFolder ? "folder.fill" : "doc.text.fill")
+                    Image(systemName: item.isFolder ? "folder" : "doc.text")
                         .font(.system(size: 20))
                         .foregroundStyle(
-                            item.isFolder ? library.color(of: item.path).symbol : theme.textDim.color)
+                            item.isFolder ? library.color(of: item.path).symbol : theme.textMuted.color)
                         .frame(width: 26)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(item.name).foregroundStyle(theme.text.color).lineLimit(1)
                         Text("還剩 \(daysLeft(item)) 天")
-                            .font(.subheadline)
+                            .font(.footnote)
                             .foregroundStyle(theme.textMuted.color)
                     }
                     Spacer()
@@ -39,12 +39,13 @@ struct TrashView: View {
                         .tint(theme.error.color)
                 }
             }
+            .font(.subheadline)
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
             .background(theme.frameBg.color.ignoresSafeArea())
             .overlay {
                 if items.isEmpty {
-                    Text("沒有刪除的項目").foregroundStyle(theme.textMuted.color)
+                    EmptyMessage("沒有刪除的項目", symbol: "trash")
                 }
             }
             .navigationTitle("最近刪除")

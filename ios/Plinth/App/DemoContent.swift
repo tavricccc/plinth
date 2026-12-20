@@ -12,7 +12,7 @@ enum DemoContent {
                 try? files.removeItem(at: folder.appending(path: name))
             }
         }
-        for key in ["listMode", "folder", "folderTints", "pinned", "theme", "textSize", "accent", "draft", "syncServer", "syncedAt", "localFiles"] {
+        for key in ["listMode", "folder", "folderTints", "folderIcons", "pinned", "theme", "textSize", "typeface", "accent", "draft", "syncServer", "syncedAt", "localFiles"] {
             UserDefaults.standard.removeObject(forKey: key)
         }
         if let i = arguments.firstIndex(of: "--theme"), i + 1 < arguments.count {
@@ -21,6 +21,9 @@ enum DemoContent {
         guard !arguments.contains("--empty") else { return }
         if let i = arguments.firstIndex(of: "--accent"), i + 1 < arguments.count {
             UserDefaults.standard.set(Int(arguments[i + 1]), forKey: "accent")
+        }
+        if let i = arguments.firstIndex(of: "--typeface"), i + 1 < arguments.count {
+            UserDefaults.standard.set(arguments[i + 1], forKey: "typeface")
         }
         for (path, days, text) in notes + days {
             try? Vault.write(Data(text.utf8), to: path)

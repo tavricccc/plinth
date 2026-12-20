@@ -48,7 +48,7 @@
             <key>UIApplicationShortcutItemTitle</key>
             <string>隨手記</string>
             <key>UIApplicationShortcutItemIconSymbolName</key>
-            <string>text.append</string>
+            <string>scribble.variable</string>
         </dict>
         <dict>
             <key>UIApplicationShortcutItemType</key>

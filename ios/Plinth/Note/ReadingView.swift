@@ -49,7 +49,7 @@ struct ReadingView: View {
     }
 }
 
-/// A sheet of paper that scrolls. It fills at least the height between the bars.
+/// A sheet of paper that scrolls. It goes on below whatever is on it.
 struct PageScroll<Content: View>: View {
     @ViewBuilder let content: Content
     @State private var viewport: CGFloat = 0
@@ -60,12 +60,15 @@ struct PageScroll<Content: View>: View {
             VStack(spacing: 0) { content }
                 .padding([.top, .horizontal], PageMetrics.padding)
                 .padding(.bottom, 96)
-                .frame(maxWidth: .infinity, minHeight: max(0, viewport - 12), alignment: .top)
-                .paper(theme, radius: 22, fill: theme.editorBg.color)
+                .frame(maxWidth: .infinity, minHeight: max(0, viewport - 4), alignment: .top)
+                .background {
+                    // The sheet has no end.
+                    Color.clear.paper(theme, radius: PageMetrics.radius, fill: theme.editorBg.color)
+                        .padding(.bottom, -PageMetrics.overhang)
+                }
                 .frame(maxWidth: 740)
                 .padding(.horizontal, PageMetrics.margin)
                 .padding(.top, 4)
-                .padding(.bottom, 40)
                 .frame(maxWidth: .infinity)
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { viewport = $0 }
@@ -148,8 +151,7 @@ private struct BlockView: View {
     var body: some View {
         switch block {
         case .heading(let level, let runs):
-            let scale: CGFloat = level == 1 ? 1.95 : level == 2 ? 1.5 : level == 3 ? 1.2 : 1.05
-            RunsView(runs: runs, size: size * scale, weight: level == 1 ? .bold : .semibold)
+            RunsView(runs: runs, size: size * TextScale.heading(level), weight: .bold)
                 .padding(.top, isFirst ? 0 : size * 0.6)
                 .accessibilityAddTraits(.isHeader)
         case .paragraph(let runs):
@@ -382,12 +384,38 @@ private struct RunsView: View {
                     Text(text)
                         .lineSpacing(size * 0.24)
                         .selectable(selectsText)
+                        .overlay(alignment: .topLeading) {
+                            if let bold = bold(of: text) {
+                                Text(bold).lineSpacing(size * 0.24).offset(x: size * 0.035)
+                                    .allowsHitTesting(false).accessibilityHidden(true)
+                            }
+                        }
                         .tint(theme.ink)
                 case .picture(let url, let label):
                     PictureView(reference: url, folder: folder, label: label)
                 }
             }
         }
+    }
+
+    /// The same text with nothing but its bold parts to be seen. A font without a bold face gets heavier
+    /// by drawing them once more, right beside themselves.
+    private func bold(of text: AttributedString) -> AttributedString? {
+        guard Typeface.current.lacksBold, text.runs.contains(where: { $0[BoldKey.self] == true }) else { return nil }
+        var bold = text
+        for run in text.runs {
+            bold[run.range].backgroundColor = nil
+            bold[run.range].underlineStyle = nil
+            bold[run.range].strikethroughStyle = nil
+            bold[run.range].link = nil
+            if run[BoldKey.self] != true { bold[run.range].foregroundColor = .clear }
+        }
+        return bold
+    }
+
+    private enum BoldKey: AttributedStringKey {
+        typealias Value = Bool
+        static let name = "plinth.bold"
     }
 
     private var pieces: [Piece] {
@@ -416,7 +444,11 @@ private struct RunsView: View {
         var font = Font.system(
             size: size * (isSmall ? 0.75 : isMono ? 0.9 : 1), weight: run.strong ? .semibold : weight,
             design: isMono ? .monospaced : .default)
-        if !isMono { font = Font(UIFont.document(size * (isSmall ? 0.75 : 1), bold: run.strong || weight != .regular)) }
+        if !isMono {
+            let isBold = run.strong || weight != .regular
+            font = Font(UIFont.document(size * (isSmall ? 0.75 : 1), bold: isBold))
+            if isBold { text[BoldKey.self] = true }
+        }
         if run.emphasis { font = font.italic() }
         text.font = font
         text.foregroundColor = theme.text.color

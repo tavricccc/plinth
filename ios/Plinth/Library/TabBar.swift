@@ -40,6 +40,23 @@ struct PlusLabel: View {
     }
 }
 
+/// The same in a note, where it is one of the tools: as tall as the bar on the other side.
+struct InsertLabel: View {
+    static let side: CGFloat = 48
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Image(systemName: "plus")
+            .font(.system(size: 14, weight: .bold))
+            .foregroundStyle(theme.onInk)
+            .frame(width: 27, height: 27)
+            .background(theme.ink, in: .circle)
+            .frame(width: Self.side, height: Self.side)
+            .floating(theme, radius: Self.side / 2)
+            .contentShape(.circle)
+    }
+}
+
 /// The three places of the app, and the button that adds something from anywhere.
 struct TabBar: View {
     /// What the screens above keep free for it at their end.

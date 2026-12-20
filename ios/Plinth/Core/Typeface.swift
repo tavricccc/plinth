@@ -1,0 +1,167 @@
+import CoreText
+import SwiftUI
+
+/// The font of notes, and of their names everywhere else.
+struct Typeface: Equatable, Identifiable {
+    /// The family, or one of the two that always exist.
+    let id: String
+    let name: String
+    /// Names of the faces; the font of the system has none.
+    private let regular: String?
+    private let bold: String?
+    /// Can write Chinese; otherwise the font of the system steps in for it.
+    let isChinese: Bool
+
+    static let builtIn = Typeface(
+        id: "", name: "Swei Inter", regular: "SweiInter-Regular", bold: "SweiInter-Bold", isChinese: true)
+    static let system = Typeface(id: "system", name: "系統字體", regular: nil, bold: nil, isChinese: true)
+
+    /// The one in use. `Appearance` sets it, and `Theme.fonts` tells the views that it changed.
+    static var current = builtIn
+
+    static func with(id: String) -> Typeface? {
+        id == builtIn.id ? builtIn : id == system.id ? system : Typeface(family: id)
+    }
+
+    private init(id: String, name: String, regular: String?, bold: String?, isChinese: Bool) {
+        (self.id, self.name, self.regular, self.bold, self.isChinese) = (id, name, regular, bold, isChinese)
+    }
+
+    /// `nil` for a family that does not exist, or that has pictures instead of letters.
+    init?(family: String) {
+        let faces = UIFont.fontNames(forFamilyName: family).compactMap { UIFont(name: $0, size: 17) }
+        let slanted: UIFontDescriptor.SymbolicTraits = [.traitItalic, .traitCondensed, .traitExpanded]
+        let plain = faces.filter { $0.fontDescriptor.symbolicTraits.isDisjoint(with: slanted) }
+        let candidates = plain.isEmpty ? faces : plain
+        guard let regular = candidates.min(by: { abs($0.weight) < abs($1.weight) }),
+            !regular.fontDescriptor.symbolicTraits.contains(.classSymbolic)
+        else { return nil }
+        let characters = CTFontCopyCharacterSet(regular) as CharacterSet
+        let isChinese = "繁體中文".unicodeScalars.allSatisfy(characters.contains)
+        guard isChinese || "Aa1".unicodeScalars.allSatisfy(characters.contains) else { return nil }
+        self.init(
+            id: family, name: CTFontCopyLocalizedName(regular, kCTFontFamilyNameKey, nil) as String? ?? family,
+            regular: regular.fontName,
+            bold: candidates.filter { $0.weight >= regular.weight + 0.2 }
+                .min { abs($0.weight - UIFont.Weight.bold.rawValue) < abs($1.weight - UIFont.Weight.bold.rawValue) }?
+                .fontName,
+            isChinese: isChinese)
+    }
+
+    func font(_ size: CGFloat, bold isBold: Bool = false) -> UIFont {
+        faceName(bold: isBold).flatMap { UIFont(name: $0, size: size) }
+            ?? .systemFont(ofSize: size, weight: isBold ? .bold : .regular)
+    }
+
+    func faceName(bold isBold: Bool) -> String? { isBold ? bold ?? regular : regular }
+
+    /// Many Chinese fonts come in a single weight, which is made heavier by drawing its outline.
+    var lacksBold: Bool { regular != nil && bold == nil }
+
+    /// Tells apart what looks different, also when a weight was added to a family.
+    var look: String { [id, regular ?? "", bold ?? ""].joined(separator: "|") }
+
+    /// Every family on the device, apart from those that came with the app or from the user.
+    static func installed() -> [Typeface] {
+        let own = Set(FontFiles.families + [builtIn.font(17).familyName])
+        return UIFont.familyNames.filter { !$0.hasPrefix(".") && !own.contains($0) }
+            .compactMap(Typeface.init(family:))
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+}
+
+private extension UIFont {
+    var weight: CGFloat {
+        let traits = fontDescriptor.object(forKey: .traits) as? [UIFontDescriptor.TraitKey: Any]
+        return traits?[.weight] as? CGFloat ?? 0
+    }
+}
+
+/// The font files that the user added. They stay on this device.
+enum FontFiles {
+    struct NotAFont: Error {}
+
+    private static let folder = Vault.support.appending(path: "Fonts")
+
+    private static var files: [URL] {
+        ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+    }
+
+    static var families: [String] {
+        var seen: Set<String> = []
+        return files.flatMap(families).filter { seen.insert($0).inserted }
+    }
+
+    private static func families(in file: URL) -> [String] {
+        let faces = CTFontManagerCreateFontDescriptorsFromURL(file as CFURL) as? [CTFontDescriptor] ?? []
+        return faces.compactMap { CTFontDescriptorCopyAttribute($0, kCTFontFamilyNameAttribute) as? String }
+    }
+
+    /// Fonts are only known while the app runs.
+    static func register() {
+        for file in files { CTFontManagerRegisterFontsForURL(file as CFURL, .process, nil) }
+    }
+
+    /// Copies a font file into the app. A family may be spread over several files.
+    static func add(_ source: URL) throws -> Typeface {
+        let isScoped = source.startAccessingSecurityScopedResource()
+        defer { if isScoped { source.stopAccessingSecurityScopedResource() } }
+        guard let family = families(in: source).first else { throw NotAFont() }
+        let manager = FileManager.default
+        try manager.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appending(path: source.lastPathComponent)
+        if manager.fileExists(atPath: file.path) { try remove(file) }
+        try manager.copyItem(at: source, to: file)
+        if !CTFontManagerRegisterFontsForURL(file as CFURL, .process, nil) {
+            // The device has these faces already, so there is nothing to keep.
+            try manager.removeItem(at: file)
+        }
+        guard let typeface = Typeface(family: family) else { throw NotAFont() }
+        return typeface
+    }
+
+    static func remove(_ typeface: Typeface) throws {
+        for file in files where families(in: file).contains(typeface.id) { try remove(file) }
+    }
+
+    private static func remove(_ file: URL) throws {
+        CTFontManagerUnregisterFontsForURL(file as CFURL, .process, nil)
+        try FileManager.default.removeItem(at: file)
+    }
+}
+
+extension UIFont {
+    static func document(_ size: CGFloat, bold: Bool = false) -> UIFont { Typeface.current.font(size, bold: bold) }
+}
+
+extension Font {
+    /// The font of notes at a fixed size, for miniatures that scale as a whole.
+    static func document(_ size: CGFloat, bold: Bool = false) -> Font {
+        Font(UIFont.document(size, bold: bold))
+    }
+
+    /// The font of notes in the interface, following the text size of the system.
+    static func interface(_ size: CGFloat, bold: Bool = false, style: TextStyle = .body) -> Font {
+        if let name = Typeface.current.faceName(bold: bold) { return .custom(name, size: size, relativeTo: style) }
+        return .document(UIFontMetrics(forTextStyle: style.ui).scaledValue(for: size), bold: bold)
+    }
+}
+
+private extension Font.TextStyle {
+    var ui: UIFont.TextStyle {
+        switch self {
+        case .largeTitle: .largeTitle
+        case .title: .title1
+        case .title2: .title2
+        case .title3: .title3
+        case .headline: .headline
+        case .subheadline: .subheadline
+        case .callout: .callout
+        case .footnote: .footnote
+        case .caption: .caption1
+        case .caption2: .caption2
+        default: .body
+        }
+    }
+}

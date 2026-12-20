@@ -99,13 +99,13 @@ struct MoveSheet: View {
     private func place(_ path: String, name: String, depth: Int) -> some View {
         Button { move(to: path) } label: {
             HStack(spacing: 12) {
-                Image(systemName: path.isEmpty ? "house.fill" : "folder.fill")
+                Image(systemName: path.isEmpty ? "house" : library.icon(of: path).symbol)
                     .foregroundStyle(path.isEmpty ? theme.ink : library.color(of: path).symbol)
                     .frame(width: 26)
                 Text(name).foregroundStyle(theme.text.color).lineLimit(1)
                 Spacer()
             }
-            .font(.body)
+            .font(.subheadline)
             .padding(.leading, CGFloat(max(0, depth - 1)) * 20)
             .frame(minHeight: 32)
         }

@@ -34,7 +34,7 @@ struct NotePicker: View {
             .scrollContentBackground(.hidden)
             .background(theme.frameBg.color.ignoresSafeArea())
             .overlay {
-                if notes.isEmpty { Text("沒有符合的筆記").foregroundStyle(theme.textMuted.color) }
+                if notes.isEmpty { EmptyMessage("沒有符合的筆記", symbol: "magnifyingglass") }
             }
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜尋")
             .navigationTitle(title)

@@ -32,7 +32,7 @@ struct TasksView: View {
         .background { theme.frameBg.color.ignoresSafeArea() }
         .overlay {
             if todos.isEmpty, library.isLoaded {
-                Text("沒有待辦").foregroundStyle(theme.textMuted.color)
+                EmptyMessage("沒有待辦", symbol: "checkmark.square")
             }
         }
         .endsAboveTabs()
@@ -83,7 +83,7 @@ struct TasksView: View {
 
 /// Something small that can be on or off.
 struct Chip: View {
-    let title: String
+    var title: String?
     var symbol: String?
     let isOn: Bool
     @Environment(\.theme) private var theme
@@ -91,12 +91,12 @@ struct Chip: View {
     var body: some View {
         HStack(spacing: 6) {
             if let symbol { Image(systemName: symbol).font(.system(size: 14, weight: .medium)) }
-            Text(title).font(.interface(15, bold: isOn, style: .subheadline))
+            if let title { Text(title).font(.interface(14, bold: isOn, style: .subheadline)) }
         }
         .lineLimit(1)
         .foregroundStyle(isOn ? theme.accent.text.color : theme.text.color)
-        .padding(.horizontal, 14)
-        .frame(minHeight: 36)
+        .padding(.horizontal, 13)
+        .frame(minHeight: 34)
         .background(isOn ? theme.accent.soft.color : theme.popupBg.color, in: .rect(cornerRadius: 12))
         .overlay {
             RoundedRectangle(cornerRadius: 12).strokeBorder(isOn ? .clear : theme.border.color, lineWidth: 0.75)

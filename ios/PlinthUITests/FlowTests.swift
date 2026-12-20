@@ -542,7 +542,7 @@ final class FlowTests: XCTestCase {
 
         // While writing, swiping an item does the same, in both directions.
         let item = editor.coordinate(withNormalizedOffset: .zero).withOffset(
-            CGVector(dx: 150, dy: 318 - editor.frame.minY))
+            CGVector(dx: 150, dy: 295 - editor.frame.minY))
         item.press(forDuration: 0.05, thenDragTo: item.withOffset(CGVector(dx: -90, dy: 0)))
         settle()
         XCTAssertEqual(editor.value as? String, "# Trip\n\nhttps://example.com/\n\n- one\n- two")
@@ -641,6 +641,50 @@ final class FlowTests: XCTestCase {
             XCTAssertEqual(app.buttons.matching(identifier: "新增").count, 1)
         }
         capture("140-no-bars-left")
+    }
+
+    /// Another font is in use at once, also in notes that are open.
+    func testFonts() {
+        launch()
+        XCTAssertTrue(app.buttons["格式總覽"].firstMatch.waitForExistence(timeout: 20))
+        app.buttons["更多"].firstMatch.tap()
+        app.buttons["設定"].tap()
+        settle()
+        capture("150-settings")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH '字體'")).firstMatch.tap()
+        XCTAssertTrue(app.buttons["系統字體"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["加入字體檔"].exists)
+        settle()
+        capture("151-fonts")
+        let search = app.searchFields.firstMatch
+        search.tap()
+        search.typeText("Chalkduster")
+        app.buttons["Chalkduster"].tap()
+        settle()
+        capture("152-found")
+        XCTAssertTrue(app.buttons["Chalkduster"].isSelected)
+        app.terminate()
+
+        launch("--typeface", "Chalkduster")
+        openNote("格式總覽")
+        capture("153-editor")
+        app.buttons["閱讀"].tap()
+        settle()
+        capture("154-reading")
+    }
+
+    /// A folder can have a symbol.
+    func testFolderIcon() {
+        launch()
+        let folder = app.buttons["小說"].firstMatch
+        XCTAssertTrue(folder.waitForExistence(timeout: 20))
+        folder.press(forDuration: 1)
+        app.buttons["圖示"].tap()
+        settle()
+        capture("160-icons")
+        app.buttons["靈感"].tap()
+        settle()
+        capture("161-icon")
     }
 
     func testEmptyLibrary() {

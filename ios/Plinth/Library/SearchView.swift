@@ -23,7 +23,7 @@ struct SearchView: View {
         .background { theme.frameBg.color.ignoresSafeArea() }
         .overlay {
             if results?.isEmpty == true {
-                Text("沒有符合「\(query)」的筆記").foregroundStyle(theme.textMuted.color).padding()
+                EmptyMessage("沒有符合「\(query)」的筆記", symbol: "magnifyingglass").padding()
             }
         }
         .navigationBarTitleDisplayMode(.inline)

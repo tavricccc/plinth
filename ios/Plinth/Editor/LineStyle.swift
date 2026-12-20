@@ -63,6 +63,19 @@ final class LineStyle: NSObject {
     var baseline: CGFloat { height / 2 + textSize * 0.36 - lift }
 }
 
+/// Sizes of text next to that of the body.
+enum TextScale {
+    /// Headings stand out by their weight; they are only a little larger.
+    static func heading(_ level: Int) -> CGFloat {
+        switch level {
+        case 1: 1.35
+        case 2: 1.2
+        case 3: 1.08
+        default: 1
+        }
+    }
+}
+
 /// Space between the columns of a nested list item and its text.
 enum ListMetrics {
     static let markerWidth: CGFloat = 26

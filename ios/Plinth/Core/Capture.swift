@@ -15,6 +15,14 @@ final class Capture {
             case .note: "新筆記"
             }
         }
+
+        var symbol: String {
+            switch self {
+            case .day: Day.Part.thoughts.symbol
+            case .task: "checkmark.square"
+            case .note: "square.and.pencil"
+            }
+        }
     }
 
     private(set) var isOpen = false

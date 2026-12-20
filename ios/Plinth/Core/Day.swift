@@ -13,6 +13,13 @@ enum Day {
             }
         }
 
+        var symbol: String {
+            switch self {
+            case .diary: "book.closed"
+            case .thoughts: "scribble.variable"
+            }
+        }
+
         var folder: String {
             switch self {
             case .diary: "日記"

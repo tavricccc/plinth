@@ -12,6 +12,7 @@ struct PlinthApp: App {
         #if DEBUG
         DemoContent.installIfRequested()
         #endif
+        Self.setTitles()
         let library = Library()
         _library = State(initialValue: library)
         _sync = State(initialValue: SyncService(library: library))
@@ -19,6 +20,15 @@ struct PlinthApp: App {
         let capture = Capture(library: library)
         _capture = State(initialValue: capture)
         (Entry.library, Entry.capture) = (library, capture)
+    }
+
+    /// The titles of the system are too loud next to the notes.
+    private static func setTitles() {
+        func font(_ size: CGFloat, _ weight: UIFont.Weight) -> [NSAttributedString.Key: Any] {
+            [.font: UIFontMetrics(forTextStyle: .title2).scaledFont(for: .systemFont(ofSize: size, weight: weight))]
+        }
+        UINavigationBar.appearance().largeTitleTextAttributes = font(24, .bold)
+        UINavigationBar.appearance().titleTextAttributes = font(15, .semibold)
     }
 
     var body: some Scene {
@@ -39,6 +49,7 @@ private struct RootView: View {
     @Environment(Appearance.self) private var appearance
     @Environment(Capture.self) private var capture
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var phase
     @Environment(\.horizontalSizeClass) private var width
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -48,10 +59,11 @@ private struct RootView: View {
 
     private var showsTabs: Bool {
         (width != .compact || library.document == nil) && !library.isSearching && !library.isChoosing
+            && !capture.isOpen
     }
 
     var body: some View {
-        let theme = appearance.theme(for: colorScheme)
+        let theme = appearance.theme(for: colorScheme, typeSize: typeSize)
         Group {
             if width == .compact {
                 @Bindable var library = library
@@ -197,7 +209,7 @@ private struct NoticeView: View {
                         .frame(minHeight: 44)
                     }
                 }
-                .font(.subheadline)
+                .font(.footnote)
                 .foregroundStyle(theme.onInk)
                 .tint(theme.onInk)
                 .padding(.horizontal, 20)

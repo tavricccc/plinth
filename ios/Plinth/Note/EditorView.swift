@@ -29,6 +29,9 @@ enum PageMetrics {
     /// Space beside the sheet.
     static let margin: CGFloat = 8
     static let padding: CGFloat = 22
+    static let radius: CGFloat = 22
+    /// How far the sheet goes on below the text: further than one can pull it up.
+    static let overhang: CGFloat = 1200
     /// Room for the handle and the marks of the blocks.
     static let trailing: CGFloat = 38
 }

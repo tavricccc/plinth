@@ -102,7 +102,7 @@ struct PlinthShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
             intent: AddThoughtIntent(), phrases: ["用 \(.applicationName) 記一下", "記到 \(.applicationName)"],
-            shortTitle: "隨手記", systemImageName: "text.append")
+            shortTitle: "隨手記", systemImageName: "scribble.variable")
         AppShortcut(
             intent: AddTaskIntent(), phrases: ["用 \(.applicationName) 新增待辦", "加到 \(.applicationName) 待辦"],
             shortTitle: "新增待辦", systemImageName: "checkmark.circle")

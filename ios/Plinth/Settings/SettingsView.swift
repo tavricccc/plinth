@@ -15,24 +15,43 @@ struct SettingsView: View {
                 Section("外觀") {
                     ThemePicker()
                     HuePicker()
+                }
+                .listRowBackground(theme.popupBg.color)
+
+                Section("文字") {
+                    TextSample()
+                    NavigationLink { FontPicker() } label: {
+                        LabeledContent { Text(appearance.typeface.name) } label: {
+                            Label {
+                                Text("字體")
+                            } icon: {
+                                // Elsewhere it is a word instead of a symbol.
+                                Image(systemName: "textformat").environment(\.locale, Locale(identifier: "en"))
+                            }
+                        }
+                    }
                     HStack(spacing: 12) {
-                        Text("字").font(.system(size: 14))
+                        Text("字").font(.system(size: 13))
                         Slider(value: $appearance.textSize, in: Appearance.sizes, step: 1) { Text("文字大小") }
                             .tint(theme.accent.fill.color)
-                        Text("字").font(.system(size: 24))
+                        Text("字").font(.system(size: 21))
                     }
                     .frame(minHeight: 44)
                 }
                 .listRowBackground(theme.popupBg.color)
 
                 Section("同步") {
-                    LabeledContent("伺服器") {
+                    LabeledContent {
                         TextField("", text: $server, prompt: Text(verbatim: "plinth-sync.example.workers.dev"))
                             .textContentType(.URL)
                             .keyboardType(.URL)
+                    } label: {
+                        Label("伺服器", systemImage: "server.rack")
                     }
-                    LabeledContent("金鑰") {
+                    LabeledContent {
                         SecureField("", text: $token)
+                    } label: {
+                        Label("金鑰", systemImage: "key")
                     }
                     if hasChanges {
                         Button("連線") { sync.configure(server: server, token: token) }
@@ -47,10 +66,11 @@ struct SettingsView: View {
                 .listRowBackground(theme.popupBg.color)
 
                 Section {
-                    LabeledContent("版本", value: version)
+                    LabeledContent { Text(version) } label: { Label("版本", systemImage: "info.circle") }
                 }
                 .listRowBackground(theme.popupBg.color)
             }
+            .font(.subheadline)
             .foregroundStyle(theme.text.color)
             .scrollContentBackground(.hidden)
             .background(theme.frameBg.color.ignoresSafeArea())
@@ -77,17 +97,33 @@ struct SettingsView: View {
             switch sync.state {
             case .idle(let date?):
                 Text("上次同步：\(date.formatted(date: .abbreviated, time: .shortened))")
-                    .font(.subheadline)
+                    .font(.footnote)
                     .foregroundStyle(theme.textMuted.color)
             case .failed(let reason):
                 Text(reason)
-                    .font(.subheadline)
+                    .font(.footnote)
                     .foregroundStyle(theme.error.color)
                     .multilineTextAlignment(.leading)
             default:
                 EmptyView()
             }
         }
+    }
+}
+
+/// What a note looks like with the chosen font and size.
+private struct TextSample: View {
+    @Environment(Appearance.self) private var appearance
+
+    var body: some View {
+        let size = UIFontMetrics(forTextStyle: .body).scaledValue(for: appearance.textSize)
+        VStack(alignment: .leading, spacing: size * 0.4) {
+            Text("標題").font(.document(size * TextScale.heading(1), bold: true))
+            Text("內文是這個大小，English 123").font(.document(size)).lineSpacing(size * 0.24)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 6)
+        .accessibilityHidden(true)
     }
 }
 
@@ -162,7 +198,7 @@ private struct ThemePicker: View {
                             isChosen ? theme.accent.fill.color : theme.border.color, lineWidth: isChosen ? 2.5 : 1)
                 }
                 Text(name)
-                    .font(.footnote.weight(isChosen ? .semibold : .regular))
+                    .font(.caption.weight(isChosen ? .semibold : .regular))
                     .foregroundStyle(isChosen ? theme.text.color : theme.textMuted.color)
             }
         }

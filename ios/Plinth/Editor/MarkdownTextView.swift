@@ -40,7 +40,7 @@ final class MarkdownTextView: UITextView {
         addGestureRecognizer(tap.recognizer)
         accessibilityIdentifier = "editor"
         page.isUserInteractionEnabled = false
-        page.layer.cornerRadius = 22
+        page.layer.cornerRadius = PageMetrics.radius
         page.layer.cornerCurve = .continuous
         page.layer.borderWidth = 0.75
         page.layer.shadowColor = UIColor.black.cgColor
@@ -90,13 +90,11 @@ final class MarkdownTextView: UITextView {
         page.layer.shadowOpacity = theme.dark ? 0.5 : 0.09
     }
 
-    /// The sheet in the text view: as long as the text, and at least down to the bottom bar.
+    /// The sheet in the text view. It goes on below the text, so that its end is never seen.
     var pageFrame: CGRect {
-        let visible = bounds.height - adjustedContentInset.top - adjustedContentInset.bottom
-        let height = max(contentSize.height - textContainerInset.bottom + 56, visible - 12)
-        return CGRect(
-            x: pageColumn.lowerBound, y: 4,
-            width: pageColumn.upperBound - pageColumn.lowerBound, height: height)
+        CGRect(
+            x: pageColumn.lowerBound, y: 4, width: pageColumn.upperBound - pageColumn.lowerBound,
+            height: max(contentSize.height, bounds.height) + PageMetrics.overhang)
     }
 
     /// As tall as the text: the line itself is taller, and may have a picture below it.
@@ -171,7 +169,7 @@ final class MarkdownTextView: UITextView {
         let sheet = pageFrame
         if page.frame != sheet {
             page.frame = sheet
-            page.layer.shadowPath = UIBezierPath(roundedRect: page.bounds, cornerRadius: 22).cgPath
+            page.layer.shadowPath = UIBezierPath(roundedRect: page.bounds, cornerRadius: PageMetrics.radius).cgPath
         }
         defer { editor.blocks.layout() }
         var previous = pictures

@@ -7,6 +7,7 @@ struct FolderCard: View {
     let notes: [Note]
     let count: Int
     let color: Hue
+    var icon = FolderIcon.folder
     var isOpen = false
     /// Something is about to be dropped into it.
     var isTarget = false
@@ -17,7 +18,7 @@ struct FolderCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             Color.clear
-                .aspectRatio(1.2, contentMode: .fit)
+                .aspectRatio(CardMetrics.aspect, contentMode: .fit)
                 .overlay { GeometryReader { folder(in: $0.size) } }
                 .zoomSource(path, in: zoom)
                 .background {
@@ -25,12 +26,7 @@ struct FolderCard: View {
                         .shadow(color: shadow, radius: 14, y: 8)
                 }
                 .contentShape(.contextMenuPreview, .rect(cornerRadius: 18))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(name).font(.interface(15, bold: true, style: .subheadline)).foregroundStyle(theme.text.color)
-                Text("\(count) 篇").font(.footnote).foregroundStyle(theme.textMuted.color)
-            }
-            .lineLimit(1)
-            .padding(.leading, 4)
+            CardLabel(name: name, detail: "\(count) 篇")
         }
         .contentShape(.rect)
     }
@@ -70,6 +66,15 @@ struct FolderCard: View {
                         FolderSide(isFront: true, flap: flap, mouth: mouth).stroke(theme.border.color, lineWidth: 0.75)
                     }
                 }
+                .overlay(alignment: .bottomLeading) {
+                    // A folder on a folder would say nothing.
+                    if icon != .folder {
+                        Image(systemName: icon.symbol)
+                            .font(.system(size: size.width * 0.12, weight: .medium))
+                            .foregroundStyle(color == .gray ? theme.textMuted.color : .white.opacity(0.92))
+                            .padding(size.width * 0.085)
+                    }
+                }
                 .shadow(color: .black.opacity(0.12), radius: 5, y: -2)
                 .animation(.interpolatingSpring(stiffness: 260, damping: 21), value: isOpen)
                 .animation(.interpolatingSpring(stiffness: 300, damping: 23), value: isTarget)
@@ -85,7 +90,7 @@ struct FolderCard: View {
         let rest = Self.rest[index]
         let pulled = Self.pulled[index]
         let out = flap + mouth * 0.4
-        return Miniature(note: note)
+        return Miniature(name: note.name, lines: note.lines)
             .frame(width: size.width * 0.8, height: size.height * 0.64)
             .background(theme.popupBg.color)
             .clipShape(.rect(cornerRadius: 9))
