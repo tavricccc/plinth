@@ -1,0 +1,261 @@
+import { createHash } from "node:crypto";
+
+import { decodeText, foldCase, titleOf } from "./text.mjs";
+
+/** Largest file kept in D1, whose rows end at 2 MB; base64 adds a third. */
+const D1_LIMIT = 1_400_000;
+/** Largest file kept in R2: a Worker has 128 MB of memory. */
+const R2_LIMIT = 50_000_000;
+const DAY = 86_400;
+const HISTORY_DAYS = 90;
+const UNUSED_BLOB_DAYS = 7;
+
+const NOTES = `b.storage = 'text' AND (f.path LIKE '%.md' OR f.path LIKE '%.markdown' OR f.path LIKE '%.txt')`;
+const FROM = "FROM files f JOIN blobs b ON b.sha256 = f.sha256";
+const NOTE_COLUMNS = "f.path, f.sha256, f.modified_at AS modified, b.title, b.size";
+
+const now = () => Math.floor(Date.now() / 1000);
+
+/** Another writer was faster; read again and retry. */
+export class VersionConflict extends Error {}
+/** A commit names content that was never uploaded. */
+export class MissingBlob extends Error {}
+/** The file does not fit in the configured storage. */
+export class TooLarge extends Error {}
+
+/** Files of all vaults: current state, history and contents. */
+export class Store {
+  constructor({ DB, BLOBS }) {
+    this.db = DB;
+    this.bucket = BLOBS;
+  }
+
+  async version(vault) {
+    const row = await this.#version(vault).first();
+    return row.version;
+  }
+
+  #version(vault) {
+    return this.db
+      .prepare("SELECT coalesce(max(version), 0) AS version FROM commits WHERE vault = ?")
+      .bind(vault);
+  }
+
+  /** Version and all files of a vault, read at the same moment. */
+  async snapshot(vault) {
+    const [version, files] = await this.db.batch([
+      this.#version(vault),
+      this.db
+        .prepare(
+          `SELECT f.path, f.sha256, b.size, f.modified_at AS modified ${FROM} WHERE f.vault = ?`,
+        )
+        .bind(vault),
+    ]);
+    return { version: version.results[0].version, files: files.results };
+  }
+
+  /**
+   * Applies `changes` (`{ path, sha256, modified }`, with `sha256: null` to delete) on top of
+   * `base`, completely or not at all, and returns the new version.
+   */
+  async commit(vault, base, author, changes) {
+    const version = base + 1;
+    const rows = JSON.stringify(changes);
+    try {
+      await this.db.batch([
+        this.db
+          .prepare("INSERT INTO commits (vault, version, author, created_at) VALUES (?, ?, ?, ?)")
+          .bind(vault, version, author, now()),
+        this.db
+          .prepare(
+            `DELETE FROM files WHERE vault = ?1 AND path IN
+               (SELECT value ->> 'path' FROM json_each(?2) WHERE value ->> 'sha256' IS NULL)`,
+          )
+          .bind(vault, rows),
+        this.db
+          .prepare(
+            `INSERT INTO files (vault, path, sha256, modified_at)
+             SELECT ?1, value ->> 'path', value ->> 'sha256', value ->> 'modified'
+             FROM json_each(?2) WHERE value ->> 'sha256' IS NOT NULL
+             ON CONFLICT (vault, path) DO UPDATE
+             SET sha256 = excluded.sha256, modified_at = excluded.modified_at`,
+          )
+          .bind(vault, rows),
+        this.db
+          .prepare(
+            `INSERT INTO revisions (vault, path, version, sha256)
+             SELECT ?1, value ->> 'path', ?3, value ->> 'sha256' FROM json_each(?2)`,
+          )
+          .bind(vault, rows, version),
+      ]);
+    } catch (error) {
+      if (/UNIQUE constraint failed: commits/.test(error.message)) throw new VersionConflict();
+      if (/FOREIGN KEY constraint failed/.test(error.message)) throw new MissingBlob();
+      throw error;
+    }
+    return version;
+  }
+
+  /** Whether `sha256` is stored. Keeps it for another week, since it is about to be used. */
+  async hasBlob(sha256) {
+    const row = await this.db
+      .prepare("UPDATE blobs SET touched_at = ? WHERE sha256 = ? RETURNING size")
+      .bind(now(), sha256)
+      .first();
+    return row !== null;
+  }
+
+  /** Contents of `sha256` as something `Response` accepts, or `null`. */
+  async blob(sha256) {
+    const row = await this.db
+      .prepare("SELECT storage, body FROM blobs WHERE sha256 = ?")
+      .bind(sha256)
+      .first();
+    if (row === null) return null;
+    if (row.storage === "text") return row.body;
+    if (row.storage === "base64") return Buffer.from(row.body, "base64");
+    return (await this.bucket?.get(sha256))?.body ?? null;
+  }
+
+  /** Stores `bytes` and returns their SHA-256. */
+  async putBlob(bytes) {
+    const sha256 = createHash("sha256").update(bytes).digest("hex");
+    const small = bytes.byteLength <= D1_LIMIT;
+    const text = small ? decodeText(bytes) : null;
+    let storage = "text";
+    let body = text;
+    if (text === null) {
+      storage = this.bucket ? "r2" : "base64";
+      if (storage === "base64" && !small) {
+        throw new TooLarge("Files over 1.4 MB need an R2 bucket; see the README");
+      }
+      if (bytes.byteLength > R2_LIMIT) throw new TooLarge("Files over 50 MB are not synced");
+      body = this.bucket ? null : Buffer.from(bytes).toString("base64");
+      await this.bucket?.put(sha256, bytes);
+    }
+    await this.db
+      .prepare(
+        `INSERT INTO blobs (sha256, size, storage, title, body, touched_at)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT (sha256) DO UPDATE SET touched_at = excluded.touched_at`,
+      )
+      .bind(sha256, bytes.byteLength, storage, text === null ? null : titleOf(text), body, now())
+      .run();
+    return sha256;
+  }
+
+  /** The note at `path` with its text, ignoring letter case if there is no exact match. */
+  note(vault, path) {
+    return this.db
+      .prepare(
+        `SELECT ${NOTE_COLUMNS}, b.body ${FROM}
+         WHERE f.vault = ?1 AND ${NOTES} AND f.path = ?2 COLLATE NOCASE
+         ORDER BY f.path = ?2 DESC LIMIT 1`,
+      )
+      .bind(vault, path)
+      .first();
+  }
+
+  /** Path of any file at `path`, ignoring letter case. */
+  async fileAt(vault, path) {
+    const row = await this.db
+      .prepare("SELECT path FROM files WHERE vault = ? AND path = ? COLLATE NOCASE LIMIT 1")
+      .bind(vault, path)
+      .first();
+    return row?.path ?? null;
+  }
+
+  /** Newest notes first. */
+  async notes(vault, { folder, limit, offset }) {
+    const { results } = await this.db
+      .prepare(
+        `SELECT ${NOTE_COLUMNS} ${FROM}
+         WHERE f.vault = ?1 AND ${NOTES} AND substr(f.path, 1, length(?2)) = ?2
+         ORDER BY f.modified_at DESC, f.path LIMIT ?3 OFFSET ?4`,
+      )
+      .bind(vault, folder, limit, offset)
+      .all();
+    return results;
+  }
+
+  /** Notes that contain every term in their text or path; matches in the title come first. */
+  async search(vault, terms, { folder, limit }) {
+    const params = terms.map((term) => foldCase(term));
+    const at = (i) => `?${i + 4}`;
+    const matches = params.map(
+      (_, i) => `(instr(lower(b.body), ${at(i)}) OR instr(lower(f.path), ${at(i)}))`,
+    );
+    const rank = params.map(
+      (_, i) => `(instr(lower(coalesce(b.title, '') || f.path), ${at(i)}) > 0)`,
+    );
+    const { results } = await this.db
+      .prepare(
+        `SELECT ${NOTE_COLUMNS}, b.body ${FROM}
+         WHERE f.vault = ?1 AND ${NOTES} AND substr(f.path, 1, length(?2)) = ?2
+           AND ${matches.join(" AND ")}
+         ORDER BY ${rank.join(" + ")} DESC, f.modified_at DESC LIMIT ?3`,
+      )
+      .bind(vault, folder, limit, ...params)
+      .all();
+    return results;
+  }
+
+  /** Changes of one path, newest first; `sha256` is `null` where it was deleted. */
+  async history(vault, path, limit) {
+    const { results } = await this.db
+      .prepare(
+        `SELECT r.version, r.sha256, c.author, c.created_at AS at, b.size
+         FROM revisions r
+         JOIN commits c ON c.vault = r.vault AND c.version = r.version
+         LEFT JOIN blobs b ON b.sha256 = r.sha256
+         WHERE r.vault = ? AND r.path = ? ORDER BY r.version DESC LIMIT ?`,
+      )
+      .bind(vault, path, limit)
+      .all();
+    return results;
+  }
+
+  /** Text of `path` as of `version`, or `null`. */
+  async textAt(vault, path, version) {
+    const row = await this.db
+      .prepare(
+        `SELECT b.body FROM revisions r JOIN blobs b ON b.sha256 = r.sha256
+         WHERE r.vault = ? AND r.path = ? AND r.version = ? AND b.storage = 'text'`,
+      )
+      .bind(vault, path, version)
+      .first();
+    return row?.body ?? null;
+  }
+
+  /** Drops history older than 90 days and contents nothing refers to any more. */
+  async collectGarbage(time = now()) {
+    const cutoff = time - HISTORY_DAYS * DAY;
+    const [, , removed] = await this.db.batch([
+      this.db
+        .prepare(
+          `DELETE FROM revisions WHERE (vault, version) IN
+             (SELECT vault, version FROM commits WHERE created_at < ?)`,
+        )
+        .bind(cutoff),
+      // The newest commit stays: it holds the version number.
+      this.db
+        .prepare(
+          `DELETE FROM commits WHERE created_at < ? AND version <
+             (SELECT max(version) FROM commits newer WHERE newer.vault = commits.vault)`,
+        )
+        .bind(cutoff),
+      this.db
+        .prepare(
+          `DELETE FROM blobs WHERE touched_at < ?
+             AND NOT EXISTS (SELECT 1 FROM files f WHERE f.sha256 = blobs.sha256)
+             AND NOT EXISTS (SELECT 1 FROM revisions r WHERE r.sha256 = blobs.sha256)
+           RETURNING sha256, storage`,
+        )
+        .bind(time - UNUSED_BLOB_DAYS * DAY),
+    ]);
+    const keys = removed.results.filter((row) => row.storage === "r2").map((row) => row.sha256);
+    for (let i = 0; i < keys.length; i += 1000) {
+      await this.bucket?.delete(keys.slice(i, i + 1000));
+    }
+  }
+}

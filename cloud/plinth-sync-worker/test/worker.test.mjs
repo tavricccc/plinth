@@ -1,0 +1,264 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { after, before, test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { createTestHarness } from "wrangler";
+
+import { isAuthorized } from "../src/auth.mjs";
+import { Store } from "../src/store.mjs";
+
+const TOKEN = "test-token";
+const path = (relative) => fileURLToPath(new URL(relative, import.meta.url));
+const sha = (data) => createHash("sha256").update(data).digest("hex");
+
+/** The worker as it is deployed, and one with the optional bucket. */
+const plain = createTestHarness({
+  workers: [{ configPath: path("../wrangler.jsonc"), secrets: { PLINTH_API_TOKEN: TOKEN } }],
+});
+const server = createTestHarness({
+  workers: [
+    {
+      config: {
+        name: "with-bucket",
+        main: path("../src/index.mjs"),
+        compatibility_date: "2026-12-01",
+        compatibility_flags: ["nodejs_compat"],
+        vars: { PLINTH_API_TOKEN: `other, ${TOKEN}` },
+        d1_databases: [
+          { binding: "DB", database_id: "test", migrations_dir: path("../migrations") },
+        ],
+        r2_buckets: [{ binding: "BLOBS", bucket_name: "test" }],
+      },
+    },
+  ],
+});
+let url;
+let plainUrl;
+
+before(async () => {
+  ({ url } = await server.listen());
+  ({ url: plainUrl } = await plain.listen());
+  await server.getWorker().applyD1Migrations("DB");
+  await plain.getWorker().applyD1Migrations("DB");
+});
+after(() => Promise.all([server.close(), plain.close()]));
+
+const authorized = { Authorization: `Bearer ${TOKEN}` };
+const call = (method, key, { base = url, body, headers } = {}) =>
+  fetch(new URL(`/v1/vaults/${key}`, base), {
+    method,
+    body,
+    headers: { ...authorized, ...headers },
+  });
+
+/** Uploads `files` as the next manifest the way the sync engine does. */
+async function push(vault, files, { ifMatch, base } = {}) {
+  const etag = ifMatch ?? (await call("GET", `${vault}/manifest.json`, { base })).headers.get("etag");
+  const manifest = { version: 1, files: {} };
+  for (const [name, data] of Object.entries(files)) {
+    const put = await call("PUT", `${vault}/objects/${sha(data)}.bin`, { base, body: data });
+    if (put.status !== 201) return put;
+    manifest.files[name] = { blobHash: sha(data), size: data.length, modifiedUnix: 1_700_000_000 };
+  }
+  return call("PUT", `${vault}/manifest.json`, {
+    base,
+    body: JSON.stringify(manifest),
+    headers: { "If-Match": etag },
+  });
+}
+
+const pull = async (vault) => (await call("GET", `${vault}/manifest.json`)).json();
+
+async function agent(vault) {
+  const client = new Client({ name: "test", version: "1" });
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(`/mcp?vault=${vault}`, url), {
+      requestInit: { headers: authorized },
+    }),
+  );
+  const tool = async (name, args = {}) => {
+    const { content, isError } = await client.callTool({ name, arguments: args });
+    if (isError) throw new Error(content[0].text);
+    const about = JSON.parse(content[0].text);
+    return content[1] ? { ...about, text: content[1].text } : about;
+  };
+  return { client, tool };
+}
+
+test("every route but the front page needs a token", async () => {
+  for (const route of ["/mcp", "/v1/vaults/default/manifest.json", "/elsewhere"]) {
+    const statuses = [];
+    for (const Authorization of [undefined, "Bearer wrong", "Bearer", "Basic !!", TOKEN]) {
+      const headers = Authorization ? { Authorization } : {};
+      statuses.push((await fetch(new URL(route, url), { headers })).status);
+    }
+    assert.deepEqual(statuses, [401, 401, 401, 401, 401]);
+  }
+  const basic = { Authorization: `Basic ${btoa(`anyone:${TOKEN}`)}` };
+  const manifest = new URL("/v1/vaults/default/manifest.json", url);
+  assert.equal((await fetch(manifest, { headers: basic })).status, 200);
+});
+
+test("without a configured token nobody gets in", () => {
+  const request = new Request(url, { headers: authorized });
+  for (const tokens of [undefined, "", " , "]) assert.equal(isAuthorized(request, tokens), false);
+});
+
+test("text, images and empty files come back byte for byte", async () => {
+  const files = {
+    "筆記/貓.md": Buffer.from("\uFEFF# 貓\r\n\r\n🐈\r\n"),
+    "assets/cat.png": Buffer.from([0x89, 0x50, 0, 255, 254, 10]),
+    "empty.md": Buffer.alloc(0),
+  };
+  assert.equal((await push("bytes", files)).status, 204);
+  const manifest = await pull("bytes");
+  assert.deepEqual(Object.keys(manifest.files).sort(), Object.keys(files).sort());
+  for (const [name, data] of Object.entries(files)) {
+    const { blobHash, size } = manifest.files[name];
+    const body = await call("GET", `bytes/objects/${blobHash}.bin`);
+    assert.deepEqual(Buffer.from(await body.arrayBuffer()), data, name);
+    assert.equal(size, data.length);
+    assert.equal((await call("HEAD", `bytes/objects/${blobHash}.bin`)).status, 200);
+  }
+  assert.equal((await call("HEAD", `bytes/objects/${sha("missing")}.bin`)).status, 404);
+});
+
+test("R2 is only needed for large attachments", async () => {
+  const base = plainUrl;
+  const image = Buffer.from([1, 0, 2]);
+  assert.equal((await push("v", { "a.png": image }, { base })).status, 204);
+  const stored = await call("GET", `v/objects/${sha(image)}.bin`, { base });
+  assert.deepEqual(Buffer.from(await stored.arrayBuffer()), image);
+  const large = Buffer.alloc(1_500_000);
+  assert.equal((await push("v", { "b.png": large }, { base })).status, 413);
+  assert.equal((await push("large", { "b.png": large })).status, 204);
+});
+
+test("only one of two simultaneous writers wins and nothing is half written", async () => {
+  await push("race", { "a.md": "1" });
+  const results = await Promise.all(
+    ["2", "3", "4", "5"].map((text) => push("race", { "a.md": text, "b.md": text }, { ifMatch: '"1"' })),
+  );
+  assert.deepEqual(results.map((r) => r.status).sort(), [204, 412, 412, 412]);
+  const { files } = await pull("race");
+  assert.equal(files["a.md"].blobHash, files["b.md"].blobHash);
+});
+
+test("a manifest is refused unless it is safe, based on a version and fully uploaded", async () => {
+  const entry = (hash) => ({ blobHash: hash, size: 1, modifiedUnix: 1 });
+  const put = async (files, headers = { "If-Match": '"0"' }) =>
+    (await call("PUT", "strict/manifest.json", { body: JSON.stringify({ files }), headers })).status;
+  assert.equal(await put({ "a.md": entry(sha("never uploaded")) }), 409);
+  assert.equal(await put({ "../a.md": entry(sha("x")) }), 400);
+  assert.equal(await put({ "a:b.md": entry(sha("x")) }), 400);
+  assert.equal(await put({ "a.md": entry("nope") }), 400);
+  assert.equal(await put({}, {}), 428);
+  const wrong = await call("PUT", `strict/objects/${sha("a")}.bin`, { body: "b" });
+  assert.equal(wrong.status, 400);
+  assert.deepEqual((await pull("strict")).files, {});
+});
+
+test("an unchanged manifest does not create a version", async () => {
+  await push("same", { "a.md": "1" });
+  const again = await push("same", { "a.md": "1" });
+  assert.equal(again.headers.get("etag"), '"1"');
+});
+
+test("an agent finds, reads and changes notes that devices then receive", async () => {
+  await push("agent", {
+    "日記/今天.md": "---\ntitle: 十二月\n---\n今天餵貓。\n",
+    "fiction.md": "```\n# not a title\n```\n# Draft\r\n\r\nThe cat sat.\r\n",
+    "assets/cat.png": Buffer.from([0, 1]),
+  });
+  const { client, tool } = await agent("agent");
+  assert.equal((await client.listTools()).tools.length, 9);
+
+  const { notes } = await tool("list_notes");
+  assert.deepEqual(notes.map((n) => n.title).sort(), ["Draft", "十二月"]);
+  assert.deepEqual((await tool("list_notes", { limit: 1 })).next_offset, 1);
+  assert.equal((await tool("list_notes", { folder: "日記" })).notes.length, 1);
+
+  const found = await tool("search_notes", { query: "餵貓" });
+  assert.deepEqual(found.notes[0].matches, [{ line: 4, text: "今天餵貓。" }]);
+  assert.equal((await tool("search_notes", { query: "CAT draft" })).notes[0].path, "fiction.md");
+  assert.equal((await tool("search_notes", { query: "100%" })).notes.length, 0);
+
+  await tool("edit_note", { path: "fiction.md", old_text: "Draft\n\nThe cat", new_text: "Draft\n\nMy cat" });
+  await tool("append_note", { path: "fiction.md", content: "It slept." });
+  const note = await tool("read_note", { path: "fiction.md" });
+  assert.match(note.text, /# Draft\n\nMy cat sat\.\nIt slept\.\n$/);
+  const { files } = await pull("agent");
+  const raw = await (await call("GET", `agent/objects/${files["fiction.md"].blobHash}.bin`)).text();
+  assert.match(raw, /My cat sat\.\r\nIt slept\.\r\n$/);
+
+  await assert.rejects(tool("edit_note", { path: "fiction.md", old_text: "dog", new_text: "" }), /not found/);
+  await assert.rejects(tool("edit_note", { path: "fiction.md", old_text: "t", new_text: "" }), /more than once/);
+  await assert.rejects(
+    tool("update_note", { path: "fiction.md", content: "x", sha256: sha("old") }),
+    /changed since/,
+  );
+  await assert.rejects(tool("read_note", { path: "missing.md" }), /no note/);
+
+  await tool("create_note", { path: "收件匣/點子", content: "# 點子\n" });
+  await assert.rejects(tool("create_note", { path: "FICTION.md", content: "" }), /already exists/);
+  for (const bad of ["../x", "a:b", "x.sync-conflict-1", ".git/x", "con", " "]) {
+    await assert.rejects(tool("create_note", { path: bad, content: "" }), /not a usable/, bad);
+  }
+  await tool("move_note", { path: "收件匣/點子.md", new_path: "專案/點子.md" });
+  await tool("move_note", { path: "fiction.md", new_path: "Fiction.md" });
+  assert.deepEqual(Object.keys((await pull("agent")).files).sort(), [
+    "Fiction.md",
+    "assets/cat.png",
+    "專案/點子.md",
+    "日記/今天.md",
+  ].sort());
+
+  const { versions } = await tool("note_history", { path: "fiction.md" });
+  assert.deepEqual(versions.map((v) => v.by), ["agent", "agent", "agent", "device"]);
+  assert.equal(versions[0].deleted, true);
+  const first = await tool("read_note", { path: "fiction.md", version: versions.at(-1).version });
+  assert.match(first.text, /The cat sat\.\n$/);
+  await client.close();
+});
+
+test("agents that write at the same time both succeed", async () => {
+  await push("busy", { "log.md": "start\n" });
+  const { client, tool } = await agent("busy");
+  await Promise.all(["a", "b", "c"].map((content) => tool("append_note", { path: "log.md", content })));
+  const { text } = await tool("read_note", { path: "log.md" });
+  assert.deepEqual(text.trim().split("\n").sort(), ["a", "b", "c", "start"]);
+  await client.close();
+});
+
+test("long notes are read in parts", async () => {
+  const body = "字".repeat(60_000);
+  await push("long", { "novel.md": body });
+  const { client, tool } = await agent("long");
+  const first = await tool("read_note", { path: "novel.md" });
+  const second = await tool("read_note", { path: "novel.md", offset: first.next_offset });
+  assert.equal(first.text + second.text, body);
+  assert.equal(second.next_offset, undefined);
+  await client.close();
+});
+
+test("cleanup removes old history but never current notes", async () => {
+  await push("gc", { "a.md": "gc old", "img.bin": Buffer.from([0, 7]) });
+  await push("gc", { "a.md": "gc new" });
+  const env = await server.getWorker().getEnv();
+  const store = new Store(env);
+  const days = (n) => Math.floor(Date.now() / 1000) + n * 86_400;
+  const exists = async (data) => (await store.blob(sha(data))) !== null;
+
+  await store.collectGarbage(days(30));
+  assert.ok(await exists("gc old"), "history is kept for 90 days");
+  await store.collectGarbage(days(91));
+  assert.equal(await exists("gc old"), false);
+  assert.equal(await exists(Buffer.from([0, 7])), false);
+  assert.equal(await env.BLOBS.head(sha(Buffer.from([0, 7]))), null);
+  assert.ok(await exists("gc new"));
+  assert.equal(await store.version("gc"), 2);
+  assert.equal((await push("gc", { "a.md": "gc newer" })).headers.get("etag"), '"3"');
+});

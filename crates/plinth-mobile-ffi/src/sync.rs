@@ -4,7 +4,8 @@
 use std::path::Path;
 
 use plinth_config::SyncConflictPolicy;
-use plinth_config::sync::{LOCAL_CHANGED, RemoteStore, SyncSummary, sync_workspace};
+use plinth_config::sync::e2ee::sha256_hex;
+use plinth_config::sync::{LOCAL_CHANGED, RemoteStore, SyncSummary, sync_with_baseline};
 use plinth_core::diff::{Merge3Result, merge3};
 use serde::Serialize;
 
@@ -128,6 +129,8 @@ impl<F: Fn(Request<'_>) -> Reply> RemoteStore for HttpStore<F> {
 }
 
 /// Syncs `root` with the vault reached through `send`. `identity` is the vault URL.
+///
+/// The baseline does not depend on the path of `root`: iOS moves the app container on updates.
 pub fn sync(
     root: &Path,
     state_dir: &Path,
@@ -138,9 +141,10 @@ pub fn sync(
         identity: identity.to_owned(),
         send,
     };
+    let baseline = state_dir.join(format!("{}.json", sha256_hex(identity.as_bytes())));
     let mut result = Err(String::new());
     for _ in 0..ATTEMPTS {
-        result = sync_workspace(root, state_dir, &store, None, SyncConflictPolicy::AutoMerge);
+        result = sync_with_baseline(root, &baseline, &store, None, SyncConflictPolicy::AutoMerge);
         match &result {
             Err(e) if e.starts_with(LOCAL_CHANGED) || e == REMOTE_CHANGED => {}
             _ => break,
@@ -265,6 +269,20 @@ mod tests {
             let text = std::fs::read_to_string(root.join("筆記.md")).unwrap();
             assert_eq!(text, "一 A\n\n二 B\n");
         }
+    }
+
+    #[test]
+    fn moving_the_folder_keeps_deletions() {
+        let server = Server::default();
+        let (old, state) = (temp("old-container"), temp("container-state"));
+        std::fs::write(old.join("a.md"), "a").unwrap();
+        std::fs::write(old.join("b.md"), "b").unwrap();
+        sync(&old, &state, "v", |r| server.handle(r));
+
+        let new = temp("new-container");
+        std::fs::write(new.join("a.md"), "a").unwrap();
+        assert_eq!(sync(&new, &state, "v", |r| server.handle(r)).error, None);
+        assert!(!new.join("b.md").exists(), "b.md was deleted on the phone");
     }
 
     #[test]

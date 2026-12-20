@@ -1,0 +1,92 @@
+import { MissingBlob, TooLarge, VersionConflict } from "./store.mjs";
+import { isSafePath } from "./text.mjs";
+
+const reply = (status, message, headers) => new Response(message, { status, headers });
+
+/**
+ * The object store that Plinth's sync engine expects: `manifest.json` lists the files of a vault
+ * and `objects/<sha256>.bin` holds their contents. The manifest is not a stored object but a view
+ * of the database, so notes written by agents and by devices share one history.
+ */
+export async function handleSync(request, store, vault, key) {
+  const object = key.match(/^objects\/([0-9a-f]{64})\.bin$/);
+  const route = `${request.method} ${object ? "object" : key}`;
+  try {
+    switch (route) {
+      case "GET manifest.json":
+      case "HEAD manifest.json":
+        return await getManifest(store, vault);
+      case "PUT manifest.json":
+        return await putManifest(request, store, vault);
+      case "HEAD object":
+        return reply((await store.hasBlob(object[1])) ? 200 : 404);
+      case "GET object": {
+        const body = await store.blob(object[1]);
+        if (body === null) return reply(404, "No such object\n");
+        return reply(200, body, {
+          "Content-Type": "application/octet-stream",
+          "Cache-Control": "private, max-age=31536000, immutable",
+        });
+      }
+      case "PUT object": {
+        const sha256 = await store.putBlob(new Uint8Array(await request.arrayBuffer()));
+        return sha256 === object[1]
+          ? reply(201, null, { ETag: `"${sha256}"` })
+          : reply(400, "The content does not match its SHA-256; encrypted sync is not supported\n");
+      }
+      default:
+        // Includes MKCOL, which WebDAV clients send before every upload and which needs no answer.
+        return request.method === "GET" || request.method === "HEAD"
+          ? reply(404, "No such object\n")
+          : reply(405, "Not supported\n");
+    }
+  } catch (error) {
+    if (error instanceof VersionConflict) return reply(412, "The vault has changed\n");
+    if (error instanceof MissingBlob) return reply(409, "Some contents were not uploaded\n");
+    if (error instanceof TooLarge) return reply(413, `${error.message}\n`);
+    throw error;
+  }
+}
+
+async function getManifest(store, vault) {
+  const { version, files } = await store.snapshot(vault);
+  const entries = files.map((file) => [
+    file.path,
+    { blobHash: file.sha256, size: file.size, modifiedUnix: file.modified },
+  ]);
+  return Response.json(
+    { version: 1, files: Object.fromEntries(entries) },
+    { headers: { ETag: `"${version}"`, "Cache-Control": "no-store" } },
+  );
+}
+
+async function putManifest(request, store, vault) {
+  // Proxies may turn the tag into a weak one, and not every client takes that apart.
+  const base = request.headers.get("If-Match")?.match(/(\d+)"*$/)?.[1];
+  if (base === undefined) return reply(428, "If-Match is required\n");
+  const files = new Map(Object.entries((await request.json().catch(() => null))?.files ?? {}));
+  for (const [path, entry] of files) {
+    if (!isSafePath(path) || !/^[0-9a-f]{64}$/.test(entry?.blobHash)) {
+      return reply(400, `Invalid manifest entry: ${path}\n`);
+    }
+  }
+  const current = await store.snapshot(vault);
+  if (current.version !== Number(base)) throw new VersionConflict();
+
+  const changes = [];
+  for (const { path, sha256 } of current.files) {
+    const next = files.get(path);
+    if (next === undefined) {
+      changes.push({ path, sha256: null });
+    } else if (next.blobHash === sha256) {
+      files.delete(path);
+    }
+  }
+  for (const [path, { blobHash, modifiedUnix }] of files) {
+    changes.push({ path, sha256: blobHash, modified: Math.floor(Number(modifiedUnix)) || 0 });
+  }
+  const version = changes.length
+    ? await store.commit(vault, current.version, "sync", changes)
+    : current.version;
+  return reply(204, null, { ETag: `"${version}"` });
+}

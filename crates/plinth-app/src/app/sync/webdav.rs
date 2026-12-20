@@ -102,3 +102,73 @@ impl RemoteStore for WebDavStore {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use plinth_config::SyncConflictPolicy;
+    use plinth_config::sync::{SyncChannelKind, sync_workspace};
+
+    use super::*;
+
+    fn temp(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("plinth-worker-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// 由 `cloud/plinth-sync-worker/test/engine.mjs` 启动本地 Worker 后运行。
+    #[test]
+    #[ignore = "needs a running sync worker"]
+    fn syncs_through_the_worker() {
+        let store = WebDavStore::from_profile(
+            &FolderSyncProfile {
+                remote_url: format!(
+                    "{}v1/vaults/default",
+                    std::env::var("PLINTH_SYNC_TEST_URL").unwrap()
+                ),
+                folder: PathBuf::new(),
+                channel: SyncChannelKind::WebDav,
+                enabled: true,
+                bucket_or_repo: String::new(),
+                prefix_or_branch: String::new(),
+                region: String::new(),
+                e2ee_enabled: false,
+                last_synced_unix: None,
+            },
+            &SyncCredentials {
+                token: std::env::var("PLINTH_SYNC_TEST_TOKEN").ok(),
+                ..SyncCredentials::default()
+            },
+        )
+        .unwrap();
+        let (a, a_state) = (temp("a"), temp("a-state"));
+        let (b, b_state) = (temp("b"), temp("b-state"));
+        let sync = |root: &PathBuf, state: &PathBuf| {
+            sync_workspace(root, state, &store, None, SyncConflictPolicy::AutoMerge).unwrap()
+        };
+        let read = |root: &PathBuf, name: &str| std::fs::read(root.join(name)).ok();
+
+        std::fs::create_dir_all(a.join("日記")).unwrap();
+        std::fs::write(a.join("日記/貓.md"), "一\n\n二\n").unwrap();
+        std::fs::write(a.join("cat.png"), [0x89, 0, 255, 1]).unwrap();
+        std::fs::write(a.join("old.md"), "old").unwrap();
+        assert_eq!(sync(&a, &a_state).uploaded, 3);
+        assert_eq!(sync(&b, &b_state).downloaded, 3);
+        assert_eq!(read(&b, "cat.png"), Some(vec![0x89, 0, 255, 1]));
+
+        std::fs::write(a.join("日記/貓.md"), "一 A\n\n二\n").unwrap();
+        std::fs::remove_file(a.join("old.md")).unwrap();
+        std::fs::write(b.join("日記/貓.md"), "一\n\n二 B\n").unwrap();
+        sync(&a, &a_state);
+        let summary = sync(&b, &b_state);
+        assert_eq!((summary.merged, summary.deleted_local), (1, 1));
+        sync(&a, &a_state);
+        for root in [&a, &b] {
+            assert_eq!(read(root, "日記/貓.md"), Some("一 A\n\n二 B\n".into()));
+            assert_eq!(read(root, "old.md"), None);
+        }
+    }
+}

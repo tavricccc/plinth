@@ -1,0 +1,17 @@
+{
+  "name": "plinth-sync-worker",
+  "private": true,
+  "type": "module",
+  "description": "Sync server and MCP endpoint for Plinth notes on Cloudflare Workers",
+  "scripts": {
+    "dev": "wrangler dev",
+    "test": "node --test \"test/*.test.mjs\"",
+    "test:engine": "node test/engine.mjs",
+    "migrate": "wrangler d1 migrations apply plinth-sync --remote",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "wrangler": "4.176.0"
+  }
+}

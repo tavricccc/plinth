@@ -290,10 +290,24 @@ pub fn sync_workspace(
     key: Option<&[u8; 32]>,
     conflict_policy: SyncConflictPolicy,
 ) -> Result<SyncSummary, String> {
+    let baseline = baseline_path(root, state_dir, &remote.identity());
+    sync_with_baseline(root, &baseline, remote, key, conflict_policy)
+}
+
+/// 同 [`sync_workspace`]，但由调用方指定基线文件。工作区绝对路径会变的平台（iOS 每次更新应用都会
+/// 换容器目录）用它保持基线有效。
+///
+/// # Errors
+/// 同 [`sync_workspace`]。
+pub fn sync_with_baseline(
+    root: &Path,
+    baseline_path: &Path,
+    remote: &dyn RemoteStore,
+    key: Option<&[u8; 32]>,
+    conflict_policy: SyncConflictPolicy,
+) -> Result<SyncSummary, String> {
     let mut summary = SyncSummary::default();
     let scanned = scan_local_workspace(root, key, &mut summary)?;
-
-    let baseline_path = baseline_path(root, state_dir, &remote.identity());
 
     let manifest_key = if key.is_some() {
         "manifest.enc"
@@ -315,7 +329,7 @@ pub fn sync_workspace(
     let baseline = if remote_manifest.files.is_empty() {
         WorkspaceManifest::default()
     } else {
-        load_baseline(&baseline_path)
+        load_baseline(baseline_path)
     };
 
     let mut all_paths: BTreeSet<String> = BTreeSet::new();
@@ -432,7 +446,7 @@ pub fn sync_workspace(
         remote.put_object(manifest_key, &payload, remote_etag.as_deref())?;
     }
 
-    write_atomic_bytes(&baseline_path, &next_manifest.to_json_bytes())
+    write_atomic_bytes(baseline_path, &next_manifest.to_json_bytes())
         .map_err(|e| format!("Failed saving local sync baseline: {e}"))?;
 
     Ok(summary)

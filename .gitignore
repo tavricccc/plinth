@@ -9,3 +9,10 @@ release/out/
 .plinth/
 /references/
 /promo-video/
+ios/Plinth.xcodeproj/
+ios/build/
+ios/build-sim/
+ios/Payload/
+ios/dist/
+cloud/plinth-sync-worker/node_modules/
+cloud/plinth-sync-worker/.wrangler/
