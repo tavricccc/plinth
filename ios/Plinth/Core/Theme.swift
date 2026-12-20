@@ -49,7 +49,7 @@ struct HexColor: Decodable, Equatable {
 
 /// Colors a folder can have.
 enum FolderColor: Int, CaseIterable, Identifiable {
-    case blue, purple, pink, red, orange, yellow, green, teal
+    case blue, orange, green, purple, pink, yellow, teal, red
 
     var id: Int { rawValue }
 
@@ -83,10 +83,11 @@ enum FolderColor: Int, CaseIterable, Identifiable {
         }
     }
 
-    /// The same for a folder of this name on every device, until another one is chosen.
-    static func standard(for path: String) -> FolderColor {
-        let sum = path.unicodeScalars.reduce(UInt32(7)) { $0 &* 31 &+ $1.value }
-        return allCases[Int(sum % UInt32(allCases.count))]
+    /// The color that the fewest of `neighbors` have, so that folders are easy to tell apart.
+    static func next(to neighbors: [FolderColor]) -> FolderColor {
+        func uses(_ color: FolderColor) -> Int { neighbors.filter { $0 == color }.count }
+        let least = allCases.map(uses).min()
+        return allCases.first { uses($0) == least } ?? .blue
     }
 }
 

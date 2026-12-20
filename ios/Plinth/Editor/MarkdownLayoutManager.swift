@@ -56,10 +56,7 @@ final class MarkdownLayoutManager: NSLayoutManager {
         for depth in 0..<style.quoteDepth {
             bar.setFill()
             let x = area.minX + CGFloat(depth) * ListMetrics.quoteWidth
-            UIBezierPath(
-                roundedRect: CGRect(x: x, y: area.minY, width: 3, height: area.height),
-                cornerRadius: style.quoteDepth == 1 ? 1.5 : 0
-            ).fill()
+            UIRectFill(CGRect(x: x, y: area.minY, width: 3, height: area.height))
         }
         if style.isRule {
             theme.quoteBar.ui.setFill()

@@ -15,7 +15,6 @@ final class KeyboardBar: UIInputView {
     /// The panel with all the formatting is up instead of the keyboard.
     var showsPanel = false {
         didSet {
-            mark(panel, isOn: showsPanel)
             panel.accessibilityLabel = showsPanel ? "鍵盤" : "格式"
             panel.setImage(Self.image(showsPanel ? "keyboard" : "textformat"), for: .normal)
         }
@@ -110,7 +109,7 @@ final class KeyboardBar: UIInputView {
 
     private func updateColors() {
         tintColor = theme.text.ui
-        for button in [task, panel] { button.tintColor = theme.text.ui }
+        task.tintColor = theme.text.ui
     }
 
     private static func image(_ symbol: String) -> UIImage? {

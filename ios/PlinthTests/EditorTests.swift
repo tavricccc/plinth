@@ -91,6 +91,8 @@ final class EditorTests: XCTestCase {
 
         editor.blocks.duplicateSelection()
         XCTAssertEqual(editor.text, "甲\n\n甲\n\n- 一\n  - 二\n\n乙🐈\n\n丙\n")
+        // Undo takes back what happened in one go, like between two taps.
+        RunLoop.current.run(until: .now.addingTimeInterval(0.05))
         editor.blocks.deleteSelection()
         XCTAssertEqual(editor.text, "甲\n\n- 一\n  - 二\n\n乙🐈\n\n丙\n")
         XCTAssertFalse(editor.state.isSelecting)

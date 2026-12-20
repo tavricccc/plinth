@@ -153,7 +153,12 @@ struct NoteScreen: View {
                     .disabled(!state.canRedo)
             }
             flexibleSpace
-            ToolbarItem(placement: .bottomBar) { insertMenu }
+            if #available(iOS 26.0, *) {
+                // Menus do not get the filled glass of buttons, so this one brings its own.
+                ToolbarItem(placement: .bottomBar) { insertMenu }.sharedBackgroundVisibility(.hidden)
+            } else {
+                ToolbarItem(placement: .bottomBar) { insertMenu }
+            }
         }
     }
 
@@ -165,8 +170,8 @@ struct NoteScreen: View {
         }
     }
 
-    @ViewBuilder private var insertMenu: some View {
-        let menu = Menu {
+    private var insertMenu: some View {
+        Menu {
             ForEach(Insertion.groups, id: \.self) { group in
                 Section {
                     ForEach(group, id: \.self) { block in
@@ -175,14 +180,15 @@ struct NoteScreen: View {
                 }
             }
         } label: {
-            Image(systemName: "plus").fontWeight(.semibold).foregroundStyle(theme.onInk)
+            Image(systemName: "plus")
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(theme.onInk)
+                .frame(width: 46, height: 46)
+                .background(theme.ink, in: .circle)
+                .shadow(color: .black.opacity(0.18), radius: 10, y: 5)
+                .contentShape(.circle)
         }
         .accessibilityLabel("新增")
-        if #available(iOS 26.0, *) {
-            menu.buttonStyle(.glassProminent).tint(theme.ink)
-        } else {
-            menu.buttonStyle(.borderedProminent).buttonBorderShape(.circle).tint(theme.ink)
-        }
     }
 
     private func append(_ block: Insertion) {

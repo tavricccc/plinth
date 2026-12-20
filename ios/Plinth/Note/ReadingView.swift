@@ -34,6 +34,7 @@ struct ReadingView: View {
         ScrollViewReader { scroll in
             ScrollView {
                 BlockList(blocks: note.blocks, anchors: note.headings.map(\.utf16Start))
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.leading, PageMetrics.padding)
                     .padding(.trailing, PageMetrics.trailing)
                     .padding(.top, PageMetrics.padding)
@@ -186,11 +187,18 @@ private struct BlockView: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(checked ? "已完成" : "未完成")
-        } else {
-            Text(number.map { "\($0)." } ?? (depth.isMultiple(of: 2) ? "•" : "◦"))
+        } else if let number {
+            Text("\(number).")
                 .font(.system(size: size).monospacedDigit())
                 .foregroundStyle(theme.textMuted.color)
                 .frame(minWidth: 18, alignment: .trailing)
+        } else {
+            Circle()
+                .strokeBorder(theme.textMuted.color, lineWidth: depth.isMultiple(of: 2) ? 3 : 1)
+                .frame(width: 5.5, height: 5.5)
+                .alignmentGuide(.firstTextBaseline) { $0[.bottom] + size * 0.24 }
+                .frame(width: 18)
+                .accessibilityHidden(true)
         }
     }
 }

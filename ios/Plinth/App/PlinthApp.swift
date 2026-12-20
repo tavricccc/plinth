@@ -59,7 +59,7 @@ private struct RootView: View {
             case .folder(let path):
                 LibraryView(folder: path, zoom: zoom).zooms(from: path, in: zoom)
             case .note(let id):
-                NoteDestination(document: library.document?.id == id ? library.document : nil, zoom: zoom)
+                NoteDestination(document: library.document?.id == id ? library.document : nil, zoom: zoom).id(id)
             }
         }
     }

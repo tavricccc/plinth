@@ -59,6 +59,7 @@ struct LibraryView: View {
             .task(id: query) { await search() }
             .onChange(of: library.notes) { Task { await search() } }
             .toolbar { toolbar }
+            .toolbar(isSelecting ? .hidden : .automatic, for: .bottomBar)
             .modifier(BottomBar(isHidden: isSelecting) { library.create(in: folder) })
             .safeAreaInset(edge: .bottom) { selectionBar }
             .fileImporter(
@@ -128,7 +129,7 @@ struct LibraryView: View {
                 if isHome, !library.localFiles.isEmpty { localFiles }
             }
             .padding(.horizontal, 18)
-            .padding(.top, 8)
+            .padding(.top, 14)
             .padding(.bottom, 24)
             .animation(.glide, value: folders)
             .animation(.glide, value: notes.map(\.id))
@@ -146,9 +147,8 @@ struct LibraryView: View {
                 FolderCard(
                     name: name, notes: Array(contents.prefix(3)), count: contents.count,
                     color: library.color(of: path), isOpen: isPressed && !isSelecting,
-                    isTarget: dropTarget == path)
+                    isTarget: dropTarget == path, path: path, zoom: zoom)
             })
-            .zoomSource(path, in: zoom)
             .modifier(Selectable(isOn: selection?.contains(path), inset: 34))
             .contextMenu { if !isSelecting { folderActions(path) } }
             .dropDestination(for: String.self) { items, _ in
@@ -163,15 +163,14 @@ struct LibraryView: View {
     private func noteCard(_ note: Note) -> some View {
         Button { tap(note.id) { library.open(note.id) } } label: {
             NoteCard(note: note, isPinned: library.pinned.contains(note.id))
+                .zoomSource(note.id, in: zoom)
+                .paperShadow(theme)
         }
         .buttonStyle(PressStyle())
-        .zoomSource(note.id, in: zoom)
         .modifier(Selectable(isOn: selection?.contains(note.id)))
         .contentShape(.contextMenuPreview, .rect(cornerRadius: 18))
         .contextMenu { if !isSelecting { noteActions(note) } }
-        .draggable(note.id) {
-            NoteCard(note: note).frame(width: 130).environment(\.theme, theme)
-        }
+        .modifier(DraggableNote(note: note))
         .accessibilityLabel(note.name)
     }
 
@@ -540,6 +539,22 @@ private struct Selectable: ViewModifier {
                 }
             }
             .accessibilityAddTraits(isOn == true ? .isSelected : [])
+    }
+}
+
+/// Drags a card, to drop it on a folder.
+private struct DraggableNote: ViewModifier {
+    let note: Note
+    @Environment(\.theme) private var theme
+
+    func body(content: Content) -> some View {
+        if ProcessInfo.processInfo.arguments.contains("--no-drag") {
+            content
+        } else {
+            content.draggable(note.id) {
+                NoteCard(note: note).frame(width: 130).environment(\.theme, theme)
+            }
+        }
     }
 }
 

@@ -9,17 +9,25 @@ extension Animation {
 
 extension View {
     /// A sheet of paper: an edge that is barely there, a contact shadow and a soft wide one.
-    func paper(_ theme: Theme, radius: CGFloat = 18, fill: Color? = nil, isLifted: Bool = false) -> some View {
+    func paper(_ theme: Theme, radius: CGFloat = 18, fill: Color? = nil) -> some View {
+        flatPaper(theme, radius: radius, fill: fill).paperShadow(theme, radius: radius, fill: fill)
+    }
+
+    func flatPaper(_ theme: Theme, radius: CGFloat = 18, fill: Color? = nil) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        return clipShape(shape)
-            .background {
-                shape.fill(fill ?? theme.popupBg.color)
-                    .shadow(color: .black.opacity(theme.dark ? 0.5 : 0.05), radius: 1.5, y: 1)
-                    .shadow(
-                        color: .black.opacity(theme.dark ? 0.45 : isLifted ? 0.16 : 0.07),
-                        radius: isLifted ? 22 : 14, y: isLifted ? 12 : 7)
-            }
+        return background(fill ?? theme.popupBg.color)
+            .clipShape(shape)
             .overlay { shape.strokeBorder(theme.border.color, lineWidth: 0.75) }
+    }
+
+    /// The shadow on its own, for what is clipped by being the source of a zoom.
+    func paperShadow(_ theme: Theme, radius: CGFloat = 18, fill: Color? = nil) -> some View {
+        background {
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .fill(fill ?? theme.popupBg.color)
+                .shadow(color: .black.opacity(theme.dark ? 0.5 : 0.06), radius: 1.5, y: 1)
+                .shadow(color: .black.opacity(theme.dark ? 0.45 : 0.08), radius: 14, y: 7)
+        }
     }
 
     /// A bar that floats above the content: glass where the system has it.

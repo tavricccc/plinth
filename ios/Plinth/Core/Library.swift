@@ -81,7 +81,14 @@ final class Library {
     }
 
     func color(of folder: String) -> FolderColor {
-        colors[folder].flatMap { FolderColor(rawValue: $0) } ?? .standard(for: folder)
+        colors[folder].flatMap { FolderColor(rawValue: $0) } ?? .blue
+    }
+
+    private func colorNewFolders() {
+        for path in folders where colors[path] == nil {
+            let neighbors = folders(in: Vault.folder(of: path)).filter { colors[$0] != nil }
+            colors[path] = FolderColor.next(to: neighbors.map(color)).rawValue
+        }
     }
 
     func setColor(_ color: FolderColor, of folder: String) { colors[folder] = color.rawValue }
@@ -90,8 +97,13 @@ final class Library {
         let listing = await index.refresh()
         notes = listing.notes
         folders = listing.folders
+        colorNewFolders()
         isLoaded = true
-        // Another device may have removed the folder on screen: step back to one that still exists.
+        leaveMissingFolder()
+    }
+
+    /// Steps back from the folder on screen to one that still exists.
+    private func leaveMissingFolder() {
         while let current = folder, !folders.contains(current) {
             let parent = Vault.folder(of: current)
             folder = parent.isEmpty ? nil : parent
@@ -360,10 +372,7 @@ final class Library {
         let gone = Set(items.map(\.path))
         notes.removeAll { note in gone.contains(note.id) || folders.contains { Vault.contains($0, note.id) } }
         self.folders.removeAll { path in gone.contains(path) || folders.contains { Vault.contains($0, path) } }
-        if let folder, !self.folders.contains(folder), isLoaded {
-            let parent = Vault.folder(of: folder)
-            self.folder = parent.isEmpty ? nil : parent
-        }
+        if isLoaded { leaveMissingFolder() }
         let deleted = items
         let what = items.count == 1 ? "「\(first.name)」" : " \(items.count) 個項目"
         notice = Notice(text: "已刪除\(what)") { [weak self] in deleted.forEach { self?.restore($0) } }
@@ -385,6 +394,7 @@ final class Library {
     private func insert(folder path: String) {
         guard !folders.contains(path) else { return }
         folders = (folders + [path]).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        colorNewFolders()
     }
 
     private func relocate(folder path: String, to target: String) throws {
@@ -405,8 +415,6 @@ final class Library {
         }
         pinned = Set(pinned.map(moved))
         colors = Dictionary(colors.map { (moved($0.key), $0.value) }) { first, _ in first }
-        // A folder without a color of its own keeps the one it had under its old name.
-        if colors[target] == nil { colors[target] = FolderColor.standard(for: path).rawValue }
         folders = folders.map(moved).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         notes = notes.map { note in
             var note = note

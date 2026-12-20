@@ -10,6 +10,8 @@ struct FolderCard: View {
     var isOpen = false
     /// Something is about to be dropped into it.
     var isTarget = false
+    var path = ""
+    var zoom: Namespace.ID?
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -17,6 +19,11 @@ struct FolderCard: View {
             Color.clear
                 .aspectRatio(1.2, contentMode: .fit)
                 .overlay { GeometryReader { folder(in: $0.size) } }
+                .zoomSource(path, in: zoom)
+                .background {
+                    FolderSide(isFront: false).fill(color.color)
+                        .shadow(color: color.color.opacity(theme.dark ? 0.22 : 0.32), radius: 14, y: 8)
+                }
                 .contentShape(.contextMenuPreview, .rect(cornerRadius: 18))
             VStack(alignment: .leading, spacing: 2) {
                 Text(name).font(.interface(15, bold: true, style: .subheadline)).foregroundStyle(theme.text.color)
@@ -35,7 +42,6 @@ struct FolderCard: View {
             FolderSide(isFront: false)
                 .fill(color.color.gradient)
                 .brightness(-0.1)
-                .shadow(color: color.color.opacity(theme.dark ? 0.2 : 0.3), radius: 14, y: 8)
             ForEach(Array(notes.prefix(3).enumerated()).reversed(), id: \.element.id) { index, note in
                 paper(note, at: index, in: size, flap: flap, mouth: mouth)
             }

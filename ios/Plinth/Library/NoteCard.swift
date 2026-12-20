@@ -10,7 +10,7 @@ struct NoteCard: View {
         Color.clear
             .aspectRatio(0.8, contentMode: .fit)
             .overlay { Miniature(note: note) }
-            .paper(theme)
+            .flatPaper(theme)
             .overlay(alignment: .topTrailing) {
                 if isPinned {
                     Image(systemName: "pin.fill")

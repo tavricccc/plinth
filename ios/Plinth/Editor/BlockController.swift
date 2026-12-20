@@ -187,6 +187,11 @@ final class BlockController: NSObject {
         for block in all where NSIntersectionRange(block.range, visible).length > 0 {
             let isNew = old[block.start] == nil
             let row = old.removeValue(forKey: block.start) ?? BlockRow(theme: editor.theme)
+            if isNew {
+                let text = (editor.text as NSString).substring(with: block.range)
+                row.mark.accessibilityLabel = PlinthCore.parse(text).blocks.first?.plainText
+                row.mark.onActivate = { [weak self] in self?.toggle(block) }
+            }
             rows[block.start] = row
             let place = {
                 row.highlight.frame = self.frame(of: block)
@@ -502,7 +507,7 @@ extension BlockController: UIGestureRecognizerDelegate {
 @MainActor
 private final class BlockRow {
     let highlight = UIView()
-    let mark = UIImageView(frame: CGRect(x: 0, y: 0, width: 26, height: 26))
+    let mark = BlockMark(frame: CGRect(x: 0, y: 0, width: 26, height: 26))
     private var isChosen: Bool?
     private var theme: Theme
 
@@ -528,6 +533,7 @@ private final class BlockRow {
             return
         }
         isChosen = isOn
+        mark.accessibilityTraits = isOn ? [.button, .selected] : .button
         highlight.alpha = isOn ? 1 : 0
         mark.alpha = isInside ? 0.3 : 1
         let symbol = UIImage(
@@ -555,6 +561,21 @@ private final class BlockRow {
     func remove() {
         mark.removeFromSuperview()
         highlight.removeFromSuperview()
+    }
+}
+
+/// Stands for its block while blocks are being chosen without looking.
+private final class BlockMark: UIImageView {
+    var onActivate: () -> Void = {}
+
+    override var isAccessibilityElement: Bool {
+        get { true }
+        set {}
+    }
+
+    override func accessibilityActivate() -> Bool {
+        onActivate()
+        return true
     }
 }
 
