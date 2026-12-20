@@ -1,6 +1,7 @@
 import Foundation
 
-/// The folder of notes. Paths are relative, use `/` and NFC, the same form the sync engine uses.
+/// The folder of notes. Paths are relative, use `/` and NFC, the same form the sync engine uses. An
+/// absolute path is a file outside of it that was opened from the Files app and is never synced.
 enum Vault {
     /// Visible in the Files app.
     static let root = URL.documentsDirectory
@@ -15,7 +16,11 @@ enum Vault {
     static let untitled = "未命名"
     private static let conflictMark = ".sync-conflict-"
 
-    static func url(_ path: String) -> URL { root.appending(path: path) }
+    static func isLocal(_ path: String) -> Bool { path.hasPrefix("/") }
+
+    static func url(_ path: String) -> URL {
+        isLocal(path) ? URL(filePath: path) : root.appending(path: path)
+    }
 
     static func isNote(_ path: String) -> Bool {
         noteExtensions.contains((path as NSString).pathExtension.lowercased())
@@ -47,7 +52,8 @@ enum Vault {
     /// ignores files with this name.
     static func conflictPath(for path: String) -> String {
         let name = "\(stem(of: path))\(conflictMark)\(Int(Date.now.timeIntervalSince1970)).md"
-        return join(folder(of: path), name)
+        // Only the opened file itself may be touched outside of the vault, not its folder.
+        return join(isLocal(path) ? "" : folder(of: path), name)
     }
 
     /// Makes `raw` a file name that every device accepts, or `nil` if nothing is left of it.
@@ -85,7 +91,24 @@ enum Vault {
         }
     }
 
+    /// Contents of a file, or `nil` if there is none.
+    static func read(_ path: String) throws -> Data? {
+        do {
+            return isLocal(path)
+                ? try coordinated(path, writing: false) { try Data(contentsOf: $0) }
+                : try Data(contentsOf: url(path))
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            return nil
+        }
+    }
+
     static func write(_ data: Data, to path: String) throws {
+        if isLocal(path) {
+            return try coordinated(path, writing: true) { target in
+                // Not every file provider lets the app put a new file next to the old one.
+                do { try data.write(to: target, options: .atomic) } catch { try data.write(to: target) }
+            }
+        }
         let target = url(path)
         try FileManager.default.createDirectory(
             at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -96,6 +119,26 @@ enum Vault {
         try FileManager.default.createDirectory(
             at: url(target).deletingLastPathComponent(), withIntermediateDirectories: true)
         try FileManager.default.moveItem(at: url(path), to: url(target))
+    }
+
+    /// Takes turns with the app or the cloud service that a file outside of the vault belongs to.
+    private static func coordinated<T>(
+        _ path: String, writing: Bool, _ body: (URL) throws -> T
+    ) throws -> T {
+        var failure: NSError?
+        var result: Result<T, Error>?
+        let coordinator = NSFileCoordinator()
+        if writing {
+            coordinator.coordinate(writingItemAt: url(path), error: &failure) { url in
+                result = Result { try body(url) }
+            }
+        } else {
+            coordinator.coordinate(readingItemAt: url(path), error: &failure) { url in
+                result = Result { try body(url) }
+            }
+        }
+        guard let result else { throw failure ?? CocoaError(.fileReadUnknown) }
+        return try result.get()
     }
 
     /// Runs `body` while nothing else touches the files.

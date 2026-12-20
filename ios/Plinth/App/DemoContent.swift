@@ -12,7 +12,7 @@ enum DemoContent {
                 try? files.removeItem(at: folder.appending(path: name))
             }
         }
-        for key in ["folder", "pinned", "theme", "textSize", "syncServer", "syncedAt"] {
+        for key in ["folder", "pinned", "theme", "textSize", "syncServer", "syncedAt", "localFiles"] {
             UserDefaults.standard.removeObject(forKey: key)
         }
         if let i = arguments.firstIndex(of: "--theme"), i + 1 < arguments.count {
@@ -32,6 +32,13 @@ enum DemoContent {
         }
         try? Vault.write(picture, to: "assets/night.png")
         UserDefaults.standard.set(["讀書計畫.md"], forKey: "pinned")
+
+        // Stands for a file that was opened from the Files app.
+        let downloads = URL.temporaryDirectory.appending(path: "下載項目")
+        let draft = downloads.appending(path: "採訪逐字稿.md")
+        try? files.createDirectory(at: downloads, withIntermediateDirectories: true)
+        try? Data("# 採訪逐字稿\n\n問：什麼時候開始寫的？\n".utf8).write(to: draft)
+        LocalFile.stored = [LocalFile(draft)]
     }
 
     private static let notes: [(String, Double, String)] = [

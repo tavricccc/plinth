@@ -9,23 +9,32 @@ final class NoteDocument {
     private(set) var problem: String?
     /// The file was deleted while the note was open and unchanged here.
     private(set) var isGone = false
+    /// Counts the changes that came from outside, for views that show the text in another form.
+    private(set) var revision = 0
 
     @ObservationIgnored let editor: NoteEditor
     /// Called after every successful save.
     @ObservationIgnored var onSave: () -> Void = {}
+    /// Called when a reload that had to wait finds the file deleted.
+    @ObservationIgnored var onGone: () -> Void = {}
 
     /// Text of the file as last read or written: the common ancestor when the file changes.
     @ObservationIgnored private var saved = ""
     @ObservationIgnored private var format = TextFormat()
     @ObservationIgnored private var isReadable = false
     @ObservationIgnored private var pendingSave: Task<Void, Never>?
+    @ObservationIgnored private var needsReload = false
+    /// Keeps a file outside of the vault accessible.
+    @ObservationIgnored private let access: FileAccess?
 
-    init(path: String) {
+    init(path: String, access: FileAccess? = nil) {
         self.path = path
+        self.access = access
         editor = NoteEditor()
         editor.folder = Vault.url(Vault.folder(of: path))
         do {
-            let (text, format) = try TextFormat.decode(Data(contentsOf: Vault.url(path)))
+            guard let data = try Vault.read(path) else { throw CocoaError(.fileReadNoSuchFile) }
+            let (text, format) = try TextFormat.decode(data)
             (saved, self.format) = (text, format)
             isReadable = true
             editor.load(text)
@@ -38,11 +47,16 @@ final class NoteDocument {
 
     var name: String { Vault.displayName(of: path) }
     var isDirty: Bool { isReadable && editor.text != saved }
+    /// A file outside of the vault, which is edited in its place and not synced.
+    var isLocal: Bool { Vault.isLocal(path) }
+    /// Whether a word is being composed, for example with Zhuyin.
+    var isComposing: Bool { editor.textView.markedTextRange != nil }
 
     /// Whether nothing was written yet, apart from the heading mark a new note starts with.
-    var isBlank: Bool {
-        isReadable
-            && editor.text.trimmingCharacters(in: .whitespacesAndNewlines.union(["#"])).isEmpty
+    var isBlank: Bool { isReadable && Self.isBlank(editor.text) }
+
+    static func isBlank(_ text: String) -> Bool {
+        text.trimmingCharacters(in: .whitespacesAndNewlines.union(["#"])).isEmpty
     }
 
     private func scheduleSave(after delay: Duration = .milliseconds(700)) {
@@ -56,47 +70,68 @@ final class NoteDocument {
     /// Saves unless that would interrupt something: the sync engine working on the files, or the
     /// composition of a word.
     private func saveIfIdle() {
-        guard editor.textView.markedTextRange == nil, Vault.lock.try() else {
+        guard !isComposing, Vault.lock.try() else {
             scheduleSave(after: .milliseconds(200))
             return
         }
-        defer { Vault.lock.unlock() }
-        store()
+        if needsReload { reconcile() } else { store() }
+        Vault.lock.unlock()
+        if isGone { onGone() }
     }
 
-    /// Writes unsaved text now.
-    func save() {
+    /// Writes unsaved text now. Returns `false` if text is left that exists only on screen.
+    @discardableResult
+    func save() -> Bool {
         pendingSave?.cancel()
         Vault.locked { store() }
+        return !isDirty
     }
 
     /// Takes over changes that were made to the file by a sync or in another app.
     func reload() {
         guard isReadable else { return }
-        Vault.locked {
-            guard let data = try? Data(contentsOf: Vault.url(path)) else {
-                if isDirty { store() } else { isGone = true }
+        guard !isComposing else {
+            needsReload = true
+            scheduleSave(after: .milliseconds(200))
+            return
+        }
+        Vault.locked { reconcile() }
+    }
+
+    /// Caller holds `Vault.lock`.
+    private func reconcile() {
+        needsReload = false
+        guard !isDirty else { return store() }
+        do {
+            guard let data = try Vault.read(path) else {
+                isGone = true
                 return
             }
-            guard let (text, format) = try? TextFormat.decode(data), text != saved else { return }
-            if isDirty {
-                store()
-            } else {
-                (saved, self.format) = (text, format)
-                editor.update(to: text)
-            }
+            let contents = try TextFormat.decode(data)
+            guard contents.0 != saved else { return }
+            (saved, format) = contents
+            editor.update(to: saved)
+            revision += 1
+        } catch {
+            // Nothing to lose here; if text is added later, saving it deals with the file.
         }
     }
 
     /// Caller holds `Vault.lock`.
     private func store() {
         guard isDirty else { return }
+        let ours = editor.text
         do {
-            let ours = editor.text
             var merged = ours
-            if let data = try? Data(contentsOf: Vault.url(path)),
-                let (theirs, _) = try? TextFormat.decode(data), theirs != saved, theirs != ours
-            {
+            let data: Data?
+            let theirs: String?
+            do {
+                data = try Vault.read(path)
+                theirs = try data.map { try TextFormat.decode($0).0 }
+            } catch {
+                return try keepCopy(of: ours)
+            }
+            if let data, let theirs, theirs != saved, theirs != ours {
                 if let clean = PlinthCore.merge(base: saved, ours: ours, theirs: theirs) {
                     merged = clean
                 } else {
@@ -106,11 +141,25 @@ final class NoteDocument {
             try Vault.write(format.encode(merged), to: path)
             saved = merged
             problem = nil
-            editor.update(to: merged)
+            if merged != ours {
+                editor.update(to: merged)
+                revision += 1
+            }
             onSave()
         } catch {
             problem = "無法儲存，修改還留在畫面上"
         }
+    }
+
+    /// The file exists but is not the text it was: it stays as it is, and the changes made here go
+    /// into a file of their own.
+    private func keepCopy(of text: String) throws {
+        try Vault.write(format.encode(text), to: Vault.conflictPath(for: path))
+        saved = text
+        isReadable = false
+        editor.textView.isEditable = false
+        problem = "無法讀取原本的檔案，你的修改已另存衝突副本"
+        onSave()
     }
 
     /// Follows the file to a new place.
@@ -126,6 +175,21 @@ final class NoteDocument {
             .compactMap { $0.split(whereSeparator: \.isNewline).first }
             .compactMap { Vault.fileName(from: String($0)) }
             .first
+    }
+}
+
+/// Permission to use a file that the user picked outside of the app, for as long as this exists.
+final class FileAccess {
+    let url: URL
+    private let isScoped: Bool
+
+    init(_ url: URL) {
+        self.url = url
+        isScoped = url.startAccessingSecurityScopedResource()
+    }
+
+    deinit {
+        if isScoped { url.stopAccessingSecurityScopedResource() }
     }
 }
 

@@ -56,11 +56,12 @@ enum Trash {
             let deleted = Date(timeIntervalSince1970: seconds)
             let folder = root.appending(path: id)
             let files = FileManager.default.enumerator(atPath: folder.path)?.compactMap { $0 as? String }
-            guard deleted.timeIntervalSinceNow > -keep, let path = files?.first(where: Vault.isNote)
-            else {
+            guard deleted.timeIntervalSinceNow > -keep else {
                 try? FileManager.default.removeItem(at: folder)
                 return nil
             }
+            // Pictures that were deleted on another device are kept, but there is nothing to show.
+            guard let path = files?.first(where: Vault.isNote) else { return nil }
             return Item(id: id, path: path, deleted: deleted)
         }.sorted { $0.deleted > $1.deleted }
     }

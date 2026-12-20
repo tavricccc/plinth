@@ -119,6 +119,29 @@ final class FlowTests: XCTestCase {
         capture("24-trash-empty")
     }
 
+    func testFilesOutsideOfTheLibrary() {
+        launch()
+        XCTAssertTrue(app.staticTexts["採訪逐字稿"].waitForExistence(timeout: 20))
+        app.buttons["更多"].firstMatch.tap()
+        settle()
+        capture("50-library-menu")
+        app.buttons["打開檔案"].tap()
+        XCTAssertTrue(app.buttons["取消"].firstMatch.waitForExistence(timeout: 10))
+        settle()
+        capture("51-file-picker")
+        app.buttons["取消"].firstMatch.tap()
+        settle()
+        openNote("採訪逐字稿")
+        capture("52-local-file")
+        app.buttons["匯入"].tap()
+        settle()
+        XCTAssertFalse(app.buttons["匯入"].exists)
+        back()
+        XCTAssertFalse(app.staticTexts["未同步的檔案"].exists)
+        XCTAssertTrue(app.staticTexts["採訪逐字稿"].exists)
+        capture("53-imported")
+    }
+
     func testEmptyLibrary() {
         launch("--empty")
         XCTAssertTrue(app.staticTexts["還沒有筆記"].waitForExistence(timeout: 20))

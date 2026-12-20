@@ -53,7 +53,7 @@ private struct RootView: View {
         .overlay(alignment: .bottom) { NoticeView() }
         .environment(\.theme, theme)
         .tint(theme.accent.color)
-        .onOpenURL { library.open(importing: $0) }
+        .onOpenURL { library.open(file: $0) }
         .task(id: phase) {
             guard phase == .active else { return }
             await library.reload()

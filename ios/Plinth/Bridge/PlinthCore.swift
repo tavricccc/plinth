@@ -54,16 +54,16 @@ enum PlinthCore {
     /// Syncs `root` once. Blocks, and calls `send` on the calling thread.
     static func sync(
         root: URL,
-        state: URL,
+        support: URL,
         vault: URL,
         send: @escaping (SyncRequest) -> SyncReply
     ) -> SyncOutcome {
         let sender = Unmanaged.passRetained(Sender(send))
         defer { sender.release() }
         let outcome: SyncOutcome? = withBytes(root.path) { root in
-            withBytes(state.path) { state in
+            withBytes(support.path) { support in
                 withBytes(vault.absoluteString) { identity in
-                    plinth_sync(root, state, identity, { context, method, key, ifMatch, body, reply in
+                    plinth_sync(root, support, identity, { context, method, key, ifMatch, body, reply in
                         let sender = Unmanaged<Sender>.fromOpaque(context!).takeUnretainedValue()
                         let answer = sender.send(
                             SyncRequest(

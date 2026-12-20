@@ -14,6 +14,16 @@ final class LibraryTests: XCTestCase {
             }
         }
         library.folder = nil
+        for file in library.localFiles { library.forget(file) }
+    }
+
+    /// A file that does not belong to the vault.
+    private func outside(_ text: String, _ name: String) throws -> URL {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appending(path: name)
+        try Data(text.utf8).write(to: url)
+        return url
     }
 
     private func write(_ text: String, _ path: String) throws { try Vault.write(Data(text.utf8), to: path) }
@@ -127,6 +137,83 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(library.document?.path, "小說/a.md")
         library.follow("沒有", from: "小說/a.md")
         XCTAssertEqual(library.notice?.text, "找不到「沒有」")
+    }
+
+    func testFilesOutsideOfTheVaultAreEditedInPlaceUntilTheyAreImported() throws {
+        let url = try outside("原稿", "稿子.md")
+        library.open(file: url)
+        library.document?.editor.textView.insertText("！")
+        XCTAssertTrue(library.close())
+        XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "原稿！")
+        XCTAssertEqual(files, [])
+        XCTAssertEqual(library.localFiles.map(\.name), ["稿子"])
+
+        let file = try XCTUnwrap(library.localFiles.first)
+        library.open(file.id)
+        XCTAssertEqual(library.document?.editor.text, "原稿！")
+        library.addOpenFile()
+        XCTAssertEqual(library.document?.path, "稿子.md")
+        XCTAssertEqual(read("稿子.md"), "原稿！")
+        XCTAssertTrue(library.localFiles.isEmpty)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: url.path), "the original stays")
+    }
+
+    func testSeveralFilesAreImportedWithoutReplacingNotes() throws {
+        try write("舊", "a.md")
+        library.add([try outside("新", "a.md"), try outside("文字", "b.txt")])
+        XCTAssertEqual(files, ["a 2.md", "a.md", "b.txt"])
+        XCTAssertEqual(read("a.md"), "舊")
+        XCTAssertEqual(read("a 2.md"), "新")
+    }
+
+    func testANoteThatCannotBeSavedStaysOpen() throws {
+        try write("a", "資料夾/a.md")
+        library.open("資料夾/a.md")
+        library.document?.editor.textView.insertText("!")
+        // A file where the folder was: there is no place to write to.
+        try FileManager.default.removeItem(at: Vault.url("資料夾"))
+        try write("", "資料夾")
+        library.open(nil)
+        XCTAssertEqual(library.document?.editor.text, "a!")
+        XCTAssertNotNil(library.document?.problem)
+        library.delete("資料夾/a.md")
+        XCTAssertEqual(library.document?.editor.text, "a!")
+    }
+
+    func testAFileThatIsNoTextAnyMoreIsNotOverwritten() throws {
+        try write("a", "a.md")
+        library.open("a.md")
+        library.document?.editor.textView.insertText("!")
+        let binary = Data([0xFF, 0xFE, 0x00])
+        try Vault.write(binary, to: "a.md")
+        XCTAssertTrue(library.close())
+        XCTAssertEqual(try Data(contentsOf: Vault.url("a.md")), binary)
+        let copy = try XCTUnwrap(files.first { $0.contains(".sync-conflict-") })
+        XCTAssertEqual(read(copy), "a!")
+    }
+
+    func testAnEmptyNoteFilledElsewhereIsKept() throws {
+        library.create()
+        try write("# 來自電腦", "未命名.md")
+        library.close()
+        XCTAssertEqual(read("未命名.md"), "# 來自電腦")
+    }
+
+    func testWordsBeingComposedAreNotInterrupted() async throws {
+        try write("a\n\nb\n", "a.md")
+        library.open("a.md")
+        let document = try XCTUnwrap(library.document)
+        document.editor.textView.selectedRange = NSRange(location: 1, length: 0)
+        document.editor.textView.setMarkedText("ㄇㄠ", selectedRange: NSRange(location: 2, length: 0))
+        try write("a\n\nb 電腦\n", "a.md")
+        document.reload()
+        XCTAssertTrue(document.isComposing)
+        XCTAssertEqual(read("a.md"), "a\n\nb 電腦\n")
+        document.editor.textView.setMarkedText("貓", selectedRange: NSRange(location: 1, length: 0))
+        document.editor.textView.unmarkText()
+        try await Task.sleep(for: .milliseconds(1200))
+        XCTAssertEqual(read("a.md"), "a貓\n\nb 電腦\n")
+        XCTAssertEqual(document.editor.text, "a貓\n\nb 電腦\n")
     }
 
     func testServerAddress() {

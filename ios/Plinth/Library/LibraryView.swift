@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The list of notes.
 struct LibraryView: View {
@@ -12,6 +13,8 @@ struct LibraryView: View {
     @State private var isNamingFolder = false
     @State private var folderName = ""
     @State private var sheet: Sheet?
+    @State private var isPickingFiles = false
+    @State private var importsFiles = false
 
     private enum Sheet: Identifiable {
         case settings, trash
@@ -23,13 +26,18 @@ struct LibraryView: View {
             if let results {
                 ForEach(results) { row($0) }
             } else {
+                if library.folder == nil, !library.localFiles.isEmpty {
+                    Section {
+                        ForEach(library.localFiles) { row($0) }
+                    } header: {
+                        header("未同步的檔案")
+                    }
+                }
                 ForEach(NoteGroup.groups(of: library.visibleNotes, pinned: library.pinned)) { group in
                     Section {
                         ForEach(group.notes) { row($0) }
                     } header: {
-                        Text(group.title)
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(theme.textMuted.color)
+                        header(group.title)
                     }
                 }
             }
@@ -50,6 +58,9 @@ struct LibraryView: View {
             ToolbarItem(placement: .topBarLeading) { folderMenu }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu("更多", systemImage: "ellipsis") {
+                    Button("打開檔案", systemImage: "doc") { pickFiles(importing: false) }
+                    Button("匯入檔案", systemImage: "square.and.arrow.down") { pickFiles(importing: true) }
+                    Divider()
                     Button("最近刪除", systemImage: "trash") { sheet = .trash }
                     Button("設定", systemImage: "gearshape") { sheet = .settings }
                 }
@@ -63,6 +74,13 @@ struct LibraryView: View {
                 Spacer()
                 Button("新增筆記", systemImage: "square.and.pencil") { library.create() }
             }
+        }
+        .fileImporter(
+            isPresented: $isPickingFiles, allowedContentTypes: Self.fileTypes,
+            allowsMultipleSelection: importsFiles
+        ) { result in
+            guard let urls = try? result.get(), let first = urls.first else { return }
+            if importsFiles { library.add(urls) } else { library.open(file: first) }
         }
         .sheet(item: $sheet) { sheet in
             switch sheet {
@@ -79,6 +97,47 @@ struct LibraryView: View {
             TextField("名稱", text: $folderName)
             Button("新增") { library.createFolder(folderName) }
             Button("取消", role: .cancel) {}
+        }
+    }
+
+    private static let fileTypes = [UTType("net.daringfireball.markdown"), .plainText].compactMap { $0 }
+
+    private func pickFiles(importing: Bool) {
+        importsFiles = importing
+        isPickingFiles = true
+    }
+
+    private func header(_ title: String) -> some View {
+        Text(title)
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(theme.textMuted.color)
+    }
+
+    private func row(_ file: LocalFile) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(file.name)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(theme.text.color)
+            Text(file.place)
+                .font(.subheadline)
+                .foregroundStyle(theme.textMuted.color)
+        }
+        .lineLimit(1)
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .combine)
+        .tag(file.id)
+        .listRowBackground(library.document?.path == file.id ? theme.cardBg.color : Color.clear)
+        .listRowSeparatorTint(theme.border.color)
+        .swipeActions(edge: .trailing) {
+            Button("移除", systemImage: "minus.circle") { library.forget(file) }
+        }
+        .swipeActions(edge: .leading) {
+            Button("匯入", systemImage: "square.and.arrow.down") { library.add(file) }
+                .tint(theme.accentFill.color)
+        }
+        .contextMenu {
+            Button("匯入", systemImage: "square.and.arrow.down") { library.add(file) }
+            Button("從列表移除", systemImage: "minus.circle") { library.forget(file) }
         }
     }
 
@@ -123,7 +182,9 @@ struct LibraryView: View {
     @ViewBuilder private var emptyState: some View {
         if let results, results.isEmpty {
             Text("沒有符合「\(query)」的筆記").foregroundStyle(theme.textMuted.color)
-        } else if results == nil, library.isLoaded, library.visibleNotes.isEmpty {
+        } else if results == nil, library.isLoaded, library.visibleNotes.isEmpty,
+            library.folder != nil || library.localFiles.isEmpty
+        {
             VStack(spacing: 16) {
                 Text("還沒有筆記").foregroundStyle(theme.textMuted.color)
                 Button("新增筆記") { library.create() }
@@ -132,6 +193,10 @@ struct LibraryView: View {
                     .padding(.horizontal, 20)
                     .frame(minHeight: 44)
                     .background(theme.accentFill.color, in: .rect(cornerRadius: 12))
+                if sync.state == .off {
+                    Button("連接同步伺服器") { sheet = .settings }
+                        .frame(minHeight: 44)
+                }
             }
         }
     }

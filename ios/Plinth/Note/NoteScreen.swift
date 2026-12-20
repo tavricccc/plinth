@@ -47,6 +47,9 @@ struct NoteScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
+                if document.isLocal {
+                    Button("匯入") { library.addOpenFile() }
+                }
                 Button(reading == nil ? "閱讀" : "編輯", systemImage: reading == nil ? "book" : "pencil") {
                     toggleReading()
                 }
@@ -66,10 +69,13 @@ struct NoteScreen: View {
         .photosPicker(
             isPresented: $isPickingPhotos, selection: $photos, maxSelectionCount: 10, matching: .images)
         .onChange(of: photos) { insertPhotos() }
+        .onChange(of: document.revision) {
+            if reading != nil { reading = PlinthCore.parse(editor.text) }
+        }
         .onAppear {
             editor.onOpenLink = { follow($0) }
-            editor.onPasteImages = { images in images.forEach(insert) }
-            editor.textView.onPickPhoto = { isPickingPhotos = true }
+            editor.onPasteImages = { images in if acceptsPhotos() { images.forEach(insert) } }
+            editor.textView.onPickPhoto = { if acceptsPhotos() { isPickingPhotos = true } }
             editor.onSelection = { [weak editor] in
                 guard let editor, editor.textView.isFirstResponder else { return }
                 editor.textView.bar.update(
@@ -87,9 +93,17 @@ struct NoteScreen: View {
             }
         }
         ShareLink("分享", item: Vault.url(document.path))
-        Section {
-            NoteActions(path: document.path) { isRenaming = true }
+        if !document.isLocal {
+            Section {
+                NoteActions(path: document.path) { isRenaming = true }
+            }
         }
+    }
+
+    /// Photos are stored next to the note, which is not allowed outside of the app's own folder.
+    private func acceptsPhotos() -> Bool {
+        if document.isLocal { library.notice = .init(text: "匯入這個檔案後才能加照片") }
+        return !document.isLocal
     }
 
     private func toggleReading() {

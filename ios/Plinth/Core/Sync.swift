@@ -73,13 +73,14 @@ final class SyncService {
 
     /// Syncs now, or right after the current sync. Returns when it is done.
     func sync() async {
-        guard let vault else { return }
+        guard vault != nil else { return }
         if isRunning {
             runAgain = true
             return
         }
+        // Half a word is not worth syncing, and must not be interrupted.
+        guard !isComposing else { return schedule() }
         isRunning = true
-        state = .running
         scheduled?.cancel()
         // Lets an upload finish when the app is left right after typing.
         let background = UIApplication.shared.beginBackgroundTask()
@@ -87,14 +88,22 @@ final class SyncService {
 
         repeat {
             runAgain = false
-            library.document?.save()
+            // The address and the token belong together; the user may change both meanwhile.
+            guard let vault else { break }
+            let (server, token) = (self.server, self.token)
+            state = .running
+            if !isComposing { library.document?.save() }
             scheduled?.cancel()
-            let client = VaultClient(vault: vault, token: token)
-            let outcome = await client.sync()
+            let outcome = await VaultClient(vault: vault, token: token).sync()
             if outcome.localChanged { await library.reload() }
-            finish(outcome)
+            if (server, token) == (self.server, self.token) { finish(outcome) } else { runAgain = true }
         } while runAgain
         isRunning = false
+    }
+
+    /// In the background nobody finishes the word any more.
+    private var isComposing: Bool {
+        library.document?.isComposing == true && UIApplication.shared.applicationState == .active
     }
 
     private func finish(_ outcome: SyncOutcome) {
@@ -141,7 +150,7 @@ private final class VaultClient: @unchecked Sendable {
                 let outcome = Vault.locked {
                     PlinthCore.sync(
                         root: Vault.root,
-                        state: Vault.support.appending(path: "Sync"),
+                        support: Vault.support,
                         vault: self.vault,
                         send: self.send
                     )
