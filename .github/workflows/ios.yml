@@ -10,6 +10,10 @@ on:
         description: Run the tests on a simulator and keep screenshots
         type: boolean
         default: true
+      only:
+        description: Run only these tests, e.g. PlinthTests PlinthUITests/FlowTests/testBlocks
+        type: string
+        default: ""
       package:
         description: Build the unsigned IPA
         type: boolean
@@ -78,11 +82,15 @@ jobs:
           curl --retry 30 --retry-connrefused --retry-delay 1 -fsS http://localhost:8787/
       - name: Run the tests
         working-directory: ios
+        env:
+          ONLY: ${{ inputs.only }}
         run: |
           # The software keyboard has to show up.
           defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
           set -o pipefail
-          xcodebuild test-without-building -project Plinth.xcodeproj -scheme Plinth \
+          FILTER=()
+          for test in $ONLY; do FILTER+=("-only-testing:$test"); done
+          xcodebuild test-without-building ${FILTER[@]+"${FILTER[@]}"} -project Plinth.xcodeproj -scheme Plinth \
             -destination "id=$DEVICE" -derivedDataPath build -resultBundlePath Tests.xcresult \
             | tee test.log | grep -E "error:|Test Case|typing in|\*\* |Executed"
       - name: Collect screenshots
