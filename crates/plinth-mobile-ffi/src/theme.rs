@@ -1,55 +1,45 @@
-//! Curated Plinth theme palettes serialized for mobile clients.
+//! Colors of the mobile app.
+//!
+//! The surfaces are pure neutrals and the controls black or white; color is left to what means
+//! something by it (links, callouts, highlights, errors) and is then fully saturated.
 
-use plinth_theme::{
-    PLINTH_COMPASS, PLINTH_DAY, PLINTH_LINEN, PLINTH_NIGHT, PLINTH_PAPER, PLINTH_STUDY, Palette,
-    Rgba,
-};
+use plinth_theme::Rgba;
 use serde::Serialize;
 
-/// Mobile-friendly representation of a built-in palette; colors are `#RRGGBBAA`.
+/// Colors of one appearance as `#RRGGBBAA`.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MobileTheme {
-    /// Stable identifier (e.g. `"linen"`, `"paper"`, `"compass"`, `"study"`).
+    /// Stable identifier.
     pub id: &'static str,
     /// Traditional Chinese (Taiwan) display name.
     pub name_zh_tw: &'static str,
-    /// English display name.
-    pub name_en: &'static str,
     /// Whether this theme uses a dark appearance.
     pub dark: bool,
-    /// Window/chrome background.
+    /// Behind cards and pages.
     pub frame_bg: String,
-    /// Editor surface background.
+    /// Page of a note.
     pub editor_bg: String,
-    /// Elevated card/grouped row background.
-    pub card_bg: String,
-    /// Menu, toolbar and sheet background.
+    /// Cards, menus and bars.
     pub popup_bg: String,
-    /// Primary body text color.
+    /// Placeholders and other quiet fills.
+    pub card_bg: String,
+    /// Text, and controls.
     pub text: String,
-    /// Secondary muted text color.
+    /// Secondary text.
     pub text_muted: String,
-    /// Tertiary/syntax marker text color.
+    /// Visible Markdown marks and finished tasks.
     pub text_dim: String,
-    /// Accent color for links, headings, and interactive controls.
+    /// Links.
     pub accent: String,
-    /// Solid accent fill for primary buttons and active toggles.
+    /// Checked boxes and primary buttons.
     pub accent_fill: String,
     /// Text and icons on `accent_fill`.
     pub text_on_accent: String,
-    /// Subtle hairline border and divider color.
+    /// Hairlines.
     pub border: String,
-    /// Selection tint color.
-    pub selection: String,
-    /// Error tint color.
+    /// Errors and deletion.
     pub error: String,
-    /// Warning tint color.
-    pub warning: String,
-    /// Background of search fields, pressed rows and file previews.
-    pub hover: String,
-    /// Background of the selected row.
-    pub selected: String,
     /// Background of inline code.
     pub code_inline: String,
     /// Background of code blocks.
@@ -68,10 +58,6 @@ pub struct MobileTheme {
     pub alerts: Vec<String>,
 }
 
-/// Colors of callouts, the same as on the desktop.
-const ALERTS_LIGHT: [u32; 5] = [0x0969da, 0x1a7f37, 0x8250df, 0x9a6700, 0xd1242f];
-const ALERTS_DARK: [u32; 5] = [0x4493f8, 0x3fb950, 0xab7df8, 0xd29922, 0xf85149];
-
 /// `#RRGGBBAA`.
 fn hex(c: Rgba) -> String {
     let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
@@ -84,60 +70,88 @@ fn hex(c: Rgba) -> String {
     )
 }
 
-fn from_palette(
+/// What differs between light and dark.
+struct Base {
     id: &'static str,
     name_zh_tw: &'static str,
-    name_en: &'static str,
-    p: &Palette,
-) -> MobileTheme {
-    // Documents tint with the text color, like `Colors::new` in plinth-typeset.
-    let ink = |dark: f32, light: f32| hex(p.text.alpha(if p.dark { dark } else { light }));
-    let alerts = if p.dark { ALERTS_DARK } else { ALERTS_LIGHT };
+    dark: bool,
+    frame: u32,
+    page: u32,
+    popup: u32,
+    quiet: u32,
+    text: u32,
+    muted: u32,
+    dim: u32,
+    link: u32,
+    highlight: Rgba,
+    alerts: [u32; 5],
+}
+
+fn theme(base: Base) -> MobileTheme {
+    let solid = |c: u32| hex(Rgba::hex(c));
+    let ink = |dark: f32, light: f32| {
+        hex(Rgba::hex(base.text).alpha(if base.dark { dark } else { light }))
+    };
     MobileTheme {
-        id,
-        name_zh_tw,
-        name_en,
-        dark: p.dark,
-        frame_bg: hex(p.frame_bg),
-        editor_bg: hex(p.editor_bg),
-        card_bg: hex(p.group_bg),
-        popup_bg: hex(p.popup_bg),
-        text: hex(p.text),
-        text_muted: hex(p.text_muted),
-        text_dim: hex(p.text_dim),
-        accent: hex(p.accent),
-        accent_fill: hex(p.accent_fill),
-        text_on_accent: hex(p.text_on_accent),
-        border: hex(p.border),
-        selection: hex(p.selection),
-        error: hex(p.error),
-        warning: hex(p.warning),
-        hover: hex(p.hover),
-        selected: hex(p.selected),
-        code_inline: ink(0.12, 0.06),
-        code_block: ink(0.05, 0.03),
-        table_head: ink(0.06, 0.03),
-        table_frame: ink(0.14, 0.10),
-        table_line: ink(0.09, 0.06),
-        quote_bar: ink(0.2, 0.13),
-        highlight: hex(if p.dark {
-            Rgba::hex(0xbb8009).alpha(0.3)
-        } else {
-            Rgba::hex(0xfff8c5)
-        }),
-        alerts: alerts.map(|c| hex(Rgba::hex(c))).to_vec(),
+        id: base.id,
+        name_zh_tw: base.name_zh_tw,
+        dark: base.dark,
+        frame_bg: solid(base.frame),
+        editor_bg: solid(base.page),
+        popup_bg: solid(base.popup),
+        card_bg: solid(base.quiet),
+        text: solid(base.text),
+        text_muted: solid(base.muted),
+        text_dim: solid(base.dim),
+        accent: solid(base.link),
+        accent_fill: solid(base.text),
+        text_on_accent: solid(base.page),
+        border: ink(0.12, 0.08),
+        error: solid(base.alerts[4]),
+        code_inline: ink(0.14, 0.07),
+        code_block: ink(0.07, 0.04),
+        table_head: ink(0.08, 0.04),
+        table_frame: ink(0.18, 0.14),
+        table_line: ink(0.12, 0.08),
+        quote_bar: ink(0.28, 0.2),
+        highlight: hex(base.highlight),
+        alerts: base.alerts.map(solid).to_vec(),
     }
 }
 
-/// Returns the curated set of built-in Plinth themes for iOS.
+/// The light and the dark appearance.
 pub fn mobile_themes() -> Vec<MobileTheme> {
     vec![
-        from_palette("day", "晴晝", "Day", &PLINTH_DAY),
-        from_palette("night", "夜航", "Night", &PLINTH_NIGHT),
-        from_palette("paper", "紙白", "Paper", &PLINTH_PAPER),
-        from_palette("linen", "暖麻", "Warm Linen", &PLINTH_LINEN),
-        from_palette("compass", "羅盤", "Compass", &PLINTH_COMPASS),
-        from_palette("study", "書房", "Study", &PLINTH_STUDY),
+        theme(Base {
+            id: "day",
+            name_zh_tw: "淺色",
+            dark: false,
+            frame: 0xf4f4f4,
+            page: 0xffffff,
+            popup: 0xffffff,
+            quiet: 0xf0f0f0,
+            text: 0x0a0a0a,
+            muted: 0x6b6b6b,
+            dim: 0xa0a0a0,
+            link: 0x007aff,
+            highlight: Rgba::hex(0xffe600).alpha(0.65),
+            alerts: [0x007aff, 0x00a838, 0xaf52de, 0xff7a00, 0xff3b30],
+        }),
+        theme(Base {
+            id: "night",
+            name_zh_tw: "深色",
+            dark: true,
+            frame: 0x000000,
+            page: 0x161616,
+            popup: 0x1f1f1f,
+            quiet: 0x2a2a2a,
+            text: 0xf7f7f7,
+            muted: 0xa3a3a3,
+            dim: 0x6e6e6e,
+            link: 0x3d9bff,
+            highlight: Rgba::hex(0xffd60a).alpha(0.42),
+            alerts: [0x0a84ff, 0x30d158, 0xbf5af2, 0xff9f0a, 0xff453a],
+        }),
     ]
 }
 
@@ -146,14 +160,31 @@ mod tests {
     use super::*;
 
     #[test]
-    fn exposes_curated_light_and_dark_themes() {
+    fn surfaces_and_controls_are_neutral() {
         let themes = mobile_themes();
-        assert_eq!(themes.len(), 6);
-        assert!(themes.iter().any(|t| t.id == "linen" && !t.dark));
-        assert!(themes.iter().any(|t| t.id == "study" && t.dark));
+        assert_eq!(
+            themes.iter().map(|t| t.dark).collect::<Vec<_>>(),
+            [false, true]
+        );
         for t in &themes {
-            assert_eq!(t.editor_bg.len(), 9);
-            assert!(t.editor_bg.ends_with("FF"), "opaque page background");
+            let neutral = [
+                &t.frame_bg,
+                &t.editor_bg,
+                &t.popup_bg,
+                &t.card_bg,
+                &t.text,
+                &t.text_muted,
+                &t.text_dim,
+                &t.accent_fill,
+                &t.text_on_accent,
+            ];
+            for color in neutral {
+                assert!(
+                    color[1..3] == color[3..5] && color[3..5] == color[5..7],
+                    "{color}"
+                );
+                assert!(color.ends_with("FF"), "opaque: {color}");
+            }
         }
     }
 }
