@@ -62,6 +62,8 @@ pub fn edit(text: &str, start: usize, end: usize, command: &str) -> Option<Edit>
         "ordered" => Some(list(text, selection, List::Ordered)),
         "task" => Some(list(text, selection, List::Task)),
         "quote" => Some(quote(text, selection)),
+        "callout" => Some(callout(text, &selection)),
+        "codeBlock" => Some(code_block(text, &selection)),
         "indent" => shift(text, selection, false),
         "outdent" => shift(text, selection, true),
         "toggleTask" => toggle_task(text, &selection),
@@ -188,14 +190,24 @@ fn code(text: &str, selection: Range<usize>) -> Option<Plan> {
     if !text[selection.clone()].contains('\n') {
         return inline(text, selection, "`");
     }
-    let span = line_span(text, &selection);
+    Some(code_block(text, &selection))
+}
+
+fn code_block(text: &str, selection: &Range<usize>) -> Plan {
+    let span = line_span(text, selection);
     let body = &text[span.clone()];
     let start = span.start + "```\n".len();
-    Some(Plan {
+    let select = if selection.is_empty() {
+        let caret = start + selection.start - span.start;
+        caret..caret
+    } else {
+        start..start + body.len()
+    };
+    Plan {
         text: format!("```\n{body}\n```"),
-        select: start..start + body.len(),
+        select,
         range: span,
-    })
+    }
 }
 
 fn link(text: &str, selection: Range<usize>) -> Plan {
@@ -221,7 +233,11 @@ fn link(text: &str, selection: Range<usize>) -> Plan {
 }
 
 fn heading(text: &str, selection: Range<usize>, level: usize) -> Plan {
+    let many = text[line_span(text, &selection)].contains('\n');
     rewrite_lines(text, &selection, |line, _| {
+        if many && line.trim().is_empty() {
+            return line.to_owned();
+        }
         let at = enter::margins(line).0;
         let (quote, rest) = line.split_at(at);
         // A heading is not a list item: turning one on drops the list marker.
@@ -288,7 +304,81 @@ fn list(text: &str, selection: Range<usize>, kind: List) -> Plan {
     })
 }
 
+/// `line` without its outermost quote mark.
+fn unquoted(line: &str) -> &str {
+    let rest = line.trim_start();
+    let rest = rest.strip_prefix('>').unwrap_or(rest);
+    rest.strip_prefix(' ').unwrap_or(rest)
+}
+
+/// Full lines touched by `selection`, extended to the whole quote they are part of.
+fn quote_span(text: &str, selection: &Range<usize>) -> Range<usize> {
+    let quoted = |line: &str| enter::margins(line).0 > 0;
+    let mut span = line_span(text, selection);
+    while span.start > 0 && quoted(&text[span.start..]) {
+        let above = line_start(text, span.start - 1);
+        if !quoted(&text[above..span.start - 1]) {
+            break;
+        }
+        span.start = above;
+    }
+    while span.end < text.len() && quoted(&text[line_start(text, span.end)..span.end]) {
+        let below = line_end(text, span.end + 1);
+        if !quoted(&text[span.end + 1..below]) {
+            break;
+        }
+        span.end = below;
+    }
+    span
+}
+
+fn is_callout(text: &str, span: &Range<usize>) -> bool {
+    let first = text[span.clone()].split('\n').next().unwrap_or_default();
+    enter::margins(first).0 > 0 && unquoted(first).starts_with("[!")
+}
+
+/// Turns lines or a quote into a callout, and a callout back into plain lines.
+fn callout(text: &str, selection: &Range<usize>) -> Plan {
+    let span = quote_span(text, selection);
+    let remove = is_callout(text, &span);
+    let mut out = if remove {
+        Vec::new()
+    } else {
+        vec!["> [!NOTE]".to_owned()]
+    };
+    let lines = text[span.clone()].split('\n');
+    out.extend(lines.skip(usize::from(remove)).map(|line| {
+        if remove {
+            unquoted(line).to_owned()
+        } else {
+            format!("> {}", unquoted(line))
+        }
+    }));
+    replace_quote(selection, span, &out)
+}
+
+/// Replaces `span` with `lines`; a caret ends up at the end of them.
+fn replace_quote(selection: &Range<usize>, span: Range<usize>, lines: &[String]) -> Plan {
+    let text = lines.join("\n");
+    let end = span.start + text.len();
+    Plan {
+        select: if selection.is_empty() {
+            end..end
+        } else {
+            span.start..end
+        },
+        text,
+        range: span,
+    }
+}
+
 fn quote(text: &str, selection: Range<usize>) -> Plan {
+    let whole = quote_span(text, &selection);
+    if is_callout(text, &whole) {
+        let lines = text[whole.clone()].split('\n').skip(1);
+        let lines: Vec<String> = lines.map(str::to_owned).collect();
+        return replace_quote(&selection, whole, &lines);
+    }
     let quoted = text[line_span(text, &selection)]
         .split('\n')
         .all(|line| enter::margins(line).0 > 0);
@@ -457,6 +547,21 @@ mod tests {
         assert_eq!(run("|", "bullet"), "- |");
         assert_eq!(run("引|", "quote"), "> 引|");
         assert_eq!(run("> 引|", "quote"), "引|");
+    }
+
+    #[test]
+    fn callouts_and_code_wrap_whole_blocks() {
+        assert_eq!(run("引|", "callout"), "> [!NOTE]\n> 引|");
+        assert_eq!(run("> 一|\n> 二", "callout"), "> [!NOTE]\n> 一\n> 二|");
+        assert_eq!(
+            run("> [!TIP]\n> 一|\n> 二\n\n尾", "callout"),
+            "一\n二|\n\n尾"
+        );
+        assert_eq!(run("> [!TIP]\n> 一|", "quote"), "> 一|");
+        assert_eq!(run("首\n\n|一|", "callout"), "首\n\n|> [!NOTE]\n> 一|");
+        assert_eq!(run("|", "codeBlock"), "```\n|\n```");
+        assert_eq!(run("let| a", "codeBlock"), "```\nlet| a\n```");
+        assert_eq!(run("|a\n\nb|", "heading2"), "|## a\n\n## b|");
     }
 
     #[test]

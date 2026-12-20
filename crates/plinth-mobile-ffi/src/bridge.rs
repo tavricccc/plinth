@@ -11,7 +11,7 @@ use crate::sync::{Reply, Request};
 use crate::{blocks, edit, markdown, spans, sync, theme};
 
 /// Version of the interface in `plinth_mobile.h`.
-pub const ABI_VERSION: u32 = 3;
+pub const ABI_VERSION: u32 = 4;
 
 /// Bytes borrowed for the duration of a call. A null `ptr` means "absent".
 #[repr(C)]
@@ -162,35 +162,89 @@ pub unsafe extern "C" fn plinth_blocks(text: PlinthBytes) -> PlinthBuffer {
     PlinthBuffer::json(&blocks::units(&text))
 }
 
-/// Plans moving the block at `from` before or after the one at `to`, as JSON; no result when
+/// Offsets borrowed for the duration of a call.
+///
+/// # Safety
+///
+/// `ptr` is null or valid for `count` readable values for as long as `'a`.
+unsafe fn offsets<'a>(ptr: *const usize, count: usize) -> &'a [usize] {
+    if ptr.is_null() {
+        return &[];
+    }
+    // SAFETY: guaranteed by the caller.
+    unsafe { std::slice::from_raw_parts(ptr, count) }
+}
+
+/// Plans moving the blocks at `from` before or after the one at `to`, as JSON; no result when
 /// nothing would change.
 ///
 /// # Safety
 ///
-/// `text` is valid for the duration of the call.
+/// `text` and the `count` offsets at `from` are valid for the duration of the call.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn plinth_move_block(
+pub unsafe extern "C" fn plinth_move_blocks(
     text: PlinthBytes,
-    from: usize,
+    from: *const usize,
+    count: usize,
     to: usize,
     after: bool,
 ) -> PlinthBuffer {
     // SAFETY: guaranteed by the caller.
-    let text = unsafe { text.text() };
-    blocks::move_unit(&text, from, to, after)
+    let (text, from) = unsafe { (text.text(), offsets(from, count)) };
+    blocks::move_units(&text, from, to, after)
         .map_or_else(PlinthBuffer::none, |edit| PlinthBuffer::json(&edit))
 }
 
-/// Plans deleting the block that starts at `at`, as JSON; no result when there is none.
+/// Plans deleting the blocks that start at `at`, as JSON; no result when there are none.
 ///
 /// # Safety
 ///
-/// `text` is valid for the duration of the call.
+/// `text` and the `count` offsets at `at` are valid for the duration of the call.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn plinth_delete_block(text: PlinthBytes, at: usize) -> PlinthBuffer {
+pub unsafe extern "C" fn plinth_delete_blocks(
+    text: PlinthBytes,
+    at: *const usize,
+    count: usize,
+) -> PlinthBuffer {
     // SAFETY: guaranteed by the caller.
-    let text = unsafe { text.text() };
-    blocks::delete_unit(&text, at).map_or_else(PlinthBuffer::none, |edit| PlinthBuffer::json(&edit))
+    let (text, at) = unsafe { (text.text(), offsets(at, count)) };
+    blocks::delete_units(&text, at)
+        .map_or_else(PlinthBuffer::none, |edit| PlinthBuffer::json(&edit))
+}
+
+/// Plans inserting a copy of the blocks that start at `at` after them, as JSON.
+///
+/// # Safety
+///
+/// `text` and the `count` offsets at `at` are valid for the duration of the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plinth_duplicate_blocks(
+    text: PlinthBytes,
+    at: *const usize,
+    count: usize,
+) -> PlinthBuffer {
+    // SAFETY: guaranteed by the caller.
+    let (text, at) = unsafe { (text.text(), offsets(at, count)) };
+    blocks::duplicate_units(&text, at)
+        .map_or_else(PlinthBuffer::none, |edit| PlinthBuffer::json(&edit))
+}
+
+/// Markdown of the blocks that start at `at`.
+///
+/// # Safety
+///
+/// `text` and the `count` offsets at `at` are valid for the duration of the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plinth_extract_blocks(
+    text: PlinthBytes,
+    at: *const usize,
+    count: usize,
+) -> PlinthBuffer {
+    // SAFETY: guaranteed by the caller.
+    let (text, at) = unsafe { (text.text(), offsets(at, count)) };
+    blocks::extract_units(&text, at).map_or_else(PlinthBuffer::none, |text| {
+        PlinthBuffer::new(text.into_bytes())
+    })
 }
 
 /// Destination of the link at UTF-16 offset `at`; no result when there is none.
@@ -339,6 +393,9 @@ mod tests {
             assert_eq!(take(plinth_spans(PlinthBytes::ABSENT)), Some(Vec::new()));
             assert!(take(plinth_edit(bytes("a"), 1, 1, bytes("nothing"))).is_none());
             assert!(take(plinth_edit(bytes("a"), 1, 1, bytes("bold"))).is_some());
+            let at = [3usize];
+            assert!(take(plinth_delete_blocks(bytes("a\n\nb"), at.as_ptr(), 1)).is_some());
+            assert!(take(plinth_delete_blocks(bytes("a"), std::ptr::null(), 0)).is_none());
             assert!(take(plinth_merge(bytes("a"), bytes("b"), bytes("c"))).is_none());
         }
     }

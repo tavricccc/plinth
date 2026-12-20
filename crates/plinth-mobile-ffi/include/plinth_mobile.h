@@ -41,8 +41,12 @@ PlinthBuffer plinth_edit(PlinthBytes text, size_t start, size_t end, PlinthBytes
 /** JSON: start, end, depth, list for every block and list item. */
 PlinthBuffer plinth_blocks(PlinthBytes text);
 /** JSON edits for the blocks that start at the given offsets, or no result when nothing changes. */
-PlinthBuffer plinth_move_block(PlinthBytes text, size_t from, size_t to, bool after);
-PlinthBuffer plinth_delete_block(PlinthBytes text, size_t at);
+PlinthBuffer plinth_move_blocks(PlinthBytes text, const size_t *_Nullable from, size_t count,
+                                size_t to, bool after);
+PlinthBuffer plinth_delete_blocks(PlinthBytes text, const size_t *_Nullable at, size_t count);
+PlinthBuffer plinth_duplicate_blocks(PlinthBytes text, const size_t *_Nullable at, size_t count);
+/** Markdown of the blocks that start at the given offsets. */
+PlinthBuffer plinth_extract_blocks(PlinthBytes text, const size_t *_Nullable at, size_t count);
 PlinthBuffer plinth_link_at(PlinthBytes text, size_t at);
 PlinthBuffer plinth_themes(void);
 /** Merged text, or no result when both sides changed the same lines. */

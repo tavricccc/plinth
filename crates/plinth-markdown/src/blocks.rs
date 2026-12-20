@@ -261,6 +261,42 @@ pub fn plan_delete_units(
     finish_plan(source, &source[..front_end], next, caret)
 }
 
+/// Plan an atomic single-edit byte replacement inserting a copy of `ranges` after the last of them.
+///
+/// Returns `(replace_byte_range, replacement, new_caret_byte)`; the caret is the start of the copy.
+pub fn plan_duplicate_units(
+    source: &str,
+    parsed: &Markdown,
+    ranges: &[Range<usize>],
+    crlf: bool,
+) -> Option<(Range<usize>, String, usize)> {
+    let norm = normalize_ranges(ranges);
+    let last = norm.last()?;
+    let units = scan_units(source, parsed);
+    let in_list = norm.iter().all(|range| {
+        units
+            .iter()
+            .any(|u| u.range == *range && matches!(u.kind, BlockUnitKind::ListItem { .. }))
+    });
+    let front_end = parsed.properties.as_ref().map_or(0, |(end, _)| *end);
+    let body = source.get(front_end..)?;
+    let insert_at = last.end.checked_sub(front_end)?;
+    if !body.is_char_boundary(insert_at) {
+        return None;
+    }
+    let (mut next, caret) = splice_chunk_into_body(
+        body,
+        insert_at,
+        &extract_units_markdown(source, &norm),
+        in_list,
+        body.ends_with('\n'),
+        GuardOptions::new(front_end != 0, crlf),
+    );
+    let targets: Vec<usize> = in_list.then_some(caret).into_iter().collect();
+    let caret = renumber_ordered_lists(&mut next, &targets, caret);
+    finish_plan(source, &source[..front_end], next, caret)
+}
+
 fn body_ranges(source: &str, start: usize, ranges: &[Range<usize>]) -> Option<Vec<Range<usize>>> {
     ranges
         .iter()
