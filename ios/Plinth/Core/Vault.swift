@@ -1,0 +1,107 @@
+import Foundation
+
+/// The folder of notes. Paths are relative, use `/` and NFC, the same form the sync engine uses.
+enum Vault {
+    /// Visible in the Files app.
+    static let root = URL.documentsDirectory
+    /// Everything that must neither be synced nor shown in the Files app.
+    static let support = URL.applicationSupportDirectory.appending(path: "Plinth")
+
+    /// Held by whoever touches files in the vault. The sync engine holds it too, except while it
+    /// waits for the network, so a save can never land between its check and its write.
+    static let lock = NSLock()
+
+    static let noteExtensions: Set<String> = ["md", "markdown", "txt"]
+    static let untitled = "未命名"
+    private static let conflictMark = ".sync-conflict-"
+
+    static func url(_ path: String) -> URL { root.appending(path: path) }
+
+    static func isNote(_ path: String) -> Bool {
+        noteExtensions.contains((path as NSString).pathExtension.lowercased())
+    }
+
+    static func folder(of path: String) -> String { (path as NSString).deletingLastPathComponent }
+
+    static func join(_ folder: String, _ name: String) -> String {
+        folder.isEmpty ? name : "\(folder)/\(name)"
+    }
+
+    /// File name without its extension.
+    static func stem(of path: String) -> String {
+        ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+    }
+
+    /// Name shown to the user.
+    static func displayName(of path: String) -> String {
+        let stem = stem(of: path)
+        guard let mark = stem.range(of: conflictMark) else { return stem }
+        return "\(stem[..<mark.lowerBound]) 衝突副本"
+    }
+
+    static func isUntitled(_ path: String) -> Bool {
+        stem(of: path).wholeMatch(of: /未命名( \d+)?/) != nil
+    }
+
+    /// Where the other version of a note goes when both were changed in the same place. Sync
+    /// ignores files with this name.
+    static func conflictPath(for path: String) -> String {
+        let name = "\(stem(of: path))\(conflictMark)\(Int(Date.now.timeIntervalSince1970)).md"
+        return join(folder(of: path), name)
+    }
+
+    /// Makes `raw` a file name that every device accepts, or `nil` if nothing is left of it.
+    static func fileName(from raw: String) -> String? {
+        let forbidden = CharacterSet(charactersIn: "<>:\"/\\|?*").union(.controlCharacters)
+        let cleaned = raw.components(separatedBy: forbidden).joined(separator: " ")
+            .replacing(/\s+/, with: " ")
+            .trimmingCharacters(in: CharacterSet(charactersIn: ". ~"))
+        let name = String(cleaned.prefix(50)).trimmingCharacters(in: .whitespaces)
+        let reserved = /(?i)(con|prn|aux|nul|com\d|lpt\d)/
+        guard !name.isEmpty, !name.contains(conflictMark), name.wholeMatch(of: reserved) == nil
+        else { return nil }
+        return name.precomposedStringWithCanonicalMapping
+    }
+
+    /// `folder/name.ext`, numbered if that is taken by anything but `current`. Letter case is
+    /// ignored, because Windows and macOS ignore it.
+    static func freePath(
+        _ name: String,
+        extension ext: String = "md",
+        in folder: String,
+        except current: String? = nil
+    ) -> String {
+        let siblings = (try? FileManager.default.contentsOfDirectory(atPath: url(folder).path)) ?? []
+        let taken = Set(siblings.map { $0.precomposedStringWithCanonicalMapping.lowercased() })
+        let own = current.map { ($0 as NSString).lastPathComponent.lowercased() }
+        var number = 1
+        while true {
+            let file = number == 1 ? "\(name).\(ext)" : "\(name) \(number).\(ext)"
+            let key = file.lowercased()
+            if !taken.contains(key) || (key == own && self.folder(of: current ?? "") == folder) {
+                return join(folder, file)
+            }
+            number += 1
+        }
+    }
+
+    static func write(_ data: Data, to path: String) throws {
+        let target = url(path)
+        try FileManager.default.createDirectory(
+            at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try data.write(to: target, options: .atomic)
+    }
+
+    static func move(_ path: String, to target: String) throws {
+        try FileManager.default.createDirectory(
+            at: url(target).deletingLastPathComponent(), withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: url(path), to: url(target))
+    }
+
+    /// Runs `body` while nothing else touches the files.
+    static func locked<T>(_ body: () throws -> T) rethrows -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        return try body()
+    }
+}

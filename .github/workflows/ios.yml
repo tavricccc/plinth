@@ -1,0 +1,143 @@
+name: iOS
+
+on:
+  workflow_dispatch:
+    inputs:
+      test:
+        description: Run the tests on a simulator and keep screenshots
+        type: boolean
+        default: true
+      package:
+        description: Build the unsigned IPA
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    if: inputs.test
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target/aarch64-apple-ios-sim
+          key: ios-sim-${{ hashFiles('Cargo.lock', 'crates/plinth-mobile-ffi/**', 'crates/plinth-config/**', 'crates/plinth-markdown/**') }}
+          restore-keys: ios-sim-
+      - name: Build the Rust core and the Xcode project
+        run: |
+          brew install xcodegen &
+          rustup target add aarch64-apple-ios-sim
+          cargo build --locked --release -p plinth-mobile-ffi --target aarch64-apple-ios-sim
+          wait
+          cd ios && xcodegen generate
+      - name: Build the app and its tests
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild -version
+          DEVICE="$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | test("^iPhone [0-9]+$"))] | last | .udid')"
+          xcrun simctl list devices available | grep "$DEVICE"
+          echo "DEVICE=$DEVICE" >> "$GITHUB_ENV"
+          xcrun simctl boot "$DEVICE"
+          xcodebuild build-for-testing -project Plinth.xcodeproj -scheme Plinth \
+            -destination "id=$DEVICE" -derivedDataPath build \
+            | tee build.log | grep -E "error:|warning: .*Plinth|\*\* |BUILD" || true
+          if grep -q "error:" build.log; then exit 1; fi
+      - name: Start the sync worker
+        working-directory: cloud/plinth-sync-worker
+        run: |
+          npm ci --no-audit --no-fund
+          npx wrangler d1 migrations apply plinth-sync --local
+          TOKEN="$(openssl rand -hex 16)"
+          echo "PLINTH_API_TOKEN=$TOKEN" > .dev.vars
+          echo "TEST_RUNNER_PLINTH_SYNC_TOKEN=$TOKEN" >> "$GITHUB_ENV"
+          echo "TEST_RUNNER_PLINTH_SYNC_URL=http://localhost:8787" >> "$GITHUB_ENV"
+          nohup npx wrangler dev --port 8787 > wrangler.log 2>&1 &
+          curl --retry 30 --retry-connrefused --retry-delay 1 -fsS http://localhost:8787/
+      - name: Run the tests
+        working-directory: ios
+        run: |
+          # The software keyboard has to show up.
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool NO
+          set -o pipefail
+          xcodebuild test-without-building -project Plinth.xcodeproj -scheme Plinth \
+            -destination "id=$DEVICE" -derivedDataPath build -resultBundlePath Tests.xcresult \
+            | tee test.log | grep -E "error:|Test Case|typing in|\*\* |Executed"
+      - name: Collect screenshots
+        if: always()
+        working-directory: ios
+        run: |
+          mkdir -p shots
+          xcrun xcresulttool export attachments --path Tests.xcresult --output-path shots || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: |
+            ios/shots
+            ios/*.log
+            cloud/plinth-sync-worker/wrangler.log
+          retention-days: 7
+
+  package:
+    if: inputs.package
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target/aarch64-apple-ios
+          key: ios-device-${{ hashFiles('Cargo.lock', 'crates/plinth-mobile-ffi/**', 'crates/plinth-config/**', 'crates/plinth-markdown/**') }}
+          restore-keys: ios-device-
+      - name: Build the Rust core and the Xcode project
+        run: |
+          brew install xcodegen &
+          rustup target add aarch64-apple-ios
+          cargo build --locked --release -p plinth-mobile-ffi --target aarch64-apple-ios
+          wait
+          cd ios && xcodegen generate
+      - name: Build the app
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild build -project Plinth.xcodeproj -scheme Plinth -configuration Release \
+            -destination "generic/platform=iOS" -derivedDataPath build \
+            MARKETING_VERSION="$(tr -d '[:space:]' < ../VERSION)" \
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
+            CODE_SIGNING_ALLOWED=NO | tee build.log | grep -E "error:|\*\* "
+      - name: Package
+        working-directory: ios
+        run: |
+          APP=build/Build/Products/Release-iphoneos/Plinth.app
+          lipo -info "$APP/Plinth"
+          plutil -extract CFBundleShortVersionString raw "$APP/Info.plist"
+          mkdir -p Payload && cp -R "$APP" Payload/
+          zip -qry "Plinth-$(tr -d '[:space:]' < ../VERSION)-$GITHUB_RUN_NUMBER.ipa" Payload
+          ls -lh ./*.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Plinth-ipa
+          path: ios/*.ipa
+          if-no-files-found: error
+          retention-days: 30

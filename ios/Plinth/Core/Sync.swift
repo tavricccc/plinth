@@ -1,0 +1,213 @@
+import Foundation
+import Security
+import UIKit
+
+/// Keeps the vault in step with the user's Cloudflare worker.
+@MainActor
+@Observable
+final class SyncService {
+    enum State: Equatable {
+        case off
+        case idle(Date?)
+        case running
+        case failed(String)
+    }
+
+    private(set) var state: State = .off
+    /// Address of the worker as the user typed it.
+    private(set) var server: String
+    private(set) var token: String
+
+    @ObservationIgnored private let library: Library
+    @ObservationIgnored private var isRunning = false
+    @ObservationIgnored private var runAgain = false
+    @ObservationIgnored private var scheduled: Task<Void, Never>?
+
+    init(library: Library) {
+        self.library = library
+        server = UserDefaults.standard.string(forKey: "syncServer") ?? ""
+        token = Keychain.token ?? ""
+        if vault != nil {
+            state = .idle(UserDefaults.standard.object(forKey: "syncedAt") as? Date)
+        }
+        library.onChange = { [weak self] in self?.schedule() }
+    }
+
+    /// Address of the vault, or `nil` as long as sync is not set up.
+    private var vault: URL? {
+        token.isEmpty ? nil : Self.vaultURL(from: server)
+    }
+
+    static func vaultURL(from text: String) -> URL? {
+        var text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return nil }
+        if !text.contains("://") { text = "https://" + text }
+        guard let url = URL(string: text), url.host() != nil else { return nil }
+        let path = url.path()
+        return path.isEmpty || path == "/" ? url.appending(path: "v1/vaults/default") : url
+    }
+
+    func configure(server: String, token: String) {
+        self.server = server.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.token = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        UserDefaults.standard.set(self.server, forKey: "syncServer")
+        UserDefaults.standard.removeObject(forKey: "syncedAt")
+        Keychain.token = self.token.isEmpty ? nil : self.token
+        guard vault != nil else {
+            state = self.server.isEmpty && self.token.isEmpty ? .off : .failed("網址或金鑰不完整")
+            return
+        }
+        state = .idle(nil)
+        Task { await sync() }
+    }
+
+    /// Syncs soon, once for many changes in a row.
+    func schedule() {
+        guard vault != nil else { return }
+        scheduled?.cancel()
+        scheduled = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            if !Task.isCancelled { await self?.sync() }
+        }
+    }
+
+    /// Syncs now, or right after the current sync. Returns when it is done.
+    func sync() async {
+        guard let vault else { return }
+        if isRunning {
+            runAgain = true
+            return
+        }
+        isRunning = true
+        state = .running
+        scheduled?.cancel()
+        // Lets an upload finish when the app is left right after typing.
+        let background = UIApplication.shared.beginBackgroundTask()
+        defer { UIApplication.shared.endBackgroundTask(background) }
+
+        repeat {
+            runAgain = false
+            library.document?.save()
+            scheduled?.cancel()
+            let client = VaultClient(vault: vault, token: token)
+            let outcome = await client.sync()
+            if outcome.localChanged { await library.reload() }
+            finish(outcome)
+        } while runAgain
+        isRunning = false
+    }
+
+    private func finish(_ outcome: SyncOutcome) {
+        if outcome.conflicts > 0 {
+            library.notice = .init(text: "有 \(outcome.conflicts) 則筆記兩邊都改過，已另存衝突副本")
+        }
+        guard let error = outcome.error else {
+            state = .idle(.now)
+            UserDefaults.standard.set(Date.now, forKey: "syncedAt")
+            return
+        }
+        state = .failed(
+            switch error {
+            case .offline: "連不上伺服器，恢復連線後會自動同步"
+            case .unauthorized: "金鑰不正確"
+            case .busy: "檔案正在變動，稍後會再試一次"
+            case .server: "伺服器發生問題：\(outcome.message ?? "")"
+            case .local: "無法讀寫筆記：\(outcome.message ?? "")"
+            }
+        )
+        if error == .busy { schedule() }
+    }
+}
+
+/// Performs the requests of the sync engine.
+private final class VaultClient: @unchecked Sendable {
+    private static let queue = DispatchQueue(label: "sync", qos: .utility)
+
+    private let vault: URL
+    private let token: String
+    private let session: URLSession
+
+    init(vault: URL, token: String) {
+        self.vault = vault
+        self.token = token
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = 20
+        configuration.urlCache = nil
+        session = URLSession(configuration: configuration)
+    }
+
+    func sync() async -> SyncOutcome {
+        await withCheckedContinuation { done in
+            Self.queue.async {
+                let outcome = Vault.locked {
+                    PlinthCore.sync(
+                        root: Vault.root,
+                        state: Vault.support.appending(path: "Sync"),
+                        vault: self.vault,
+                        send: self.send
+                    )
+                }
+                self.session.finishTasksAndInvalidate()
+                done.resume(returning: outcome)
+            }
+        }
+    }
+
+    /// Blocks until the reply is there. The vault is free for saves in the meantime.
+    private func send(_ request: SyncRequest) -> SyncReply {
+        Vault.lock.unlock()
+        defer { Vault.lock.lock() }
+
+        var http = URLRequest(url: vault.appending(path: request.key))
+        http.httpMethod = request.method
+        http.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        if let etag = request.ifMatch {
+            http.setValue("\"\(etag)\"", forHTTPHeaderField: "If-Match")
+        }
+        if request.method == "PUT" { http.httpBody = request.body }
+
+        let finished = DispatchSemaphore(value: 0)
+        var reply = SyncReply(status: 0, etag: nil, body: Data())
+        session.dataTask(with: http) { data, response, error in
+            if let response = response as? HTTPURLResponse {
+                reply.status = UInt16(clamping: response.statusCode)
+                reply.etag = response.value(forHTTPHeaderField: "ETag")
+                reply.body = data ?? Data()
+            }
+            if let error {
+                reply.status = 0
+                reply.body = Data(error.localizedDescription.utf8)
+            }
+            finished.signal()
+        }.resume()
+        finished.wait()
+        return reply
+    }
+}
+
+/// The access token, readable only on this device.
+private enum Keychain {
+    private static let query: [CFString: Any] = [
+        kSecClass: kSecClassGenericPassword,
+        kSecAttrService: "plinth-sync",
+        kSecAttrAccount: "token",
+    ]
+
+    static var token: String? {
+        get {
+            var result: CFTypeRef?
+            let request = query.merging([kSecReturnData: true]) { $1 }
+            SecItemCopyMatching(request as CFDictionary, &result)
+            return (result as? Data).map { String(decoding: $0, as: UTF8.self) }
+        }
+        set {
+            SecItemDelete(query as CFDictionary)
+            guard let newValue else { return }
+            let item = query.merging([
+                kSecValueData: Data(newValue.utf8),
+                kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+            ]) { $1 }
+            SecItemAdd(item as CFDictionary, nil)
+        }
+    }
+}

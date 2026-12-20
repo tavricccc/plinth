@@ -1,0 +1,215 @@
+import UIKit
+
+/// Turns the spans of the Rust core into text attributes, paragraph by paragraph.
+struct Styler {
+    var theme: Theme
+    /// Size of body text in points.
+    var size: CGFloat
+    /// Width available to text and pictures.
+    var width: CGFloat
+    /// Folder that relative image paths start from.
+    var folder: URL
+
+    private static let newline = UInt16(UnicodeScalar("\n").value)
+
+    var bodyLine: LineStyle {
+        LineStyle(textSize: size, height: (size * 1.7).rounded())
+    }
+
+    /// Attributes of plain text, also used for what is being typed.
+    func body(_ line: LineStyle) -> [NSAttributedString.Key: Any] {
+        [
+            .font: UIFont.systemFont(ofSize: size),
+            .foregroundColor: theme.text.ui,
+            .paragraphStyle: Self.paragraph(indent: line.indent),
+            .line: line,
+        ]
+    }
+
+    /// Restyles the paragraphs in `range`. `isRevealed` tells whether the markers of a construct
+    /// are shown.
+    func apply(
+        to storage: NSTextStorage, range: NSRange, spans: [Span], isRevealed: (NSRange) -> Bool
+    ) {
+        let text = storage.mutableString
+        let range = text.paragraphRange(for: range)
+        guard range.length > 0 else { return }
+        // Spans are sorted by start, so one pass over both lists is enough.
+        var next = 0
+        var open: [Span] = []
+
+        storage.beginEditing()
+        var location = range.location
+        while location < NSMaxRange(range) {
+            let paragraph = text.paragraphRange(for: NSRange(location: location, length: 0))
+            while next < spans.count, spans[next].start < NSMaxRange(paragraph) {
+                open.append(spans[next])
+                next += 1
+            }
+            open.removeAll { $0.end <= paragraph.location }
+            style(paragraph, in: storage, spans: open, isRevealed: isRevealed)
+            location = NSMaxRange(paragraph)
+        }
+        storage.endEditing()
+    }
+
+    private func style(
+        _ paragraph: NSRange, in storage: NSTextStorage, spans: [Span],
+        isRevealed: (NSRange) -> Bool
+    ) {
+        let text = storage.mutableString
+        var content = paragraph
+        while content.length > 0,
+            [Self.newline, 13].contains(text.character(at: NSMaxRange(content) - 1))
+        {
+            content.length -= 1
+        }
+        let line = bodyLine
+        var font = UIFont.systemFont(ofSize: size)
+        var color = theme.text.ui
+        var tail: CGFloat = 0
+
+        // What the whole paragraph is.
+        for span in spans {
+            switch span.kind {
+            case .heading:
+                let scale: CGFloat = [1.65, 1.4, 1.2][safe: span.a - 1] ?? 1.05
+                line.textSize = (size * scale).rounded()
+                line.height = (line.textSize * 1.4).rounded()
+                line.before = paragraph.location == 0 ? 0 : (size * 0.5).rounded()
+                font = .systemFont(ofSize: line.textSize, weight: span.a == 1 ? .bold : .semibold)
+            case .codeBlock:
+                let isFirst = span.start >= paragraph.location
+                let isLast = span.end <= NSMaxRange(paragraph)
+                line.code = LineStyle.CodeEdge()
+                if isFirst { line.code?.insert(.top) }
+                if isLast { line.code?.insert(.bottom) }
+                line.textSize = (size * 0.86).rounded()
+                line.height = (line.textSize * 1.55).rounded()
+                line.indent = 14
+                tail = -14
+                font = .monospacedSystemFont(ofSize: line.textSize, weight: .regular)
+            case .frontMatter, .table:
+                line.textSize = (size * 0.82).rounded()
+                line.height = (line.textSize * 1.55).rounded()
+                font = .monospacedSystemFont(ofSize: line.textSize, weight: .regular)
+                if span.kind == .frontMatter { color = theme.textDim.ui }
+            case .math where text.character(at: span.start) == UInt16(UnicodeScalar("$").value):
+                font = .monospacedSystemFont(ofSize: size * 0.9, weight: .regular)
+            case .quote:
+                line.quoteDepth = span.a
+                line.indent += CGFloat(span.a) * ListMetrics.quoteWidth
+                color = theme.textMuted.ui
+            case .bullet, .ordered, .task:
+                line.indent += CGFloat(span.a) * ListMetrics.column + ListMetrics.markerWidth
+                switch span.kind {
+                case .bullet: line.marker = .bullet(level: span.a / 2)
+                case .task: line.marker = .task(done: span.b == 1)
+                default:
+                    let mark = text.substring(with: span.range)
+                    line.marker = .number(mark.trimmingCharacters(in: .whitespaces))
+                }
+            case .separator:
+                line.height = (size * 0.9).rounded()
+            case .rule:
+                line.isRule = !isRevealed(span.range)
+            default:
+                break
+            }
+        }
+
+        var revealed = true
+        if let picture = spans.first(where: { $0.kind == .image && $0.range == content }),
+            let url = NoteEditor.localImage(text.substring(with: picture.extra), in: folder),
+            let size = PictureCache.size(of: url, fitting: width - line.indent)
+        {
+            revealed = isRevealed(picture.range)
+            if !revealed { line.height = 2 }
+            line.picture = .init(url: url, size: size)
+            line.after = size.height + 12
+        }
+
+        let style = Self.paragraph(indent: line.indent, tail: tail)
+        storage.setAttributes(
+            [.font: font, .foregroundColor: color, .paragraphStyle: style, .line: line],
+            range: paragraph
+        )
+        if !revealed {
+            storage.addAttribute(.collapsed, value: true, range: content)
+            return
+        }
+        for span in spans {
+            let range = NSIntersectionRange(span.range, content)
+            if range.length > 0 { decorate(range, with: span, in: storage, isRevealed: isRevealed) }
+        }
+    }
+
+    private func decorate(
+        _ range: NSRange, with span: Span, in storage: NSTextStorage, isRevealed: (NSRange) -> Bool
+    ) {
+        func add(_ key: NSAttributedString.Key, _ value: Any) {
+            storage.addAttribute(key, value: value, range: range)
+        }
+        switch span.kind {
+        case .strong:
+            changeFonts(in: range, of: storage) { font in
+                let isMono = font.fontDescriptor.symbolicTraits.contains(.traitMonoSpace)
+                return isMono
+                    ? .monospacedSystemFont(ofSize: font.pointSize, weight: .semibold)
+                    : .systemFont(ofSize: font.pointSize, weight: .semibold)
+            }
+        case .emphasis:
+            // Slants Chinese as well, which has no italic font.
+            add(.obliqueness, 0.18)
+        case .strike:
+            add(.strikethroughStyle, NSUnderlineStyle.single.rawValue)
+        case .highlight:
+            add(.backgroundColor, theme.selection.ui)
+        case .code:
+            changeFonts(in: range, of: storage) { font in
+                .monospacedSystemFont(ofSize: font.pointSize * 0.9, weight: .regular)
+            }
+            add(.backgroundColor, theme.cardBg.ui)
+        case .link, .image:
+            add(.foregroundColor, theme.accent.ui)
+        case .math:
+            changeFonts(in: range, of: storage) { font in
+                .monospacedSystemFont(ofSize: font.pointSize, weight: .regular)
+            }
+        case .taskDone:
+            add(.foregroundColor, theme.textDim.ui)
+            add(.strikethroughStyle, NSUnderlineStyle.single.rawValue)
+        case .marker:
+            if isRevealed(span.extra) {
+                add(.foregroundColor, theme.textDim.ui)
+            } else {
+                add(.collapsed, true)
+            }
+        case .hidden, .bullet, .ordered, .task:
+            add(.collapsed, true)
+        case .heading, .codeBlock, .quote, .frontMatter, .rule, .table, .separator:
+            break
+        }
+    }
+
+    private func changeFonts(
+        in range: NSRange, of storage: NSTextStorage, _ change: (UIFont) -> UIFont
+    ) {
+        storage.enumerateAttribute(.font, in: range) { value, range, _ in
+            guard let font = value as? UIFont else { return }
+            storage.addAttribute(.font, value: change(font), range: range)
+        }
+    }
+
+    private static func paragraph(indent: CGFloat, tail: CGFloat = 0) -> NSParagraphStyle {
+        let style = NSMutableParagraphStyle()
+        style.firstLineHeadIndent = indent
+        style.headIndent = indent
+        style.tailIndent = tail
+        return style
+    }
+}
+
+private extension Array {
+    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
+}

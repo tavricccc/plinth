@@ -1,0 +1,300 @@
+import Foundation
+
+/// Plinth's Rust core: the same parser, formatting commands, themes and sync engine as on the
+/// desktop. All offsets are UTF-16, like `NSRange`.
+enum PlinthCore {
+    static func spans(_ text: String) -> [Span] {
+        let data = withBytes(text) { plinth_spans($0).take() } ?? Data()
+        return data.withUnsafeBytes { raw in
+            let values = raw.bindMemory(to: UInt32.self)
+            return stride(from: 0, to: values.count - 4, by: 5).compactMap { i in
+                Span.Kind(rawValue: values[i]).map {
+                    Span(
+                        kind: $0,
+                        start: Int(values[i + 1]),
+                        end: Int(values[i + 2]),
+                        a: Int(values[i + 3]),
+                        b: Int(values[i + 4])
+                    )
+                }
+            }
+        }
+    }
+
+    static func parse(_ text: String) -> ParsedNote {
+        withBytes(text) { plinth_parse($0).decoded() } ?? ParsedNote()
+    }
+
+    /// Plans `command`, or returns `nil` when the text view should do what it does by default.
+    static func edit(_ text: String, selection: NSRange, command: Command) -> TextEdit? {
+        withBytes(text) { text in
+            withBytes(command.rawValue) { command in
+                plinth_edit(text, selection.location, NSMaxRange(selection), command).decoded()
+            }
+        }
+    }
+
+    static func link(in text: String, at location: Int) -> String? {
+        withBytes(text) { plinth_link_at($0, location).string() }
+    }
+
+    static func themes() -> [Theme] {
+        plinth_themes().decoded() ?? []
+    }
+
+    /// Three-way merge, or `nil` when both sides changed the same lines.
+    static func merge(base: String, ours: String, theirs: String) -> String? {
+        withBytes(base) { base in
+            withBytes(ours) { ours in
+                withBytes(theirs) { plinth_merge(base, ours, $0).string() }
+            }
+        }
+    }
+
+    /// Syncs `root` once. Blocks, and calls `send` on the calling thread.
+    static func sync(
+        root: URL,
+        state: URL,
+        vault: URL,
+        send: @escaping (SyncRequest) -> SyncReply
+    ) -> SyncOutcome {
+        let sender = Unmanaged.passRetained(Sender(send))
+        defer { sender.release() }
+        let outcome: SyncOutcome? = withBytes(root.path) { root in
+            withBytes(state.path) { state in
+                withBytes(vault.absoluteString) { identity in
+                    plinth_sync(root, state, identity, { context, method, key, ifMatch, body, reply in
+                        let sender = Unmanaged<Sender>.fromOpaque(context!).takeUnretainedValue()
+                        let answer = sender.send(
+                            SyncRequest(
+                                method: method.string ?? "",
+                                key: key.string ?? "",
+                                ifMatch: ifMatch.string,
+                                body: body.data ?? Data()
+                            )
+                        )
+                        withBytes(answer.etag) { etag in
+                            withBytes(answer.body) { body in
+                                plinth_http_respond(reply, answer.status, etag, body)
+                            }
+                        }
+                    }, sender.toOpaque()).decoded()
+                }
+            }
+        }
+        return outcome ?? SyncOutcome(localChanged: true, conflicts: 0, error: .local, message: nil)
+    }
+
+    private final class Sender {
+        let send: (SyncRequest) -> SyncReply
+        init(_ send: @escaping (SyncRequest) -> SyncReply) { self.send = send }
+    }
+}
+
+// MARK: - Values
+
+/// A styled range of the live editor; see `crates/plinth-mobile-ffi/src/spans.rs`.
+struct Span: Equatable {
+    enum Kind: UInt32 {
+        case heading = 1, strong, emphasis, strike, highlight, code, link, math, image
+        case codeBlock, quote, frontMatter, rule, table, taskDone, separator
+        case marker = 20, hidden, bullet, ordered, task
+    }
+
+    var kind: Kind
+    var start: Int
+    var end: Int
+    var a: Int
+    var b: Int
+
+    var range: NSRange { NSRange(location: start, length: end - start) }
+
+    /// `a` and `b` as a range; only meaningful for `marker` and `image`.
+    var extra: NSRange { NSRange(location: a, length: b - a) }
+
+    func shifted(by delta: Int) -> Span {
+        var copy = self
+        copy.start += delta
+        copy.end += delta
+        if kind == .marker || kind == .image {
+            copy.a += delta
+            copy.b += delta
+        }
+        return copy
+    }
+}
+
+enum Command: String {
+    case bold, italic, strike, highlight, code, link
+    case heading1, heading2, heading3, body
+    case bullet, ordered, task, quote, indent, outdent
+    case toggleTask, lineBreak = "return", delete
+}
+
+struct TextEdit: Decodable {
+    var start: Int
+    var end: Int
+    var text: String
+    var selectStart: Int
+    var selectEnd: Int
+}
+
+struct ParsedNote: Decodable {
+    struct Heading: Decodable, Hashable {
+        var level: Int
+        var text: String
+        var utf16Start: Int
+    }
+
+    var title = ""
+    var wordCount = 0
+    var headings: [Heading] = []
+    var blocks: [Block] = []
+}
+
+indirect enum Block: Decodable {
+    case heading(level: Int, runs: [Run])
+    case paragraph([Run])
+    case code(lang: String, text: String)
+    case quote(alert: String?, blocks: [Block])
+    case list(start: Int?, items: [ListItem])
+    case table(Table)
+    case math(String)
+    case rule
+
+    struct ListItem: Decodable {
+        var checked: Bool?
+        var taskUtf16: Int?
+        var blocks: [Block]
+    }
+
+    struct Table: Decodable {
+        var alignments: [String]
+        var rows: [[[Run]]]
+        var hasHeader: Bool
+    }
+
+    private enum Key: String, CodingKey {
+        case type, level, runs, lang, text, alert, blocks, start, items, latex
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Key.self)
+        switch try c.decode(String.self, forKey: .type) {
+        case "heading":
+            self = .heading(
+                level: try c.decode(Int.self, forKey: .level),
+                runs: try c.decode([Run].self, forKey: .runs)
+            )
+        case "paragraph":
+            self = .paragraph(try c.decode([Run].self, forKey: .runs))
+        case "code":
+            self = .code(
+                lang: try c.decode(String.self, forKey: .lang),
+                text: try c.decode(String.self, forKey: .text)
+            )
+        case "quote":
+            self = .quote(
+                alert: try c.decodeIfPresent(String.self, forKey: .alert),
+                blocks: try c.decode([Block].self, forKey: .blocks)
+            )
+        case "list":
+            self = .list(
+                start: try c.decodeIfPresent(Int.self, forKey: .start),
+                items: try c.decode([ListItem].self, forKey: .items)
+            )
+        case "table":
+            self = .table(try Table(from: decoder))
+        case "math":
+            self = .math(try c.decode(String.self, forKey: .latex))
+        default:
+            self = .rule
+        }
+    }
+}
+
+struct Run: Decodable {
+    var text: String
+    var strong: Bool
+    var emphasis: Bool
+    var strike: Bool
+    var code: Bool
+    var mark: Bool
+    var sup: Bool
+    var sub: Bool
+    var math: Bool
+    var link: String?
+    var image: String?
+}
+
+struct SyncRequest {
+    var method: String
+    var key: String
+    var ifMatch: String?
+    var body: Data
+}
+
+/// `status` 0 means the server was not reached; `body` is then the reason.
+struct SyncReply {
+    var status: UInt16
+    var etag: String?
+    var body: Data
+}
+
+struct SyncOutcome: Decodable {
+    enum Failure: String, Decodable {
+        case offline, unauthorized, busy, server, local
+    }
+
+    var localChanged: Bool
+    var conflicts: Int
+    var error: Failure?
+    var message: String?
+}
+
+// MARK: - C values
+
+private func withBytes<R>(_ text: String, _ body: (PlinthBytes) -> R) -> R {
+    var text = text
+    return text.withUTF8 { body(PlinthBytes(ptr: $0.baseAddress, len: $0.count)) }
+}
+
+private func withBytes<R>(_ text: String?, _ body: (PlinthBytes) -> R) -> R {
+    guard let text else { return body(PlinthBytes(ptr: nil, len: 0)) }
+    return withBytes(text, body)
+}
+
+private func withBytes<R>(_ data: Data, _ body: (PlinthBytes) -> R) -> R {
+    data.withUnsafeBytes {
+        body(PlinthBytes(ptr: $0.bindMemory(to: UInt8.self).baseAddress, len: $0.count))
+    }
+}
+
+private extension PlinthBytes {
+    var data: Data? { ptr.map { Data(bytes: $0, count: len) } }
+    var string: String? { data.map { String(decoding: $0, as: UTF8.self) } }
+}
+
+private extension PlinthBuffer {
+    /// Copies the bytes and releases the buffer.
+    func take() -> Data? {
+        guard let ptr else { return nil }
+        defer { plinth_buffer_free(self) }
+        return Data(bytes: ptr, count: len)
+    }
+
+    func string() -> String? {
+        take().map { String(decoding: $0, as: UTF8.self) }
+    }
+
+    func decoded<T: Decodable>() -> T? {
+        take().flatMap { data in
+            do {
+                return try JSONDecoder().decode(T.self, from: data)
+            } catch {
+                assertionFailure("Core returned unexpected JSON: \(error)")
+                return nil
+            }
+        }
+    }
+}

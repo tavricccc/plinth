@@ -46,8 +46,9 @@ pub enum Kind {
     Separator = 16,
     /// Marker hidden until the caret touches `a..b`.
     Marker = 20,
-    /// Quote prefix, always hidden.
-    QuoteMarker = 21,
+    /// Quote or heading prefix, always hidden: the line shows it by its looks, and Backspace at the
+    /// start of the text removes it.
+    Hidden = 21,
     /// Bullet marker with its spacing; `a` is the indent in columns.
     Bullet = 22,
     /// Ordered list marker with its spacing; `a` is the indent in columns.
@@ -150,7 +151,7 @@ impl Collector<'_> {
         if quote > 0 {
             let depth = line[..quote].matches('>').count();
             self.push(Kind::Quote, start..start + line.len(), depth, 0);
-            self.push(Kind::QuoteMarker, start..start + quote, 0, 0);
+            self.push(Kind::Hidden, start..start + quote, 0, 0);
         }
         let body = enter::body_start(line);
         if let Some(prefix) = enter::list_prefix(line) {
@@ -170,9 +171,9 @@ impl Collector<'_> {
         }
         if let Some(len) = enter::atx_heading_prefix_len(&line[body..]) {
             let level = line[body..body + len].matches('#').count();
-            let heading = start + body..start + line.len();
-            self.push(Kind::Heading, heading.clone(), level, 0);
-            self.marker(heading.start..heading.start + len, &heading);
+            let heading = start + body;
+            self.push(Kind::Heading, heading..start + line.len(), level, 0);
+            self.push(Kind::Hidden, heading..heading + len, 0, 0);
         }
     }
 
@@ -342,7 +343,7 @@ mod tests {
         assert_eq!(of(text, Kind::Task), ["  - [x] "]);
         assert_eq!(of(text, Kind::TaskDone), ["二"]);
         assert_eq!(of(text, Kind::Ordered), ["1. "]);
-        assert_eq!(of(text, Kind::QuoteMarker), ["> ", "> "]);
+        assert_eq!(of(text, Kind::Hidden), ["# ", "> ", "> ", "# "]);
     }
 
     #[test]

@@ -1,0 +1,464 @@
+import UIKit
+
+/// The live Markdown editor: shows formatted text while the note stays plain Markdown.
+///
+/// Markdown marks are part of the text but take no space. Inline marks appear while the caret
+/// touches what they format; those of headings, lists and quotes never do.
+@MainActor
+final class NoteEditor: NSObject {
+    let textView: MarkdownTextView
+    /// The text was changed by the user.
+    var onChange: () -> Void = {}
+    /// The caret moved or the text around it changed.
+    var onSelection: () -> Void = {}
+    /// A link was tapped.
+    var onOpenLink: (String) -> Void = { _ in }
+    /// Pictures were pasted.
+    var onPasteImages: ([UIImage]) -> Void = { _ in }
+    /// Show the keyboard as soon as the note is on screen.
+    var wantsFocus = false
+    var folder = Vault.root {
+        didSet { if folder != oldValue { restyle() } }
+    }
+
+    private(set) var spans: [Span] = []
+    private let storage: NSTextStorage
+    private let layout: MarkdownLayoutManager
+    private var theme = Theme.all[0]
+    private var size: CGFloat = 17
+    /// Constructs whose marks are visible.
+    private var revealed: [NSRange] = []
+    /// Characters changed since the last styling: where they are now, and by how much the text grew.
+    private var pending: (range: NSRange, delta: Int)?
+
+    override init() {
+        storage = NSTextStorage()
+        layout = MarkdownLayoutManager()
+        let container = NSTextContainer(size: CGSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
+        container.widthTracksTextView = true
+        container.lineFragmentPadding = 0
+        layout.addTextContainer(container)
+        storage.addLayoutManager(layout)
+        textView = MarkdownTextView(frame: .zero, textContainer: container)
+        super.init()
+        textView.editor = self
+        textView.delegate = self
+        layout.delegate = self
+        storage.delegate = self
+        layout.pictures.onLoad = { [weak self] in self?.textView.setNeedsDisplay() }
+        layout.lastLine = styler.bodyLine
+    }
+
+    var text: String { storage.string }
+    var selection: NSRange { textView.selectedRange }
+
+    private var styler: Styler {
+        Styler(
+            theme: theme, size: size, width: max(textView.textContainer.size.width, 100),
+            folder: folder)
+    }
+
+    // MARK: Content
+
+    /// Shows another text and forgets the undo history.
+    func load(_ text: String) {
+        // Long manuscripts open at once when only the visible part is laid out first.
+        layout.allowsNonContiguousLayout = text.utf16.count > 50_000
+        storage.replaceCharacters(in: NSRange(location: 0, length: storage.length), with: text)
+        textView.selectedRange = NSRange(location: storage.length, length: 0)
+        textView.undoManager?.removeAllActions()
+        restyle()
+    }
+
+    /// Takes over a text that was changed elsewhere, leaving the caret where it is.
+    func update(to new: String) {
+        guard new != text else { return }
+        let old = Array(text.utf16)
+        let next = Array(new.utf16)
+        var start = zip(old, next).prefix { $0 == $1 }.count
+        if start > 0, UTF16.isLeadSurrogate(old[start - 1]) { start -= 1 }
+        var tail = zip(old[start...].reversed(), next[start...].reversed()).prefix { $0 == $1 }.count
+        if tail > 0, UTF16.isTrailSurrogate(old[old.count - tail]) { tail -= 1 }
+        let range = NSRange(location: start, length: old.count - start - tail)
+        let part = String(decoding: next[start..<next.count - tail], as: UTF16.self)
+
+        var caret = selection
+        if caret.location >= NSMaxRange(range) {
+            caret.location += next.count - old.count
+        } else if NSMaxRange(caret) > start {
+            caret = NSRange(location: min(caret.location, start + part.utf16.count), length: 0)
+        }
+        textView.unmarkText()
+        storage.replaceCharacters(in: range, with: part)
+        // Earlier undo steps refer to positions that no longer exist.
+        textView.undoManager?.removeAllActions()
+        textView.selectedRange = caret
+        restylePending()
+    }
+
+    func setAppearance(theme: Theme, size: CGFloat) {
+        guard theme != self.theme || size != self.size else { return }
+        (self.theme, self.size) = (theme, size)
+        layout.theme = theme
+        layout.lastLine = styler.bodyLine
+        textView.tintColor = theme.accent.ui
+        textView.backgroundColor = theme.editorBg.ui
+        textView.keyboardAppearance = theme.dark ? .dark : .light
+        textView.bar.theme = theme
+        restyle()
+    }
+
+    /// Pictures depend on the width.
+    func widthChanged() {
+        if spans.contains(where: { $0.kind == .image }) { restyle() }
+    }
+
+    // MARK: Commands
+
+    /// Runs a formatting command; returns `false` when the default behavior applies.
+    @discardableResult
+    func perform(_ command: Command, at range: NSRange? = nil) -> Bool {
+        textView.unmarkText()
+        guard let edit = PlinthCore.edit(text, selection: range ?? selection, command: command) else {
+            return false
+        }
+        let selection = range == nil
+            ? NSRange(location: edit.selectStart, length: edit.selectEnd - edit.selectStart)
+            : self.selection
+        replace(NSRange(location: edit.start, length: edit.end - edit.start), with: edit.text)
+        textView.selectedRange = selection
+        if range == nil { textView.scrollRangeToVisible(selection) }
+        return true
+    }
+
+    /// Inserts a block of its own, such as a picture, at the caret.
+    func insertBlock(_ markdown: String) {
+        let text = storage.mutableString
+        let line = text.lineRange(for: NSRange(location: selection.location, length: 0))
+        let current = text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines)
+        let end = NSMaxRange(line) - (text.substring(with: line).hasSuffix("\n") ? 1 : 0)
+        let insertion = (current.isEmpty ? "" : "\n\n") + markdown + "\n\n"
+        replace(NSRange(location: end, length: 0), with: insertion)
+        let caret = NSRange(location: end + insertion.utf16.count, length: 0)
+        textView.selectedRange = caret
+        textView.scrollRangeToVisible(caret)
+    }
+
+    private func replace(_ range: NSRange, with new: String) {
+        guard let start = textView.position(from: textView.beginningOfDocument, offset: range.location),
+            let end = textView.position(from: start, offset: range.length),
+            let target = textView.textRange(from: start, to: end)
+        else { return }
+        textView.replace(target, withText: new)
+        textChanged()
+    }
+
+    /// Kinds of formatting at the caret, for the keyboard bar.
+    var activeKinds: Set<Span.Kind> {
+        let caret = selection
+        let line = storage.mutableString.paragraphRange(for: NSRange(location: caret.location, length: 0))
+        return Set(
+            spans.filter { span in
+                switch span.kind {
+                case .heading, .quote, .bullet, .ordered, .task: NSLocationInRange(span.start, line)
+                default: span.start <= caret.location && span.end >= NSMaxRange(caret)
+                }
+            }.map(\.kind))
+    }
+
+    func scroll(to location: Int) {
+        guard storage.length > 0 else { return }
+        let character = min(location, storage.length - 1)
+        layout.ensureLayout(forCharacterRange: NSRange(location: 0, length: character + 1))
+        let line = layout.lineFragmentRect(
+            forGlyphAt: layout.glyphIndexForCharacter(at: character), effectiveRange: nil)
+        let top = -textView.adjustedContentInset.top
+        let bottom = max(
+            top,
+            textView.contentSize.height - textView.bounds.height + textView.adjustedContentInset.bottom)
+        let y = min(max(line.minY + textView.textContainerInset.top + top - 8, top), bottom)
+        textView.setContentOffset(
+            CGPoint(x: 0, y: y), animated: !UIAccessibility.isReduceMotionEnabled)
+    }
+
+    // MARK: Styling
+
+    private func textChanged() {
+        guard pending != nil else { return }
+        restylePending()
+        onChange()
+    }
+
+    private func restylePending() {
+        guard let (edited, delta) = pending, textView.markedTextRange == nil else { return }
+        pending = nil
+        let old = spans
+        spans = PlinthCore.spans(text)
+
+        // Spans before and after the change are the same; only those between need new styling.
+        let limit = min(old.count, spans.count)
+        var head = 0
+        while head < limit, old[head] == spans[head] { head += 1 }
+        var tail = 0
+        while tail < limit - head,
+            old[old.count - 1 - tail].shifted(by: delta) == spans[spans.count - 1 - tail]
+        { tail += 1 }
+
+        var dirty = edited
+        for span in spans[head..<spans.count - tail] { dirty.formUnion(span.range) }
+        for span in old[head..<old.count - tail] {
+            let start = span.start < edited.location ? span.start : max(span.start + delta, edited.location)
+            let end = max(span.end <= edited.location ? span.end : span.end + delta, start)
+            dirty.formUnion(NSRange(location: start, length: end - start))
+        }
+        restyle(dirty, revealing: touched)
+    }
+
+    private func restyle() {
+        pending = nil
+        spans = PlinthCore.spans(text)
+        restyle(NSRange(location: 0, length: storage.length), revealing: touched)
+    }
+
+    private func restyle(_ range: NSRange, revealing: [NSRange]) {
+        // Text past a shrunken end, and line breaks at the edge, belong to the neighbors.
+        let start = min(range.location, storage.length)
+        let range = NSRange(location: start, length: min(NSMaxRange(range), storage.length) - start)
+        revealed = revealing
+        let styler = styler
+        // Attributes must not end up in the undo history or move the view.
+        let selection = textView.selectedRange
+        styler.apply(to: storage, range: range, spans: spans) { revealing.contains($0) }
+        if textView.selectedRange != selection { textView.selectedRange = selection }
+        textView.typingAttributes = typingAttributes(styler)
+        onSelection()
+    }
+
+    /// New text looks like the line it is typed into until it is styled, in the same moment.
+    private func typingAttributes(_ styler: Styler) -> [NSAttributedString.Key: Any] {
+        let body = styler.body(styler.bodyLine)
+        let at = textView.selectedRange.location
+        guard at > 0, storage.length > 0,
+            storage.mutableString.character(at: at - 1) != UInt16(UnicodeScalar("\n").value)
+        else { return body }
+        var attributes = storage.attributes(at: at - 1, effectiveRange: nil)
+        attributes[.collapsed] = nil
+        attributes[.foregroundColor] = attributes[.foregroundColor] ?? theme.text.ui
+        return attributes
+    }
+
+    /// Constructs that the caret touches. A selection leaves the marks as they are: text that
+    /// shifts under the finger is hard to select.
+    private var touched: [NSRange] {
+        guard textView.isFirstResponder else { return [] }
+        let caret = textView.selectedRange
+        guard caret.length == 0 else { return revealed }
+        func touches(_ range: NSRange) -> Bool {
+            range.location <= caret.location && caret.location <= NSMaxRange(range)
+        }
+        var found: [NSRange] = []
+        for span in spans {
+            let construct: NSRange? = switch span.kind {
+            case .marker: span.extra
+            case .image, .rule: span.range
+            default: nil
+            }
+            if let construct, touches(construct), !found.contains(construct) { found.append(construct) }
+        }
+        return found
+    }
+
+    fileprivate func updateRevealed() {
+        guard pending == nil, textView.markedTextRange == nil else { return }
+        let old = revealed
+        let new = touched
+        let changed = old.filter { !new.contains($0) } + new.filter { !old.contains($0) }
+        revealed = new
+        for range in changed { restyle(range, revealing: new) }
+        if changed.isEmpty {
+            textView.typingAttributes = typingAttributes(styler)
+            onSelection()
+        }
+    }
+
+    // MARK: Taps
+
+    enum Target: Equatable {
+        case task(NSRange)
+        case link(String)
+    }
+
+    /// What a tap at `point` activates instead of placing the caret.
+    func target(at point: CGPoint) -> Target? {
+        guard storage.length > 0 else { return nil }
+        let inset = textView.textContainerInset
+        let point = CGPoint(x: point.x - inset.left, y: point.y - inset.top)
+        var fraction: CGFloat = 0
+        let glyph = layout.glyphIndex(
+            for: point, in: textView.textContainer, fractionOfDistanceThroughGlyph: &fraction)
+        let fragment = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+        guard fragment.minY - 4 <= point.y, point.y <= fragment.maxY + 4 else { return nil }
+        let character = layout.characterIndexForGlyph(at: glyph)
+        guard let line = storage.attribute(.line, at: character, effectiveRange: nil) as? LineStyle
+        else { return nil }
+        if case .task = line.marker {
+            let box = (line.indent - ListMetrics.markerWidth - 12)...(line.indent + 1)
+            if box.contains(point.x) {
+                let paragraph = storage.mutableString.paragraphRange(
+                    for: NSRange(location: character, length: 0))
+                return .task(NSRange(location: paragraph.location, length: 0))
+            }
+        }
+        // While writing, a tap in a link places the caret; the link then opens from the edit menu.
+        let used = layout.lineFragmentUsedRect(forGlyphAt: glyph, effectiveRange: nil)
+        guard !textView.isFirstResponder, point.x <= used.maxX else { return nil }
+        return link(at: character).map(Target.link)
+    }
+
+    func link(at location: Int) -> String? {
+        spans.contains { $0.kind == .link && $0.start <= location && location <= $0.end }
+            ? PlinthCore.link(in: text, at: location) : nil
+    }
+
+    func activate(_ target: Target) {
+        switch target {
+        case .task(let line):
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            perform(.toggleTask, at: line)
+        case .link(let link):
+            onOpenLink(link)
+        }
+    }
+
+    /// File that an image path in a note refers to, if it exists in the vault.
+    nonisolated static func localImage(_ link: String, in folder: URL) -> URL? {
+        guard !link.isEmpty, !link.contains("://"), !link.hasPrefix("/") else { return nil }
+        let path = link.removingPercentEncoding ?? link
+        let url = folder.appending(path: path).standardizedFileURL
+        guard url.path.hasPrefix(Vault.root.standardizedFileURL.path + "/"),
+            FileManager.default.fileExists(atPath: url.path)
+        else { return nil }
+        return url
+    }
+}
+
+// MARK: - Delegates
+
+extension NoteEditor: UITextViewDelegate {
+    func textViewDidChange(_ textView: UITextView) { textChanged() }
+
+    func textViewDidChangeSelection(_ textView: UITextView) { updateRevealed() }
+
+    func textViewDidBeginEditing(_ textView: UITextView) { updateRevealed() }
+
+    func textViewDidEndEditing(_ textView: UITextView) {
+        textChanged()
+        updateRevealed()
+    }
+
+    func textView(
+        _ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText new: String
+    ) -> Bool {
+        guard textView.markedTextRange == nil else { return true }
+        if new == "\n" { return !perform(.lineBreak) }
+        let isBackspace = new.isEmpty && selection.length == 0 && NSMaxRange(range) == selection.location
+        return !(isBackspace && perform(.delete))
+    }
+
+    func textView(
+        _ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]
+    ) -> UIMenu? {
+        guard let link = link(at: range.location) else { return nil }
+        let open = UIAction(title: "打開連結") { [weak self] _ in self?.onOpenLink(link) }
+        return UIMenu(children: [open] + suggestedActions)
+    }
+}
+
+extension NoteEditor: NSTextStorageDelegate {
+    nonisolated func textStorage(
+        _ storage: NSTextStorage, didProcessEditing mask: NSTextStorage.EditActions,
+        range: NSRange, changeInLength delta: Int
+    ) {
+        guard mask.contains(.editedCharacters) else { return }
+        MainActor.assumeIsolated {
+            guard let earlier = pending else {
+                pending = (range, delta)
+                return
+            }
+            let start = min(earlier.range.location, range.location)
+            let end = max(NSMaxRange(earlier.range) + delta, NSMaxRange(range))
+            pending = (NSRange(location: start, length: end - start), earlier.delta + delta)
+        }
+    }
+}
+
+extension NoteEditor: NSLayoutManagerDelegate {
+    /// Turns collapsed characters into control characters, which can be given no width.
+    nonisolated func layoutManager(
+        _ layout: NSLayoutManager,
+        shouldGenerateGlyphs glyphs: UnsafePointer<CGGlyph>,
+        properties: UnsafePointer<NSLayoutManager.GlyphProperty>,
+        characterIndexes: UnsafePointer<Int>,
+        font: UIFont,
+        forGlyphRange range: NSRange
+    ) -> Int {
+        guard let storage = layout.textStorage else { return 0 }
+        var changed: [NSLayoutManager.GlyphProperty]?
+        var known = NSRange(location: 0, length: 0)
+        var isCollapsed = false
+        for i in 0..<range.length {
+            let character = characterIndexes[i]
+            if !NSLocationInRange(character, known) {
+                isCollapsed = storage.attribute(.collapsed, at: character, effectiveRange: &known) != nil
+            }
+            guard isCollapsed else { continue }
+            if changed == nil {
+                changed = Array(UnsafeBufferPointer(start: properties, count: range.length))
+            }
+            changed?[i] = .controlCharacter
+        }
+        guard let changed else { return 0 }
+        layout.setGlyphs(
+            glyphs, properties: changed, characterIndexes: characterIndexes, font: font,
+            forGlyphRange: range)
+        return range.length
+    }
+
+    nonisolated func layoutManager(
+        _ layout: NSLayoutManager, shouldUse action: NSLayoutManager.ControlCharacterAction,
+        forControlCharacterAt character: Int
+    ) -> NSLayoutManager.ControlCharacterAction {
+        layout.textStorage?.attribute(.collapsed, at: character, effectiveRange: nil) == nil
+            ? action : .zeroAdvancement
+    }
+
+    /// Gives every line the height and baseline of its style.
+    nonisolated func layoutManager(
+        _ layout: NSLayoutManager,
+        shouldSetLineFragmentRect rect: UnsafeMutablePointer<CGRect>,
+        lineFragmentUsedRect used: UnsafeMutablePointer<CGRect>,
+        baselineOffset: UnsafeMutablePointer<CGFloat>,
+        in container: NSTextContainer,
+        forGlyphRange glyphs: NSRange
+    ) -> Bool {
+        guard let storage = layout.textStorage, glyphs.length > 0 else { return false }
+        let text = storage.mutableString
+        let first = layout.characterIndexForGlyph(at: glyphs.location)
+        let last = layout.characterIndexForGlyph(at: NSMaxRange(glyphs) - 1)
+        guard let line = storage.attribute(.line, at: first, effectiveRange: nil) as? LineStyle else {
+            return false
+        }
+        let newline = UInt16(UnicodeScalar("\n").value)
+        let before = first == 0 || text.character(at: first - 1) == newline ? line.before : 0
+        let after = last + 1 >= text.length || text.character(at: last) == newline ? line.after : 0
+        rect.pointee.size.height = before + line.height + after
+        used.pointee.origin.y = rect.pointee.minY
+        used.pointee.size.height = rect.pointee.height
+        baselineOffset.pointee = before + line.baseline
+        return true
+    }
+}
+
+private extension NSRange {
+    mutating func formUnion(_ other: NSRange) { self = NSUnionRange(self, other) }
+}

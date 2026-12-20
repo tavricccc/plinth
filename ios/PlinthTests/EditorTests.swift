@@ -1,0 +1,164 @@
+import XCTest
+
+@testable import Plinth
+
+@MainActor
+final class EditorTests: XCTestCase {
+    private var window: UIWindow!
+
+    /// An editor on screen, with the caret at `caret`.
+    private func editor(_ text: String, caret: Int? = nil) -> NoteEditor {
+        let editor = NoteEditor()
+        window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 800))
+        window.rootViewController = UIViewController()
+        window.rootViewController?.view.addSubview(editor.textView)
+        editor.textView.frame = window.bounds
+        window.makeKeyAndVisible()
+        editor.load(text)
+        if let caret {
+            XCTAssertTrue(editor.textView.becomeFirstResponder())
+            editor.textView.selectedRange = NSRange(location: caret, length: 0)
+        }
+        return editor
+    }
+
+    /// Text without the characters that take no space.
+    private func visible(_ editor: NoteEditor) -> String {
+        let storage = editor.textView.textStorage
+        let text = NSMutableString(string: storage.string)
+        storage.enumerateAttribute(
+            .collapsed, in: NSRange(location: 0, length: storage.length), options: .reverse
+        ) { value, range, _ in
+            if value != nil { text.deleteCharacters(in: range) }
+        }
+        return text as String
+    }
+
+    /// Types like the keyboard does, delegate included.
+    private func type(_ text: String, into editor: NoteEditor) {
+        for character in text { editor.textView.insertText(String(character)) }
+    }
+
+    func testMarksAreHiddenUntilTheCaretTouchesThem() {
+        let editor = editor("# 標題\n\n這是**粗體**字\n")
+        XCTAssertEqual(visible(editor), "標題\n\n這是粗體字\n")
+        editor.textView.becomeFirstResponder()
+        editor.textView.selectedRange = NSRange(location: 11, length: 0)
+        XCTAssertEqual(visible(editor), "標題\n\n這是**粗體**字\n")
+        editor.textView.selectedRange = NSRange(location: 3, length: 0)
+        XCTAssertEqual(visible(editor), "標題\n\n這是粗體字\n")
+    }
+
+    func testTypingMarkdownFormatsIt() {
+        let editor = editor("", caret: 0)
+        type("# 標題\n- 一\n二\n\n內文", into: editor)
+        XCTAssertEqual(editor.text, "# 標題\n\n- 一\n- 二\n\n內文")
+        XCTAssertEqual(visible(editor), "標題\n\n一\n二\n\n內文")
+        editor.textView.selectedRange = NSRange(location: 2, length: 0)
+        editor.textView.deleteBackward()
+        XCTAssertTrue(editor.text.hasPrefix("標題"), editor.text)
+    }
+
+    func testCompositionIsNotInterrupted() {
+        let editor = editor("**字**", caret: 5)
+        editor.textView.setMarkedText("ㄇㄠ", selectedRange: NSRange(location: 2, length: 0))
+        XCTAssertNotNil(editor.textView.markedTextRange)
+        editor.textView.setMarkedText("貓", selectedRange: NSRange(location: 1, length: 0))
+        XCTAssertNotNil(editor.textView.markedTextRange, "styling must not end the composition")
+        editor.textView.unmarkText()
+        XCTAssertEqual(editor.text, "**字**貓")
+        editor.textView.selectedRange = NSRange(location: 6, length: 0)
+        XCTAssertEqual(visible(editor), "字貓")
+    }
+
+    /// Styling only what changed must look the same as styling everything.
+    func testIncrementalStylingMatchesAFreshStart() {
+        let editor = editor("# 甲\n\n段落 **粗** 字\n\n- 一\n- [x] 二\n\n> 引\n\n```\ncode\n```\n\n尾", caret: 0)
+        let edits = ["\n", "*", "**", "`", "```\n", "- ", "> ", "[", "](a)", "# ", "字", "", "", ""]
+        var random = SystemRandomNumberGenerator()
+        for step in 0..<300 {
+            let length = editor.text.utf16.count
+            let start = Int.random(in: 0...length, using: &random)
+            let range = NSRange(location: start, length: Int.random(in: 0...min(4, length - start), using: &random))
+            let new = edits.randomElement(using: &random)!
+            editor.textView.selectedRange = range
+            if new.isEmpty { editor.textView.deleteBackward() } else { editor.textView.insertText(new) }
+            let fresh = NoteEditor()
+            fresh.load(editor.text)
+            editor.textView.resignFirstResponder()
+            XCTAssertEqual(visible(editor), visible(fresh), "step \(step): \(editor.text.debugDescription)")
+            XCTAssertEqual(lines(editor), lines(fresh), "step \(step): \(editor.text.debugDescription)")
+            editor.textView.becomeFirstResponder()
+        }
+    }
+
+    private func lines(_ editor: NoteEditor) -> [String] {
+        let storage = editor.textView.textStorage
+        var found: [String] = []
+        storage.mutableString.enumerateSubstrings(
+            in: NSRange(location: 0, length: storage.length), options: [.byParagraphs, .substringNotRequired]
+        ) { _, _, range, _ in
+            guard range.length > 0,
+                let line = storage.attribute(.line, at: range.location, effectiveRange: nil) as? LineStyle
+            else { return }
+            found.append(
+                "\(range.location) \(line.height) \(line.before) \(line.indent) \(line.quoteDepth) "
+                    + "\(String(describing: line.marker)) \(String(describing: line.code?.rawValue))")
+        }
+        return found
+    }
+
+    func testLatinAndChineseLinesAreEquallyTall() {
+        let editor = editor("plain text\n\n中文字\n\n混排 mixed\n")
+        let layout = editor.textView.layoutManager
+        layout.ensureLayout(for: editor.textView.textContainer)
+        let text = editor.text as NSString
+        let heights = ["plain", "中文", "混排"].map {
+            layout.lineFragmentRect(
+                forGlyphAt: layout.glyphIndexForCharacter(at: text.range(of: $0).location),
+                effectiveRange: nil
+            ).height
+        }
+        XCTAssertEqual(Set(heights).count, 1, "\(heights)")
+    }
+
+    func testCheckboxTapTogglesTheTask() throws {
+        let editor = editor("- [ ] 買貓砂\n")
+        editor.textView.layoutIfNeeded()
+        let inset = editor.textView.textContainerInset
+        let target = editor.target(at: CGPoint(x: inset.left + 12, y: inset.top + 14))
+        guard case .task = target else { return XCTFail("\(String(describing: target))") }
+        editor.activate(try XCTUnwrap(target))
+        XCTAssertEqual(editor.text, "- [x] 買貓砂\n")
+        XCTAssertFalse(editor.textView.isFirstResponder)
+    }
+
+    func testUndoRestoresTextAndStyle() {
+        let editor = editor("字", caret: 1)
+        editor.textView.selectedRange = NSRange(location: 0, length: 1)
+        editor.perform(.bold)
+        XCTAssertEqual(editor.text, "**字**")
+        editor.textView.undoManager?.undo()
+        XCTAssertEqual(editor.text, "字")
+        XCTAssertEqual(visible(editor), "字")
+    }
+
+    func testExternalUpdateKeepsTheCaret() {
+        let editor = editor("一\n\n二🐈", caret: 5)
+        editor.update(to: "一 A\n\n二🐈")
+        XCTAssertEqual(editor.selection, NSRange(location: 7, length: 0))
+        editor.update(to: "一 A\n\n二🐕")
+        XCTAssertEqual(editor.text, "一 A\n\n二🐕")
+    }
+
+    func testLongNotesStayFast() {
+        let chapter = "## 第一章\n\n" + String(repeating: "雨下了**整整**一個禮拜，街燈把水窪照成鏡子。", count: 12) + "\n\n"
+        let editor = editor(String(repeating: chapter, count: 400), caret: 120_000)
+        XCTAssertGreaterThan(editor.text.utf16.count, 100_000)
+        let start = ContinuousClock.now
+        for _ in 0..<20 { editor.textView.insertText("字") }
+        let each = (ContinuousClock.now - start) / 20
+        print("typing in a long note: \(each) per character")
+        XCTAssertLessThan(each, .milliseconds(60))
+    }
+}

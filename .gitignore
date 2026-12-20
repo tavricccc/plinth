@@ -11,8 +11,10 @@ release/out/
 /promo-video/
 ios/Plinth.xcodeproj/
 ios/build/
-ios/build-sim/
 ios/Payload/
-ios/dist/
+ios/*.ipa
+ios/*.log
+ios/shots/
 cloud/plinth-sync-worker/node_modules/
 cloud/plinth-sync-worker/.wrangler/
+cloud/plinth-sync-worker/.dev.vars

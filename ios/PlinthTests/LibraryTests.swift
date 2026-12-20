@@ -1,0 +1,149 @@
+import XCTest
+
+@testable import Plinth
+
+@MainActor
+final class LibraryTests: XCTestCase {
+    private let library = Library()
+
+    override func setUp() async throws {
+        let files = FileManager.default
+        for folder in [Vault.root, Vault.support] {
+            for name in (try? files.contentsOfDirectory(atPath: folder.path)) ?? [] {
+                try files.removeItem(at: folder.appending(path: name))
+            }
+        }
+        library.folder = nil
+    }
+
+    private func write(_ text: String, _ path: String) throws { try Vault.write(Data(text.utf8), to: path) }
+    private func read(_ path: String) -> String? { try? String(contentsOf: Vault.url(path), encoding: .utf8) }
+    private var files: [String] {
+        (FileManager.default.enumerator(atPath: Vault.root.path)?.compactMap { $0 as? String } ?? [])
+            .map(\.precomposedStringWithCanonicalMapping).filter { $0.contains(".") }.sorted()
+    }
+
+    func testNewNotesAreNamedAfterTheirFirstLineAndEmptyOnesDisappear() throws {
+        library.create()
+        XCTAssertEqual(files, ["未命名.md"])
+        library.close()
+        XCTAssertEqual(files, [])
+        library.create()
+        library.document?.editor.textView.insertText("雨夜: 第一稿")
+        library.close()
+        XCTAssertEqual(files, ["雨夜 第一稿.md"])
+        XCTAssertEqual(read("雨夜 第一稿.md"), "# 雨夜: 第一稿")
+    }
+
+    func testChangesOnBothSidesAreMerged() throws {
+        try write("一\r\n\r\n二\r\n", "a.md")
+        library.open("a.md")
+        let document = try XCTUnwrap(library.document)
+        document.editor.textView.selectedRange = NSRange(location: 4, length: 0)
+        document.editor.textView.insertText("B")
+        try write("一 A\r\n\r\n二\r\n", "a.md")
+        document.reload()
+        XCTAssertEqual(read("a.md"), "一 A\r\n\r\n二B\r\n")
+        XCTAssertEqual(document.editor.text, "一 A\n\n二B\n")
+    }
+
+    func testConflictingChangesAreBothKept() throws {
+        try write("原文", "a.md")
+        library.open("a.md")
+        library.document?.editor.textView.insertText("我的")
+        try write("別人的", "a.md")
+        library.document?.save()
+        XCTAssertEqual(read("a.md"), "原文我的")
+        let copy = try XCTUnwrap(files.first { $0.contains(".sync-conflict-") })
+        XCTAssertEqual(read(copy), "別人的")
+        XCTAssertEqual(Vault.displayName(of: copy), "a 衝突副本")
+    }
+
+    func testANoteDeletedElsewhereClosesUnlessItHasUnsavedText() async throws {
+        try write("a", "a.md")
+        library.open("a.md")
+        try FileManager.default.removeItem(at: Vault.url("a.md"))
+        await library.reload()
+        XCTAssertNil(library.document)
+
+        try write("b", "b.md")
+        library.open("b.md")
+        library.document?.editor.textView.insertText("!")
+        try FileManager.default.removeItem(at: Vault.url("b.md"))
+        await library.reload()
+        XCTAssertEqual(read("b.md"), "b!")
+    }
+
+    func testDeletedNotesComeBackWithoutReplacingNewOnes() throws {
+        try write("舊", "日記/a.md")
+        library.delete("日記/a.md")
+        XCTAssertEqual(files, [])
+        try write("新", "日記/a.md")
+        library.notice?.undo?()
+        XCTAssertEqual(files, ["日記/a 2.md", "日記/a.md"])
+        XCTAssertEqual(read("日記/a 2.md"), "舊")
+        XCTAssertEqual(Trash.items(), [])
+    }
+
+    func testMovingANoteKeepsItsPictures() throws {
+        try write("![](assets/x.png) ![](https://a.tw/y.png)", "一/a.md")
+        try write("png", "一/assets/x.png")
+        library.open("一/a.md")
+        library.move("一/a.md", to: "二/三")
+        XCTAssertEqual(read("二/三/a.md"), "![](../../一/assets/x.png) ![](https://a.tw/y.png)")
+        XCTAssertEqual(library.document?.path, "二/三/a.md")
+        library.document?.editor.textView.insertText("!")
+        library.close()
+        XCTAssertEqual(files, ["一/assets/x.png", "二/三/a.md"])
+    }
+
+    func testRenamingNeverReplacesAnotherNote() throws {
+        try write("1", "a.md")
+        try write("2", "b.md")
+        library.rename("a.md", to: "B")
+        XCTAssertEqual(files, ["B 2.md", "b.md"])
+        library.rename("b.md", to: "B")
+        XCTAssertEqual(files, ["B 2.md", "B.md"])
+        library.rename("B.md", to: "///")
+        XCTAssertEqual(library.notice?.text, "這個名稱不能用")
+    }
+
+    func testSearchFindsEveryWordAndPrefersNames() async throws {
+        try write("黑貓在雨中", "a.md")
+        try write("只有雨", "b.md")
+        try write("雨", "黑貓.md")
+        await library.refresh()
+        let hits = await library.search("黑貓 雨")
+        XCTAssertEqual(hits.map(\.id), ["黑貓.md", "a.md"])
+    }
+
+    func testLinksLeadToNotes() async throws {
+        try write("", "小說/a.md")
+        try write("", "設定/角色 一.md")
+        await library.refresh()
+        library.follow("../%E8%A8%AD%E5%AE%9A/角色%20一.md#老闆", from: "小說/a.md")
+        XCTAssertEqual(library.document?.path, "設定/角色 一.md")
+        library.follow("A", from: "設定/角色 一.md")
+        XCTAssertEqual(library.document?.path, "小說/a.md")
+        library.follow("沒有", from: "小說/a.md")
+        XCTAssertEqual(library.notice?.text, "找不到「沒有」")
+    }
+
+    func testServerAddress() {
+        let vault = "https://x.workers.dev/v1/vaults/default"
+        for text in ["x.workers.dev", " https://x.workers.dev/ ", vault] {
+            XCTAssertEqual(SyncService.vaultURL(from: text)?.absoluteString, vault)
+        }
+        XCTAssertNil(SyncService.vaultURL(from: ""))
+    }
+
+    func testGroups() {
+        let now = ISO8601DateFormatter().date(from: "2026-12-20T12:00:00Z")!
+        let notes = [0.0, 1, 5, 20, 60, 500].enumerated().map { i, days in
+            Note(id: "\(i).md", excerpt: "", modified: now.addingTimeInterval(-days * 86_400))
+        }
+        XCTAssertEqual(
+            NoteGroup.groups(of: notes, pinned: ["5.md"], now: now).map(\.title),
+            ["已釘選", "今天", "昨天", "過去 7 天", "過去 30 天", "10 月"])
+    }
+}

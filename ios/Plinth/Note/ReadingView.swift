@@ -1,0 +1,323 @@
+import SwiftUI
+
+/// Links to other notes, carried through `URL`, which does not accept every file name.
+enum NoteLink {
+    static let scheme = "plinth-note"
+
+    static func url(for link: String) -> URL? {
+        if let url = URL(string: link), url.scheme != nil { return url }
+        var parts = URLComponents()
+        parts.scheme = scheme
+        parts.host = "open"
+        parts.queryItems = [URLQueryItem(name: "note", value: link)]
+        return parts.url
+    }
+
+    static func target(of link: String) -> String {
+        guard link.hasPrefix(scheme + ":") else { return link }
+        return URLComponents(string: link)?.queryItems?.first?.value ?? link
+    }
+}
+
+/// A finished note with real tables and pictures.
+struct ReadingView: View {
+    let note: ParsedNote
+    let folder: URL
+    /// Heading to scroll to.
+    @Binding var target: Int?
+    let toggle: (Int) -> Void
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        ScrollViewReader { scroll in
+            ScrollView {
+                BlockList(blocks: note.blocks, anchors: note.headings.map(\.utf16Start))
+                    .frame(maxWidth: 680)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 12)
+                    .padding(.bottom, 80)
+                    .frame(maxWidth: .infinity)
+            }
+            .onChange(of: target) {
+                guard let target else { return }
+                withAnimation { scroll.scrollTo(target, anchor: .top) }
+                self.target = nil
+            }
+        }
+        .environment(\.noteFolder, folder)
+        .environment(\.toggleTask, toggle)
+        .accessibilityIdentifier("reading")
+    }
+}
+
+private struct NoteFolderKey: EnvironmentKey { static let defaultValue = Vault.root }
+private struct ToggleTaskKey: EnvironmentKey { static let defaultValue: (Int) -> Void = { _ in } }
+
+private extension EnvironmentValues {
+    var noteFolder: URL {
+        get { self[NoteFolderKey.self] }
+        set { self[NoteFolderKey.self] = newValue }
+    }
+    var toggleTask: (Int) -> Void {
+        get { self[ToggleTaskKey.self] }
+        set { self[ToggleTaskKey.self] = newValue }
+    }
+}
+
+private struct BlockList: View {
+    let blocks: [Block]
+    /// Positions of the headings among `blocks`, as identifiers to scroll to.
+    var anchors: [Int] = []
+    var spacing: CGFloat = 14
+
+    var body: some View {
+        let ids = identifiers
+        VStack(alignment: .leading, spacing: spacing) {
+            ForEach(blocks.indices, id: \.self) { i in
+                BlockView(block: blocks[i], isFirst: i == 0).id(ids[i])
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var identifiers: [Int] {
+        var headings = anchors.makeIterator()
+        return blocks.indices.map { i in
+            if case .heading = blocks[i], let anchor = headings.next() { return anchor }
+            return -1 - i
+        }
+    }
+}
+
+private struct BlockView: View {
+    let block: Block
+    let isFirst: Bool
+    @Environment(\.theme) private var theme
+    @Environment(\.toggleTask) private var toggleTask
+    @Environment(Appearance.self) private var appearance
+
+    private var size: CGFloat {
+        UIFontMetrics(forTextStyle: .body).scaledValue(for: appearance.textSize)
+    }
+
+    var body: some View {
+        switch block {
+        case .heading(let level, let runs):
+            let scale: CGFloat = level == 1 ? 1.65 : level == 2 ? 1.4 : level == 3 ? 1.2 : 1.05
+            RunsView(runs: runs, size: size * scale, weight: level == 1 ? .bold : .semibold)
+                .padding(.top, isFirst ? 0 : size * 0.6)
+                .accessibilityAddTraits(.isHeader)
+        case .paragraph(let runs):
+            RunsView(runs: runs, size: size)
+        case .code(_, let text):
+            ScrollView(.horizontal, showsIndicators: false) {
+                Text(text.trimmingCharacters(in: .newlines))
+                    .font(.system(size: size * 0.86, design: .monospaced))
+                    .lineSpacing(size * 0.3)
+                    .padding(14)
+            }
+            .background(theme.cardBg.color, in: .rect(cornerRadius: 12))
+            .foregroundStyle(theme.text.color)
+            .textSelection(.enabled)
+        case .quote(_, let blocks):
+            BlockList(blocks: blocks)
+                .padding(.leading, 16)
+                .overlay(alignment: .leading) {
+                    Capsule().fill(theme.border.color).frame(width: 3)
+                }
+        case .list(let start, let items):
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(items.indices, id: \.self) { i in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        marker(of: items[i], number: start.map { $0 + i })
+                        BlockList(blocks: items[i].blocks, spacing: 8)
+                    }
+                }
+            }
+        case .table(let table):
+            TableView(table: table, size: size)
+        case .math(let source):
+            ScrollView(.horizontal, showsIndicators: false) {
+                Text(source).font(.system(size: size * 0.9, design: .monospaced))
+                    .foregroundStyle(theme.text.color)
+            }
+        case .rule:
+            Rectangle().fill(theme.border.color).frame(height: 1).padding(.vertical, 8)
+        }
+    }
+
+    @ViewBuilder
+    private func marker(of item: Block.ListItem, number: Int?) -> some View {
+        if let checked = item.checked {
+            Button {
+                if let at = item.taskUtf16 { toggleTask(at) }
+            } label: {
+                Image(systemName: checked ? "checkmark.square.fill" : "square")
+                    .font(.system(size: size * 1.1))
+                    .foregroundStyle(checked ? theme.accentFill.color : theme.textDim.color)
+                    .contentShape(.rect.inset(by: -12))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(checked ? "已完成" : "未完成")
+        } else {
+            Text(number.map { "\($0)." } ?? "•")
+                .font(.system(size: size).monospacedDigit())
+                .foregroundStyle(theme.textMuted.color)
+                .frame(minWidth: 18, alignment: .trailing)
+        }
+    }
+}
+
+private struct TableView: View {
+    let table: Block.Table
+    let size: CGFloat
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            Grid(alignment: .leading, horizontalSpacing: 20, verticalSpacing: 0) {
+                ForEach(table.rows.indices, id: \.self) { row in
+                    GridRow {
+                        ForEach(table.rows[row].indices, id: \.self) { column in
+                            RunsView(
+                                runs: table.rows[row][column], size: size * 0.92,
+                                weight: row == 0 && table.hasHeader ? .semibold : .regular
+                            )
+                            .frame(maxWidth: 260, alignment: alignment(of: column))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.vertical, 8)
+                            .gridColumnAlignment(alignment(of: column).horizontal)
+                        }
+                    }
+                    if row < table.rows.count - 1 {
+                        Rectangle().fill(theme.border.color).frame(height: 1)
+                            .gridCellUnsizedAxes(.horizontal)
+                    }
+                }
+            }
+        }
+    }
+
+    private func alignment(of column: Int) -> Alignment {
+        guard table.alignments.indices.contains(column) else { return .leading }
+        return switch table.alignments[column] {
+        case "center": .center
+        case "right": .trailing
+        default: .leading
+        }
+    }
+}
+
+/// Text with its formatting; pictures stand on lines of their own.
+private struct RunsView: View {
+    let runs: [Run]
+    let size: CGFloat
+    var weight: Font.Weight = .regular
+    @Environment(\.theme) private var theme
+    @Environment(\.noteFolder) private var folder
+
+    private enum Piece {
+        case text(AttributedString)
+        case picture(url: String, label: String)
+    }
+
+    var body: some View {
+        let pieces = pieces
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(pieces.indices, id: \.self) { i in
+                switch pieces[i] {
+                case .text(let text):
+                    Text(text)
+                        .lineSpacing(size * 0.42)
+                        .textSelection(.enabled)
+                        .tint(theme.accent.color)
+                case .picture(let url, let label):
+                    PictureView(link: url, folder: folder, label: label)
+                }
+            }
+        }
+    }
+
+    private var pieces: [Piece] {
+        var pieces: [Piece] = []
+        var text = AttributedString()
+        func finish() {
+            if !text.characters.allSatisfy(\.isWhitespace) { pieces.append(.text(text)) }
+            text = AttributedString()
+        }
+        for run in runs {
+            if let image = run.image {
+                finish()
+                pieces.append(.picture(url: image, label: run.text))
+            } else {
+                text += styled(run)
+            }
+        }
+        finish()
+        return pieces
+    }
+
+    private func styled(_ run: Run) -> AttributedString {
+        var text = AttributedString(run.text)
+        let isSmall = run.sup || run.sub
+        let isMono = run.code || run.math
+        var font = Font.system(
+            size: size * (isSmall ? 0.75 : isMono ? 0.9 : 1), weight: run.strong ? .semibold : weight,
+            design: isMono ? .monospaced : .default)
+        if run.emphasis { font = font.italic() }
+        text.font = font
+        text.foregroundColor = theme.text.color
+        if run.strike { text.strikethroughStyle = .single }
+        if run.code { text.backgroundColor = theme.cardBg.color }
+        if run.mark { text.backgroundColor = theme.selection.color }
+        if isSmall { text.baselineOffset = run.sup ? size * 0.35 : -size * 0.15 }
+        if let link = run.link {
+            text.link = NoteLink.url(for: link)
+            text.foregroundColor = theme.accent.color
+        }
+        return text
+    }
+}
+
+private struct PictureView: View {
+    let link: String
+    let folder: URL
+    let label: String
+    @State private var image: UIImage?
+    @State private var isMissing = false
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(uiImage: image).resizable().scaledToFit()
+                    .frame(maxWidth: image.size.width, maxHeight: 560, alignment: .leading)
+                    .clipShape(.rect(cornerRadius: 12))
+            } else if isMissing {
+                Text("找不到圖片「\(link.removingPercentEncoding ?? link)」")
+                    .font(.subheadline)
+                    .foregroundStyle(theme.textMuted.color)
+            } else {
+                RoundedRectangle(cornerRadius: 12).fill(theme.cardBg.color).frame(height: 160)
+            }
+        }
+        .accessibilityLabel(label.isEmpty ? "圖片" : label)
+        .task(id: link) { await load() }
+    }
+
+    private func load() async {
+        let url = NoteEditor.localImage(link, in: folder)
+            ?? URL(string: link).flatMap { $0.scheme == "https" ? $0 : nil }
+        guard let url, let (data, _) = try? await URLSession.shared.data(from: url),
+            let picture = UIImage(data: data)
+        else {
+            isMissing = true
+            return
+        }
+        image = await picture.byPreparingThumbnail(
+            ofSize: CGSize(
+                width: min(picture.size.width, 1400),
+                height: min(picture.size.width, 1400) / picture.size.width * picture.size.height))
+            ?? picture
+    }
+}
