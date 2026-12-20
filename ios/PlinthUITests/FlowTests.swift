@@ -337,6 +337,19 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["寫今天的日記"].waitForExistence(timeout: 20))
         settle()
         capture("90-calendar")
+        // It begins with this month; what was before is further up, and every day to come further down.
+        XCTAssertFalse(app.buttons["11月2日 星期一"].isHittable)
+        let today = app.buttons["寫今天的日記"].frame
+        let names = DateFormatter()
+        names.locale = Locale(identifier: "zh_Hant_TW")
+        names.dateFormat = "M月d日 EEEE"
+        app.swipeUp()
+        settle()
+        capture("90-calendar-ahead")
+        XCTAssertTrue(app.buttons[names.string(from: .now.addingTimeInterval(2 * 86_400))].isHittable)
+        app.buttons["日曆"].tap()
+        settle()
+        XCTAssertEqual(app.buttons["寫今天的日記"].frame.minY, today.minY, accuracy: 2)
         app.buttons["寫今天的日記"].tap()
         XCTAssertTrue(app.textViews["editor"].waitForExistence(timeout: 5))
         settle()
@@ -366,9 +379,6 @@ final class FlowTests: XCTestCase {
         // The other days take the place of this one.
         let isLateInTheWeek = Calendar.current.component(.weekday, from: .now) > 5
         let other = Date.now.addingTimeInterval(isLateInTheWeek ? -2 * 86_400 : 2 * 86_400)
-        let names = DateFormatter()
-        names.locale = Locale(identifier: "zh_Hant_TW")
-        names.dateFormat = "M月d日 EEEE"
         let day = names.string(from: other)
         app.buttons[day].firstMatch.tap()
         settle()
@@ -443,12 +453,54 @@ final class FlowTests: XCTestCase {
         app.buttons["新筆記"].tap()
         settle()
         capture("111-as-a-note")
-        app.buttons["今天"].tap()
+        app.buttons["隨手記"].tap()
         app.buttons["加入"].tap()
         XCTAssertTrue(app.buttons["復原"].waitForExistence(timeout: 3))
         settle()
         capture("112-sent")
         XCTAssertTrue(app.buttons["格式總覽"].exists)
+
+        // It is on the page of today, next to the diary.
+        app.buttons["日曆"].tap()
+        XCTAssertTrue(app.buttons["今天的隨手記"].waitForExistence(timeout: 5))
+        settle()
+        capture("113-calendar")
+        app.buttons["寫今天的日記"].tap()
+        XCTAssertTrue(app.textViews["editor"].waitForExistence(timeout: 5))
+        settle()
+        XCTAssertEqual((app.textViews["editor"].value as? String)?.contains("a good idea"), false)
+        app.buttons["隨手記"].firstMatch.tap()
+        let thought = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'a good idea'")).firstMatch
+        XCTAssertTrue(thought.waitForExistence(timeout: 5))
+        settle()
+        capture("114-thoughts")
+        app.buttons["新增"].firstMatch.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        app.typeText("another one")
+        app.buttons["加入"].tap()
+        XCTAssertTrue(
+            app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'another one'")).firstMatch
+                .waitForExistence(timeout: 5))
+        settle()
+        thought.tap()
+        XCTAssertTrue(app.buttons["完成"].waitForExistence(timeout: 5))
+        app.typeText(" indeed")
+        settle()
+        capture("115-changing")
+        app.buttons["完成"].tap()
+        let changed = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'a good idea indeed'")).firstMatch
+        XCTAssertTrue(changed.waitForExistence(timeout: 5))
+        settle()
+        changed.press(forDuration: 1)
+        settle()
+        capture("116-thought-menu")
+        app.buttons["放進日記"].tap()
+        settle()
+        XCTAssertFalse(changed.exists)
+        app.buttons["日記"].firstMatch.tap()
+        settle()
+        capture("117-in-the-diary")
+        XCTAssertEqual((app.textViews["editor"].value as? String)?.hasSuffix("a good idea indeed\n"), true)
     }
 
     /// The icon on the home screen leads straight to the keyboard.
@@ -573,6 +625,22 @@ final class FlowTests: XCTestCase {
         app.buttons["列表"].tap()
         settle()
         capture("75-list")
+    }
+
+    /// The bars of a note leave together with it.
+    func testBarsDoNotStayBehind() {
+        launch()
+        XCTAssertTrue(app.buttons["會議記錄"].firstMatch.waitForExistence(timeout: 20))
+        for _ in 0..<4 {
+            app.buttons["格式總覽"].firstMatch.tap()
+            XCTAssertTrue(app.buttons["重做"].waitForExistence(timeout: 5))
+            app.navigationBars.buttons.element(boundBy: 0).tap()
+            XCTAssertTrue(app.buttons["主頁"].waitForExistence(timeout: 5))
+            settle()
+            XCTAssertFalse(app.buttons["重做"].exists)
+            XCTAssertEqual(app.buttons.matching(identifier: "新增").count, 1)
+        }
+        capture("140-no-bars-left")
     }
 
     func testEmptyLibrary() {

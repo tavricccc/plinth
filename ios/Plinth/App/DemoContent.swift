@@ -69,7 +69,13 @@ enum DemoContent {
 
                 下午把專題的架構重新想了一次，刪掉兩個章節之後反而清楚很多。
 
-                14:20 片頭可以用走廊的聲音
+                """),
+            (Day.path(for: day(0), .thoughts), 0, """
+                09:12 片頭可以用走廊的聲音
+
+                12:40 [Markdown 語法說明](https://www.markdownguide.org/basic-syntax/)
+
+                14:20 問老師圖書館的展示櫃能不能借，最好是靠窗那一個
 
                 """),
             (Day.path(for: day(-1)), 1, "整天在家，晚上煮了番茄麵。\n"),

@@ -9,45 +9,29 @@ struct TasksView: View {
     /// Ticked off here; they stay until the screen is left.
     @State private var ticked: Set<String> = []
 
-    private var sections: [(title: String, todos: [Todo])] {
-        let shown = library.todos.filter { todo in
+    /// Those with a date first, the earliest on top.
+    private var todos: [Todo] {
+        library.todos.filter { todo in
             (!todo.isDone || ticked.contains(todo.id)) && tag.map(todo.tags.contains) ?? true
-        }
-        let tomorrow = Day.adding(1, to: .now)
-        let all = [
-            ("今天", shown.filter { $0.day.map { $0 < tomorrow } ?? false }.byDay),
-            ("接下來", shown.filter { $0.day.map { $0 >= tomorrow } ?? false }.byDay),
-            ("沒有日期", shown.filter { $0.day == nil }),
-        ]
-        return all.filter { !$0.1.isEmpty }
+        }.byDay
     }
 
     var body: some View {
-        let sections = sections
+        let todos = todos
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 18, pinnedViews: []) {
-                if !library.tags.isEmpty { tags }
-                ForEach(sections, id: \.title) { section in
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(section.title)
-                            .font(.interface(14, bold: true, style: .subheadline))
-                            .foregroundStyle(theme.textMuted.color)
-                            .padding(.leading, 12)
-                            .padding(.bottom, 2)
-                            .accessibilityAddTraits(.isHeader)
-                        ForEach(section.todos) { todo in
-                            TodoRow(todo: todo) { toggle(todo) }.padding(.trailing, 12)
-                        }
-                    }
+            LazyVStack(alignment: .leading, spacing: 4) {
+                if !library.tags.isEmpty { tags.padding(.bottom, 10) }
+                ForEach(todos) { todo in
+                    TodoRow(todo: todo) { toggle(todo) }.padding(.trailing, 12)
                 }
             }
             .padding(.horizontal, 10)
             .padding(.bottom, 12)
-            .animation(.glide, value: sections.map { $0.todos.map(\.id) })
+            .animation(.glide, value: todos.map(\.id))
         }
         .background { theme.frameBg.color.ignoresSafeArea() }
         .overlay {
-            if sections.isEmpty, library.isLoaded {
+            if todos.isEmpty, library.isLoaded {
                 Text("沒有待辦").foregroundStyle(theme.textMuted.color)
             }
         }

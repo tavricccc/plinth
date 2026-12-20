@@ -99,6 +99,7 @@ actor NoteIndex {
         var lines: [PreviewLine]
         var links: [String]
         var todos: [Todo]
+        var thoughts: [Thought]
     }
 
     private var entries: [String: Entry] = [:]
@@ -107,6 +108,8 @@ actor NoteIndex {
         var notes: [Note] = []
         var folders: [String] = []
         var todos: [Todo] = []
+        /// What was jotted down, by the note it is in.
+        var thoughts: [String: [Thought]] = [:]
     }
 
     /// Reads files that changed since the last call.
@@ -139,7 +142,8 @@ actor NoteIndex {
                     modified: modified, size: size, text: text,
                     excerpt: Self.excerpt(of: blocks, name: name),
                     lines: PreviewLine.lines(of: blocks, name: name, folder: Vault.folder(of: path)),
-                    links: Links.targets(in: text), todos: Todo.all(in: text, of: path))
+                    links: Links.targets(in: text), todos: Todo.all(in: text, of: path),
+                    thoughts: Day.place(of: path)?.part == .thoughts ? Thought.all(in: text, of: path) : [])
             }
         }
         entries = found
@@ -153,7 +157,8 @@ actor NoteIndex {
             // Not by the time of the last change, which ticking one off would be.
             todos: found.values.map(\.todos).filter { !$0.isEmpty }
                 .sorted { a, b in a[0].note == Todo.inbox || (b[0].note != Todo.inbox && a[0].note < b[0].note) }
-                .flatMap { $0 }
+                .flatMap { $0 },
+            thoughts: found.mapValues(\.thoughts).filter { !$0.value.isEmpty }
         )
     }
 

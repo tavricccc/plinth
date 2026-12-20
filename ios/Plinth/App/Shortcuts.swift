@@ -52,8 +52,8 @@ struct CaptureFailure: Error, CustomLocalizedStringResourceConvertible {
 }
 
 struct AddThoughtIntent: AppIntent {
-    static let title: LocalizedStringResource = "記到今天"
-    static let description = IntentDescription("把一段話加到今天的日記最後面，不用打開 App。")
+    static let title: LocalizedStringResource = "隨手記"
+    static let description = IntentDescription("把一段話加到今天的隨手記，不用打開 App。")
 
     @Parameter(title: "內容", inputOptions: .init(multiline: true), requestValueDialog: "要記什麼？")
     var text: String
@@ -63,7 +63,7 @@ struct AddThoughtIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         guard Entry.library?.jot(text.trimmingCharacters(in: .whitespacesAndNewlines)) != nil else { throw CaptureFailure() }
-        return .result(dialog: "已加到今天")
+        return .result(dialog: "已加到隨手記")
     }
 }
 
@@ -102,7 +102,7 @@ struct PlinthShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
             intent: AddThoughtIntent(), phrases: ["用 \(.applicationName) 記一下", "記到 \(.applicationName)"],
-            shortTitle: "記到今天", systemImageName: "text.append")
+            shortTitle: "隨手記", systemImageName: "text.append")
         AppShortcut(
             intent: AddTaskIntent(), phrases: ["用 \(.applicationName) 新增待辦", "加到 \(.applicationName) 待辦"],
             shortTitle: "新增待辦", systemImageName: "checkmark.circle")

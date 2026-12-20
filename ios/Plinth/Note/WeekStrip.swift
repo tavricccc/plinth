@@ -14,13 +14,13 @@ struct WeekStrip: View {
     private static let reach = -260...52
 
     var body: some View {
-        let written = Set(library.notes.lazy.map(\.id).filter { Vault.folder(of: $0) == Day.folder })
+        let written = library.writtenDays
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(spacing: 0) {
                 ForEach(Self.reach, id: \.self) { offset in
                     HStack(spacing: 0) {
                         ForEach(Day.week(of: day, offset: offset), id: \.self) { date in
-                            cell(date, isWritten: written.contains(Day.path(for: date)))
+                            cell(date, isWritten: written.contains(date))
                         }
                     }
                     .containerRelativeFrame(.horizontal)

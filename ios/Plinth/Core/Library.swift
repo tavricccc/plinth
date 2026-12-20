@@ -8,6 +8,8 @@ final class Library {
     private(set) var folders: [String] = []
     /// Tasks of all notes, done or not.
     private(set) var todos: [Todo] = []
+    /// What was jotted down, by the note it is in.
+    private var thoughts: [String: [Thought]] = [:]
     private(set) var isLoaded = false
     private(set) var document: NoteDocument?
     /// Files outside of the vault that were opened, newest first.
@@ -20,6 +22,10 @@ final class Library {
     var tab = Tab.home {
         didSet { if tab != oldValue { isSearching = false } }
     }
+    /// The part on screen while the page of a day is open.
+    var dayPart = Day.Part.diary
+    /// Counts how often the button of the tab on screen was tapped, which leads back to its start.
+    private(set) var returns = 0
     /// The search is open, in front of the folder on screen.
     var isSearching = false
     /// Several things are being chosen, which needs the bottom of the screen.
@@ -106,7 +112,10 @@ final class Library {
     /// Goes to the first screen of a tab. The button of the tab on screen leads back there, too.
     func go(to tab: Tab) {
         guard close() else { return }
-        if tab == self.tab, tab == .home { folder = nil }
+        if tab == self.tab {
+            if tab == .home { folder = nil }
+            returns += 1
+        }
         isSearching = false
         self.tab = tab
     }
@@ -122,6 +131,7 @@ final class Library {
         notes = listing.notes
         folders = listing.folders
         todos = listing.todos
+        thoughts = listing.thoughts
         isLoaded = true
         leaveMissingFolder()
     }
@@ -159,6 +169,10 @@ final class Library {
     }
 
     func open(_ path: String?) {
+        // What was jotted down is a part of the page of its day.
+        if let path, let place = Day.place(of: path), place.part == .thoughts {
+            return open(day: place.date, .thoughts)
+        }
         guard path != document?.path, close(), let path else { return }
         if let file = localFiles.first(where: { $0.id == path }) {
             attempt("找不到「\(file.name)」") { show(local: try file.resolve()) }
@@ -173,12 +187,14 @@ final class Library {
         self.document = document
     }
 
-    /// Opens the note of a day and creates it if there is none. It takes the place of another day.
-    func open(day: Date) {
+    /// Opens the page of a day and creates its diary if there is none. It takes the place of another
+    /// day, at the same part of it unless one is asked for.
+    func open(day: Date, _ part: Day.Part? = nil) {
         let path = Day.path(for: day)
-        guard path != document?.path else { return }
+        guard path != document?.path else { return dayPart = part ?? dayPart }
         let screen = document.flatMap { Day.date(of: $0.path) == nil ? nil : $0.id }
         guard close() else { return }
+        dayPart = part ?? (screen == nil ? .diary : dayPart)
         attempt("無法打開這一天") {
             try Vault.locked {
                 if try Vault.read(path) == nil { try Vault.write(Data(), to: path) }
@@ -369,9 +385,9 @@ final class Library {
     }
 
     /// Changes the text of a note, whether it is open or not; a note that does not exist is empty
-    /// and gets created. Returns what takes the change back.
+    /// and gets created, and `nil` deletes it. Returns what takes the change back.
     private func rewrite(
-        _ path: String, _ failure: String, _ change: (String) throws -> String
+        _ path: String, _ failure: String, _ change: (String) throws -> String?
     ) -> (@MainActor () -> Void)? {
         let open = document?.path == path ? document : nil
         guard open?.save() != false else { return nil }
@@ -380,8 +396,8 @@ final class Library {
             let (old, new) = try Vault.locked {
                 let old = try Vault.read(path)
                 let (text, format) = try old.map(TextFormat.decode) ?? ("", TextFormat())
-                let new = format.encode(try change(text))
-                try Vault.write(new, to: path)
+                let new = try change(text).map(format.encode)
+                try Vault.put(new, at: path)
                 return (old, new)
             }
             open?.reload()
@@ -389,11 +405,7 @@ final class Library {
                 self?.attempt("無法復原") {
                     try Vault.locked {
                         guard try Vault.read(path) == new else { return }
-                        if let old {
-                            try Vault.write(old, to: path)
-                        } else {
-                            try FileManager.default.removeItem(at: Vault.url(path))
-                        }
+                        try Vault.put(old, at: path)
                     }
                     self?.document?.reload()
                     self?.changed()
@@ -411,30 +423,81 @@ final class Library {
 
     // MARK: Tasks and the diary
 
-    /// Adds a thought to the diary of today, with the time it came.
+    func thoughts(on day: Date) -> [Thought] { thoughts[Day.path(for: day, .thoughts)] ?? [] }
+
+    /// Days that something was written on, in either part.
+    var writtenDays: Set<Date> { Set(notes.compactMap { Day.place(of: $0.id)?.date }) }
+
+    /// Jots a thought down for `day`, with the time it came.
     @discardableResult
-    func jot(_ text: String, at time: Date = .now) -> (@MainActor () -> Void)? {
-        let path = Day.path(for: time)
-        // A link on its own becomes a card, which needs the line for itself.
-        let entry = WebLink(text) == nil ? "\(Day.time(of: time)) \(text)" : text
-        let undo = append(entry.withLinksApart, to: path)
+    func jot(_ text: String, on day: Date? = nil, at time: Date = .now) -> (@MainActor () -> Void)? {
+        let path = Day.path(for: day ?? time, .thoughts)
+        let undo = append(Thought.source(text, time: Day.time(of: time)), to: path)
         if undo != nil { for address in text.loneAddresses { addTitle(to: address, in: path) } }
         return undo
     }
 
-    /// Gives an address on a line of its own the title of its page, as soon as that is known.
+    /// Gives an address that stands on its own the title of its page, as soon as that is known.
     private func addTitle(to address: String, in path: String) {
         guard let link = WebLink(address) else { return }
         Task {
             guard let title = await LinkPreviews.shared.title(of: link.url) else { return }
-            // While the note is open, changing the file would take away what can be undone.
-            if document?.path == path { return document?.editor.addTitle(to: address) ?? () }
-            let text = (try? Vault.read(path)).flatMap { try? TextFormat.decode($0).0 } ?? ""
-            guard text.loneAddresses.contains(address) else { return }
-            _ = rewrite(path, "無法更新連結") { text in
-                text.split(separator: "\n", omittingEmptySubsequences: false)
-                    .map { $0 == address ? WebLink.markdown(title, address) : String($0) }.joined(separator: "\n")
+            func titled(_ text: String) -> String {
+                text.split(separator: "\n", omittingEmptySubsequences: false).map { line in
+                    let time = Thought.time(of: line)?.mark ?? ""
+                    return line.dropFirst(time.count) == address ? time + WebLink.markdown(title, address) : String(line)
+                }.joined(separator: "\n")
             }
+            let text = (try? Vault.read(path)).flatMap { try? TextFormat.decode($0).0 } ?? ""
+            guard titled(text) != text else { return }
+            _ = rewrite(path, "無法更新連結") { titled($0) }
+        }
+    }
+
+    func change(_ thought: Thought, text: String) {
+        guard text != thought.text else { return }
+        _ = rewrite(thought) { $0.replacingCharacters(in: $1, with: Thought.source(text, time: thought.time)) }
+    }
+
+    func delete(_ thought: Thought) {
+        guard let undo = remove(thought) else { return }
+        notice = Notice(text: "已刪除", undo: undo)
+    }
+
+    /// Makes a thought a part of the diary of its day.
+    func moveToDiary(_ thought: Thought, of day: Date) {
+        pass(thought, "已放進日記") { append(thought.text, to: Day.path(for: day)) }
+    }
+
+    func makeTask(of thought: Thought) {
+        pass(thought, "已變成待辦") { addTasks(thought.text.replacing(/\s*\n\s*/, with: " ")) }
+    }
+
+    /// Takes a thought away once it has arrived somewhere else.
+    private func pass(_ thought: Thought, _ text: String, _ arrive: () -> (@MainActor () -> Void)?) {
+        guard let leave = arrive() else { return }
+        guard let restore = remove(thought) else { return leave() }
+        notice = Notice(text: text) {
+            restore()
+            leave()
+        }
+    }
+
+    private func remove(_ thought: Thought) -> (@MainActor () -> Void)? {
+        rewrite(thought) { text, range in
+            let before = text.substring(to: range.location).replacing(/\s+$/, with: "")
+            let after = text.substring(from: NSMaxRange(range)).replacing(/^\s+/, with: "")
+            let rest = [before, after].filter { !$0.isEmpty }.joined(separator: "\n\n")
+            return rest.isEmpty ? nil : rest + (after.isEmpty ? "\n" : "")
+        }
+    }
+
+    /// Changes the note of a thought, given where it is, unless it is not there any more.
+    private func rewrite(_ thought: Thought, _ change: (NSString, NSRange) -> String?) -> (@MainActor () -> Void)? {
+        rewrite(thought.note, "這則剛剛改過了") { text in
+            guard let now = Thought.all(in: text, of: thought.note).first(where: { $0.id == thought.id })
+            else { throw CocoaError(.fileReadCorruptFile) }
+            return change(text as NSString, now.range)
         }
     }
 

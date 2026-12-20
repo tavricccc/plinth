@@ -44,6 +44,8 @@ struct NoteScreen: View {
     /// Set for the notes of the diary.
     private var day: Date? { Day.date(of: document.path) }
     private var showsWeek: Bool { day != nil && isIdle }
+    /// What was jotted down is on screen instead of the diary.
+    private var showsThoughts: Bool { day != nil && library.dayPart == .thoughts }
     /// The text view is not part of the hierarchy, so what it needs comes along.
     private var header: AnyView? {
         day.map { AnyView(DayHeader(day: $0).environment(library).environment(capture).environment(\.theme, theme)) }
@@ -56,9 +58,11 @@ struct NoteScreen: View {
                 topInset: showsWeek ? WeekStrip.height + WeekStrip.gap : 0, header: header
             )
             .ignoresSafeArea()
-            .opacity(reading == nil ? 1 : 0)
-            .accessibilityHidden(reading != nil)
-            if let reading {
+            .opacity(reading == nil && !showsThoughts ? 1 : 0)
+            .accessibilityHidden(reading != nil || showsThoughts)
+            if let day, showsThoughts {
+                ThoughtsView(day: day, header: header).transition(.opacity)
+            } else if let reading {
                 ReadingView(
                     note: reading, folder: Vault.url(Vault.folder(of: document.path)),
                     target: $target, header: header, toggle: toggleTask
@@ -71,6 +75,8 @@ struct NoteScreen: View {
             }
         }
         .background { theme.frameBg.color.ignoresSafeArea() }
+        .animation(.easeInOut(duration: 0.18), value: showsThoughts)
+        .overlay(alignment: .bottom) { bar }
         .overlay(alignment: .bottom) { selectionBar }
         .safeAreaInset(edge: .top, spacing: 0) {
             if let day, showsWeek {
@@ -92,7 +98,6 @@ struct NoteScreen: View {
         .navigationTitle(document.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
-        .toolbar { insertBar }
         .environment(\.openPicture, { picture = $0 })
         .quickLookPreview($picture)
         .environment(\.openURL, OpenURLAction { follow($0.absoluteString); return .handled })
@@ -119,6 +124,10 @@ struct NoteScreen: View {
             if reading != nil { reading = readingNote }
         }
         .onChange(of: state.isEditing) { updateTitle() }
+        .onChange(of: showsThoughts) {
+            editor.textView.resignFirstResponder()
+            editor.blocks.endSelection()
+        }
         .onChange(of: document.path) { updateTitle() }
         .onChange(of: state.isSelecting) { if !state.isSelecting { showsFormat = false } }
         .onAppear {
@@ -163,7 +172,7 @@ struct NoteScreen: View {
             ToolbarItem(placement: .topBarTrailing) {
                 DoneButton { editor.textView.resignFirstResponder() }
             }
-        } else {
+        } else if !showsThoughts {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if document.isLocal {
                     Button("匯入") { library.addOpenFile() }
@@ -178,30 +187,49 @@ struct NoteScreen: View {
     }
 
     /// Undo and the button to add something, while nothing else is going on.
-    @ToolbarContentBuilder private var insertBar: some ToolbarContent {
-        if isIdle, reading == nil, document.problem == nil {
-            ToolbarItemGroup(placement: .bottomBar) {
-                Button("復原", systemImage: "arrow.uturn.backward") { editor.textView.undoManager?.undo() }
-                    .disabled(!state.canUndo)
-                Button("重做", systemImage: "arrow.uturn.forward") { editor.textView.undoManager?.redo() }
-                    .disabled(!state.canRedo)
-            }
-            flexibleSpace
-            if #available(iOS 26.0, *) {
-                // Menus do not get the filled glass of buttons, so this one brings its own.
-                ToolbarItem(placement: .bottomBar) { insertMenu }.sharedBackgroundVisibility(.hidden)
-            } else {
-                ToolbarItem(placement: .bottomBar) { insertMenu }
+    private var bar: some View {
+        ZStack(alignment: .bottom) {
+            if isIdle, document.problem == nil, showsThoughts || reading == nil {
+                FloatingBar(maxWidth: 740) {
+                    if !showsThoughts { history.transition(.opacity) }
+                } trailing: {
+                    if let day, showsThoughts {
+                        Button { capture.openThought(for: day) } label: { PlusLabel() }
+                            .buttonStyle(PressStyle(scale: 0.92))
+                            .accessibilityLabel("新增")
+                    } else {
+                        insertMenu
+                    }
+                }
+                .transition(.opacity)
             }
         }
+        .animation(.quick, value: isIdle)
+        .ignoresSafeArea(.keyboard)
     }
 
-    @ToolbarContentBuilder private var flexibleSpace: some ToolbarContent {
-        if #available(iOS 26.0, *) {
-            ToolbarSpacer(.flexible, placement: .bottomBar)
-        } else {
-            ToolbarItem(placement: .bottomBar) { Spacer() }
+    private var history: some View {
+        HStack(spacing: 0) {
+            historyButton("復原", "arrow.uturn.backward", isOn: state.canUndo) { editor.textView.undoManager?.undo() }
+            historyButton("重做", "arrow.uturn.forward", isOn: state.canRedo) { editor.textView.undoManager?.redo() }
         }
+        .padding(4)
+        .floating(theme, radius: 29)
+    }
+
+    private func historyButton(
+        _ title: String, _ symbol: String, isOn: Bool, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 18, weight: .medium))
+                .foregroundStyle(isOn ? theme.ink : theme.textDim.color)
+                .frame(width: 54, height: 48)
+                .contentShape(.rect)
+        }
+        .buttonStyle(PressStyle(scale: 0.92))
+        .disabled(!isOn)
+        .accessibilityLabel(title)
     }
 
     private var insertMenu: some View {
@@ -214,13 +242,7 @@ struct NoteScreen: View {
                 }
             }
         } label: {
-            Image(systemName: "plus")
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(theme.onInk)
-                .frame(width: 46, height: 46)
-                .background(theme.ink, in: .circle)
-                .shadow(color: .black.opacity(0.18), radius: 10, y: 5)
-                .contentShape(.circle)
+            PlusLabel()
         }
         .accessibilityLabel("新增")
     }

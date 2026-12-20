@@ -42,7 +42,9 @@ enum Vault {
 
     /// Name shown to the user.
     static func displayName(of path: String) -> String {
-        if let day = Day.date(of: path) { return Day.title(of: day) }
+        if let place = Day.place(of: path) {
+            return Day.title(of: place.date) + (place.part == .diary ? "" : " " + place.part.title)
+        }
         let stem = stem(of: path)
         guard let mark = stem.range(of: conflictMark) else { return stem }
         return "\(stem[..<mark.lowerBound]) 衝突副本"
@@ -128,6 +130,11 @@ enum Vault {
         try FileManager.default.createDirectory(
             at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
         try data.write(to: target, options: .atomic)
+    }
+
+    /// Writes `data`, or deletes the file for `nil`.
+    static func put(_ data: Data?, at path: String) throws {
+        if let data { try write(data, to: path) } else { try FileManager.default.removeItem(at: url(path)) }
     }
 
     static func move(_ path: String, to target: String) throws {

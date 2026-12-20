@@ -1,7 +1,7 @@
 import Foundation
 
 /// What is being written in the panel of the "+" button: a thought, a task or the start of a note.
-/// The panel also changes tasks.
+/// The panel also changes thoughts and tasks.
 @MainActor
 @Observable
 final class Capture {
@@ -10,7 +10,7 @@ final class Capture {
 
         var title: String {
             switch self {
-            case .day: "今天"
+            case .day: Day.Part.thoughts.title
             case .task: "待辦"
             case .note: "新筆記"
             }
@@ -21,12 +21,16 @@ final class Capture {
     var mode = Mode.day
     /// Kept when the panel is closed without sending, even if the app is.
     var text: String {
-        didSet { if todo == nil { UserDefaults.standard.set(text, forKey: "draft") } }
+        didSet { if !isChanging { UserDefaults.standard.set(text, forKey: "draft") } }
     }
     var day: Date?
     var tags: [String] = []
     /// The task that is being changed, if there is one.
     private(set) var todo: Todo?
+    /// The thought that is being changed, if there is one.
+    private(set) var thought: Thought?
+    /// The day that thoughts go to; `nil` is today.
+    private var thoughtDay: Date?
 
     @ObservationIgnored private let library: Library
 
@@ -35,6 +39,7 @@ final class Capture {
         text = UserDefaults.standard.string(forKey: "draft") ?? ""
     }
 
+    var isChanging: Bool { todo != nil || thought != nil }
     var isEmpty: Bool { text.allSatisfy(\.isWhitespace) }
 
     /// Opens the panel with what fits the screen, or with `mode`.
@@ -49,6 +54,18 @@ final class Capture {
         open(.task)
     }
 
+    /// A thought for a day that is on screen.
+    func openThought(for day: Date) {
+        thoughtDay = day
+        open(.day)
+    }
+
+    func open(_ thought: Thought) {
+        self.thought = thought
+        (mode, text) = (.day, thought.text)
+        isOpen = true
+    }
+
     func open(_ todo: Todo) {
         self.todo = todo
         (mode, text, day, tags) = (.task, todo.body, todo.day, todo.tags)
@@ -57,8 +74,9 @@ final class Capture {
 
     func close() {
         isOpen = false
-        guard todo != nil else { return }
-        todo = nil
+        thoughtDay = nil
+        guard isChanging else { return }
+        (todo, thought) = (nil, nil)
         (text, day, tags) = (UserDefaults.standard.string(forKey: "draft") ?? "", nil, [])
     }
 
@@ -71,22 +89,36 @@ final class Capture {
             library.change(todo, body: text, tags: tags, day: day)
             return close()
         }
+        if let thought {
+            library.change(thought, text: text)
+            return close()
+        }
         let undo: (@MainActor () -> Void)?
         switch mode {
-        case .day: undo = library.jot(text)
+        case .day: undo = library.jot(text, on: thoughtDay)
         case .task: undo = library.addTasks(text, tags: tags, day: day)
         case .note:
             undo = library.makeNote(Self.titled(text), in: folder).map(\.undo)
         }
         // What could not be saved stays here.
         guard let undo else { return }
+        let isSeen = self.isSeen
         self.text = ""
         if goesOn { return }
         (day, tags) = (nil, [])
         close()
-        // On their own screen, new tasks can be seen.
-        if mode == .task, library.tab == .tasks, library.document == nil { return }
+        if isSeen { return }
         library.notice = .init(text: mode == .note ? "已新增筆記" : "已加到\(mode.title)", undo: undo)
+    }
+
+    /// What is added shows up on the screen behind the panel.
+    private var isSeen: Bool {
+        switch mode {
+        case .day:
+            library.dayPart == .thoughts && library.document?.path == Day.path(for: thoughtDay ?? .now)
+        case .task: library.tab == .tasks && library.document == nil
+        case .note: false
+        }
     }
 
     /// Goes on in a note of its own, on the whole screen.

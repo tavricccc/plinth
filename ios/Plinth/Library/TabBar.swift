@@ -1,5 +1,45 @@
 import SwiftUI
 
+/// What floats at the bottom of a screen. It belongs to its screen and leaves together with it, which
+/// the toolbar of the system does not always do.
+struct FloatingBar<Leading: View, Trailing: View>: View {
+    var maxWidth: CGFloat = 520
+    @ViewBuilder let leading: Leading
+    @ViewBuilder let trailing: Trailing
+    /// Space below for the home indicator.
+    @State private var inset: CGFloat = 0
+
+    var body: some View {
+        HStack {
+            leading
+            Spacer()
+            trailing
+        }
+        .padding(.horizontal, 18)
+        .frame(maxWidth: maxWidth)
+        .padding(.top, 34)
+        // Lower than the safe area, but never at the very edge.
+        .padding(.bottom, inset > 20 ? -12 : 10)
+        .frame(maxWidth: .infinity)
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { inset = $0 }
+    }
+}
+
+/// The black button that adds something.
+struct PlusLabel: View {
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Image(systemName: "plus")
+            .font(.system(size: 22, weight: .semibold))
+            .foregroundStyle(theme.onInk)
+            .frame(width: 56, height: 56)
+            .background(theme.ink, in: .circle)
+            .shadow(color: .black.opacity(0.18), radius: 12, y: 6)
+            .contentShape(.circle)
+    }
+}
+
 /// The three places of the app, and the button that adds something from anywhere.
 struct TabBar: View {
     /// What the screens above keep free for it at their end.
@@ -9,11 +49,9 @@ struct TabBar: View {
     @Environment(Capture.self) private var capture
     @Environment(\.theme) private var theme
     @Namespace private var mark
-    /// Space below for the home indicator.
-    @State private var inset: CGFloat = 0
 
     var body: some View {
-        HStack {
+        FloatingBar {
             HStack(spacing: 0) {
                 ForEach(Library.Tab.allCases, id: \.self, content: button)
             }
@@ -21,25 +59,11 @@ struct TabBar: View {
             .floating(theme, radius: 29)
             .accessibilityElement(children: .contain)
             .accessibilityAddTraits(.isTabBar)
-            Spacer()
-            Button { capture.open() } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(theme.onInk)
-                    .frame(width: 56, height: 56)
-                    .background(theme.ink, in: .circle)
-                    .shadow(color: .black.opacity(0.18), radius: 12, y: 6)
-                    .contentShape(.circle)
-            }
-            .buttonStyle(PressStyle(scale: 0.92))
-            .accessibilityLabel("新增")
+        } trailing: {
+            Button { capture.open() } label: { PlusLabel() }
+                .buttonStyle(PressStyle(scale: 0.92))
+                .accessibilityLabel("新增")
         }
-        .padding(.horizontal, 18)
-        .frame(maxWidth: 520)
-        .padding(.top, 34)
-        // Lower than the safe area, but never at the very edge.
-        .padding(.bottom, inset > 20 ? -12 : 10)
-        .frame(maxWidth: .infinity)
         .background {
             LinearGradient(
                 colors: [theme.frameBg.color.opacity(0), theme.frameBg.color.opacity(0.94)],
@@ -47,7 +71,6 @@ struct TabBar: View {
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
         }
-        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { inset = $0 }
         .sensoryFeedback(.selection, trigger: library.tab)
     }
 

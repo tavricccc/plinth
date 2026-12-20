@@ -56,17 +56,16 @@ private struct Panel: View {
             if capture.mode == .task { options }
             HStack(spacing: 8) {
                 if let todo = capture.todo {
-                    round("刪除", "trash") {
-                        capture.close()
-                        library.delete(todo)
-                    }
+                    delete { library.delete(todo) }
+                } else if let thought = capture.thought {
+                    delete { library.delete(thought) }
                 } else {
                     modes
                 }
                 Spacer(minLength: 0)
                 if capture.mode == .note { round("展開", "arrow.up.left.and.arrow.down.right") { capture.expand() } }
                 Button { capture.send() } label: {
-                    Image(systemName: capture.todo == nil ? "arrow.up" : "checkmark")
+                    Image(systemName: capture.isChanging ? "checkmark" : "arrow.up")
                         .font(.system(size: 18, weight: .bold))
                         .foregroundStyle(theme.onInk)
                         .frame(width: 44, height: 44)
@@ -75,7 +74,7 @@ private struct Panel: View {
                 .buttonStyle(PressStyle(scale: 0.9))
                 .disabled(capture.isEmpty)
                 .opacity(capture.isEmpty ? 0.3 : 1)
-                .accessibilityLabel(capture.todo == nil ? "加入" : "完成")
+                .accessibilityLabel(capture.isChanging ? "完成" : "加入")
             }
         }
         .padding(12)
@@ -124,18 +123,7 @@ private struct Panel: View {
     private var modes: some View {
         HStack(spacing: 0) {
             ForEach(Capture.Mode.allCases, id: \.self) { mode in
-                let isOn = capture.mode == mode
-                Button { capture.mode = mode } label: {
-                    Text(mode.title)
-                        .font(.interface(15, bold: isOn, style: .subheadline))
-                        .foregroundStyle(isOn ? theme.accent.text.color : theme.textMuted.color)
-                        .padding(.horizontal, 14)
-                        .frame(minHeight: 38)
-                        .background(isOn ? theme.accent.soft.color : .clear, in: .rect(cornerRadius: 12))
-                        .contentShape(.rect.inset(by: -3))
-                }
-                .buttonStyle(PressStyle(scale: 0.95))
-                .accessibilityAddTraits(isOn ? .isSelected : [])
+                SegmentButton(title: mode.title, isOn: capture.mode == mode) { capture.mode = mode }
             }
         }
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
@@ -164,7 +152,7 @@ private struct Panel: View {
                     isOn: capture.day != nil || choosing == .day
                 ) { choosing = choosing == .day ? nil : .day }
                 chip(
-                    capture.tags.isEmpty ? "標籤" : capture.tags.joined(separator: "、"), "number",
+                    capture.tags.isEmpty ? "標籤" : capture.tags.joined(separator: "、"), "tag",
                     isOn: !capture.tags.isEmpty || choosing == .tags
                 ) {
                     if library.tags.isEmpty, capture.tags.isEmpty {
@@ -221,6 +209,13 @@ private struct Panel: View {
         Button(action: action) { Chip(title: title, symbol: symbol, isOn: isOn) }
             .buttonStyle(PressStyle(scale: 0.94))
             .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+
+    private func delete(_ action: @escaping () -> Void) -> some View {
+        round("刪除", "trash") {
+            capture.close()
+            action()
+        }
     }
 
     private func round(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {

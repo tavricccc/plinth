@@ -28,31 +28,15 @@ struct ReadingView: View {
     /// Stands above the text.
     var header: AnyView?
     let toggle: (Int) -> Void
-    /// Height between the bars, which the sheet fills at least.
-    @State private var viewport: CGFloat = 0
-    @Environment(\.theme) private var theme
 
     var body: some View {
         ScrollViewReader { scroll in
-            ScrollView {
-                VStack(spacing: 0) {
-                    header.padding(.horizontal, PageMetrics.padding)
-                    BlockList(blocks: note.blocks, anchors: note.headings.map(\.utf16Start))
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.leading, PageMetrics.padding)
-                        .padding(.trailing, PageMetrics.trailing)
-                }
-                    .padding(.top, PageMetrics.padding)
-                    .padding(.bottom, 56)
-                    .frame(minHeight: max(0, viewport - 12), alignment: .top)
-                    .paper(theme, radius: 22, fill: theme.editorBg.color)
-                    .frame(maxWidth: 740)
-                    .padding(.horizontal, PageMetrics.margin)
-                    .padding(.top, 4)
-                    .padding(.bottom, 40)
-                    .frame(maxWidth: .infinity)
+            PageScroll {
+                header
+                BlockList(blocks: note.blocks, anchors: note.headings.map(\.utf16Start))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.trailing, PageMetrics.trailing - PageMetrics.padding)
             }
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { viewport = $0 }
             .onChange(of: target) {
                 guard let target else { return }
                 withAnimation(.glide) { scroll.scrollTo(target, anchor: .top) }
@@ -65,6 +49,30 @@ struct ReadingView: View {
     }
 }
 
+/// A sheet of paper that scrolls. It fills at least the height between the bars.
+struct PageScroll<Content: View>: View {
+    @ViewBuilder let content: Content
+    @State private var viewport: CGFloat = 0
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 0) { content }
+                .padding([.top, .horizontal], PageMetrics.padding)
+                .padding(.bottom, 96)
+                .frame(maxWidth: .infinity, minHeight: max(0, viewport - 12), alignment: .top)
+                .paper(theme, radius: 22, fill: theme.editorBg.color)
+                .frame(maxWidth: 740)
+                .padding(.horizontal, PageMetrics.margin)
+                .padding(.top, 4)
+                .padding(.bottom, 40)
+                .frame(maxWidth: .infinity)
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { viewport = $0 }
+    }
+}
+
+private struct SelectsTextKey: EnvironmentKey { static let defaultValue = true }
 private struct NoteFolderKey: EnvironmentKey { static let defaultValue = Vault.root }
 private struct ToggleTaskKey: EnvironmentKey { static let defaultValue: (Int) -> Void = { _ in } }
 
@@ -82,18 +90,23 @@ extension EnvironmentValues {
     }
 }
 
-private extension EnvironmentValues {
+extension EnvironmentValues {
+    /// Holding text selects it, which does not go together with a menu.
+    var selectsText: Bool {
+        get { self[SelectsTextKey.self] }
+        set { self[SelectsTextKey.self] = newValue }
+    }
     var noteFolder: URL {
         get { self[NoteFolderKey.self] }
         set { self[NoteFolderKey.self] = newValue }
     }
-    var toggleTask: (Int) -> Void {
+    fileprivate var toggleTask: (Int) -> Void {
         get { self[ToggleTaskKey.self] }
         set { self[ToggleTaskKey.self] = newValue }
     }
 }
 
-private struct BlockList: View {
+struct BlockList: View {
     let blocks: [Block]
     /// Positions of the headings among `blocks`, as identifiers to scroll to.
     var anchors: [Int] = []
@@ -125,6 +138,7 @@ private struct BlockView: View {
     let depth: Int
     @Environment(\.theme) private var theme
     @Environment(\.toggleTask) private var toggleTask
+    @Environment(\.selectsText) private var selectsText
     @Environment(Appearance.self) private var appearance
 
     private var size: CGFloat {
@@ -159,7 +173,7 @@ private struct BlockView: View {
             }
             .background(theme.codeBlock.color, in: .rect(cornerRadius: 12))
             .foregroundStyle(theme.text.color)
-            .textSelection(.enabled)
+            .selectable(selectsText)
         case .quote(let tag, let blocks):
             let kind = tag.flatMap { Theme.tags.firstIndex(of: $0) }
             let bar = kind.map { theme.alerts[$0].color } ?? theme.quoteBar.color
@@ -352,6 +366,7 @@ private struct RunsView: View {
     var weight: Font.Weight = .regular
     @Environment(\.theme) private var theme
     @Environment(\.noteFolder) private var folder
+    @Environment(\.selectsText) private var selectsText
 
     private enum Piece {
         case text(AttributedString)
@@ -366,7 +381,7 @@ private struct RunsView: View {
                 case .text(let text):
                     Text(text)
                         .lineSpacing(size * 0.24)
-                        .textSelection(.enabled)
+                        .selectable(selectsText)
                         .tint(theme.ink)
                 case .picture(let url, let label):
                     PictureView(reference: url, folder: folder, label: label)
@@ -414,6 +429,13 @@ private struct RunsView: View {
             text.underlineStyle = .init(pattern: .solid, color: theme.textDim.color)
         }
         return text
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func selectable(_ isOn: Bool) -> some View {
+        if isOn { textSelection(.enabled) } else { self }
     }
 }
 

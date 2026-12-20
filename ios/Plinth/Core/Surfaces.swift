@@ -119,6 +119,34 @@ struct ActionLabel: View {
     }
 }
 
+/// One of a few things next to each other, of which one is chosen.
+struct SegmentButton: View {
+    let title: String
+    /// How much there is to see; nothing is said about none.
+    var count = 0
+    let isOn: Bool
+    let choose: () -> Void
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Button(action: choose) {
+            HStack(spacing: 6) {
+                Text(title)
+                if count > 0 { Text(count.formatted()).opacity(0.62) }
+            }
+            .font(.interface(15, bold: isOn, style: .subheadline))
+            .foregroundStyle(isOn ? theme.accent.text.color : theme.textMuted.color)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 38)
+            .background(isOn ? theme.accent.soft.color : .clear, in: .rect(cornerRadius: 12))
+            .contentShape(.rect.inset(by: -3))
+        }
+        .buttonStyle(PressStyle(scale: 0.95))
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
 /// The round check mark that ends a mode.
 struct DoneButton: View {
     let action: () -> Void

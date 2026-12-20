@@ -46,7 +46,7 @@
             <key>UIApplicationShortcutItemType</key>
             <string>day</string>
             <key>UIApplicationShortcutItemTitle</key>
-            <string>記到今天</string>
+            <string>隨手記</string>
             <key>UIApplicationShortcutItemIconSymbolName</key>
             <string>text.append</string>
         </dict>

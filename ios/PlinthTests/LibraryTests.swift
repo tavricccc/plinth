@@ -1,3 +1,4 @@
+import LinkPresentation
 import XCTest
 
 @testable import Plinth
@@ -122,6 +123,10 @@ final class LibraryTests: XCTestCase {
         for (offset, next) in [(-1, 0), (0, 7), (1, 7), (5, 7)] {
             XCTAssertEqual(Day.nextMonday(after: Day.adding(offset, to: monday)), Day.adding(next, to: monday))
         }
+        XCTAssertEqual(
+            [-1, -2, -7, -8].map { Day.pastLabel(of: Day.adding($0, to: monday), now: monday) },
+            ["昨天", "上星期六", "上星期一", "12月13日"])
+        XCTAssertEqual(Day.pastLabel(of: monday, now: Day.adding(2, to: monday)), "星期一")
         XCTAssertEqual(Day.time(of: monday.addingTimeInterval(14 * 3600 + 5 * 60)), "14:05")
         XCTAssertEqual(Todo.tag(from: " #新 專案 "), "新-專案")
         XCTAssertNil(Todo.tag(from: "#12"))
@@ -130,16 +135,17 @@ final class LibraryTests: XCTestCase {
     func testThoughtsGoWhereTheyBelong() async throws {
         let capture = Capture(library: library)
         capture.text = ""
-        let today = Day.path(for: .now)
-        try write("早上的日記。", today)
+        let today = Day.path(for: .now, .thoughts)
+        try write("早上的日記。", Day.path(for: .now))
         capture.open()
         XCTAssertEqual(capture.mode, .day)
         capture.text = "走廊的聲音"
         capture.send()
         XCTAssertFalse(capture.isOpen)
-        XCTAssertNotNil(read(today)?.wholeMatch(of: /早上的日記。\n\n\d\d:\d\d 走廊的聲音\n/), read(today) ?? "")
+        XCTAssertNotNil(read(today)?.wholeMatch(of: /\d\d:\d\d 走廊的聲音\n/), read(today) ?? "")
+        XCTAssertEqual(read(Day.path(for: .now)), "早上的日記。")
         library.notice?.undo?()
-        XCTAssertEqual(read(today), "早上的日記。")
+        XCTAssertNil(read(today))
 
         library.go(to: .tasks)
         capture.open()
@@ -179,8 +185,79 @@ final class LibraryTests: XCTestCase {
         let task = AddTaskIntent()
         (task.text, task.day) = ("買牛奶", Day.date(from: "2026-12-23"))
         _ = try await task.perform()
-        XCTAssertEqual(read(Day.path(for: .now))?.contains(" 走廊的聲音"), true)
+        XCTAssertEqual(read(Day.path(for: .now, .thoughts))?.contains(" 走廊的聲音"), true)
         XCTAssertEqual(read(Todo.inbox)?.contains("- [ ] 買牛奶 @2026-12-23"), true)
+    }
+
+    func testThoughtsAreTakenApart() {
+        let text = "沒有時間的\n\n09:05 第一則\n10:00 還是第一則\n\n第二段\n\n14:20 https://example.com/a\n"
+        let thoughts = Thought.all(in: text, of: "a.md")
+        XCTAssertEqual(thoughts.map(\.time), [nil, "09:05", "14:20"])
+        XCTAssertEqual(
+            thoughts.map(\.text), ["沒有時間的", "第一則\n10:00 還是第一則\n\n第二段", "https://example.com/a"])
+        XCTAssertEqual((text as NSString).substring(with: thoughts[2].range), "14:20 https://example.com/a")
+        XCTAssertEqual(Thought.all(in: "\n09:05 \n", of: "a.md"), [])
+    }
+
+    func testThoughtsAreSortedOut() async throws {
+        let day = try XCTUnwrap(Day.date(from: "2026-02-03"))
+        let (path, diary) = (Day.path(for: day, .thoughts), Day.path(for: day))
+        let text = "09:05 走廊的聲音\n\n10:00 借展示櫃\n問老師\n\n14:20 走廊的聲音\n"
+        try write(text, path)
+        await library.refresh()
+        var thoughts = library.thoughts(on: day)
+        XCTAssertEqual(library.writtenDays, [day])
+
+        library.change(thoughts[2], text: "腳步聲")
+        XCTAssertEqual(read(path), text.replacing("14:20 走廊的聲音", with: "14:20 腳步聲"))
+        await library.refresh()
+        thoughts = library.thoughts(on: day)
+
+        library.moveToDiary(thoughts[0], of: day)
+        XCTAssertEqual(read(diary), "走廊的聲音\n")
+        XCTAssertEqual(read(path), "10:00 借展示櫃\n問老師\n\n14:20 腳步聲\n")
+        library.notice?.undo?()
+        XCTAssertNil(read(diary))
+        XCTAssertEqual(read(path), "09:05 走廊的聲音\n\n10:00 借展示櫃\n問老師\n\n14:20 腳步聲\n")
+
+        library.makeTask(of: thoughts[1])
+        XCTAssertEqual(read(Todo.inbox), "- [ ] 借展示櫃 問老師\n")
+        library.delete(thoughts[0])
+        XCTAssertEqual(read(path), "14:20 腳步聲\n")
+        // Nothing is left behind by the last one, and it comes back, too.
+        library.delete(thoughts[2])
+        XCTAssertNil(read(path))
+        library.notice?.undo?()
+        XCTAssertEqual(read(path), "14:20 腳步聲\n")
+        // One that is gone by now takes nothing else with it.
+        library.delete(thoughts[0])
+        XCTAssertEqual(read(path), "14:20 腳步聲\n")
+
+        // Its note is the other part of the page of the day.
+        library.open(path)
+        XCTAssertEqual(library.document?.path, diary)
+        XCTAssertEqual(library.dayPart, .thoughts)
+        library.open(day: Day.adding(1, to: day))
+        XCTAssertEqual(library.dayPart, .thoughts)
+        library.close()
+        library.open(day: day)
+        XCTAssertEqual(library.dayPart, .diary)
+    }
+
+    func testLinksInThoughtsGetTheTitleOfTheirPage() async throws {
+        let fetch = LinkPreviews.shared.fetch
+        defer { LinkPreviews.shared.fetch = fetch }
+        LinkPreviews.shared.fetch = { _ in
+            let data = LPLinkMetadata()
+            data.title = "書店"
+            return data
+        }
+        let day = try XCTUnwrap(Day.date(from: "2026-02-03"))
+        library.jot("https://example.com/b", on: day, at: day.addingTimeInterval(3600))
+        for _ in 0..<50 where read(Day.path(for: day, .thoughts))?.contains("書店") != true {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(read(Day.path(for: day, .thoughts)), "01:00 [書店](https://example.com/b)\n")
     }
 
     func testLinksInThoughtsStandOnTheirOwn() {

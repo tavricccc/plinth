@@ -2,7 +2,25 @@ import Foundation
 
 /// Notes of single days, named after their date: `日記/2026-12-20.md`.
 enum Day {
-    static let folder = "日記"
+    /// What there is to a day. Each part has a file of its own.
+    enum Part: CaseIterable {
+        case diary, thoughts
+
+        var title: String {
+            switch self {
+            case .diary: "日記"
+            case .thoughts: "隨手記"
+            }
+        }
+
+        var folder: String {
+            switch self {
+            case .diary: "日記"
+            case .thoughts: "日記/隨手記"
+            }
+        }
+    }
+
     static let locale = Locale(identifier: "zh_Hant_TW")
 
     private static var calendar: Calendar {
@@ -11,7 +29,7 @@ enum Day {
         return calendar
     }
 
-    static func path(for date: Date) -> String { "\(folder)/\(stamp(of: date)).md" }
+    static func path(for date: Date, _ part: Part = .diary) -> String { "\(part.folder)/\(stamp(of: date)).md" }
 
     /// `2026-12-20`
     static func stamp(of date: Date) -> String {
@@ -25,9 +43,18 @@ enum Day {
         return parts.isValidDate(in: calendar) ? calendar.date(from: parts) : nil
     }
 
-    /// The day that a note belongs to, or `nil` for other notes.
+    /// The day and the part of it that a note is, or `nil` for other notes.
+    static func place(of path: String) -> (date: Date, part: Part)? {
+        let folder = Vault.folder(of: path)
+        guard let part = Part.allCases.first(where: { $0.folder == folder }),
+            let date = date(from: Vault.stem(of: path))
+        else { return nil }
+        return (date, part)
+    }
+
+    /// The day that a note is the diary of, or `nil` for other notes.
     static func date(of path: String) -> Date? {
-        Vault.folder(of: path) == folder ? date(from: Vault.stem(of: path)) : nil
+        place(of: path).flatMap { $0.part == .diary ? $0.date : nil }
     }
 
     /// The date and the day of the week.
@@ -42,8 +69,15 @@ enum Day {
         return date.formatted(isThisYear ? style : style.year())
     }
 
-    static func month(of date: Date) -> String {
-        date.formatted(Date.FormatStyle(locale: locale).month(.wide))
+    /// The month, with the year only when it is another one.
+    static func month(of date: Date, now: Date = .now) -> String {
+        let style = Date.FormatStyle(locale: locale).month(.wide)
+        let isThisYear = calendar.isDate(date, equalTo: now, toGranularity: .year)
+        return date.formatted(isThisYear ? style : style.year())
+    }
+
+    static func startOfMonth(of date: Date) -> Date {
+        calendar.dateInterval(of: .month, for: date)?.start ?? start(of: date)
     }
 
     /// How one would say it: 昨天, 今天, 明天, the day of the week for the next days, or the date.
@@ -53,6 +87,19 @@ enum Day {
         case 0: "今天"
         case 1: "明天"
         case 2...6: weekday(of: date)
+        default: name(of: date, now: now)
+        }
+    }
+
+    /// The same for a day that is over: 昨天, 星期一 in this week, 上星期一 in the one before, or the date.
+    static func pastLabel(of date: Date, now: Date = .now) -> String {
+        var calendar = calendar
+        calendar.firstWeekday = 2
+        guard days(from: date, to: now) != 1 else { return "昨天" }
+        guard let monday = calendar.dateInterval(of: .weekOfYear, for: now)?.start else { return name(of: date, now: now) }
+        return switch days(from: date, to: monday) {
+        case ...0: weekday(of: date)
+        case 1...7: "上" + weekday(of: date)
         default: name(of: date, now: now)
         }
     }

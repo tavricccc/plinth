@@ -1,10 +1,10 @@
 import SwiftUI
 
-/// One task: its box, what it says, its tags, and its date where that is not obvious.
+/// One task: its box, what it says with the date below where that is not obvious, and its tags.
 struct TodoRow: View {
     let todo: Todo
-    /// The day that the list is for; other dates are shown.
-    var day: Date? = .now
+    /// The day that the list is for, if it is for one; other dates are shown.
+    var day: Date?
     let toggle: () -> Void
 
     @Environment(Library.self) private var library
@@ -13,6 +13,12 @@ struct TodoRow: View {
 
     private var date: Date? {
         todo.day.flatMap { date in day.map { Day.isSame($0, date) } == true ? nil : date }
+    }
+
+    private var dateColor: Color {
+        guard !todo.isDone, let date = todo.day else { return theme.textMuted.color }
+        if todo.isLate() { return theme.late.color }
+        return Day.isSame(date, .now) ? theme.accent.text.color : theme.textMuted.color
     }
 
     var body: some View {
@@ -25,20 +31,19 @@ struct TodoRow: View {
             .accessibilityValue(todo.text)
             Button { capture.open(todo) } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    (Text(todo.text).strikethrough(todo.isDone)
-                        .foregroundStyle(todo.isDone ? theme.textDim.color : theme.text.color)
-                        + Text(todo.tags.map { "  #" + $0 }.joined())
-                        .font(.interface(14, style: .subheadline)).foregroundStyle(theme.textMuted.color))
-                        .multilineTextAlignment(.leading)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    if let date {
-                        Text(Day.label(of: date))
-                            .font(.interface(14, style: .subheadline))
-                            .foregroundStyle(
-                                todo.isLate() && !todo.isDone ? theme.late.color : theme.textMuted.color)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(todo.text).strikethrough(todo.isDone)
+                            .font(.interface(17))
+                            .foregroundStyle(todo.isDone ? theme.textDim.color : theme.text.color)
+                        if let date {
+                            Text(Day.label(of: date)).font(.interface(14, style: .subheadline))
+                                .foregroundStyle(dateColor)
+                        }
                     }
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if !todo.tags.isEmpty { TagLabels(tags: todo.tags).opacity(todo.isDone ? 0.55 : 1) }
                 }
-                .font(.interface(17))
                 .padding(.vertical, 10)
                 .frame(minHeight: 44)
                 .contentShape(.rect)
@@ -56,12 +61,38 @@ struct TodoRow: View {
         let tags = Binding { todo.tags } set: { library.change(todo, body: todo.body, tags: $0, day: todo.day) }
         Menu("日期", systemImage: "calendar") { DayChoices(day: day) }
         if !library.tags.isEmpty {
-            Menu("標籤", systemImage: "number") { TagChoices(tags: tags) }
+            Menu("標籤", systemImage: "tag") { TagChoices(tags: tags) }
         }
         Button("打開筆記", systemImage: "doc.text") { library.open(todo.note, at: todo.location) }
         Section {
             Button("刪除", systemImage: "trash", role: .destructive) { library.delete(todo) }
         }
+    }
+}
+
+/// The tags of a task at the end of its row. There is room for two of them.
+private struct TagLabels: View {
+    let tags: [String]
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        HStack(spacing: 5) {
+            ForEach(tags.prefix(2), id: \.self, content: label)
+            if tags.count > 2 { label("+\(tags.count - 2)") }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+    }
+
+    private func label(_ text: String) -> some View {
+        Text(text)
+            .font(.interface(13, style: .footnote))
+            .foregroundStyle(theme.textMuted.color)
+            .lineLimit(1)
+            .frame(maxWidth: 110)
+            .fixedSize()
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(theme.ink.opacity(theme.dark ? 0.1 : 0.055), in: .rect(cornerRadius: 7))
     }
 }
 
