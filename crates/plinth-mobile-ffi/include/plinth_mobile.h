@@ -1,6 +1,7 @@
 #ifndef PLINTH_MOBILE_H
 #define PLINTH_MOBILE_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -37,6 +38,11 @@ PlinthBuffer plinth_spans(PlinthBytes text);
 PlinthBuffer plinth_parse(PlinthBytes text);
 /** JSON edit, or no result when the text view's default applies. */
 PlinthBuffer plinth_edit(PlinthBytes text, size_t start, size_t end, PlinthBytes command);
+/** JSON: start, end, depth, list for every block and list item. */
+PlinthBuffer plinth_blocks(PlinthBytes text);
+/** JSON edits for the blocks that start at the given offsets, or no result when nothing changes. */
+PlinthBuffer plinth_move_block(PlinthBytes text, size_t from, size_t to, bool after);
+PlinthBuffer plinth_delete_block(PlinthBytes text, size_t at);
 PlinthBuffer plinth_link_at(PlinthBytes text, size_t at);
 PlinthBuffer plinth_themes(void);
 /** Merged text, or no result when both sides changed the same lines. */

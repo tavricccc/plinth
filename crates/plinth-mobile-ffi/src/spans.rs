@@ -4,7 +4,7 @@
 use std::ops::Range;
 
 use plinth_markdown::syntax::{MarkDelimiterKind, RawInlineSyntax, inspect_inline_syntax};
-use plinth_markdown::{LeafRange, ParseOptions, enter, parse};
+use plinth_markdown::{Alert, Block, LeafRange, Markdown, ParseOptions, enter, parse};
 
 use crate::utf16::Utf16Index;
 
@@ -44,6 +44,9 @@ pub enum Kind {
     TaskDone = 15,
     /// Blank line that only separates two blocks.
     Separator = 16,
+    /// Line of a callout; `a` is its kind (note, tip, important, warning, caution), `b` is 1 for
+    /// the line with the `[!NOTE]` tag.
+    Alert = 17,
     /// Marker hidden until the caret touches `a..b`.
     Marker = 20,
     /// Quote or heading prefix, always hidden: the line shows it by its looks, and Backspace at the
@@ -177,6 +180,29 @@ impl Collector<'_> {
         }
     }
 
+    /// Lines of the callouts at the top level.
+    fn alerts(&mut self, doc: &Markdown) {
+        for (block, range) in doc.blocks.iter().zip(&doc.ranges) {
+            let Block::Quote(Some(alert), _) = block else {
+                continue;
+            };
+            let Some(source) = self.text.get(range.clone()) else {
+                continue;
+            };
+            let kind = Alert::ALL.iter().position(|a| a == alert).unwrap_or(0);
+            let mut start = range.start;
+            for (i, raw) in source.split_inclusive('\n').enumerate() {
+                let end = start + raw.trim_end().len();
+                self.push(Kind::Alert, start..end, kind, usize::from(i == 0));
+                if i == 0 {
+                    let tag = start + enter::margins(raw).0;
+                    self.marker(tag..end, &(start..end));
+                }
+                start += raw.len();
+            }
+        }
+    }
+
     /// A leaf that is not prose: code, math, rule, table or HTML.
     fn verbatim(&mut self, leaf: &LeafRange) {
         let source = &self.text[leaf.range.clone()];
@@ -229,6 +255,8 @@ pub fn spans(text: &str) -> Vec<Span> {
             c.verbatim(leaf);
         }
     }
+
+    c.alerts(&doc);
 
     let mut verbatim = doc.leaves.iter().filter(|leaf| !leaf.prose).peekable();
     let mut start = 0;
@@ -372,6 +400,18 @@ mod tests {
             "assets/a.png"
         );
         assert_eq!(of(text, Kind::Link), ["別名", "單純"]);
+    }
+
+    #[test]
+    fn callouts_are_marked_line_by_line() {
+        let text = "> 引\n\n> [!WARNING]\n> 小心\n\n尾\n";
+        let found: Vec<_> = spans(text)
+            .into_iter()
+            .filter(|s| s.kind == Kind::Alert)
+            .map(|s| (s.start, s.end, s.a, s.b))
+            .collect();
+        assert_eq!(found, [(5, 17, 3, 1), (18, 22, 3, 0)]);
+        assert_eq!(of(text, Kind::Marker), ["[!WARNING]"]);
     }
 
     #[test]

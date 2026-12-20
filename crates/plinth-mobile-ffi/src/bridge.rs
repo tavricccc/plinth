@@ -8,10 +8,10 @@ use std::path::Path;
 use serde::Serialize;
 
 use crate::sync::{Reply, Request};
-use crate::{edit, markdown, spans, sync, theme};
+use crate::{blocks, edit, markdown, spans, sync, theme};
 
 /// Version of the interface in `plinth_mobile.h`.
-pub const ABI_VERSION: u32 = 2;
+pub const ABI_VERSION: u32 = 3;
 
 /// Bytes borrowed for the duration of a call. A null `ptr` means "absent".
 #[repr(C)]
@@ -148,6 +148,49 @@ pub unsafe extern "C" fn plinth_edit(
     let (text, command) = unsafe { (text.text(), command.text()) };
     edit::edit(&text, start, end, &command)
         .map_or_else(PlinthBuffer::none, |edit| PlinthBuffer::json(&edit))
+}
+
+/// Blocks and list items of `text` as JSON, in document order.
+///
+/// # Safety
+///
+/// `text` is valid for the duration of the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plinth_blocks(text: PlinthBytes) -> PlinthBuffer {
+    // SAFETY: guaranteed by the caller.
+    let text = unsafe { text.text() };
+    PlinthBuffer::json(&blocks::units(&text))
+}
+
+/// Plans moving the block at `from` before or after the one at `to`, as JSON; no result when
+/// nothing would change.
+///
+/// # Safety
+///
+/// `text` is valid for the duration of the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plinth_move_block(
+    text: PlinthBytes,
+    from: usize,
+    to: usize,
+    after: bool,
+) -> PlinthBuffer {
+    // SAFETY: guaranteed by the caller.
+    let text = unsafe { text.text() };
+    blocks::move_unit(&text, from, to, after)
+        .map_or_else(PlinthBuffer::none, |edit| PlinthBuffer::json(&edit))
+}
+
+/// Plans deleting the block that starts at `at`, as JSON; no result when there is none.
+///
+/// # Safety
+///
+/// `text` is valid for the duration of the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plinth_delete_block(text: PlinthBytes, at: usize) -> PlinthBuffer {
+    // SAFETY: guaranteed by the caller.
+    let text = unsafe { text.text() };
+    blocks::delete_unit(&text, at).map_or_else(PlinthBuffer::none, |edit| PlinthBuffer::json(&edit))
 }
 
 /// Destination of the link at UTF-16 offset `at`; no result when there is none.
