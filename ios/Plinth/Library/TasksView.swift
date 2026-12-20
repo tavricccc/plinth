@@ -108,7 +108,7 @@ struct TasksView: View {
             TextField("新增待辦", text: $draft)
                 .font(.interface(17))
                 .focused($isWriting)
-                .submitLabel(.done)
+                .submitLabel(.return)
                 .onSubmit(add)
                 .frame(minHeight: 50)
             if !draft.isEmpty {

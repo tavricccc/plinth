@@ -30,6 +30,7 @@ struct NotePicker: View {
                 .accessibilityLabel(note.name)
                 .listRowBackground(theme.popupBg.color)
             }
+            .contentMargins(.top, 8, for: .scrollContent)
             .scrollContentBackground(.hidden)
             .background(theme.frameBg.color.ignoresSafeArea())
             .overlay {

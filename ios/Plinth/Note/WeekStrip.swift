@@ -2,6 +2,10 @@ import SwiftUI
 
 /// The days around the one on screen; swiping goes to other weeks.
 struct WeekStrip: View {
+    static let height: CGFloat = 64
+    /// Space between the strip and the sheet below it.
+    static let gap: CGFloat = 6
+
     let day: Date
     @Environment(Library.self) private var library
     @Environment(\.theme) private var theme
@@ -26,9 +30,12 @@ struct WeekStrip: View {
         }
         .scrollTargetBehavior(.paging)
         .scrollPosition(id: $week)
+        .clipShape(.rect(cornerRadius: 22))
         .frame(maxWidth: 740)
-        .frame(height: 60)
-        .padding(.horizontal, 8)
+        .frame(height: Self.height)
+        .floating(theme, radius: 22)
+        .padding(.horizontal, PageMetrics.margin)
+        .padding(.bottom, Self.gap)
     }
 
     private func cell(_ date: Date, isWritten: Bool) -> some View {
@@ -50,7 +57,7 @@ struct WeekStrip: View {
                         }
                     }
             }
-            .frame(maxWidth: .infinity, minHeight: 60)
+            .frame(maxWidth: .infinity, minHeight: Self.height)
             .contentShape(.rect)
         }
         .buttonStyle(PressStyle(scale: 0.9))

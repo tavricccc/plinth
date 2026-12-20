@@ -266,11 +266,11 @@ final class FlowTests: XCTestCase {
         app.buttons["移到"].tap()
         settle()
         capture("82-note-picker")
-        app.buttons["會議記錄"].firstMatch.tap()
+        app.buttons["讀書計畫"].firstMatch.tap()
         settle()
         back()
         XCTAssertTrue(app.buttons["第一段"].waitForExistence(timeout: 5))
-        openNote("會議記錄")
+        openNote("讀書計畫")
         capture("83-sent")
         XCTAssertTrue((app.textViews["editor"].value as? String)?.hasSuffix("第二段\n") == true)
     }
@@ -285,7 +285,8 @@ final class FlowTests: XCTestCase {
         capture("84-slash")
         app.typeText("todo")
         settle()
-        app.buttons["待辦"].firstMatch.tap()
+        // The bar above the keyboard has a button with this name too.
+        app.otherElements["suggestions"].buttons["待辦"].tap()
         app.typeText("cat food\n\n[[")
         settle()
         capture("85-links")
@@ -298,7 +299,7 @@ final class FlowTests: XCTestCase {
         XCTAssertEqual(app.textViews["editor"].value as? String, "# Plan\n\n- [ ] cat food\n\n[[讀書計畫]]")
     }
 
-    func testTodayAndTasks() {
+    func testTodayAndTasks() throws {
         launch()
         XCTAssertTrue(app.buttons["今天"].waitForExistence(timeout: 20))
         settle()
@@ -318,6 +319,7 @@ final class FlowTests: XCTestCase {
         capture("92-added")
         back()
         app.buttons["今天"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["新增"].waitForExistence(timeout: 5))
         settle()
         capture("93-today")
         XCTAssertEqual(app.textViews["editor"].value as? String, "- [ ] water the plants\n")
@@ -325,6 +327,24 @@ final class FlowTests: XCTestCase {
         app.buttons["大綱"].tap()
         settle()
         capture("94-outline")
+        app.swipeDown(velocity: .fast)
+        settle()
+        // The other days take the place of this one.
+        let days = app.buttons.matching(
+            NSPredicate(format: "label MATCHES '[0-9]+月[0-9]+日 星期.' AND isSelected == false"))
+        let other = try XCTUnwrap(days.allElementsBoundByIndex.first(where: \.isHittable))
+        let day = other.label
+        other.tap()
+        settle()
+        XCTAssertTrue(app.staticTexts[day].exists)
+        XCTAssertEqual(app.textViews["editor"].value as? String, "")
+        app.textViews["editor"].tap()
+        app.typeText("a walk")
+        settle()
+        capture("95-writing-a-day")
+        app.buttons["收起鍵盤"].tap()
+        settle()
+        capture("96-other-day")
     }
 
     func testPictureMenu() {

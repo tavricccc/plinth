@@ -36,13 +36,17 @@ struct NoteScreen: View {
 
     /// Set for the notes of the diary.
     private var day: Date? { Day.date(of: document.path) }
+    private var showsWeek: Bool { day != nil && isIdle }
 
     var body: some View {
         ZStack {
-            EditorView(editor: editor, theme: theme, textSize: appearance.textSize)
-                .ignoresSafeArea()
-                .opacity(reading == nil ? 1 : 0)
-                .accessibilityHidden(reading != nil)
+            EditorView(
+                editor: editor, theme: theme, textSize: appearance.textSize,
+                topInset: showsWeek ? WeekStrip.height + WeekStrip.gap : 0
+            )
+            .ignoresSafeArea()
+            .opacity(reading == nil ? 1 : 0)
+            .accessibilityHidden(reading != nil)
             if let reading {
                 ReadingView(
                     note: reading, folder: Vault.url(Vault.folder(of: document.path)),
@@ -58,7 +62,7 @@ struct NoteScreen: View {
         .background { theme.frameBg.color.ignoresSafeArea() }
         .overlay(alignment: .bottom) { selectionBar }
         .safeAreaInset(edge: .top, spacing: 0) {
-            if let day, isIdle {
+            if let day, showsWeek {
                 WeekStrip(day: day).transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
             }
         }

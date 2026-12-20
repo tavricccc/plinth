@@ -5,6 +5,8 @@ struct EditorView: UIViewRepresentable {
     let editor: NoteEditor
     let theme: Theme
     let textSize: Double
+    /// Height of what floats above the sheet.
+    var topInset: CGFloat = 0
 
     func makeUIView(context: Context) -> EditorContainer {
         let view = EditorContainer(editor: editor)
@@ -15,6 +17,7 @@ struct EditorView: UIViewRepresentable {
     func updateUIView(_ view: EditorContainer, context: Context) {
         let scaled = UIFontMetrics(forTextStyle: .body).scaledValue(for: textSize)
         editor.setAppearance(theme: theme, size: scaled)
+        view.setTopInset(topInset, animated: !context.environment.accessibilityReduceMotion)
     }
 }
 
@@ -49,6 +52,19 @@ final class EditorContainer: UIView {
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
+
+    /// Makes room above the sheet, which follows when it is at its top.
+    func setTopInset(_ inset: CGFloat, animated: Bool) {
+        let text = editor.textView
+        guard text.contentInset.top != inset else { return }
+        let isAtTop = text.contentOffset.y <= 1 - text.adjustedContentInset.top
+        func apply() {
+            text.contentInset.top = inset
+            text.verticalScrollIndicatorInsets.top = inset
+            if isAtTop { text.contentOffset.y = -text.adjustedContentInset.top }
+        }
+        if animated, window != nil { UIView.animate(springDuration: 0.35, animations: apply) } else { apply() }
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()

@@ -6,6 +6,7 @@ final class Suggestions {
     struct Item {
         var title: String
         var detail: String?
+        /// Name of a symbol, or letters to show instead.
         var symbol: String
         var pick: @MainActor () -> Void
     }
@@ -163,9 +164,9 @@ final class Suggestions {
             Entry(title: block.title, words: words, symbol: block.symbol) { $0.textView.run(.insert(block)) }
         }
         return [
-            format("標題 1", "h1 heading title", "textformat.size.larger", .heading1),
-            format("標題 2", "h2 heading title", "textformat.size", .heading2),
-            format("標題 3", "h3 heading title", "textformat.size.smaller", .heading3),
+            format("標題 1", "h1 heading title", "H1", .heading1),
+            format("標題 2", "h2 heading title", "H2", .heading2),
+            format("標題 3", "h3 heading title", "H3", .heading3),
             format("待辦", "todo task checkbox", "checklist", .task),
             format("項目清單", "bullet list", "list.bullet", .bullet),
             format("編號清單", "number ordered list", "list.number", .ordered),
@@ -247,8 +248,7 @@ final class SuggestionList: UIView {
 
     private func button(for item: Suggestions.Item) -> UIButton {
         var look = UIButton.Configuration.plain()
-        look.image = UIImage(systemName: item.symbol)
-        look.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 16, weight: .medium)
+        look.image = Self.icon(item.symbol)
         look.imagePadding = 12
         look.baseForegroundColor = theme.text.ui
         var title = AttributedString(item.title)
@@ -268,6 +268,20 @@ final class SuggestionList: UIView {
         button.accessibilityLabel = item.title
         button.heightAnchor.constraint(equalToConstant: Self.row).isActive = true
         return button
+    }
+
+    /// All icons are equally wide, so that the titles are in line.
+    private static func icon(_ symbol: String) -> UIImage {
+        let size = CGSize(width: 26, height: 24)
+        let image = UIImage(
+            systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .medium))
+        let letters = NSAttributedString(
+            string: symbol, attributes: [.font: UIFont.systemFont(ofSize: 15, weight: .bold)])
+        let drawn = image?.size ?? letters.size()
+        let place = CGPoint(x: (size.width - drawn.width) / 2, y: (size.height - drawn.height) / 2)
+        return UIGraphicsImageRenderer(size: size).image { _ in
+            if let image { image.draw(at: place) } else { letters.draw(at: place) }
+        }.withRenderingMode(.alwaysTemplate)
     }
 
     func move(by step: Int) {

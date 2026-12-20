@@ -71,7 +71,10 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(Set(library.tasks.map(\.text)), ["買貓砂", "澆花"])
         let task = try XCTUnwrap(library.tasks.first { $0.note == "a.md" })
         library.toggle(task)
-        XCTAssertEqual(read("a.md"), "\u{FEFF}# 題🐈\r\n\r\n- [x] 買**貓砂**\r\n- [x] 好了\r\n- [ ] \r\n")
+        // Bytes, as reading a string leaves out the mark at the start.
+        XCTAssertEqual(
+            try Data(contentsOf: Vault.url("a.md")),
+            Data("\u{FEFF}# 題🐈\r\n\r\n- [x] 買**貓砂**\r\n- [x] 好了\r\n- [ ] \r\n".utf8))
         library.toggle(task)
         XCTAssertTrue(read("a.md")?.contains("- [ ] 買") == true)
         try write("全部改掉了，這裡沒有待辦\n\n", "a.md")

@@ -15,9 +15,9 @@ struct NoteCard: View {
                 if isPinned {
                     Image(systemName: "pin.fill")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(theme.onInk)
                         .frame(width: 24, height: 24)
-                        .background(Color(uiColor: .systemOrange), in: .circle)
+                        .background(theme.ink, in: .circle)
                         .padding(9)
                         .transition(.scale.combined(with: .opacity))
                 }

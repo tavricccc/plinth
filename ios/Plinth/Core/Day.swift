@@ -28,7 +28,7 @@ enum Day {
 
     /// The date in words, with the year only when it is another one.
     static func title(of date: Date, now: Date = .now) -> String {
-        let style = Date.FormatStyle(locale: locale).month(.defaultDigits).day()
+        let style = Date.FormatStyle(locale: locale).month(.wide).day()
         let isThisYear = calendar.isDate(date, equalTo: now, toGranularity: .year)
         return "\(date.formatted(isThisYear ? style : style.year())) \(weekday(of: date))"
     }
