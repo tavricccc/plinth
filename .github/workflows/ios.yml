@@ -1,6 +1,9 @@
 name: iOS
 
 on:
+  # Only makes GitHub list the workflow in a new repository; the jobs need the inputs below.
+  push:
+    paths: [.github/workflows/ios.yml]
   workflow_dispatch:
     inputs:
       test:
