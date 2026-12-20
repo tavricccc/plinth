@@ -1,3 +1,4 @@
+import SwiftUI
 import UIKit
 
 /// The live Markdown editor: shows formatted text while the note stays plain Markdown.
@@ -7,14 +8,17 @@ import UIKit
 @MainActor
 final class NoteEditor: NSObject {
     let textView: MarkdownTextView
+    let state = EditorState()
+    /// Choosing, dragging and changing whole blocks.
+    private(set) lazy var blocks = BlockController(editor: self)
     /// The text was changed by the user.
     var onChange: () -> Void = {}
-    /// The caret moved or the text around it changed.
-    var onSelection: () -> Void = {}
     /// A link was tapped.
     var onOpenLink: (String) -> Void = { _ in }
     /// Pictures were pasted.
     var onPasteImages: ([UIImage]) -> Void = { _ in }
+    /// Something was done that can be taken back with the closure.
+    var onNotice: (String, @escaping @MainActor () -> Void) -> Void = { _, _ in }
     /// Show the keyboard as soon as the note is on screen.
     var wantsFocus = false
     var folder = Vault.root {
@@ -24,7 +28,7 @@ final class NoteEditor: NSObject {
     private(set) var spans: [Span] = []
     private let storage: NSTextStorage
     private let layout: MarkdownLayoutManager
-    private var theme = Theme.all[0]
+    private(set) var theme = Theme.all[0]
     private var size: CGFloat = 17
     /// Constructs whose marks are visible.
     private var revealed: [NSRange] = []
@@ -53,6 +57,7 @@ final class NoteEditor: NSObject {
             layout.invalidateDisplay(forCharacterRange: NSRange(location: 0, length: storage.length))
         }
         applyAppearance()
+        blocks.install()
     }
 
     var text: String { storage.string }
@@ -112,14 +117,16 @@ final class NoteEditor: NSObject {
     private func applyAppearance() {
         layout.theme = theme
         layout.lastLine = styler.bodyLine
-        textView.tintColor = theme.accent.ui
-        textView.backgroundColor = theme.editorBg.ui
+        textView.tintColor = theme.text.ui
+        textView.backgroundColor = .clear
         textView.keyboardAppearance = theme.dark ? .dark : .light
-        textView.bar.theme = theme
+        textView.applyTheme(theme)
+        blocks.applyTheme()
     }
 
     /// Pictures depend on the width.
     func widthChanged() {
+        blocks.layoutChanged()
         if spans.contains(where: { $0.kind == .image }) { restyle() }
     }
 
@@ -141,15 +148,22 @@ final class NoteEditor: NSObject {
         return true
     }
 
-    /// Inserts a block of its own, such as a picture, at the caret.
-    func insertBlock(_ markdown: String) {
+    /// Inserts a block of its own, such as a picture, after the line of the caret, or at the end of
+    /// the note. A `¦` in `template` tells where the caret goes.
+    func insertBlock(_ template: String, atEnd: Bool = false) {
         let text = storage.mutableString
-        let line = text.lineRange(for: NSRange(location: selection.location, length: 0))
-        let current = text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines)
-        let end = NSMaxRange(line) - (text.substring(with: line).hasSuffix("\n") ? 1 : 0)
-        let insertion = (current.isEmpty ? "" : "\n\n") + markdown + "\n\n"
-        replace(NSRange(location: end, length: 0), with: insertion)
-        let caret = NSRange(location: end + insertion.utf16.count, length: 0)
+        let at = atEnd ? storage.length : selection.location
+        let line = text.lineRange(for: NSRange(location: at, length: 0))
+        let content = text.substring(with: line)
+        let end = NSMaxRange(line) - (content.hasSuffix("\n") ? 1 : 0)
+        let isEmpty = content.allSatisfy(\.isWhitespace)
+        let above = text.substring(to: line.location)
+        let before = !isEmpty ? "\n\n" : above.isEmpty || above.hasSuffix("\n\n") ? "" : "\n"
+        let below = text.substring(from: end)
+        let after = below.allSatisfy(\.isWhitespace) || below.hasPrefix("\n\n") ? "" : "\n"
+        let parts = template.components(separatedBy: "¦")
+        replace(NSRange(location: end, length: 0), with: before + parts.joined() + after)
+        let caret = NSRange(location: end + (before + parts[0]).utf16.count, length: 0)
         textView.selectedRange = caret
         textView.scrollRangeToVisible(caret)
     }
@@ -161,8 +175,8 @@ final class NoteEditor: NSObject {
 
     func removeImage(_ span: Span) {
         guard span.kind == .image, spans.contains(span) else { return }
-        if PlinthCore.blocks(text).contains(where: { $0.start == span.start && $0.end == span.end }),
-            let edit = PlinthCore.deleteBlock(text, at: span.start)
+        if blocks.all.contains(where: { $0.start == span.start && $0.end == span.end }),
+            let edit = PlinthCore.deleteBlocks(text, at: [span.start])
         {
             apply(edit)
         } else {
@@ -180,17 +194,74 @@ final class NoteEditor: NSObject {
         textChanged()
     }
 
-    /// Kinds of formatting at the caret, for the keyboard bar.
-    var activeKinds: Set<Span.Kind> {
+    /// Shows the formatting at the caret in the bars.
+    private func publish() {
+        guard !state.isSelecting else { return }
         let caret = selection
         let line = storage.mutableString.paragraphRange(for: NSRange(location: caret.location, length: 0))
-        return Set(
+        showFormatting(
             spans.filter { span in
                 switch span.kind {
-                case .heading, .quote, .bullet, .ordered, .task: NSLocationInRange(span.start, line)
+                case .heading, .quote, .alert, .bullet, .ordered, .task:
+                    NSLocationInRange(span.start, line) || NSIntersectionRange(span.range, line).length > 0
                 default: span.start <= caret.location && span.end >= NSMaxRange(caret)
                 }
-            }.map(\.kind))
+            })
+        blocks.caretMoved()
+    }
+
+    func showFormatting(_ spans: [Span]) {
+        state.set(\.kinds, Set(spans.map(\.kind)))
+        state.set(\.heading, spans.first { $0.kind == .heading }?.a)
+        state.set(\.canUndo, textView.undoManager?.canUndo ?? false)
+        state.set(\.canRedo, textView.undoManager?.canRedo ?? false)
+        textView.bar.update(state)
+    }
+
+    // MARK: Geometry
+
+    /// Lines of `range` in the coordinates of the text view, without the space above a heading.
+    func area(of range: NSRange) -> CGRect {
+        guard range.length > 0, NSMaxRange(range) <= storage.length else { return .null }
+        let glyphs = layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+        var area = CGRect.null
+        layout.enumerateLineFragments(forGlyphRange: glyphs) { rect, _, _, _, _ in area = area.union(rect) }
+        guard !area.isNull else { return area }
+        let before = (storage.attribute(.line, at: range.location, effectiveRange: nil) as? LineStyle)?.before ?? 0
+        area.origin.y += before
+        area.size.height -= before
+        let inset = textView.textContainerInset
+        return area.offsetBy(dx: inset.left, dy: inset.top)
+    }
+
+    /// Character at `point`, or `nil` in the empty space around the text.
+    func character(at point: CGPoint) -> Int? {
+        guard storage.length > 0 else { return nil }
+        let inset = textView.textContainerInset
+        let point = CGPoint(x: point.x - inset.left, y: point.y - inset.top)
+        let glyph = layout.glyphIndex(for: point, in: textView.textContainer)
+        let fragment = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+        guard fragment.minY - 6 <= point.y, point.y <= fragment.maxY + 6 else { return nil }
+        return layout.characterIndexForGlyph(at: glyph)
+    }
+
+    /// Characters on screen.
+    var visibleCharacters: NSRange {
+        let inset = textView.textContainerInset
+        let rect = textView.bounds.insetBy(dx: 0, dy: -60).offsetBy(dx: -inset.left, dy: -inset.top)
+        let glyphs = layout.glyphRange(forBoundingRect: rect, in: textView.textContainer)
+        return layout.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+    }
+
+    /// The lines of `range` alone, as they are drawn in `rect`.
+    func picture(of range: NSRange, in rect: CGRect) -> UIImage {
+        UIGraphicsImageRenderer(size: rect.size).image { context in
+            context.cgContext.translateBy(x: -rect.minX, y: -rect.minY)
+            let inset = textView.textContainerInset
+            let glyphs = layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            layout.drawBackground(forGlyphRange: glyphs, at: CGPoint(x: inset.left, y: inset.top))
+            layout.drawGlyphs(forGlyphRange: glyphs, at: CGPoint(x: inset.left, y: inset.top))
+        }
     }
 
     func scroll(to location: Int) {
@@ -270,7 +341,8 @@ final class NoteEditor: NSObject {
         styler.apply(to: storage, range: range, spans: spans) { revealing.contains($0) }
         if textView.selectedRange != selection { textView.selectedRange = selection }
         textView.typingAttributes = typingAttributes(styler)
-        onSelection()
+        blocks.layoutChanged()
+        publish()
     }
 
     /// New text looks like the line it is typed into until it is styled, in the same moment.
@@ -315,7 +387,7 @@ final class NoteEditor: NSObject {
         for range in changed { restyle(range, revealing: new) }
         if changed.isEmpty {
             textView.typingAttributes = typingAttributes(styler)
-            onSelection()
+            publish()
         }
     }
 
@@ -328,7 +400,7 @@ final class NoteEditor: NSObject {
 
     /// What a tap at `point` activates instead of placing the caret.
     func target(at point: CGPoint) -> Target? {
-        guard storage.length > 0 else { return nil }
+        guard storage.length > 0, !state.isSelecting else { return nil }
         let inset = textView.textContainerInset
         let point = CGPoint(x: point.x - inset.left, y: point.y - inset.top)
         var fraction: CGFloat = 0
@@ -389,13 +461,18 @@ extension NoteEditor: UITextViewDelegate {
 
     func textViewDidBeginEditing(_ textView: UITextView) {
         isEditing = true
+        withAnimation(.glide) { state.isEditing = true }
         updateRevealed()
+        blocks.caretMoved()
     }
 
     func textViewDidEndEditing(_ textView: UITextView) {
         isEditing = false
+        withAnimation(.glide) { state.isEditing = false }
+        self.textView.showsFormatPanel = false
         textChanged()
         updateRevealed()
+        blocks.caretMoved()
     }
 
     func textView(
@@ -429,6 +506,7 @@ extension NoteEditor: NSTextStorageDelegate {
     ) {
         guard mask.contains(.editedCharacters) else { return }
         MainActor.assumeIsolated {
+            blocks.textChanged()
             guard let earlier = pending else {
                 pending = (range, delta)
                 return

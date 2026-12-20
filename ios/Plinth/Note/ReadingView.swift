@@ -26,21 +26,30 @@ struct ReadingView: View {
     /// Heading to scroll to.
     @Binding var target: Int?
     let toggle: (Int) -> Void
+    /// Height between the bars, which the sheet fills at least.
+    @State private var viewport: CGFloat = 0
     @Environment(\.theme) private var theme
 
     var body: some View {
         ScrollViewReader { scroll in
             ScrollView {
                 BlockList(blocks: note.blocks, anchors: note.headings.map(\.utf16Start))
-                    .frame(maxWidth: 680)
-                    .padding(.horizontal, 20)
-                    .padding(.top, 12)
-                    .padding(.bottom, 80)
+                    .padding(.leading, PageMetrics.padding)
+                    .padding(.trailing, PageMetrics.trailing)
+                    .padding(.top, PageMetrics.padding)
+                    .padding(.bottom, 56)
+                    .frame(minHeight: max(0, viewport - 12), alignment: .top)
+                    .paper(theme, radius: 22, fill: theme.editorBg.color)
+                    .frame(maxWidth: 740)
+                    .padding(.horizontal, PageMetrics.margin)
+                    .padding(.top, 4)
+                    .padding(.bottom, 40)
                     .frame(maxWidth: .infinity)
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { viewport = $0 }
             .onChange(of: target) {
                 guard let target else { return }
-                withAnimation { scroll.scrollTo(target, anchor: .top) }
+                withAnimation(.glide) { scroll.scrollTo(target, anchor: .top) }
                 self.target = nil
             }
         }

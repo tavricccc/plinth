@@ -12,7 +12,7 @@ enum DemoContent {
                 try? files.removeItem(at: folder.appending(path: name))
             }
         }
-        for key in ["listMode", "folder", "pinned", "theme", "textSize", "syncServer", "syncedAt", "localFiles"] {
+        for key in ["listMode", "folder", "folderColors", "pinned", "theme", "textSize", "syncServer", "syncedAt", "localFiles"] {
             UserDefaults.standard.removeObject(forKey: key)
         }
         if let i = arguments.firstIndex(of: "--theme"), i + 1 < arguments.count {
@@ -25,7 +25,7 @@ enum DemoContent {
             try? files.setAttributes([.modificationDate: date], ofItemAtPath: Vault.url(path).path)
         }
         if arguments.contains("--gestures") {
-            let text = "# 格式總覽\n\n![月亮](assets/night.png)\n\n第一段\n\n第二段\n\n> [!TIP]\n> 拖曳右側把手來排列段落。\n"
+            let text = "# 格式總覽\n\n![月亮](assets/night.png)\n\n第一段\n\n第二段\n\n> [!TIP]\n> 按住一段就能拖曳。\n"
             try? Vault.write(Data(text.utf8), to: "格式總覽.md")
         }
         let picture = UIGraphicsImageRenderer(size: CGSize(width: 600, height: 340)).pngData { context in

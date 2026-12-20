@@ -28,6 +28,9 @@ enum Vault {
 
     static func folder(of path: String) -> String { (path as NSString).deletingLastPathComponent }
 
+    /// Whether `path` lies in `folder` or a folder in it.
+    static func contains(_ folder: String, _ path: String) -> Bool { path.hasPrefix(folder + "/") }
+
     static func join(_ folder: String, _ name: String) -> String {
         folder.isEmpty ? name : "\(folder)/\(name)"
     }
@@ -89,6 +92,17 @@ enum Vault {
             }
             number += 1
         }
+    }
+
+    /// `parent/name` as a new folder, numbered if that is taken by anything but `current`.
+    static func freeFolder(_ name: String, in parent: String, except current: String? = nil) -> String {
+        let siblings = (try? FileManager.default.contentsOfDirectory(atPath: url(parent).path)) ?? []
+        var taken = Set(siblings.map { $0.precomposedStringWithCanonicalMapping.lowercased() })
+        if let current, folder(of: current) == parent {
+            taken.remove((current as NSString).lastPathComponent.lowercased())
+        }
+        let names = (1...).lazy.map { $0 == 1 ? name : "\(name) \($0)" }
+        return join(parent, names.first { !taken.contains($0.lowercased()) } ?? name)
     }
 
     /// Contents of a file, or `nil` if there is none.

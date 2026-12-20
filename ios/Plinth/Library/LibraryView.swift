@@ -1,172 +1,446 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The list of notes.
+/// The home screen or one folder: its folders and notes.
 struct LibraryView: View {
+    /// `nil` is the home screen.
+    let folder: String?
+    /// Links cards to the screens that grow out of them.
+    var zoom: Namespace.ID?
+
     @Environment(Library.self) private var library
     @Environment(SyncService.self) private var sync
     @Environment(\.theme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var query = ""
     @State private var results: [Note]?
-    @State private var renaming: Note?
-    @State private var isNamingFolder = false
-    @State private var folderName = ""
+    /// Chosen notes and folders; `nil` while nothing is being chosen.
+    @State private var selection: Set<String>?
+    @State private var renaming: String?
+    @State private var moving: [String]?
+    /// Where a new folder is being named.
+    @State private var naming: String?
+    @State private var dropTarget: String?
     @State private var sheet: Sheet?
     @State private var isPickingFiles = false
     @State private var importsFiles = false
+    @AppStorage("listMode") private var listMode = false
 
     private enum Sheet: Identifiable {
         case settings, trash
         var id: Self { self }
     }
 
-    @AppStorage("listMode") private var listMode = false
+    private var isHome: Bool { folder == nil }
+    private var folders: [String] { library.folders(in: folder) }
+    private var isSelecting: Bool { selection != nil }
+
+    /// Notes of the cards: those right here, pinned ones first.
+    private var notes: [Note] {
+        let here = library.notes.filter { $0.folder == folder ?? "" }
+        return here.filter { library.pinned.contains($0.id) } + here.filter { !library.pinned.contains($0.id) }
+    }
+
+    private var title: String {
+        if let selection { return selection.isEmpty ? "選取項目" : "已選 \(selection.count) 項" }
+        return folder.map { ($0 as NSString).lastPathComponent } ?? "主頁"
+    }
+
+    var body: some View {
+        content
+            .scrollContentBackground(.hidden)
+            .background { Backdrop(tint: folder.map { library.color(of: $0).color }) }
+            .overlay { emptyState }
+            .navigationTitle(title)
+            .navigationBarTitleDisplayMode(isSelecting ? .inline : .large)
+            .navigationBarBackButtonHidden(isSelecting)
+            .searchable(text: $query, prompt: "搜尋")
+            .task(id: query) { await search() }
+            .onChange(of: library.notes) { Task { await search() } }
+            .toolbar { toolbar }
+            .modifier(BottomBar(isHidden: isSelecting) { library.create(in: folder) })
+            .safeAreaInset(edge: .bottom) { selectionBar }
+            .fileImporter(
+                isPresented: $isPickingFiles, allowedContentTypes: Self.fileTypes,
+                allowsMultipleSelection: importsFiles
+            ) { result in
+                guard let urls = try? result.get(), let first = urls.first else { return }
+                if importsFiles { library.add(urls) } else { library.open(file: first) }
+            }
+            .sheet(item: $sheet) { sheet in
+                switch sheet {
+                case .settings: SettingsView()
+                case .trash: TrashView()
+                }
+            }
+            .sheet(isPresented: Binding { moving != nil } set: { if !$0 { moving = nil } }) {
+                MoveSheet(items: moving ?? []) { withAnimation(.glide) { selection = nil } }
+            }
+            .alert("重新命名", isPresented: Binding { renaming != nil } set: { if !$0 { renaming = nil } }) {
+                if let renaming {
+                    let isFolder = library.folders.contains(renaming)
+                    RenameFields(
+                        name: isFolder ? (renaming as NSString).lastPathComponent : Vault.stem(of: renaming)
+                    ) { name in
+                        if isFolder {
+                            library.renameFolder(renaming, to: name)
+                        } else {
+                            library.rename(renaming, to: name)
+                        }
+                    }
+                }
+            }
+            .alert("新增資料夾", isPresented: Binding { naming != nil } set: { if !$0 { naming = nil } }) {
+                NewFolderFields { [naming] in library.createFolder($0, in: naming) }
+            }
+            .sensoryFeedback(.selection, trigger: selection)
+            .sensoryFeedback(.impact(weight: .light), trigger: dropTarget) { $1 != nil }
+    }
+
+    @ViewBuilder private var content: some View {
+        if listMode || results != nil {
+            rows.transition(.opacity)
+        } else {
+            cards.transition(.opacity)
+        }
+    }
+
+    // MARK: Cards
+
+    private var appearing: AnyTransition {
+        reduceMotion ? .opacity : .scale(scale: 0.86).combined(with: .opacity)
+    }
+
+    private var cards: some View {
+        let columns = [GridItem(.adaptive(minimum: 148, maximum: 220), spacing: 16)]
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                syncProblem
+                if !folders.isEmpty {
+                    LazyVGrid(columns: columns, spacing: 20) {
+                        ForEach(folders, id: \.self) { folderCard($0).transition(appearing) }
+                    }
+                }
+                LazyVGrid(columns: columns, spacing: 16) {
+                    ForEach(notes) { noteCard($0).transition(appearing) }
+                }
+                if isHome, !library.localFiles.isEmpty { localFiles }
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 8)
+            .padding(.bottom, 24)
+            .animation(.glide, value: folders)
+            .animation(.glide, value: notes.map(\.id))
+            .animation(.glide, value: library.pinned)
+            .animation(.quick, value: isSelecting)
+        }
+        .refreshes(isHome) { await refresh() }
+    }
+
+    private func folderCard(_ path: String) -> some View {
+        let contents = library.notes(below: path)
+        let name = (path as NSString).lastPathComponent
+        return Button { tap(path) { library.folder = path } } label: { Text(name) }
+            .buttonStyle(FolderButtonStyle { isPressed in
+                FolderCard(
+                    name: name, notes: Array(contents.prefix(3)), count: contents.count,
+                    color: library.color(of: path), isOpen: isPressed && !isSelecting,
+                    isTarget: dropTarget == path)
+            })
+            .zoomSource(path, in: zoom)
+            .modifier(Selectable(isOn: selection?.contains(path), inset: 34))
+            .contextMenu { if !isSelecting { folderActions(path) } }
+            .dropDestination(for: String.self) { items, _ in
+                drop(items, into: path)
+            } isTargeted: { isTargeted in
+                if isTargeted { dropTarget = path } else if dropTarget == path { dropTarget = nil }
+            }
+            .accessibilityLabel(name)
+            .accessibilityHint("資料夾，\(contents.count) 篇筆記")
+    }
+
+    private func noteCard(_ note: Note) -> some View {
+        Button { tap(note.id) { library.open(note.id) } } label: {
+            NoteCard(note: note, isPinned: library.pinned.contains(note.id))
+        }
+        .buttonStyle(PressStyle())
+        .zoomSource(note.id, in: zoom)
+        .modifier(Selectable(isOn: selection?.contains(note.id)))
+        .contentShape(.contextMenuPreview, .rect(cornerRadius: 18))
+        .contextMenu { if !isSelecting { noteActions(note) } }
+        .draggable(note.id) {
+            NoteCard(note: note).frame(width: 130).environment(\.theme, theme)
+        }
+        .accessibilityLabel(note.name)
+    }
+
+    private var localFiles: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            header("未同步的檔案").padding(.leading, 4)
+            VStack(spacing: 0) {
+                ForEach(library.localFiles) { file in
+                    Button { library.open(file.id) } label: {
+                        LocalFileRow(file: file)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 16)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu { fileActions(file) }
+                    .accessibilityLabel(file.name)
+                    if file != library.localFiles.last { Divider().padding(.leading, 16) }
+                }
+            }
+            .padding(.vertical, 4)
+            .paper(theme)
+        }
+    }
+
+    // MARK: List
 
     private var rows: some View {
-        List(selection: Binding { library.document?.path } set: { library.open($0) }) {
+        List {
             if let results {
-                ForEach(results) { row($0) }
+                Section { ForEach(results) { row($0) } }.listRowBackground(theme.popupBg.color)
             } else {
-                if library.folder == nil, !library.localFiles.isEmpty {
+                if !folders.isEmpty {
+                    Section { ForEach(folders, id: \.self) { folderRow($0) } }
+                        .listRowBackground(theme.popupBg.color)
+                }
+                if isHome, !library.localFiles.isEmpty {
                     Section {
-                        ForEach(library.localFiles) { row($0) }
+                        ForEach(library.localFiles) { file in
+                            Button { library.open(file.id) } label: { LocalFileRow(file: file) }
+                                .contextMenu { fileActions(file) }
+                                .swipeActions(edge: .trailing) {
+                                    Button("移除", systemImage: "minus.circle") { library.forget(file) }
+                                        .tint(Color(uiColor: .systemGray))
+                                }
+                                .swipeActions(edge: .leading) {
+                                    Button("匯入", systemImage: "square.and.arrow.down") { library.add(file) }
+                                        .tint(.blue)
+                                }
+                                .accessibilityLabel(file.name)
+                        }
                     } header: {
                         header("未同步的檔案")
                     }
+                    .listRowBackground(theme.popupBg.color)
                 }
-                ForEach(NoteGroup.groups(of: library.visibleNotes, pinned: library.pinned)) { group in
+                ForEach(NoteGroup.groups(of: library.notes(below: folder), pinned: library.pinned)) { group in
                     Section {
                         ForEach(group.notes) { row($0) }
                     } header: {
                         header(group.title)
                     }
+                    .listRowBackground(theme.popupBg.color)
                 }
             }
         }
-        .listStyle(.plain)
+        .listStyle(.insetGrouped)
+        .listSectionSpacing(14)
+        .refreshes(isHome) { await refresh() }
     }
 
-    var body: some View {
-        Group {
-            if listMode || results != nil { rows } else { cards }
-        }
-        .scrollContentBackground(.hidden)
-        .background(theme.editorBg.color.ignoresSafeArea())
-        .overlay { emptyState }
-        .navigationTitle(library.folder ?? "主頁")
-        .navigationBarTitleDisplayMode(.inline)
-        .searchable(text: $query, prompt: "搜尋")
-        .task(id: query) { await search() }
-        .onChange(of: library.folder) { Task { await search() } }
-        .onChange(of: library.notes) { Task { await search() } }
-        .refreshable {
-            await library.reload()
-            await sync.sync()
-        }
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) { folderMenu }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button(listMode ? "卡片" : "列表", systemImage: listMode ? "square.grid.2x2" : "list.bullet") {
-                    listMode.toggle()
-                }
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu("更多", systemImage: "ellipsis") {
-                    Button("打開檔案", systemImage: "doc") { pickFiles(importing: false) }
-                    Button("匯入檔案", systemImage: "square.and.arrow.down") { pickFiles(importing: true) }
-                    Divider()
-                    Button("最近刪除", systemImage: "trash") { sheet = .trash }
-                    Button("設定", systemImage: "gearshape") { sheet = .settings }
-                }
-            }
-            ToolbarItemGroup(placement: .bottomBar) {
-                if case .failed = sync.state {
-                    Button("無法同步") { sheet = .settings }
-                        .font(.subheadline)
-                        .tint(theme.error.color)
-                }
+    private func folderRow(_ path: String) -> some View {
+        let count = library.notes(below: path).count
+        return Button { tap(path) { library.folder = path } } label: {
+            HStack(spacing: 14) {
+                if let selection { SelectionDot(isOn: selection.contains(path)).transition(.scale) }
+                Image(systemName: "folder.fill")
+                    .font(.system(size: 21))
+                    .foregroundStyle(library.color(of: path).color)
+                Text((path as NSString).lastPathComponent)
+                    .font(.interface(17, bold: true)).foregroundStyle(theme.text.color).lineLimit(1)
                 Spacer()
-                Button("新增筆記", systemImage: "square.and.pencil") { library.create() }
+                Text(count.formatted()).foregroundStyle(theme.textMuted.color)
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold)).foregroundStyle(theme.textDim.color)
+            }
+            .frame(minHeight: 36)
+        }
+        .contextMenu { if !isSelecting { folderActions(path) } }
+        .swipeActions {
+            Button("刪除", systemImage: "trash", role: .destructive) { library.delete(notes: [], folders: [path]) }
+        }
+        .accessibilityLabel((path as NSString).lastPathComponent)
+    }
+
+    private func row(_ note: Note) -> some View {
+        let isPinned = library.pinned.contains(note.id)
+        return Button { tap(note.id) { library.open(note.id) } } label: {
+            HStack(spacing: 14) {
+                if let selection { SelectionDot(isOn: selection.contains(note.id)).transition(.scale) }
+                NoteRow(note: note, showsFolder: isHome)
             }
         }
-        .fileImporter(
-            isPresented: $isPickingFiles, allowedContentTypes: Self.fileTypes,
-            allowsMultipleSelection: importsFiles
-        ) { result in
-            guard let urls = try? result.get(), let first = urls.first else { return }
-            if importsFiles { library.add(urls) } else { library.open(file: first) }
+        .swipeActions(edge: .trailing) {
+            Button("刪除", systemImage: "trash", role: .destructive) { library.delete(note.id) }
         }
-        .sheet(item: $sheet) { sheet in
-            switch sheet {
-            case .settings: SettingsView()
-            case .trash: TrashView()
+        .swipeActions(edge: .leading) {
+            Button(isPinned ? "取消釘選" : "釘選", systemImage: isPinned ? "pin.slash" : "pin") {
+                library.togglePin(note.id)
             }
+            .tint(.orange)
         }
-        .alert("重新命名", isPresented: Binding { renaming != nil } set: { if !$0 { renaming = nil } }) {
-            if let renaming {
-                RenameFields(name: Vault.stem(of: renaming.id)) { library.rename(renaming.id, to: $0) }
-            }
-        }
-        .alert("新增資料夾", isPresented: $isNamingFolder) {
-            TextField("名稱", text: $folderName)
-            Button("新增") { library.createFolder(folderName) }
-            Button("取消", role: .cancel) {}
+        .contextMenu { if !isSelecting { noteActions(note) } }
+        .accessibilityLabel(note.name)
+    }
+
+    private func header(_ title: String) -> some View {
+        Text(title).font(.footnote.weight(.semibold)).foregroundStyle(theme.textMuted.color).textCase(nil)
+    }
+
+    // MARK: Actions
+
+    private func tap(_ item: String, open: () -> Void) {
+        guard let chosen = selection else { return open() }
+        withAnimation(.quick) { selection = chosen.symmetricDifference([item]) }
+    }
+
+    @ViewBuilder private func noteActions(_ note: Note) -> some View {
+        NoteActions(path: note.id, rename: { renaming = note.id }, move: { moving = [note.id] })
+        Section {
+            ShareLink("分享", item: Vault.url(note.id))
+            selectButton(note.id)
         }
     }
 
-    private var childFolders: [String] {
-        library.folders.filter { Vault.folder(of: $0) == (library.folder ?? "") }
-    }
-
-    private var cards: some View {
-        let current = library.folder ?? ""
-        let notes = library.visibleNotes.filter { $0.folder == current }
-        let pinned = library.pinned
-        let ordered = notes.filter { pinned.contains($0.id) } + notes.filter { !pinned.contains($0.id) }
-        return ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                if library.folder != nil {
-                    Button("上一層", systemImage: "chevron.left") {
-                        let parent = Vault.folder(of: current)
-                        library.folder = parent.isEmpty ? nil : parent
-                    }
-                }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 14)], spacing: 18) {
-                    ForEach(childFolders, id: \.self) { path in
-                        let contents = library.visibleNotes.filter { $0.folder == path || $0.folder.hasPrefix(path + "/") }
-                        Button { library.folder = path } label: {
-                            FolderCard(path: path, notes: contents)
-                        }
-                    }
-                    ForEach(ordered) { note in
-                        Button { library.open(note.id) } label: {
-                            PageCard(note: note, pinned: pinned.contains(note.id))
-                                .contentShape(Rectangle())
-                        }
-                        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 14))
-                        .accessibilityLabel(note.name)
-                        .contextMenu {
-                            NoteActions(path: note.id) { renaming = note }
-                            ShareLink("分享", item: Vault.url(note.id))
-                        }
-                    }
-                }
-                .buttonStyle(.plain)
-                if library.folder == nil, !library.localFiles.isEmpty {
-                    header("未同步的檔案")
-                    ForEach(library.localFiles) { file in
-                        Button { library.open(file.id) } label: {
-                            row(file).frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(file.name)
-                    }
+    @ViewBuilder private func folderActions(_ path: String) -> some View {
+        Section {
+            Picker("顏色", selection: Binding {
+                library.color(of: path)
+            } set: { color in
+                withAnimation(.quick) { library.setColor(color, of: path) }
+            }) {
+                ForEach(FolderColor.allCases) { color in
+                    Label(color.name, systemImage: "circle.fill").tint(color.color).tag(color)
                 }
             }
-            .padding(16)
+            .pickerStyle(.palette)
+            .paletteSelectionEffect(.symbolVariant(.slash))
         }
-        .id(current)
+        Button("在此新增筆記", systemImage: "square.and.pencil") {
+            library.folder = path
+            library.create(in: path)
+        }
+        Button("新增子資料夾", systemImage: "folder.badge.plus") { naming = path }
+        Button("重新命名", systemImage: "character.cursor.ibeam") { renaming = path }
+        Button("移到⋯", systemImage: "folder") { moving = [path] }
+        selectButton(path)
+        Section {
+            Button("刪除", systemImage: "trash", role: .destructive) { library.delete(notes: [], folders: [path]) }
+        }
+    }
+
+    @ViewBuilder private func fileActions(_ file: LocalFile) -> some View {
+        Button("匯入", systemImage: "square.and.arrow.down") { library.add(file) }
+        Button("從列表移除", systemImage: "minus.circle") { library.forget(file) }
+    }
+
+    private func selectButton(_ item: String) -> some View {
+        Button("選取", systemImage: "checkmark.circle") { withAnimation(.glide) { selection = [item] } }
+    }
+
+    private func drop(_ items: [String], into target: String) -> Bool {
+        let moved = items.filter { item in library.notes.contains { $0.id == item } && Vault.folder(of: item) != target }
+        library.move(notes: moved, folders: [], to: target)
+        return !moved.isEmpty
+    }
+
+    private func refresh() async {
+        await library.reload()
+        await sync.sync()
+    }
+
+    // MARK: Bars
+
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        if let selection {
+            ToolbarItem(placement: .topBarLeading) {
+                let all = Set(listMode ? folders + library.notes(below: folder).map(\.id) : folders + notes.map(\.id))
+                Button(selection == all ? "取消全選" : "全選") {
+                    withAnimation(.quick) { self.selection = selection == all ? [] : all }
+                }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                DoneButton { withAnimation(.glide) { self.selection = nil } }
+            }
+        } else {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu("更多", systemImage: "ellipsis") { menu }
+            }
+        }
+    }
+
+    @ViewBuilder private var menu: some View {
+        Section {
+            Picker("顯示方式", selection: $listMode.animation(.glide)) {
+                Label("卡片", systemImage: "square.grid.2x2").tag(false)
+                Label("列表", systemImage: "list.bullet").tag(true)
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        }
+        Section {
+            Button("選取", systemImage: "checkmark.circle") { withAnimation(.glide) { selection = [] } }
+            Button("新增資料夾", systemImage: "folder.badge.plus") { naming = folder ?? "" }
+        }
+        if isHome {
+            Section {
+                Button("打開檔案", systemImage: "doc") { pickFiles(importing: false) }
+                Button("匯入檔案", systemImage: "square.and.arrow.down") { pickFiles(importing: true) }
+            }
+            Section {
+                Button("最近刪除", systemImage: "trash") { sheet = .trash }
+                Button("設定", systemImage: "gearshape") { sheet = .settings }
+            }
+        } else {
+            Button("匯入檔案", systemImage: "square.and.arrow.down") { pickFiles(importing: true) }
+        }
+    }
+
+    @ViewBuilder private var selectionBar: some View {
+        if let selection {
+            HStack(spacing: 8) {
+                ActionTile(title: "移到", symbol: "folder.fill", color: .blue) { moving = Array(selection) }
+                ActionTile(title: "釘選", symbol: "pin.fill", color: .orange) {
+                    let chosen = notesIn(selection)
+                    let pins = !chosen.allSatisfy(library.pinned.contains)
+                    for path in chosen where library.pinned.contains(path) != pins { library.togglePin(path) }
+                    withAnimation(.glide) { self.selection = nil }
+                }
+                .disabled(notesIn(selection).isEmpty)
+                ActionTile(title: "刪除", symbol: "trash.fill", color: .red) {
+                    library.delete(
+                        notes: notesIn(selection), folders: library.folders.filter(selection.contains))
+                    withAnimation(.glide) { self.selection = nil }
+                }
+            }
+            .disabled(selection.isEmpty)
+            .padding(8)
+            .floating(theme, radius: 24)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 4)
+            .frame(maxWidth: 480)
+            .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+        }
+    }
+
+    private func notesIn(_ items: Set<String>) -> [String] { library.notes.map(\.id).filter(items.contains) }
+
+    @ViewBuilder private var syncProblem: some View {
+        if isHome, case .failed = sync.state {
+            Button { sheet = .settings } label: {
+                Label("無法同步", systemImage: "exclamationmark.icloud.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(theme.error.color)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(theme.error.color.opacity(0.12), in: .rect(cornerRadius: 14))
+            }
+            .buttonStyle(PressStyle())
+        }
     }
 
     private static let fileTypes = [UTType("net.daringfireball.markdown"), .plainText].compactMap { $0 }
@@ -176,95 +450,27 @@ struct LibraryView: View {
         isPickingFiles = true
     }
 
-    private func header(_ title: String) -> some View {
-        Text(title)
-            .font(.footnote.weight(.semibold))
-            .foregroundStyle(theme.textMuted.color)
-    }
-
-    private func row(_ file: LocalFile) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(file.name)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(theme.text.color)
-            Text(file.place)
-                .font(.subheadline)
-                .foregroundStyle(theme.textMuted.color)
-        }
-        .lineLimit(1)
-        .padding(.vertical, 6)
-        .accessibilityElement(children: .combine)
-        .tag(file.id)
-        .listRowBackground(library.document?.path == file.id ? theme.cardBg.color : Color.clear)
-        .listRowSeparatorTint(theme.border.color)
-        .swipeActions(edge: .trailing) {
-            Button("移除", systemImage: "minus.circle") { library.forget(file) }
-        }
-        .swipeActions(edge: .leading) {
-            Button("匯入", systemImage: "square.and.arrow.down") { library.add(file) }
-                .tint(theme.accentFill.color)
-        }
-        .contextMenu {
-            Button("匯入", systemImage: "square.and.arrow.down") { library.add(file) }
-            Button("從列表移除", systemImage: "minus.circle") { library.forget(file) }
-        }
-    }
-
-    private func row(_ note: Note) -> some View {
-        NoteRow(note: note, showsFolder: library.folder == nil)
-            .tag(note.id)
-            .listRowBackground(
-                library.document?.path == note.id ? theme.cardBg.color : Color.clear)
-            .listRowSeparatorTint(theme.border.color)
-            .swipeActions(edge: .trailing) {
-                Button("刪除", systemImage: "trash", role: .destructive) { library.delete(note.id) }
-            }
-            .swipeActions(edge: .leading) {
-                let isPinned = library.pinned.contains(note.id)
-                Button(isPinned ? "取消釘選" : "釘選", systemImage: isPinned ? "pin.slash" : "pin") {
-                    library.togglePin(note.id)
-                }
-                .tint(theme.accentFill.color)
-            }
-            .contextMenu {
-                NoteActions(path: note.id) { renaming = note }
-                ShareLink("分享", item: Vault.url(note.id))
-            }
-    }
-
-    private var folderMenu: some View {
-        Menu {
-            Picker("資料夾", selection: Binding { library.folder } set: { library.folder = $0 }) {
-                Text("所有筆記").tag(String?.none)
-                ForEach(library.folders, id: \.self) { Text($0).tag(String?.some($0)) }
-            }
-            Divider()
-            Button("新增資料夾", systemImage: "folder.badge.plus") {
-                folderName = ""
-                isNamingFolder = true
-            }
-        } label: {
-            Label("資料夾", systemImage: "folder")
-        }
-    }
-
     @ViewBuilder private var emptyState: some View {
-        if let results, results.isEmpty {
-            Text("沒有符合「\(query)」的筆記").foregroundStyle(theme.textMuted.color)
-        } else if results == nil, library.isLoaded, library.visibleNotes.isEmpty, listMode || childFolders.isEmpty,
-            library.folder != nil || library.localFiles.isEmpty
+        if let results {
+            if results.isEmpty {
+                Text("沒有符合「\(query)」的筆記").foregroundStyle(theme.textMuted.color)
+            }
+        } else if library.isLoaded, folders.isEmpty, library.notes(below: folder).isEmpty,
+            !isHome || library.localFiles.isEmpty
         {
-            VStack(spacing: 16) {
+            VStack(spacing: 18) {
                 Text("還沒有筆記").foregroundStyle(theme.textMuted.color)
-                Button("新增筆記") { library.create() }
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(theme.textOnAccent.color)
-                    .padding(.horizontal, 20)
-                    .frame(minHeight: 44)
-                    .background(theme.accentFill.color, in: .rect(cornerRadius: 12))
-                if sync.state == .off {
-                    Button("連接同步伺服器") { sheet = .settings }
-                        .frame(minHeight: 44)
+                Button { library.create(in: folder) } label: {
+                    Text("新增筆記")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(theme.onInk)
+                        .padding(.horizontal, 24)
+                        .frame(minHeight: 50)
+                        .background(theme.ink, in: .capsule)
+                }
+                .buttonStyle(PressStyle())
+                if isHome, sync.state == .off {
+                    Button("連接同步伺服器") { sheet = .settings }.frame(minHeight: 44)
                 }
             }
         }
@@ -273,181 +479,74 @@ struct LibraryView: View {
     private func search() async {
         let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else {
-            results = nil
+            if results != nil { withAnimation(.quick) { results = nil } }
             return
         }
         let found = await library.search(query)
         guard !Task.isCancelled else { return }
-        results = found.filter { note in
-            library.folder.map { note.folder == $0 || note.folder.hasPrefix($0 + "/") } ?? true
-        }
+        let matches = found.filter { note in folder.map { Vault.contains($0, note.id) } ?? true }
+        withAnimation(.quick) { results = matches }
     }
 }
 
-private struct NoteRow: View {
-    let note: Note
-    let showsFolder: Bool
+/// Search and the button for a new note, next to each other within reach of the thumb.
+private struct BottomBar: ViewModifier {
+    let isHidden: Bool
+    let create: () -> Void
     @Environment(\.theme) private var theme
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(note.name)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(theme.text.color)
-                .lineLimit(1)
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(note.modified.listLabel).layoutPriority(1)
-                Text(note.excerpt).lineLimit(1)
-            }
-            .font(.subheadline)
-            .foregroundStyle(theme.textMuted.color)
-            if showsFolder, !note.folder.isEmpty {
-                Label(note.folder, systemImage: "folder")
-                    .font(.footnote)
-                    .labelStyle(FolderLabel())
-                    .foregroundStyle(theme.textMuted.color)
-                    .lineLimit(1)
-            }
-        }
-        .padding(.vertical, 6)
-        .accessibilityElement(children: .combine)
-    }
-
-    private struct FolderLabel: LabelStyle {
-        func makeBody(configuration: Configuration) -> some View {
-            HStack(spacing: 5) {
-                configuration.icon.imageScale(.small)
-                configuration.title
-            }
-        }
-    }
-}
-
-private extension Date {
-    /// Time for today, weekday for this week, otherwise the date.
-    var listLabel: String {
-        let calendar = Calendar.current
-        if calendar.isDateInToday(self) { return formatted(date: .omitted, time: .shortened) }
-        let days = calendar.dateComponents([.day], from: self, to: .now).day ?? 0
-        if days < 7 { return formatted(.dateTime.weekday(.wide)) }
-        if calendar.isDate(self, equalTo: .now, toGranularity: .year) {
-            return formatted(.dateTime.month(.defaultDigits).day())
-        }
-        return formatted(.dateTime.year().month(.defaultDigits).day())
-    }
-}
-
-/// Notes under one heading of the list.
-struct NoteGroup: Identifiable {
-    var title: String
-    var notes: [Note]
-    var id: String { title }
-
-    static func groups(of notes: [Note], pinned: Set<String>, now: Date = .now) -> [NoteGroup] {
-        var groups: [NoteGroup] = []
-        let fixed = notes.filter { pinned.contains($0.id) }
-        if !fixed.isEmpty { groups.append(NoteGroup(title: "已釘選", notes: fixed)) }
-        for note in notes where !pinned.contains(note.id) {
-            let title = title(for: note.modified, now: now)
-            if groups.last?.title == title {
-                groups[groups.count - 1].notes.append(note)
-            } else {
-                groups.append(NoteGroup(title: title, notes: [note]))
-            }
-        }
-        return groups
-    }
-
-    private static func title(for date: Date, now: Date) -> String {
-        let calendar = Calendar.current
-        let days = calendar.dateComponents(
-            [.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)
-        ).day ?? 0
-        let parts = calendar.dateComponents([.year, .month], from: date)
-        return switch days {
-        case ...0: "今天"
-        case 1: "昨天"
-        case ..<7: "過去 7 天"
-        case ..<30: "過去 30 天"
-        default:
-            parts.year == calendar.component(.year, from: now)
-                ? "\(parts.month ?? 1) 月" : "\(String(parts.year ?? 0)) 年"
-        }
-    }
-}
-
-private struct PageCard: View {
-    let note: Note
-    var pinned = false
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top) {
-                Text(note.name).font(.custom("SweiInter-Bold", size: 17)).lineLimit(2)
-                if pinned { Image(systemName: "pin.fill").font(.caption2).foregroundStyle(theme.textMuted.color) }
-            }
-            Text(note.excerpt).font(.custom("SweiInter-Regular", size: 12))
-                .foregroundStyle(theme.textMuted.color).lineSpacing(3).lineLimit(8)
-        }
-        .foregroundStyle(theme.text.color)
-        .padding(13)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(theme.editorBg.color)
-        .clipShape(.rect(cornerRadius: 14))
-        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(theme.text.color.opacity(0.18)) }
-        .aspectRatio(0.84, contentMode: .fit)
-        .padding(.top, 13)
-    }
-}
-
-private struct FolderShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        let x = rect.width * 0.3
-        path.move(to: .zero)
-        path.addLine(to: CGPoint(x: x, y: 0))
-        path.addCurve(to: CGPoint(x: x + 32, y: 13),
-                      control1: CGPoint(x: x + 16, y: 0), control2: CGPoint(x: x + 16, y: 13))
-        path.addLine(to: CGPoint(x: rect.width - 14, y: 13))
-        path.addQuadCurve(to: CGPoint(x: rect.width, y: 27), control: CGPoint(x: rect.width, y: 13))
-        path.addLine(to: CGPoint(x: rect.width, y: rect.height))
-        path.addLine(to: CGPoint(x: 0, y: rect.height))
-        path.closeSubpath()
-        return path
-    }
-}
-
-private struct FolderCard: View {
-    let path: String
-    let notes: [Note]
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            FolderShape().fill(theme.text.color.opacity(0.13))
-            if let first = notes.first {
-                PageCard(note: first)
-                    .shadow(color: .black.opacity(0.13), radius: 4, y: 2)
-                    .padding(.horizontal, 16)
-                    .offset(y: 3)
-            }
-            FolderShape().fill(.ultraThinMaterial)
-                .overlay {
-                    FolderShape().fill(LinearGradient(
-                        colors: [theme.editorBg.color.opacity(0.67), theme.frameBg.color],
-                        startPoint: .top, endPoint: .bottom))
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.toolbar {
+                if !isHidden {
+                    DefaultToolbarItem(kind: .search, placement: .bottomBar)
+                    ToolbarSpacer(.fixed, placement: .bottomBar)
+                    ToolbarItem(placement: .bottomBar) {
+                        Button(action: create) {
+                            Image(systemName: "square.and.pencil").foregroundStyle(theme.onInk)
+                        }
+                        .buttonStyle(.glassProminent)
+                        .tint(theme.ink)
+                        .accessibilityLabel("新增筆記")
+                    }
                 }
-                .frame(height: 108)
-            VStack(alignment: .leading, spacing: 3) {
-                Text((path as NSString).lastPathComponent).font(.custom("SweiInter-Bold", size: 17)).lineLimit(1)
-                Text("\(notes.count) 篇").font(.caption).foregroundStyle(theme.textMuted.color)
-            }.padding(13)
+            }
+        } else {
+            content.toolbar {
+                ToolbarItemGroup(placement: .bottomBar) {
+                    if !isHidden {
+                        Spacer()
+                        Button("新增筆記", systemImage: "square.and.pencil", action: create)
+                    }
+                }
+            }
         }
-        .foregroundStyle(theme.text.color)
-        .clipShape(.rect(cornerRadius: 14))
-        .aspectRatio(0.8, contentMode: .fit)
-        .contentShape(Rectangle())
-        .shadow(color: .black.opacity(0.06), radius: 6, y: 4)
+    }
+}
+
+/// Mark on a card while things are being chosen.
+private struct Selectable: ViewModifier {
+    /// `nil` while nothing is being chosen.
+    let isOn: Bool?
+    var inset: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(isOn == true ? 0.95 : 1)
+            .overlay(alignment: .bottomTrailing) {
+                if let isOn {
+                    SelectionDot(isOn: isOn).padding(10).padding(.bottom, inset)
+                        .transition(.scale.combined(with: .opacity))
+                }
+            }
+            .accessibilityAddTraits(isOn == true ? .isSelected : [])
+    }
+}
+
+private extension View {
+    /// Pulling down refreshes; only where `isOn`, because a folder closes that way.
+    @ViewBuilder
+    func refreshes(_ isOn: Bool, _ action: @escaping @Sendable () async -> Void) -> some View {
+        if isOn { refreshable(action: action) } else { self }
     }
 }

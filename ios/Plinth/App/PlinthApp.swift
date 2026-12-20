@@ -35,41 +35,63 @@ private struct RootView: View {
     @Environment(\.scenePhase) private var phase
 
     @Environment(\.horizontalSizeClass) private var width
-
-    @ViewBuilder private var detail: some View {
-        if let document = library.document {
-            NoteScreen(document: document).id(ObjectIdentifier(document))
-        } else {
-            Color.clear
-        }
-    }
+    @Namespace private var zoom
 
     /// While the app is open, changes from other devices and agents arrive within a minute.
     private static let interval: Duration = .seconds(60)
+
+    /// The screens on a phone, or those of the sidebar.
+    private func path(withNote: Bool) -> Binding<[Library.Route]> {
+        Binding {
+            withNote ? library.routes : library.routes.filter { if case .folder = $0 { true } else { false } }
+        } set: { routes in
+            if withNote {
+                library.show(routes)
+            } else {
+                library.show(routes + (library.document.map { [Library.Route.note($0.id)] } ?? []))
+            }
+        }
+    }
+
+    private func screen(for route: Library.Route) -> some View {
+        Group {
+            switch route {
+            case .folder(let path):
+                LibraryView(folder: path, zoom: zoom).zooms(from: path, in: zoom)
+            case .note(let id):
+                NoteDestination(document: library.document?.id == id ? library.document : nil, zoom: zoom)
+            }
+        }
+    }
 
     var body: some View {
         let theme = appearance.theme(for: colorScheme)
         Group {
             if width == .compact {
-                NavigationStack {
-                    LibraryView()
-                        .navigationDestination(isPresented: Binding {
-                            library.document != nil
-                        } set: { shown in
-                            if !shown { library.close() }
-                        }) { detail }
+                NavigationStack(path: path(withNote: true)) {
+                    LibraryView(folder: nil, zoom: zoom)
+                        .navigationDestination(for: Library.Route.self) { screen(for: $0) }
                 }
             } else {
                 NavigationSplitView {
-                    LibraryView()
+                    NavigationStack(path: path(withNote: false)) {
+                        LibraryView(folder: nil, zoom: zoom)
+                            .navigationDestination(for: Library.Route.self) { screen(for: $0) }
+                    }
                 } detail: {
-                    NavigationStack { detail }
+                    NavigationStack {
+                        if let document = library.document {
+                            NoteScreen(document: document).id(document.id)
+                        } else {
+                            Backdrop()
+                        }
+                    }
                 }
             }
         }
         .overlay(alignment: .bottom) { NoticeView() }
         .environment(\.theme, theme)
-        .tint(theme.accent.color)
+        .tint(theme.ink)
         .onOpenURL { library.open(file: $0) }
         .task(id: phase) {
             guard phase == .active else { return }
@@ -87,6 +109,25 @@ private struct RootView: View {
     }
 }
 
+/// Keeps showing its note while the screen slides away after the note was closed.
+private struct NoteDestination: View {
+    @State private var document: NoteDocument?
+    /// Card that the screen grows out of; a new note has none.
+    @State private var source: String?
+    private let zoom: Namespace.ID
+
+    init(document: NoteDocument?, zoom: Namespace.ID) {
+        _document = State(initialValue: document)
+        let path = document.flatMap { $0.editor.wantsFocus || $0.isLocal ? nil : $0.path }
+        _source = State(initialValue: path)
+        self.zoom = zoom
+    }
+
+    var body: some View {
+        if let document { NoteScreen(document: document).zooms(from: source, in: zoom) }
+    }
+}
+
 /// A message at the bottom that goes away by itself.
 private struct NoticeView: View {
     @Environment(Library.self) private var library
@@ -97,7 +138,7 @@ private struct NoticeView: View {
         ZStack {
             if let notice = library.notice {
                 HStack(spacing: 16) {
-                    Text(notice.text).lineLimit(2).foregroundStyle(theme.text.color)
+                    Text(notice.text).lineLimit(2)
                     if let undo = notice.undo {
                         Button("復原") {
                             library.notice = nil
@@ -108,13 +149,14 @@ private struct NoticeView: View {
                     }
                 }
                 .font(.subheadline)
-                .padding(.horizontal, 18)
-                .frame(minHeight: 48)
-                .background(theme.popupBg.color, in: .rect(cornerRadius: 16))
-                .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(theme.border.color) }
-                .shadow(color: .black.opacity(0.12), radius: 16, y: 6)
+                .foregroundStyle(theme.onInk)
+                .tint(theme.onInk)
                 .padding(.horizontal, 20)
-                .padding(.bottom, 64)
+                .frame(minHeight: 48)
+                .background(theme.ink, in: .capsule)
+                .shadow(color: .black.opacity(0.2), radius: 18, y: 8)
+                .padding(.horizontal, 24)
+                .padding(.bottom, 72)
                 .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                 .task(id: notice.id) {
                     AccessibilityNotification.Announcement(notice.text).post()

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Deleted notes, which can come back for 30 days.
+/// Deleted notes and folders, which can come back for 30 days.
 struct TrashView: View {
     @Environment(Library.self) private var library
     @Environment(\.theme) private var theme
@@ -11,7 +11,12 @@ struct TrashView: View {
     var body: some View {
         NavigationStack {
             List(items) { item in
-                HStack(spacing: 12) {
+                HStack(spacing: 14) {
+                    Image(systemName: item.isFolder ? "folder.fill" : "doc.text.fill")
+                        .font(.system(size: 20))
+                        .foregroundStyle(
+                            item.isFolder ? library.color(of: item.path).color : theme.textDim.color)
+                        .frame(width: 26)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(item.name).foregroundStyle(theme.text.color).lineLimit(1)
                         Text("還剩 \(daysLeft(item)) 天")
@@ -21,30 +26,31 @@ struct TrashView: View {
                     Spacer()
                     Button("復原") {
                         library.restore(item)
-                        items = Trash.items()
+                        withAnimation(.glide) { items = Trash.items() }
                     }
+                    .fontWeight(.semibold)
                     .buttonStyle(.borderless)
                     .frame(minHeight: 44)
                 }
-                .listRowBackground(Color.clear)
+                .listRowBackground(theme.popupBg.color)
                 .listRowSeparatorTint(theme.border.color)
                 .swipeActions {
                     Button("永久刪除", systemImage: "trash") { removing = item }
                         .tint(theme.error.color)
                 }
             }
-            .listStyle(.plain)
+            .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
-            .background(theme.editorBg.color.ignoresSafeArea())
+            .background(theme.frameBg.color.ignoresSafeArea())
             .overlay {
                 if items.isEmpty {
-                    Text("沒有刪除的筆記").foregroundStyle(theme.textMuted.color)
+                    Text("沒有刪除的項目").foregroundStyle(theme.textMuted.color)
                 }
             }
             .navigationTitle("最近刪除")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { DoneButton { dismiss() } }
             }
             .confirmationDialog(
                 "永久刪除「\(removing?.name ?? "")」？",
@@ -54,10 +60,11 @@ struct TrashView: View {
             ) { item in
                 Button("永久刪除", role: .destructive) {
                     do { try Trash.remove(item) } catch { library.notice = .init(text: "無法刪除") }
-                    items = Trash.items()
+                    withAnimation(.glide) { items = Trash.items() }
                 }
             }
         }
+        .tint(theme.ink)
     }
 
     private func daysLeft(_ item: Trash.Item) -> Int {

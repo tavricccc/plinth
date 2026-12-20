@@ -21,7 +21,7 @@ struct SettingsView: View {
                     }
                     .frame(minHeight: 44)
                 }
-                .listRowBackground(theme.cardBg.color)
+                .listRowBackground(theme.popupBg.color)
 
                 Section("同步") {
                     LabeledContent("伺服器") {
@@ -42,12 +42,12 @@ struct SettingsView: View {
                 .multilineTextAlignment(.trailing)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-                .listRowBackground(theme.cardBg.color)
+                .listRowBackground(theme.popupBg.color)
 
                 Section {
                     LabeledContent("版本", value: version)
                 }
-                .listRowBackground(theme.cardBg.color)
+                .listRowBackground(theme.popupBg.color)
             }
             .foregroundStyle(theme.text.color)
             .scrollContentBackground(.hidden)
@@ -55,9 +55,10 @@ struct SettingsView: View {
             .navigationTitle("設定")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { DoneButton { dismiss() } }
             }
         }
+        .tint(theme.ink)
         .onAppear { (server, token) = (sync.server, sync.token) }
         .preferredColorScheme(appearance.colorScheme)
     }
@@ -88,20 +89,17 @@ struct SettingsView: View {
     }
 }
 
-/// Every theme as a small page in its own colors.
+/// The appearances as small pages in their own colors.
 private struct ThemePicker: View {
     @Environment(Appearance.self) private var appearance
     @Environment(\.theme) private var theme
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 14) {
-                swatch(nil, name: "自動", colors: ["day", "night"])
-                ForEach(Theme.all) { swatch($0.id, name: $0.nameZhTw, colors: [$0.id]) }
-            }
-            .padding(.vertical, 8)
-            .padding(.horizontal, 2)
+        HStack(spacing: 14) {
+            swatch(nil, name: "自動", colors: ["day", "night"])
+            ForEach(Theme.all) { swatch($0.id, name: $0.nameZhTw, colors: [$0.id]) }
         }
+        .padding(.vertical, 8)
     }
 
     private func swatch(_ id: String?, name: String, colors: [String]) -> some View {
@@ -116,18 +114,19 @@ private struct ThemePicker: View {
                         if let page = Theme.all.first(where: { $0.id == color }) {
                             ZStack {
                                 page.editorBg.color
-                                Text("文").font(.system(size: 18, weight: .semibold))
+                                Text("文").font(.document(19, bold: true))
                                     .foregroundStyle(page.text.color)
                             }
                         }
                     }
                 }
-                .frame(width: 56, height: 56)
-                .clipShape(.rect(cornerRadius: 12))
+                .frame(maxWidth: .infinity)
+                .frame(height: 72)
+                .clipShape(.rect(cornerRadius: 14))
                 .overlay {
-                    RoundedRectangle(cornerRadius: 12)
+                    RoundedRectangle(cornerRadius: 14)
                         .strokeBorder(
-                            isChosen ? theme.accent.color : theme.border.color, lineWidth: isChosen ? 2 : 1)
+                            isChosen ? theme.ink : theme.border.color, lineWidth: isChosen ? 2.5 : 1)
                 }
                 Text(name)
                     .font(.footnote.weight(isChosen ? .semibold : .regular))

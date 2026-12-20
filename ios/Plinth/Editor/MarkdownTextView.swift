@@ -7,7 +7,17 @@ final class MarkdownTextView: UITextView {
     /// Asks for a picture to insert.
     var onPickPhoto: () -> Void = {}
 
+    /// Sheet of paper behind the text.
+    let page = UIView()
+    /// Where the sheet is; set by the view around this one, which knows how much room there is.
+    var pageColumn: ClosedRange<CGFloat> = 0...0 {
+        didSet { setNeedsLayout() }
+    }
+
     private let tap = TargetTap()
+    private lazy var formatPanel = FormatInputView(state: editor?.state) { [weak self] in
+        self?.run(.format($0))
+    }
 
     override init(frame: CGRect, textContainer: NSTextContainer?) {
         super.init(frame: frame, textContainer: textContainer)
@@ -23,6 +33,14 @@ final class MarkdownTextView: UITextView {
         tap.activate = { [weak self] in self?.editor?.activate($0) }
         addGestureRecognizer(tap.recognizer)
         accessibilityIdentifier = "editor"
+        page.isUserInteractionEnabled = false
+        page.layer.cornerRadius = 22
+        page.layer.cornerCurve = .continuous
+        page.layer.borderWidth = 0.75
+        page.layer.shadowColor = UIColor.black.cgColor
+        page.layer.shadowRadius = 20
+        page.layer.shadowOffset = CGSize(width: 0, height: 8)
+        insertSubview(page, at: 0)
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -30,6 +48,41 @@ final class MarkdownTextView: UITextView {
     override var inputAccessoryView: UIView? {
         get { isEditable ? bar : nil }
         set {}
+    }
+
+    override var inputView: UIView? {
+        get { showsFormatPanel ? formatPanel : nil }
+        set {}
+    }
+
+    /// The formatting panel takes the place of the keyboard.
+    var showsFormatPanel = false {
+        didSet {
+            guard showsFormatPanel != oldValue else { return }
+            bar.showsPanel = showsFormatPanel
+            if isFirstResponder { reloadInputViews() }
+        }
+    }
+
+    override var canBecomeFirstResponder: Bool {
+        super.canBecomeFirstResponder && editor?.state.isSelecting != true
+    }
+
+    func applyTheme(_ theme: Theme) {
+        bar.theme = theme
+        formatPanel.theme = theme
+        page.backgroundColor = theme.editorBg.ui
+        page.layer.borderColor = theme.border.ui.cgColor
+        page.layer.shadowOpacity = theme.dark ? 0.5 : 0.09
+    }
+
+    /// The sheet in the text view: as long as the text, and at least down to the bottom bar.
+    var pageFrame: CGRect {
+        let visible = bounds.height - adjustedContentInset.top - adjustedContentInset.bottom
+        let height = max(contentSize.height - textContainerInset.bottom + 56, visible - 12)
+        return CGRect(
+            x: pageColumn.lowerBound, y: 4,
+            width: pageColumn.upperBound - pageColumn.lowerBound, height: height)
     }
 
     /// As tall as the text: the line itself is taller, and may have a picture below it.
@@ -64,9 +117,31 @@ final class MarkdownTextView: UITextView {
         return caret
     }
 
-    private final class PictureButton: UIButton {
+    /// Target for taps on a picture, which would put the caret beside it otherwise.
+    private final class PictureButton: UIButton, UIEditMenuInteractionDelegate {
         var span: Span?
         var url: URL?
+        var actions: [UIAction] = []
+        private lazy var editMenu = UIEditMenuInteraction(delegate: self)
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            accessibilityLabel = "圖片"
+            addInteraction(editMenu)
+            addAction(UIAction { [weak self] _ in self?.showMenu() }, for: .touchUpInside)
+        }
+
+        required init?(coder: NSCoder) { fatalError("not used") }
+
+        private func showMenu() {
+            let place = CGPoint(x: bounds.midX, y: bounds.minY)
+            editMenu.presentEditMenu(with: UIEditMenuConfiguration(identifier: nil, sourcePoint: place))
+        }
+
+        func editMenuInteraction(
+            _ interaction: UIEditMenuInteraction, menuFor configuration: UIEditMenuConfiguration,
+            suggestedActions: [UIMenuElement]
+        ) -> UIMenu? { UIMenu(children: actions) }
     }
 
     private var pictures: [Int: PictureButton] = [:]
@@ -74,6 +149,12 @@ final class MarkdownTextView: UITextView {
     override func layoutSubviews() {
         super.layoutSubviews()
         guard let editor else { return }
+        let sheet = pageFrame
+        if page.frame != sheet {
+            page.frame = sheet
+            page.layer.shadowPath = UIBezierPath(roundedRect: page.bounds, cornerRadius: 22).cgPath
+        }
+        defer { editor.blocks.layout() }
         var previous = pictures
         for (span, url, frame) in editor.pictureFrames(in: bounds) {
             let button: PictureButton
@@ -81,27 +162,25 @@ final class MarkdownTextView: UITextView {
                 button = current
             } else {
                 button = PictureButton(frame: .zero)
-                button.accessibilityLabel = "圖片"
-                button.showsMenuAsPrimaryAction = true
                 addSubview(button)
             }
+            button.isUserInteractionEnabled = !editor.state.isSelecting
             button.frame = frame
             pictures[span.start] = button
             if button.span == span && button.url == url { continue }
             button.span = span
             button.url = url
-            button.menu = UIMenu(children: [
-                UIAction(title: "拷貝圖片", image: UIImage(systemName: "doc.on.doc")) { _ in
+            button.actions = [
+                UIAction(title: "拷貝圖片") { _ in
                     if let image = UIImage(contentsOfFile: url.path) { UIPasteboard.general.image = image }
                 },
-                UIAction(title: "編輯圖片連結", image: UIImage(systemName: "pencil")) { [weak editor] _ in
+                UIAction(title: "編輯連結") { [weak editor] _ in
                     guard let editor, editor.spans.contains(span) else { return }
                     editor.textView.becomeFirstResponder()
                     editor.textView.selectedRange = NSRange(location: span.b, length: 0)
                 },
-                UIAction(title: "刪除圖片", image: UIImage(systemName: "trash"),
-                         attributes: .destructive) { [weak editor] _ in editor?.removeImage(span) },
-            ])
+                UIAction(title: "刪除圖片", attributes: .destructive) { [weak editor] _ in editor?.removeImage(span) },
+            ]
         }
         for (start, button) in previous {
             button.removeFromSuperview()
@@ -131,7 +210,10 @@ final class MarkdownTextView: UITextView {
         switch action {
         case .format(let command):
             if let editor, !editor.perform(command) { UISelectionFeedbackGenerator().selectionChanged() }
-        case .photo: onPickPhoto()
+        case .insert(.photo): onPickPhoto()
+        case .insert(let block): editor?.insertBlock(block.template)
+        case .selectBlocks: editor?.blocks.beginSelection(at: selectedRange.location)
+        case .togglePanel: showsFormatPanel.toggle()
         case .undo: undoManager?.undo()
         case .redo: undoManager?.redo()
         case .dismiss: resignFirstResponder()
@@ -196,6 +278,6 @@ private final class TargetTap: NSObject, UIGestureRecognizerDelegate {
     }
 
     func gestureRecognizer(
-        _: UIGestureRecognizer, shouldBeRequiredToFailBy _: UIGestureRecognizer
-    ) -> Bool { true }
+        _: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
+    ) -> Bool { !(other.delegate is BlockController) }
 }

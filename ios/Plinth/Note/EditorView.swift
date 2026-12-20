@@ -15,13 +15,21 @@ struct EditorView: UIViewRepresentable {
     func updateUIView(_ view: EditorContainer, context: Context) {
         let scaled = UIFontMetrics(forTextStyle: .body).scaledValue(for: textSize)
         editor.setAppearance(theme: theme, size: scaled)
-        view.backgroundColor = theme.editorBg.ui
     }
+}
+
+/// Measures of the sheet of paper that a note is written on.
+enum PageMetrics {
+    /// Space beside the sheet.
+    static let margin: CGFloat = 8
+    static let padding: CGFloat = 22
+    /// Room for the handle and the marks of the blocks.
+    static let trailing: CGFloat = 38
 }
 
 final class EditorContainer: UIView {
     /// Longer lines are hard to follow on an iPad.
-    private static let readableWidth: CGFloat = 680
+    private static let widestPage: CGFloat = 740
 
     private let editor: NoteEditor
 
@@ -46,9 +54,13 @@ final class EditorContainer: UIView {
         super.layoutSubviews()
         let margins = safeAreaInsets
         let available = bounds.width - margins.left - margins.right
-        let side = max(20, (available - Self.readableWidth) / 2)
+        let width = min(available - 2 * PageMetrics.margin, Self.widestPage)
+        let start = margins.left + (available - width) / 2
+        let column = start...(start + max(width, 0))
+        if editor.textView.pageColumn != column { editor.textView.pageColumn = column }
         let insets = UIEdgeInsets(
-            top: 12, left: side + margins.left, bottom: 80, right: side + margins.right)
+            top: 4 + PageMetrics.padding, left: column.lowerBound + PageMetrics.padding, bottom: 96,
+            right: bounds.width - column.upperBound + PageMetrics.trailing)
         if editor.textView.textContainerInset != insets {
             editor.textView.textContainerInset = insets
             layoutIfNeeded()
@@ -58,9 +70,26 @@ final class EditorContainer: UIView {
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        guard window != nil, editor.wantsFocus else { return }
+        guard window != nil else { return }
+        keepOpenWhenPulledDown()
+        guard editor.wantsFocus else { return }
         editor.wantsFocus = false
         // The keyboard comes up together with the screen instead of after it.
         DispatchQueue.main.async { [editor] in editor.textView.becomeFirstResponder() }
+    }
+
+    /// A screen that grew out of a card closes when it is pulled down, which is also how one scrolls
+    /// to the top and puts the keyboard away. The gestures belong to a view further up.
+    private func keepOpenWhenPulledDown() {
+        DispatchQueue.main.async { [weak self] in
+            var view: UIView? = self
+            while let current = view {
+                for recognizer in current.gestureRecognizers ?? []
+                where recognizer.name?.contains("ZoomInteractiveDismissSwipeDown") == true {
+                    recognizer.isEnabled = false
+                }
+                view = current.superview
+            }
+        }
     }
 }

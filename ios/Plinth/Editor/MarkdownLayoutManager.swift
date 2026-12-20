@@ -189,7 +189,7 @@ final class PictureCache {
         if let image = cache.object(forKey: key as NSString) { return image }
         guard loading.insert(key).inserted else { return nil }
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let image = Self.load(picture.url, width: picture.size.width, height: picture.size.height)
+            let image = Self.thumbnail(of: picture.url, side: max(picture.size.width, picture.size.height) * 3)
             DispatchQueue.main.async {
                 guard let self else { return }
                 // A key that failed stays in `loading` and is not tried again and again.
@@ -202,12 +202,13 @@ final class PictureCache {
         return nil
     }
 
-    private static func load(_ url: URL, width: CGFloat, height: CGFloat) -> UIImage? {
+    /// The picture at `url`, at most `side` pixels on its longer side.
+    static func thumbnail(of url: URL, side: CGFloat) -> UIImage? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: max(width, height) * 3,
+            kCGImageSourceThumbnailMaxPixelSize: side,
         ]
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
             .map { UIImage(cgImage: $0) }

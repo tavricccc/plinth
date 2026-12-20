@@ -25,12 +25,22 @@ enum PlinthCore {
         withBytes(text) { plinth_blocks($0).decoded() } ?? []
     }
 
-    static func move(_ text: String, from: Int, to: Int, after: Bool) -> TextEdit? {
-        withBytes(text) { plinth_move_block($0, from, to, after).decoded() }
+    /// Moves the blocks that start at `from` before or after the one that starts at `to`.
+    static func move(_ text: String, from: [Int], to: Int, after: Bool) -> TextEdit? {
+        withBytes(text) { plinth_move_blocks($0, from, from.count, to, after).decoded() }
     }
 
-    static func deleteBlock(_ text: String, at start: Int) -> TextEdit? {
-        withBytes(text) { plinth_delete_block($0, start).decoded() }
+    static func deleteBlocks(_ text: String, at starts: [Int]) -> TextEdit? {
+        withBytes(text) { plinth_delete_blocks($0, starts, starts.count).decoded() }
+    }
+
+    static func duplicateBlocks(_ text: String, at starts: [Int]) -> TextEdit? {
+        withBytes(text) { plinth_duplicate_blocks($0, starts, starts.count).decoded() }
+    }
+
+    /// Markdown of some blocks.
+    static func blocks(_ text: String, at starts: [Int]) -> String? {
+        withBytes(text) { plinth_extract_blocks($0, starts, starts.count).string() }
     }
 
     static func parse(_ text: String, images: [Span] = []) -> ParsedNote {
@@ -141,13 +151,18 @@ struct Span: Equatable {
 enum Command: String {
     case bold, italic, strike, highlight, code, link
     case heading1, heading2, heading3, body
-    case bullet, ordered, task, quote, indent, outdent
+    case bullet, ordered, task, quote, callout, codeBlock, indent, outdent
     case toggleTask, lineBreak = "return", delete
 }
 
-struct DocumentBlock: Decodable {
+struct DocumentBlock: Decodable, Equatable {
     let start, end, depth: Int
     let list: Bool
+
+    var range: NSRange { NSRange(location: start, length: end - start) }
+
+    /// Whether `other` is an item nested in this one.
+    func contains(_ other: DocumentBlock) -> Bool { start < other.start && other.end <= end }
 }
 
 struct TextEdit: Decodable {

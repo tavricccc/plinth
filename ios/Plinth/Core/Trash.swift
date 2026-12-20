@@ -1,36 +1,45 @@
 import Foundation
 
-/// Deleted notes, kept outside the vault for 30 days. Each lies in a folder of its own, at the path
-/// it had, so that it can go back there.
+/// Deleted notes and folders, kept outside the vault for 30 days. Each lies in a folder of its own,
+/// at the path it had, so that it can go back there.
 enum Trash {
     struct Item: Identifiable, Hashable {
         /// Folder below `root`, named after the time of deletion.
         var id: String
         var path: String
         var deleted: Date
-        var name: String { Vault.displayName(of: path) }
+        var isFolder = false
+        var name: String { isFolder ? (path as NSString).lastPathComponent : Vault.displayName(of: path) }
     }
 
     private static let root = Vault.support.appending(path: "Trash")
     private static let keep: TimeInterval = 30 * 86_400
+    /// Holds the path of a deleted folder, which the files in it do not tell.
+    private static let folderMark = ".folder"
 
-    /// Moves a note here. Caller holds `Vault.lock`.
-    static func add(_ path: String) throws -> Item {
+    /// Moves a note or a folder here. Caller holds `Vault.lock`.
+    static func add(_ path: String, isFolder: Bool = false) throws -> Item {
         let item = Item(
             id: "\(Int(Date.now.timeIntervalSince1970))-\(UUID().uuidString)",
             path: path,
-            deleted: .now
+            deleted: .now,
+            isFolder: isFolder
         )
         let target = file(of: item)
         try FileManager.default.createDirectory(
             at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if isFolder {
+            try Data(path.utf8).write(to: root.appending(path: item.id).appending(path: folderMark))
+        }
         try FileManager.default.moveItem(at: Vault.url(path), to: target)
         return item
     }
 
-    /// Puts a note back and returns its path. Caller holds `Vault.lock`.
+    /// Puts a note or a folder back and returns its path. Caller holds `Vault.lock`.
     static func restore(_ item: Item) throws -> String {
-        let path = Vault.freePath(
+        let path = item.isFolder
+            ? Vault.freeFolder(item.name, in: Vault.folder(of: item.path))
+            : Vault.freePath(
             Vault.stem(of: item.path),
             extension: (item.path as NSString).pathExtension,
             in: Vault.folder(of: item.path)
@@ -60,14 +69,13 @@ enum Trash {
                 try? FileManager.default.removeItem(at: folder)
                 return nil
             }
+            if let path = try? String(contentsOf: folder.appending(path: folderMark), encoding: .utf8) {
+                return Item(id: id, path: path, deleted: deleted, isFolder: true)
+            }
             // Pictures that were deleted on another device are kept, but there is nothing to show.
             guard let path = files?.first(where: Vault.isNote) else { return nil }
             return Item(id: id, path: path, deleted: deleted)
         }.sorted { $0.deleted > $1.deleted }
-    }
-
-    static func preview(of item: Item) -> String {
-        (try? String(contentsOf: file(of: item), encoding: .utf8)) ?? ""
     }
 
     private static func file(of item: Item) -> URL {

@@ -54,12 +54,6 @@ final class FlowTests: XCTestCase {
         app.buttons["更多"].firstMatch.tap()
         settle()
         capture("06-menu")
-        app.buttons["排列區塊"].tap()
-        settle()
-        capture("06-blocks")
-        app.buttons["完成"].tap()
-        settle()
-        app.buttons["更多"].firstMatch.tap()
         app.buttons["大綱"].tap()
         settle()
         capture("07-outline")
@@ -72,7 +66,13 @@ final class FlowTests: XCTestCase {
         app.typeText("Night rain\nIt rained all week.\n- cat litter\nnew book\n\nThe end")
         settle()
         capture("08-writing")
+        app.buttons["格式"].tap()
+        XCTAssertTrue(app.buttons["粗體"].waitForExistence(timeout: 5))
         app.buttons["粗體"].tap()
+        settle()
+        capture("09-format-panel")
+        app.buttons["鍵盤"].tap()
+        settle()
         app.typeText("bold")
         settle()
         capture("09-bold")
@@ -82,8 +82,6 @@ final class FlowTests: XCTestCase {
         back()
         XCTAssertTrue(app.buttons["Night rain"].waitForExistence(timeout: 5))
 
-        app.swipeUp()
-        settle()
         app.buttons["會議記錄"].firstMatch.press(forDuration: 1)
         settle()
         capture("11-actions")
@@ -107,6 +105,10 @@ final class FlowTests: XCTestCase {
         launch("--theme", "night")
         XCTAssertTrue(app.buttons["格式總覽"].waitForExistence(timeout: 20))
         capture("20-list-dark")
+        app.buttons["小說"].firstMatch.tap()
+        settle()
+        capture("20-folder-dark")
+        back()
         openNote("格式總覽")
         app.textViews["editor"].coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.17)).tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
@@ -150,36 +152,124 @@ final class FlowTests: XCTestCase {
         capture("53-imported")
     }
 
-    func testPictureMenuAndBlockDrag() {
+    private func at(_ y: CGFloat, x: CGFloat = 0.3) -> XCUICoordinate {
+        app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y))
+    }
+
+    /// Where a line of the note is on screen.
+    private func line(_ text: String, x: CGFloat = 60) -> XCUICoordinate {
+        app.buttons["閱讀"].tap()
+        let frame = app.staticTexts[text].firstMatch.frame
+        app.buttons["編輯"].tap()
+        settle()
+        return app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: frame.midY))
+    }
+
+    private func assertOrder(_ first: String, _ second: String) {
+        app.buttons["閱讀"].tap()
+        XCTAssertLessThan(app.staticTexts[first].frame.midY, app.staticTexts[second].frame.midY)
+        app.buttons["編輯"].tap()
+        settle()
+    }
+
+    func testBlocks() {
         launch("--gestures")
-        XCTAssertTrue(app.buttons["格式總覽"].waitForExistence(timeout: 20))
         openNote("格式總覽")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.32)).press(forDuration: 1)
-        let remove = app.buttons["刪除圖片"].firstMatch
+        let first = line("第一段")
+        let second = line("第二段")
+
+        // Hold and drag one block below the other.
+        first.press(forDuration: 0.6, thenDragTo: second.withOffset(CGVector(dx: 60, dy: 50)), withVelocity: 120, thenHoldForDuration: 0.6)
+        settle()
+        capture("61-dropped")
+        assertOrder("第二段", "第一段")
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+
+        // Swipe to choose, tap the next one, and look at what can be done with both.
+        let upper = line("第二段")
+        upper.press(forDuration: 0, thenDragTo: upper.withOffset(CGVector(dx: 150, dy: 0)))
+        XCTAssertTrue(app.staticTexts["已選 1 項"].waitForExistence(timeout: 3))
+        upper.withOffset(CGVector(dx: 0, dy: 41)).tap()
+        XCTAssertTrue(app.staticTexts["已選 2 項"].waitForExistence(timeout: 3))
+        settle()
+        capture("62-chosen")
+        app.buttons["樣式"].tap()
+        settle()
+        app.buttons["標題 2"].tap()
+        settle()
+        capture("63-formatted")
+        app.buttons["樣式"].tap()
+        settle()
+
+        // Both travel together, to the top of the note.
+        upper.press(forDuration: 0.6, thenDragTo: at(0.15, x: 0.6), withVelocity: 160, thenHoldForDuration: 0.5)
+        settle()
+        capture("64-both-moved")
+        app.buttons["更多"].firstMatch.tap()
+        app.buttons["選取區塊"].tap()
+        app.buttons["全選"].tap()
+        app.buttons["刪除"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["復原"].firstMatch.waitForExistence(timeout: 3))
+        settle()
+        capture("65-all-deleted")
+    }
+
+    func testPictureMenu() {
+        launch("--gestures")
+        openNote("格式總覽")
+        app.buttons["圖片"].firstMatch.tap()
+        let remove = app.menuItems["刪除圖片"].firstMatch
         XCTAssertTrue(remove.waitForExistence(timeout: 5))
         capture("60-picture-menu")
         remove.tap()
         settle()
-        XCTAssertTrue(app.buttons["閱讀"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["圖片"].exists)
+        // Pulling down scrolls, it does not close the note.
+        at(0.3).press(forDuration: 0, thenDragTo: at(0.8))
+        settle()
+        XCTAssertTrue(app.buttons["閱讀"].exists)
+    }
+
+    func testFolders() {
+        launch()
+        let novel = app.buttons["小說"].firstMatch
+        XCTAssertTrue(novel.waitForExistence(timeout: 20))
+        novel.press(forDuration: 1)
+        settle()
+        capture("70-folder-menu")
+        app.buttons["重新命名"].tap()
+        let name = app.textFields.firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.typeText(" two")
+        app.buttons["重新命名"].tap()
+        let renamed = app.buttons["小說 two"].firstMatch
+        XCTAssertTrue(renamed.waitForExistence(timeout: 5))
+        renamed.tap()
+        settle()
+        capture("71-folder")
+        openNote("角色設定")
+        capture("72-note-in-folder")
+        back()
+        XCTAssertTrue(app.buttons["第三章 雨夜"].waitForExistence(timeout: 5))
+        back()
+
+        // Choose a note and a folder, and move the note into it.
+        XCTAssertTrue(app.buttons["會議記錄"].firstMatch.waitForExistence(timeout: 5))
         app.buttons["更多"].firstMatch.tap()
-        app.buttons["排列區塊"].tap()
+        app.buttons["選取"].tap()
+        app.buttons["會議記錄"].firstMatch.tap()
         settle()
-        XCTAssertFalse(app.staticTexts["月亮"].exists)
-        let first = app.cells.containing(.staticText, identifier: "第一段").firstMatch
-        let second = app.cells.containing(.staticText, identifier: "第二段").firstMatch
-        XCTAssertTrue(first.waitForExistence(timeout: 5))
-        let handle = first.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.5))
-        let destination = second.coordinate(withNormalizedOffset: CGVector(dx: 0.94, dy: 0.9))
-        handle.press(forDuration: 0.6, thenDragTo: destination)
+        capture("73-choosing")
+        app.buttons["移到"].tap()
         settle()
-        capture("61-reordered")
-        XCTAssertLessThan(second.frame.midY, first.frame.midY)
-        app.buttons["完成"].tap()
+        capture("74-move")
+        app.collectionViews.buttons["日記"].firstMatch.tap()
         settle()
-        app.buttons["閱讀"].tap()
+        XCTAssertFalse(app.buttons["會議記錄"].exists)
+        app.buttons["更多"].firstMatch.tap()
+        app.buttons["列表"].tap()
         settle()
-        capture("62-after-drag")
-        XCTAssertLessThan(app.staticTexts["第二段"].frame.midY, app.staticTexts["第一段"].frame.midY)
+        capture("75-list")
     }
 
     func testEmptyLibrary() {

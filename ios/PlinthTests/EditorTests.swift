@@ -74,10 +74,57 @@ final class EditorTests: XCTestCase {
         let blocks = PlinthCore.blocks(editor.text)
         XCTAssertEqual(blocks.count, 2)
         let last = try XCTUnwrap(blocks.last)
-        editor.apply(try XCTUnwrap(PlinthCore.move(editor.text, from: last.start, to: 0, after: false)))
+        editor.apply(try XCTUnwrap(PlinthCore.move(editor.text, from: [last.start], to: 0, after: false)))
         XCTAssertEqual(editor.text, "乙\n\n甲🐈\n")
         XCTAssertEqual(UIFont.document(17).fontName, "SweiInter-Regular")
         XCTAssertEqual(UIFont.document(17, bold: true).fontName, "SweiInter-Bold")
+    }
+
+    func testChosenBlocksAreChangedTogether() throws {
+        let editor = editor("甲\n\n- 一\n  - 二\n\n乙🐈\n\n丙\n")
+        var takeBack: (@MainActor () -> Void)?
+        editor.onNotice = { takeBack = $1 }
+        editor.blocks.beginSelection(at: 0)
+        XCTAssertTrue(editor.state.isSelecting)
+        XCTAssertFalse(editor.textView.canBecomeFirstResponder)
+        XCTAssertEqual(editor.state.selectedCount, 1)
+
+        editor.blocks.duplicateSelection()
+        XCTAssertEqual(editor.text, "甲\n\n甲\n\n- 一\n  - 二\n\n乙🐈\n\n丙\n")
+        editor.blocks.deleteSelection()
+        XCTAssertEqual(editor.text, "甲\n\n- 一\n  - 二\n\n乙🐈\n\n丙\n")
+        XCTAssertFalse(editor.state.isSelecting)
+        try XCTUnwrap(takeBack)()
+        XCTAssertEqual(editor.text, "甲\n\n甲\n\n- 一\n  - 二\n\n乙🐈\n\n丙\n")
+
+        editor.blocks.beginSelection()
+        editor.blocks.toggleAll()
+        XCTAssertEqual(editor.state.selectedCount, 5)
+        editor.blocks.deleteSelection()
+        XCTAssertEqual(editor.text.trimmingCharacters(in: .newlines), "")
+    }
+
+    func testFormattingKeepsTheBlocksChosen() {
+        let editor = editor("甲\n\n乙\n\n丙\n")
+        editor.blocks.beginSelection(at: 0)
+        editor.blocks.format(.heading2)
+        XCTAssertEqual(editor.text, "## 甲\n\n乙\n\n丙\n")
+        XCTAssertEqual(editor.state.selectedCount, 1)
+        XCTAssertTrue(editor.state.isOn(.heading2))
+        editor.blocks.format(.body)
+        editor.blocks.toggleAll()
+        editor.blocks.format(.quote)
+        XCTAssertTrue(editor.state.isOn(.quote), editor.text)
+        XCTAssertFalse(editor.state.isOn(.body))
+    }
+
+    func testInsertedBlocksStandOnTheirOwn() {
+        let editor = editor("甲\n\n乙", caret: 1)
+        editor.insertBlock(Insertion.task.template)
+        XCTAssertEqual(editor.text, "甲\n\n- [ ] \n\n乙")
+        XCTAssertEqual(editor.selection.location, 9)
+        editor.insertBlock(Insertion.code.template, atEnd: true)
+        XCTAssertTrue(editor.text.hasSuffix("乙\n\n```\n\n```"), editor.text)
     }
 
     func testMarksAreHiddenUntilTheCaretTouchesThem() {

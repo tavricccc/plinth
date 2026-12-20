@@ -14,9 +14,13 @@ final class Library {
     }
     /// A short message at the bottom, if there is something to say.
     var notice: Notice?
-    /// Folder shown in the list; `nil` is all notes.
+    /// Folder on screen; `nil` is the home screen.
     var folder: String? {
         didSet { UserDefaults.standard.set(folder, forKey: "folder") }
+    }
+    /// Colors that were chosen for folders.
+    private var colors: [String: Int] {
+        didSet { UserDefaults.standard.set(colors, forKey: "folderColors") }
     }
     private(set) var pinned: Set<String> {
         didSet { UserDefaults.standard.set(Array(pinned), forKey: "pinned") }
@@ -26,6 +30,12 @@ final class Library {
     @ObservationIgnored var onChange: () -> Void = {}
     @ObservationIgnored private let index = NoteIndex()
 
+    /// Screens on top of the home screen: the folders down to the current one, then the open note.
+    enum Route: Hashable {
+        case folder(String)
+        case note(UUID)
+    }
+
     struct Notice: Identifiable {
         let id = UUID()
         var text: String
@@ -34,20 +44,58 @@ final class Library {
 
     init() {
         folder = UserDefaults.standard.string(forKey: "folder")
+        colors = UserDefaults.standard.dictionary(forKey: "folderColors") as? [String: Int] ?? [:]
         pinned = Set(UserDefaults.standard.stringArray(forKey: "pinned") ?? [])
     }
 
-    var visibleNotes: [Note] {
+    /// Notes in `folder` and the folders in it; all notes for `nil`.
+    func notes(below folder: String?) -> [Note] {
         guard let folder else { return notes }
-        return notes.filter { $0.folder == folder || $0.folder.hasPrefix(folder + "/") }
+        return notes.filter { Vault.contains(folder, $0.id) }
     }
+
+    /// Folders directly in `folder`.
+    func folders(in folder: String?) -> [String] {
+        folders.filter { Vault.folder(of: $0) == folder ?? "" }
+    }
+
+    // MARK: Screens
+
+    var routes: [Route] {
+        var routes: [Route] = []
+        var path = ""
+        for part in (folder ?? "").split(separator: "/") {
+            path = Vault.join(path, String(part))
+            routes.append(.folder(path))
+        }
+        if let document { routes.append(.note(document.id)) }
+        return routes
+    }
+
+    /// Follows a step back that the user took.
+    func show(_ routes: [Route]) {
+        if let document, !routes.contains(.note(document.id)), !close() { return }
+        var last: String?
+        for case .folder(let path) in routes { last = path }
+        if folder != last { folder = last }
+    }
+
+    func color(of folder: String) -> FolderColor {
+        colors[folder].flatMap { FolderColor(rawValue: $0) } ?? .standard(for: folder)
+    }
+
+    func setColor(_ color: FolderColor, of folder: String) { colors[folder] = color.rawValue }
 
     func refresh() async {
         let listing = await index.refresh()
         notes = listing.notes
         folders = listing.folders
         isLoaded = true
-        if let folder, !folders.contains(folder) { self.folder = nil }
+        // Another device may have removed the folder on screen: step back to one that still exists.
+        while let current = folder, !folders.contains(current) {
+            let parent = Vault.folder(of: current)
+            folder = parent.isEmpty ? nil : parent
+        }
     }
 
     func search(_ query: String) async -> [Note] { await index.search(query) }
@@ -83,12 +131,12 @@ final class Library {
         self.document = document
     }
 
-    /// Creates a note in the folder on screen and opens it with the keyboard up.
-    func create(text: String = "# ") {
+    /// Creates a note in `target`, or in the folder on screen, and opens it with the keyboard up.
+    func create(text: String = "# ", in target: String? = nil) {
         guard close() else { return }
         attempt("無法新增筆記") {
             let path = try Vault.locked {
-                let path = Vault.freePath(Vault.untitled, in: folder ?? "")
+                let path = Vault.freePath(Vault.untitled, in: target ?? folder ?? "")
                 try Vault.write(Data(text.utf8), to: path)
                 return path
             }
@@ -137,7 +185,8 @@ final class Library {
         let file = url.resolvingSymlinksInPath().path
         guard file.hasPrefix(root) else {
             guard close() else { return }
-            return attempt("無法打開這個檔案") { show(local: url) }
+            attempt("無法打開這個檔案") { show(local: url) }
+            return
         }
         let path = String(file.dropFirst(root.count)).precomposedStringWithCanonicalMapping
         // Where iOS puts files that another app sends as a copy.
@@ -248,34 +297,82 @@ final class Library {
         attempt("無法移動") { try relocate(path, name: Vault.stem(of: path), folder: folder) }
     }
 
-    func createFolder(_ raw: String) {
+    /// Creates a folder in `parent` and returns its path.
+    @discardableResult
+    func createFolder(_ raw: String, in parent: String? = nil) -> String? {
+        guard let name = Vault.fileName(from: raw) else {
+            notice = Notice(text: "這個名稱不能用")
+            return nil
+        }
+        let path = Vault.freeFolder(name, in: parent ?? "")
+        return attempt("無法新增資料夾") {
+            try FileManager.default.createDirectory(at: Vault.url(path), withIntermediateDirectories: true)
+            insert(folder: path)
+            return path
+        }
+    }
+
+    func renameFolder(_ path: String, to raw: String) {
         guard let name = Vault.fileName(from: raw) else {
             notice = Notice(text: "這個名稱不能用")
             return
         }
-        attempt("無法新增資料夾") {
-            try FileManager.default.createDirectory(
-                at: Vault.url(name), withIntermediateDirectories: true)
-            if !folders.contains(name) { folders.append(name) }
-            folder = name
+        guard name != (path as NSString).lastPathComponent else { return }
+        attempt("無法重新命名") {
+            try relocate(folder: path, to: Vault.freeFolder(name, in: Vault.folder(of: path), except: path))
         }
+    }
+
+    func moveFolder(_ path: String, to parent: String) {
+        guard canMove(folder: path, to: parent) else { return }
+        attempt("無法移動") {
+            let name = (path as NSString).lastPathComponent
+            try relocate(folder: path, to: Vault.freeFolder(name, in: parent))
+        }
+    }
+
+    /// A folder goes neither into itself nor to where it is.
+    func canMove(folder path: String, to parent: String) -> Bool {
+        parent != path && !Vault.contains(path, parent) && Vault.folder(of: path) != parent
     }
 
     func togglePin(_ path: String) {
         if pinned.remove(path) == nil { pinned.insert(path) }
     }
 
-    func delete(_ path: String) {
+    func delete(_ path: String) { delete(notes: [path], folders: []) }
+
+    /// Deletes notes and whole folders; one tap brings them all back.
+    func delete(notes paths: [String], folders: [String]) {
+        let folders = folders.filter { path in !folders.contains { Vault.contains($0, path) } }
+        let paths = paths.filter { path in !folders.contains { Vault.contains($0, path) } }
+        var items: [Trash.Item] = []
         attempt("無法刪除") {
-            if let document, document.path == path {
+            if let document, paths.contains(document.path) || folders.contains(where: { Vault.contains($0, document.path) }) {
                 guard document.save() else { throw CocoaError(.fileWriteUnknown) }
                 self.document = nil
             }
-            let item = try Vault.locked { try Trash.add(path) }
-            notes.removeAll { $0.id == path }
-            notice = Notice(text: "已刪除「\(item.name)」") { [weak self] in self?.restore(item) }
-            changed()
+            for path in folders + paths {
+                items.append(try Vault.locked { try Trash.add(path, isFolder: folders.contains(path)) })
+            }
         }
+        guard let first = items.first else { return }
+        let gone = Set(items.map(\.path))
+        notes.removeAll { note in gone.contains(note.id) || folders.contains { Vault.contains($0, note.id) } }
+        self.folders.removeAll { path in gone.contains(path) || folders.contains { Vault.contains($0, path) } }
+        if let folder, !self.folders.contains(folder), isLoaded {
+            let parent = Vault.folder(of: folder)
+            self.folder = parent.isEmpty ? nil : parent
+        }
+        let deleted = items
+        let what = items.count == 1 ? "「\(first.name)」" : " \(items.count) 個項目"
+        notice = Notice(text: "已刪除\(what)") { [weak self] in deleted.forEach { self?.restore($0) } }
+        changed()
+    }
+
+    func move(notes paths: [String], folders: [String], to target: String) {
+        for path in folders { moveFolder(path, to: target) }
+        for path in paths { move(path, to: target) }
     }
 
     func restore(_ item: Trash.Item) {
@@ -283,6 +380,41 @@ final class Library {
             _ = try Vault.locked { try Trash.restore(item) }
             changed()
         }
+    }
+
+    private func insert(folder path: String) {
+        guard !folders.contains(path) else { return }
+        folders = (folders + [path]).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
+    private func relocate(folder path: String, to target: String) throws {
+        let document = document.flatMap { Vault.contains(path, $0.path) ? $0 : nil }
+        guard document?.save() != false else { throw CocoaError(.fileWriteUnknown) }
+        func moved(_ old: String) -> String {
+            old == path || Vault.contains(path, old) ? target + old.dropFirst(path.count) : old
+        }
+        try Vault.locked {
+            // Planned before anything moves, because only links to files that exist are adjusted.
+            let plan = Links.adjusted(for: path, movedTo: target, notes: notes.map(\.id))
+            try Vault.move(path, to: target)
+            for (note, data) in plan { try Vault.write(data, to: moved(note)) }
+        }
+        if let document {
+            document.moved(to: moved(document.path))
+            document.reload()
+        }
+        pinned = Set(pinned.map(moved))
+        colors = Dictionary(colors.map { (moved($0.key), $0.value) }) { first, _ in first }
+        // A folder without a color of its own keeps the one it had under its old name.
+        if colors[target] == nil { colors[target] = FolderColor.standard(for: path).rawValue }
+        folders = folders.map(moved).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        notes = notes.map { note in
+            var note = note
+            note.id = moved(note.id)
+            return note
+        }
+        folder = folder.map(moved)
+        changed()
     }
 
     private func relocate(_ path: String, name: String, folder: String) throws {
@@ -295,7 +427,7 @@ final class Library {
                 in: folder,
                 except: path
             )
-            if folder != Vault.folder(of: path), let adjusted = try relinked(path, for: folder) {
+            if folder != Vault.folder(of: path), let adjusted = Links.adjusted(path, movedTo: target) {
                 // The original is the last thing to go, so a failure leaves it as it was.
                 try Vault.write(adjusted, to: target)
                 do {
@@ -315,33 +447,16 @@ final class Library {
         changed()
     }
 
-    /// Contents of a note with its image paths adjusted to `folder`, or `nil` if they stay the same.
-    private func relinked(_ path: String, for folder: String) throws -> Data? {
-        let data = try Data(contentsOf: Vault.url(path))
-        guard let (text, format) = try? TextFormat.decode(data) else { return nil }
-        let source = Vault.folder(of: path).split(separator: "/")
-        let target = folder.split(separator: "/")
-        let shared = zip(source, target).prefix { $0 == $1 }.count
-        let way = (target.dropFirst(shared).map { _ in ".." } + source.dropFirst(shared))
-            .joined(separator: "/")
-        let result = NSMutableString(string: text)
-        for span in PlinthCore.spans(text).reversed() where span.kind == .image {
-            let link = result.substring(with: span.extra)
-            guard NoteEditor.localImage(link, in: Vault.url(Vault.folder(of: path))) != nil else {
-                continue
-            }
-            let plain = link.hasPrefix("./") ? String(link.dropFirst(2)) : link
-            result.replaceCharacters(in: span.extra, with: way.isEmpty ? plain : "\(way)/\(plain)")
-        }
-        return result as String == text ? nil : format.encode(result as String)
-    }
-
     private func changed() {
         onChange()
         Task { await refresh() }
     }
 
-    private func attempt(_ failure: String, _ action: () throws -> Void) {
-        do { try action() } catch { notice = Notice(text: failure) }
+    @discardableResult
+    private func attempt<T>(_ failure: String, _ action: () throws -> T) -> T? {
+        do { return try action() } catch {
+            notice = Notice(text: failure)
+            return nil
+        }
     }
 }

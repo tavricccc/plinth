@@ -9,16 +9,33 @@ struct NoteScreen: View {
     @Environment(Appearance.self) private var appearance
     @Environment(\.theme) private var theme
     @Environment(\.openURL) private var openURL
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var reading: ParsedNote?
-    @State private var arranging = false
     @State private var outline: ParsedNote?
     @State private var isRenaming = false
+    @State private var isMoving = false
     @State private var isPickingPhotos = false
     @State private var photos: [PhotosPickerItem] = []
     @State private var target: Int?
+    /// The formatting panel above the bar of the chosen blocks.
+    @State private var showsFormat = false
+    /// The name in the bar would only repeat the first line.
+    @State private var repeatsName = true
 
     private var editor: NoteEditor { document.editor }
+    private var state: EditorState { editor.state }
+    private var isIdle: Bool { !state.isEditing && !state.isSelecting }
+
+    private var title: String {
+        if state.isSelecting { return state.selectedCount == 0 ? "選取區塊" : "已選 \(state.selectedCount) 項" }
+        return repeatsName ? "" : document.name
+    }
+
+    private var tint: Color? {
+        let folder = Vault.folder(of: document.path)
+        return document.isLocal || folder.isEmpty ? nil : library.color(of: folder).color
+    }
 
     var body: some View {
         ZStack {
@@ -35,44 +52,35 @@ struct NoteScreen: View {
                     editor.removeImage(span)
                     self.reading = readingNote
                 })
+                .transition(.opacity)
             }
         }
-        .background(theme.editorBg.color.ignoresSafeArea())
+        .background { Backdrop(tint: tint) }
+        .overlay(alignment: .bottom) { selectionBar }
         .safeAreaInset(edge: .top, spacing: 0) {
             if let problem = document.problem {
                 Text(problem)
-                    .font(.subheadline)
-                    .foregroundStyle(theme.error.color)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 10)
-                    .background(theme.cardBg.color)
+                    .background(theme.error.color, in: .rect(cornerRadius: 14))
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 6)
             }
         }
         .navigationTitle(document.name)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                if document.isLocal {
-                    Button("匯入") { library.addOpenFile() }
-                }
-                Button(reading == nil ? "閱讀" : "編輯", systemImage: reading == nil ? "book" : "pencil") {
-                    toggleReading()
-                }
-                Menu("更多", systemImage: "ellipsis") { menu }
-            }
-        }
+        .toolbar { toolbar }
+        .toolbar { insertBar }
         .environment(\.openURL, OpenURLAction { follow($0.absoluteString); return .handled })
-        .sheet(isPresented: $arranging, onDismiss: {
-            if reading != nil { reading = readingNote }
-        }) {
-            BlockOrganizer(document: document)
-        }
         .sheet(item: $outline) { note in
             OutlineView(note: note) { heading in
                 outline = nil
                 if reading == nil { editor.scroll(to: heading.utf16Start) } else { target = heading.utf16Start }
             }
         }
+        .sheet(isPresented: $isMoving) { MoveSheet(items: [document.path]) }
         .alert("重新命名", isPresented: $isRenaming) {
             RenameFields(name: Vault.stem(of: document.path)) { library.rename(document.path, to: $0) }
         }
@@ -82,34 +90,159 @@ struct NoteScreen: View {
         .onChange(of: document.revision) {
             if reading != nil { reading = readingNote }
         }
+        .onChange(of: state.isEditing) { updateTitle() }
+        .onChange(of: document.path) { updateTitle() }
+        .onChange(of: state.isSelecting) { if !state.isSelecting { showsFormat = false } }
         .onAppear {
+            updateTitle()
             editor.onOpenLink = { follow($0) }
             editor.onPasteImages = { images in if acceptsPhotos() { images.forEach(insert) } }
+            editor.onNotice = { text, undo in library.notice = .init(text: text, undo: undo) }
             editor.textView.onPickPhoto = { if acceptsPhotos() { isPickingPhotos = true } }
-            editor.onSelection = { [weak editor] in
-                guard let editor, editor.textView.isFirstResponder else { return }
-                editor.textView.bar.update(
-                    active: editor.activeKinds, undoManager: editor.textView.undoManager)
-            }
         }
         .onDisappear { document.save() }
     }
 
-    @ViewBuilder private var menu: some View {
-        Button("排列區塊", systemImage: "arrow.up.arrow.down") {
-            editor.textView.endEditing(true)
-            arranging = true
+    private func updateTitle() {
+        guard !state.isEditing else { return }
+        repeatsName = document.isBlank || document.suggestedName == Vault.stem(of: document.path)
+    }
+
+    // MARK: Bars
+
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .principal) {
+            Text(title)
+                .font(.headline)
+                .foregroundStyle(theme.text.color)
+                .lineLimit(1)
+                .contentTransition(.numericText())
         }
-        Button("大綱", systemImage: "list.bullet.indent") { outline = PlinthCore.parse(editor.text) }
-        if reading == nil {
-            Button("在筆記中尋找", systemImage: "magnifyingglass") {
-                editor.textView.findInteraction?.presentFindNavigator(showingReplace: false)
+        if state.isSelecting {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("全選") { editor.blocks.toggleAll() }
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                DoneButton { editor.blocks.endSelection() }
+            }
+        } else if state.isEditing {
+            ToolbarItem(placement: .topBarTrailing) {
+                DoneButton { editor.textView.resignFirstResponder() }
+            }
+        } else {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if document.isLocal {
+                    Button("匯入") { library.addOpenFile() }
+                }
+                Button(reading == nil ? "閱讀" : "編輯", systemImage: reading == nil ? "book" : "pencil") {
+                    toggleReading()
+                }
+                .contentTransition(.symbolEffect(.replace))
+                Menu("更多", systemImage: "ellipsis") { menu }
             }
         }
-        ShareLink("分享", item: Vault.url(document.path))
+    }
+
+    /// Undo and the button to add something, while nothing else is going on.
+    @ToolbarContentBuilder private var insertBar: some ToolbarContent {
+        if isIdle, reading == nil, document.problem == nil {
+            ToolbarItemGroup(placement: .bottomBar) {
+                Button("復原", systemImage: "arrow.uturn.backward") { editor.textView.undoManager?.undo() }
+                    .disabled(!state.canUndo)
+                Button("重做", systemImage: "arrow.uturn.forward") { editor.textView.undoManager?.redo() }
+                    .disabled(!state.canRedo)
+            }
+            flexibleSpace
+            ToolbarItem(placement: .bottomBar) { insertMenu }
+        }
+    }
+
+    @ToolbarContentBuilder private var flexibleSpace: some ToolbarContent {
+        if #available(iOS 26.0, *) {
+            ToolbarSpacer(.flexible, placement: .bottomBar)
+        } else {
+            ToolbarItem(placement: .bottomBar) { Spacer() }
+        }
+    }
+
+    @ViewBuilder private var insertMenu: some View {
+        let menu = Menu {
+            ForEach(Insertion.groups, id: \.self) { group in
+                Section {
+                    ForEach(group, id: \.self) { block in
+                        Button(block.title, systemImage: block.symbol) { append(block) }
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: "plus").fontWeight(.semibold).foregroundStyle(theme.onInk)
+        }
+        .accessibilityLabel("新增")
+        if #available(iOS 26.0, *) {
+            menu.buttonStyle(.glassProminent).tint(theme.ink)
+        } else {
+            menu.buttonStyle(.borderedProminent).buttonBorderShape(.circle).tint(theme.ink)
+        }
+    }
+
+    private func append(_ block: Insertion) {
+        if block == .photo {
+            guard acceptsPhotos() else { return }
+            let end = NSRange(location: editor.text.utf16.count, length: 0)
+            editor.textView.selectedRange = end
+            isPickingPhotos = true
+        } else {
+            editor.insertBlock(block.template, atEnd: true)
+            editor.textView.becomeFirstResponder()
+        }
+    }
+
+    @ViewBuilder private var selectionBar: some View {
+        if state.isSelecting {
+            VStack(spacing: 10) {
+                if showsFormat {
+                    FormatPanel(state: state, showsInline: false) { editor.blocks.format($0) }
+                        .transition(
+                            reduceMotion ? .opacity : .scale(scale: 0.92, anchor: .bottom).combined(with: .opacity))
+                }
+                HStack(spacing: 7) {
+                    ActionTile(title: "樣式", symbol: "textformat", color: .purple, isOn: showsFormat) {
+                        withAnimation(.glide) { showsFormat.toggle() }
+                    }
+                    ActionTile(title: "拷貝", symbol: "doc.on.doc.fill", color: .blue) { editor.blocks.copySelection() }
+                    ActionTile(title: "剪下", symbol: "scissors", color: .orange) { editor.blocks.cutSelection() }
+                    ActionTile(title: "重複", symbol: "plus.square.fill.on.square.fill", color: .green) {
+                        editor.blocks.duplicateSelection()
+                    }
+                    ActionTile(title: "刪除", symbol: "trash.fill", color: .red) { editor.blocks.deleteSelection() }
+                }
+            }
+            .disabled(state.selectedCount == 0)
+            .padding(9)
+            .floating(theme, radius: 24)
+            .padding(.horizontal, 12)
+            .padding(.bottom, 4)
+            .frame(maxWidth: 520)
+            .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+        }
+    }
+
+    @ViewBuilder private var menu: some View {
+        Section {
+            if reading == nil {
+                Button("選取區塊", systemImage: "checkmark.circle") { editor.blocks.beginSelection() }
+            }
+            Button("大綱", systemImage: "list.bullet.indent") { outline = PlinthCore.parse(editor.text) }
+            if reading == nil {
+                Button("在筆記中尋找", systemImage: "magnifyingglass") {
+                    editor.textView.findInteraction?.presentFindNavigator(showingReplace: false)
+                }
+            }
+            ShareLink("分享", item: Vault.url(document.path))
+        }
         if !document.isLocal {
             Section {
-                NoteActions(path: document.path) { isRenaming = true }
+                NoteActions(path: document.path, rename: { isRenaming = true }, move: { isMoving = true })
             }
         }
     }
@@ -127,9 +260,10 @@ struct NoteScreen: View {
     private func toggleReading() {
         if reading == nil {
             editor.textView.resignFirstResponder()
-            reading = readingNote
+            let note = readingNote
+            withAnimation(.easeInOut(duration: 0.22)) { reading = note }
         } else {
-            reading = nil
+            withAnimation(.easeInOut(duration: 0.22)) { reading = nil }
         }
     }
 
@@ -165,7 +299,7 @@ struct NoteScreen: View {
 
     private func insert(_ image: UIImage) {
         do {
-            editor.insertBlock("![](\(try Photo.store(image, for: document.path)))")
+            editor.insertBlock("![](\(try Photo.store(image, for: document.path)))\n\n¦")
         } catch {
             library.notice = .init(text: "無法儲存照片")
         }
@@ -174,42 +308,6 @@ struct NoteScreen: View {
 
 extension ParsedNote: Identifiable {
     var id: Int { headings.hashValue }
-}
-
-/// Text field and buttons of the rename dialogs.
-struct RenameFields: View {
-    @State var name: String
-    let rename: (String) -> Void
-
-    var body: some View {
-        TextField("", text: $name)
-        Button("重新命名") { rename(name) }
-        Button("取消", role: .cancel) {}
-    }
-}
-
-/// Actions that a note has in the list as well as when it is open.
-struct NoteActions: View {
-    let path: String
-    let rename: () -> Void
-    @Environment(Library.self) private var library
-
-    var body: some View {
-        let isPinned = library.pinned.contains(path)
-        Button(isPinned ? "取消釘選" : "釘選", systemImage: isPinned ? "pin.slash" : "pin") {
-            library.togglePin(path)
-        }
-        Button("重新命名", systemImage: "character.cursor.ibeam", action: rename)
-        if !library.folders.isEmpty {
-            Menu("移到", systemImage: "folder") {
-                ForEach([""] + library.folders, id: \.self) { folder in
-                    Button(folder.isEmpty ? "最上層" : folder) { library.move(path, to: folder) }
-                        .disabled(folder == Vault.folder(of: path))
-                }
-            }
-        }
-        Button("刪除", systemImage: "trash", role: .destructive) { library.delete(path) }
-    }
 }
 
 struct OutlineView: View {
@@ -231,15 +329,14 @@ struct OutlineView: View {
                                 .padding(.leading, CGFloat(heading.level - 1) * 16)
                                 .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
                         }
-                        .listRowBackground(Color.clear)
+                        .listRowBackground(theme.popupBg.color)
                         .listRowSeparatorTint(theme.border.color)
                     }
-                    .listStyle(.plain)
                     .scrollContentBackground(.hidden)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(theme.editorBg.color)
+            .background(theme.frameBg.color)
             .navigationTitle("\(note.wordCount.formatted()) 字")
             .navigationBarTitleDisplayMode(.inline)
         }

@@ -107,6 +107,64 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(files, ["一/assets/x.png", "二/三/a.md"])
     }
 
+    func testMovingAFolderKeepsItsNotesAndPictures() async throws {
+        try write("![](a.png) ![](../圖/b.png)", "小說/草稿/a.md")
+        try write("png", "小說/草稿/a.png")
+        try write("png", "小說/圖/b.png")
+        try write("![](小說/草稿/a.png)", "外面.md")
+        try write("", "日記/b.md")
+        await library.refresh()
+        library.folder = "小說/草稿"
+        library.open("小說/草稿/a.md")
+        library.setColor(.red, of: "小說/草稿")
+        library.togglePin("小說/草稿/a.md")
+
+        library.moveFolder("小說/草稿", to: "日記")
+        XCTAssertEqual(read("日記/草稿/a.md"), "![](a.png) ![](../../小說/圖/b.png)")
+        XCTAssertEqual(read("外面.md"), "![](日記/草稿/a.png)")
+        XCTAssertEqual(library.document?.path, "日記/草稿/a.md")
+        XCTAssertEqual(library.folder, "日記/草稿")
+        XCTAssertEqual(library.pinned, ["日記/草稿/a.md"])
+        XCTAssertEqual(library.color(of: "日記/草稿"), .red)
+        XCTAssertEqual(library.routes.count, 3)
+
+        // Neither into itself nor over another folder.
+        library.moveFolder("日記", to: "日記/草稿")
+        XCTAssertEqual(read("日記/b.md"), "")
+        library.renameFolder("日記", to: "小說")
+        XCTAssertEqual(library.folder, "小說 2/草稿")
+        XCTAssertEqual(read("外面.md"), "![](小說%202/草稿/a.png)")
+        library.togglePin("小說 2/草稿/a.md")
+        library.close()
+    }
+
+    func testADeletedFolderComesBackWithEverythingInIt() async throws {
+        try write("1", "小說/a.md")
+        try write("2", "小說/深/b.md")
+        try write("3", "c.md")
+        await library.refresh()
+        library.folder = "小說/深"
+        library.delete(notes: ["小說/a.md", "c.md"], folders: ["小說", "小說/深"])
+        XCTAssertEqual(files, [])
+        XCTAssertNil(library.folder)
+        XCTAssertEqual(Set(Trash.items().map(\.name)), ["小說", "c"])
+        library.notice?.undo?()
+        XCTAssertEqual(files, ["c.md", "小說/a.md", "小說/深/b.md"])
+        XCTAssertEqual(Trash.items(), [])
+    }
+
+    func testCardsShowHowANoteBegins() async throws {
+        let text = "# 題\n\n字\n\n- 一\n  - 二\n- [x] 三\n\n![](a.png)\n\n> 引\n"
+        try write(text, "夾/題.md")
+        try write("png", "夾/a.png")
+        await library.refresh()
+        let lines = try XCTUnwrap(library.notes.first).lines
+        XCTAssertEqual(lines.map(\.text), ["字", "一", "二", "三", "", "引"])
+        XCTAssertEqual(
+            lines.map(\.kind), [.text, .bullet, .bullet, .task(true), .picture("夾/a.png"), .quote])
+        XCTAssertEqual(lines.map(\.depth), [0, 0, 1, 0, 0, 0])
+    }
+
     func testRenamingNeverReplacesAnotherNote() throws {
         try write("1", "a.md")
         try write("2", "b.md")

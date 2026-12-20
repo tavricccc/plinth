@@ -4,6 +4,8 @@ import UIKit
 @MainActor
 @Observable
 final class NoteDocument {
+    /// Stays the same when the file is renamed or moved.
+    let id = UUID()
     private(set) var path: String
     /// Set when the file cannot be read or written; shown instead of failing silently.
     private(set) var problem: String?
