@@ -2226,6 +2226,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "plinth-mobile-ffi"
+version = "0.0.0"
+dependencies = [
+ "plinth-config",
+ "plinth-core",
+ "plinth-markdown",
+ "plinth-theme",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "plinth-preview"
 version = "0.0.0"
 dependencies = [

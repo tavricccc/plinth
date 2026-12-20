@@ -1,0 +1,57 @@
+#ifndef PLINTH_MOBILE_H
+#define PLINTH_MOBILE_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+/* Keep in step with crates/plinth-mobile-ffi/src/bridge.rs. */
+
+/** Bytes borrowed for the duration of a call; a null `ptr` means "absent". */
+typedef struct PlinthBytes {
+    const uint8_t *_Nullable ptr;
+    size_t len;
+} PlinthBytes;
+
+/** Bytes owned by Rust; release with plinth_buffer_free(). `ptr` is null when there is no result. */
+typedef struct PlinthBuffer {
+    uint8_t *_Nullable ptr;
+    size_t len;
+} PlinthBuffer;
+
+typedef struct PlinthHttpReply PlinthHttpReply;
+
+/** Performs one HTTP request and calls plinth_http_respond() before returning. */
+typedef void (*PlinthHttpFn)(void *_Nullable context,
+                             PlinthBytes method,
+                             PlinthBytes key,
+                             PlinthBytes if_match,
+                             PlinthBytes body,
+                             PlinthHttpReply *_Nonnull reply);
+
+uint32_t plinth_abi_version(void);
+void plinth_buffer_free(PlinthBuffer buffer);
+
+/** Five uint32_t per span: kind, start, end, a, b (UTF-16 offsets; kinds in src/spans.rs). */
+PlinthBuffer plinth_spans(PlinthBytes text);
+/** JSON: title, wordCount, frontmatter, headings, blocks. */
+PlinthBuffer plinth_parse(PlinthBytes text);
+/** JSON edit, or no result when the text view's default applies. */
+PlinthBuffer plinth_edit(PlinthBytes text, size_t start, size_t end, PlinthBytes command);
+PlinthBuffer plinth_link_at(PlinthBytes text, size_t at);
+PlinthBuffer plinth_themes(void);
+/** Merged text, or no result when both sides changed the same lines. */
+PlinthBuffer plinth_merge(PlinthBytes base, PlinthBytes ours, PlinthBytes theirs);
+
+/** Blocks until one sync has finished; JSON: localChanged, conflicts, error, message. */
+PlinthBuffer plinth_sync(PlinthBytes root,
+                         PlinthBytes state_dir,
+                         PlinthBytes identity,
+                         PlinthHttpFn _Nonnull http,
+                         void *_Nullable context);
+/** `status` 0 means the server was not reached; `body` is then the reason. */
+void plinth_http_respond(PlinthHttpReply *_Nonnull reply,
+                         uint16_t status,
+                         PlinthBytes etag,
+                         PlinthBytes body);
+
+#endif

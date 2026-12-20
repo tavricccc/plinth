@@ -1,0 +1,339 @@
+//! C ABI boundary; every `unsafe` operation of this crate is in this module.
+
+#![allow(unsafe_code)]
+
+use std::ffi::c_void;
+use std::path::Path;
+
+use serde::Serialize;
+
+use crate::sync::{Reply, Request};
+use crate::{edit, markdown, spans, sync, theme};
+
+/// Version of the interface in `plinth_mobile.h`.
+pub const ABI_VERSION: u32 = 2;
+
+/// Bytes borrowed for the duration of a call. A null `ptr` means "absent".
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct PlinthBytes {
+    /// First byte, or null.
+    pub ptr: *const u8,
+    /// Number of bytes.
+    pub len: usize,
+}
+
+impl PlinthBytes {
+    fn new(bytes: &[u8]) -> Self {
+        Self {
+            ptr: bytes.as_ptr(),
+            len: bytes.len(),
+        }
+    }
+
+    const ABSENT: Self = Self {
+        ptr: std::ptr::null(),
+        len: 0,
+    };
+
+    /// # Safety
+    ///
+    /// `ptr` is null or valid for `len` readable bytes for as long as `'a`.
+    unsafe fn slice<'a>(self) -> Option<&'a [u8]> {
+        // SAFETY: guaranteed by the caller.
+        (!self.ptr.is_null()).then(|| unsafe { std::slice::from_raw_parts(self.ptr, self.len) })
+    }
+
+    /// # Safety
+    ///
+    /// See [`PlinthBytes::slice`].
+    unsafe fn text<'a>(self) -> std::borrow::Cow<'a, str> {
+        // SAFETY: guaranteed by the caller.
+        String::from_utf8_lossy(unsafe { self.slice() }.unwrap_or_default())
+    }
+}
+
+/// Bytes owned by Rust, released with [`plinth_buffer_free`]. `ptr` is null when there is no
+/// result.
+#[repr(C)]
+pub struct PlinthBuffer {
+    /// First byte, or null.
+    pub ptr: *mut u8,
+    /// Number of bytes.
+    pub len: usize,
+}
+
+impl PlinthBuffer {
+    fn new(bytes: Vec<u8>) -> Self {
+        let len = bytes.len();
+        Self {
+            ptr: Box::into_raw(bytes.into_boxed_slice()).cast(),
+            len,
+        }
+    }
+
+    fn none() -> Self {
+        Self {
+            ptr: std::ptr::null_mut(),
+            len: 0,
+        }
+    }
+
+    fn json(value: &impl Serialize) -> Self {
+        serde_json::to_vec(value).map_or_else(|_| Self::none(), Self::new)
+    }
+}
+
+/// Receives the response to one HTTP request; see [`plinth_http_respond`].
+pub struct PlinthHttpReply(Reply);
+
+/// Performs one HTTP request and calls [`plinth_http_respond`] before returning.
+pub type PlinthHttpFn = extern "C" fn(
+    context: *mut c_void,
+    method: PlinthBytes,
+    key: PlinthBytes,
+    if_match: PlinthBytes,
+    body: PlinthBytes,
+    reply: *mut PlinthHttpReply,
+);
+
+/// Returns [`ABI_VERSION`].
+#[unsafe(no_mangle)]
+pub extern "C" fn plinth_abi_version() -> u32 {
+    ABI_VERSION
+}
+
+/// Editor styling of `text`: five native-endian `u32` per span (`kind`, `start`, `end`, `a`, `b`).
+///
+/// # Safety
+///
+/// `text` is valid for the duration of the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plinth_spans(text: PlinthBytes) -> PlinthBuffer {
+    // SAFETY: guaranteed by the caller.
+    let text = unsafe { text.text() };
+    let bytes = spans::spans(&text)
+        .into_iter()
+        .flat_map(|s| [s.kind as usize, s.start, s.end, s.a, s.b])
+        .flat_map(|v| (v as u32).to_ne_bytes())
+        .collect();
+    PlinthBuffer::new(bytes)
+}
+
+/// Title, outline, word count and reading blocks of `text` as JSON.
+///
+/// # Safety
+///
+/// `text` is valid for the duration of the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plinth_parse(text: PlinthBytes) -> PlinthBuffer {
+    // SAFETY: guaranteed by the caller.
+    let text = unsafe { text.text() };
+    PlinthBuffer::json(&markdown::parse_for_mobile(&text))
+}
+
+/// Plans an editing command as JSON; no result when the default behaviour applies.
+///
+/// # Safety
+///
+/// `text` and `command` are valid for the duration of the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plinth_edit(
+    text: PlinthBytes,
+    start: usize,
+    end: usize,
+    command: PlinthBytes,
+) -> PlinthBuffer {
+    // SAFETY: guaranteed by the caller.
+    let (text, command) = unsafe { (text.text(), command.text()) };
+    edit::edit(&text, start, end, &command)
+        .map_or_else(PlinthBuffer::none, |edit| PlinthBuffer::json(&edit))
+}
+
+/// Destination of the link at UTF-16 offset `at`; no result when there is none.
+///
+/// # Safety
+///
+/// `text` is valid for the duration of the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plinth_link_at(text: PlinthBytes, at: usize) -> PlinthBuffer {
+    // SAFETY: guaranteed by the caller.
+    let text = unsafe { text.text() };
+    edit::link_at(&text, at).map_or_else(PlinthBuffer::none, |url| {
+        PlinthBuffer::new(url.into_bytes())
+    })
+}
+
+/// Built-in themes as JSON.
+#[unsafe(no_mangle)]
+pub extern "C" fn plinth_themes() -> PlinthBuffer {
+    PlinthBuffer::json(&theme::mobile_themes())
+}
+
+/// Three-way merge; no result when both sides changed the same lines.
+///
+/// # Safety
+///
+/// All three texts are valid for the duration of the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plinth_merge(
+    base: PlinthBytes,
+    ours: PlinthBytes,
+    theirs: PlinthBytes,
+) -> PlinthBuffer {
+    // SAFETY: guaranteed by the caller.
+    let (base, ours, theirs) = unsafe { (base.text(), ours.text(), theirs.text()) };
+    sync::merge(&base, &ours, &theirs).map_or_else(PlinthBuffer::none, |text| {
+        PlinthBuffer::new(text.into_bytes())
+    })
+}
+
+/// Runs one sync of the folder `root`, blocking until it finishes. Returns an outcome as JSON.
+///
+/// # Safety
+///
+/// The paths and `identity` are valid for the duration of the call, and `http` may be called with
+/// `context` on the calling thread until this function returns.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plinth_sync(
+    root: PlinthBytes,
+    state_dir: PlinthBytes,
+    identity: PlinthBytes,
+    http: PlinthHttpFn,
+    context: *mut c_void,
+) -> PlinthBuffer {
+    // SAFETY: guaranteed by the caller.
+    let (root, state_dir, identity) = unsafe { (root.text(), state_dir.text(), identity.text()) };
+    let send = |request: Request<'_>| {
+        let mut reply = PlinthHttpReply(Reply::default());
+        http(
+            context,
+            PlinthBytes::new(request.method.as_bytes()),
+            PlinthBytes::new(request.key.as_bytes()),
+            request.if_match.map_or(PlinthBytes::ABSENT, |etag| {
+                PlinthBytes::new(etag.as_bytes())
+            }),
+            PlinthBytes::new(request.body),
+            &raw mut reply,
+        );
+        reply.0
+    };
+    PlinthBuffer::json(&sync::sync(
+        Path::new(&*root),
+        Path::new(&*state_dir),
+        &identity,
+        send,
+    ))
+}
+
+/// Stores the response of a request. `status` 0 means the server was not reached.
+///
+/// # Safety
+///
+/// `reply` is the pointer passed to the running [`PlinthHttpFn`]; `etag` and `body` are valid for
+/// the duration of the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plinth_http_respond(
+    reply: *mut PlinthHttpReply,
+    status: u16,
+    etag: PlinthBytes,
+    body: PlinthBytes,
+) {
+    // SAFETY: guaranteed by the caller.
+    let (reply, etag, body) = unsafe { (&mut *reply, etag.slice(), body.slice()) };
+    reply.0 = Reply {
+        status,
+        etag: etag.map(|bytes| {
+            let text = String::from_utf8_lossy(bytes);
+            text.trim_start_matches("W/").trim_matches('"').to_owned()
+        }),
+        body: body.unwrap_or_default().to_vec(),
+    };
+}
+
+/// Releases a buffer returned by this library.
+///
+/// # Safety
+///
+/// `buffer` was returned by this library and has not been released yet.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plinth_buffer_free(buffer: PlinthBuffer) {
+    if !buffer.ptr.is_null() {
+        let slice = std::ptr::slice_from_raw_parts_mut(buffer.ptr, buffer.len);
+        // SAFETY: `ptr` and `len` come from `Box::into_raw` in `PlinthBuffer::new`.
+        drop(unsafe { Box::from_raw(slice) });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bytes(text: &str) -> PlinthBytes {
+        PlinthBytes::new(text.as_bytes())
+    }
+
+    fn take(buffer: PlinthBuffer) -> Option<Vec<u8>> {
+        let view = PlinthBytes {
+            ptr: buffer.ptr,
+            len: buffer.len,
+        };
+        // SAFETY: `buffer` was just returned by the library and is released once.
+        unsafe {
+            let copy = view.slice().map(<[u8]>::to_vec);
+            plinth_buffer_free(buffer);
+            copy
+        }
+    }
+
+    #[test]
+    fn results_cross_the_boundary() {
+        // SAFETY: all inputs are string literals.
+        unsafe {
+            let spans = take(plinth_spans(bytes("# 貓"))).unwrap();
+            assert_eq!(spans.len() % 20, 0);
+            assert_eq!(spans[..4], (spans::Kind::Heading as u32).to_ne_bytes());
+            assert_eq!(take(plinth_spans(PlinthBytes::ABSENT)), Some(Vec::new()));
+            assert!(take(plinth_edit(bytes("a"), 1, 1, bytes("nothing"))).is_none());
+            assert!(take(plinth_edit(bytes("a"), 1, 1, bytes("bold"))).is_some());
+            assert!(take(plinth_merge(bytes("a"), bytes("b"), bytes("c"))).is_none());
+        }
+    }
+
+    #[test]
+    fn sync_calls_back_for_every_request() {
+        extern "C" fn refuse(
+            context: *mut c_void,
+            _: PlinthBytes,
+            key: PlinthBytes,
+            _: PlinthBytes,
+            _: PlinthBytes,
+            reply: *mut PlinthHttpReply,
+        ) {
+            // SAFETY: `context` points to the counter below; `reply` comes from `plinth_sync`.
+            unsafe {
+                *context.cast::<u32>() += 1;
+                assert_eq!(key.text(), "manifest.json");
+                plinth_http_respond(reply, 401, PlinthBytes::ABSENT, PlinthBytes::ABSENT);
+            }
+        }
+        let dir = std::env::temp_dir();
+        let root = dir.join(format!("plinth-ffi-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let root = root.to_string_lossy();
+        let mut calls = 0u32;
+        // SAFETY: the inputs and the counter outlive the call.
+        let outcome = unsafe {
+            take(plinth_sync(
+                bytes(&root),
+                bytes(&root),
+                bytes("x"),
+                refuse,
+                (&raw mut calls).cast(),
+            ))
+        };
+        let outcome = String::from_utf8(outcome.unwrap()).unwrap();
+        assert!(outcome.contains("\"unauthorized\""), "{outcome}");
+        assert_eq!(calls, 1);
+    }
+}
