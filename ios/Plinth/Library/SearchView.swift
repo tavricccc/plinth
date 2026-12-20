@@ -6,7 +6,7 @@ struct SearchView: View {
     @Environment(\.theme) private var theme
     @State private var query = ""
     @State private var results: [Note]?
-    @FocusState private var isWriting: Bool
+    @State private var width: CGFloat = 0
 
     private var folder: String? { library.tab == .home ? library.folder : nil }
 
@@ -32,29 +32,24 @@ struct SearchView: View {
         }
         .task(id: query) { await search() }
         .onChange(of: library.notes) { Task { await search() } }
-        .onAppear { if query.isEmpty { isWriting = true } }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
 
     private var field: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundStyle(theme.textMuted.color)
-            TextField("搜尋", text: $query)
-                .focused($isWriting)
-                .submitLabel(.search)
-                .tint(theme.accent.fill.color)
-                .foregroundStyle(theme.text.color)
+            SearchField(text: $query, theme: theme)
             if !query.isEmpty {
-                Button { query = ""; isWriting = true } label: {
+                Button { query = "" } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(theme.textDim.color)
                         .contentShape(.rect.inset(by: -12))
                 }
                 .accessibilityLabel("清除")
             }
         }
-        .font(.body)
         .padding(.horizontal, 14)
-        .frame(height: 40)
-        .frame(minWidth: 200, maxWidth: .infinity)
+        // All of the bar that the back button leaves.
+        .frame(width: max(160, width - 92), height: 40)
         .background(theme.ink.opacity(theme.dark ? 0.12 : 0.06), in: .capsule)
     }
 
@@ -64,5 +59,58 @@ struct SearchView: View {
         let found = await library.search(words)
         guard !Task.isCancelled else { return }
         results = found.filter { note in folder.map { Vault.contains($0, note.id) } ?? true }
+    }
+}
+
+/// Can be written in as soon as it is on screen; the focus of SwiftUI does not reach into the bar.
+private struct SearchField: UIViewRepresentable {
+    @Binding var text: String
+    let theme: Theme
+
+    final class Field: UITextField {
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            // Back from a note that was found, the results matter more.
+            if window != nil, text?.isEmpty != false { becomeFirstResponder() }
+        }
+    }
+
+    final class Coordinator: NSObject, UITextFieldDelegate {
+        var text: Binding<String>
+
+        init(text: Binding<String>) { self.text = text }
+
+        @objc func changed(_ field: UITextField) { text.wrappedValue = field.text ?? "" }
+
+        func textFieldShouldReturn(_ field: UITextField) -> Bool {
+            field.resignFirstResponder()
+            return true
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
+
+    func makeUIView(context: Context) -> Field {
+        let field = Field()
+        field.placeholder = "搜尋"
+        field.accessibilityLabel = "搜尋"
+        field.returnKeyType = .search
+        field.font = .preferredFont(forTextStyle: .body)
+        field.adjustsFontForContentSizeCategory = true
+        field.delegate = context.coordinator
+        field.addTarget(context.coordinator, action: #selector(Coordinator.changed), for: .editingChanged)
+        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return field
+    }
+
+    func updateUIView(_ field: Field, context: Context) {
+        context.coordinator.text = $text
+        field.textColor = theme.text.ui
+        field.tintColor = theme.accent.fill
+        guard field.text != text, field.markedTextRange == nil else { return }
+        field.text = text
+        // Only the button that clears it changes it from outside.
+        if text.isEmpty { field.becomeFirstResponder() }
     }
 }

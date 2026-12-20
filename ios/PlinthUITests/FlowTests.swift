@@ -111,6 +111,10 @@ final class FlowTests: XCTestCase {
         app.buttons["搜尋"].tap()
         let search = app.textFields["搜尋"]
         XCTAssertTrue(search.waitForExistence(timeout: 5))
+        // It is ready to be typed in without another tap.
+        let isReady = app.keyboards.firstMatch.waitForExistence(timeout: 5)
+        capture("13-search-empty")
+        XCTAssertTrue(isReady)
         search.typeText("黑貓")
         settle()
         capture("13-search")
@@ -124,6 +128,22 @@ final class FlowTests: XCTestCase {
         settle()
         capture("20-folder-dark")
         back()
+        app.buttons["日曆"].tap()
+        XCTAssertTrue(app.buttons["寫今天的日記"].waitForExistence(timeout: 5))
+        settle()
+        capture("20-calendar-dark")
+        app.buttons["待辦"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["交英文作業"].waitForExistence(timeout: 5))
+        settle()
+        capture("20-tasks-dark")
+        app.buttons["新增"].firstMatch.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        settle()
+        capture("20-panel-dark")
+        at(0.2).tap()
+        settle()
+        app.buttons["主頁"].firstMatch.tap()
+        settle()
         openNote("格式總覽")
         app.textViews["editor"].coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.17)).tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
@@ -277,6 +297,8 @@ final class FlowTests: XCTestCase {
         app.buttons["移到"].tap()
         settle()
         capture("82-note-picker")
+        app.swipeUp()
+        settle()
         app.buttons["讀書計畫"].firstMatch.tap()
         settle()
         back()
@@ -465,6 +487,17 @@ final class FlowTests: XCTestCase {
         settle()
         XCTAssertEqual(editor.value as? String, "# Trip\n\nhttps://example.com/\n\n- one\n  - two")
         capture("131-indented")
+
+        // While writing, swiping an item does the same, in both directions.
+        let item = editor.coordinate(withNormalizedOffset: .zero).withOffset(
+            CGVector(dx: 150, dy: 318 - editor.frame.minY))
+        item.press(forDuration: 0.05, thenDragTo: item.withOffset(CGVector(dx: -90, dy: 0)))
+        settle()
+        XCTAssertEqual(editor.value as? String, "# Trip\n\nhttps://example.com/\n\n- one\n- two")
+        item.press(forDuration: 0.05, thenDragTo: item.withOffset(CGVector(dx: 90, dy: 0)))
+        settle()
+        XCTAssertEqual(editor.value as? String, "# Trip\n\nhttps://example.com/\n\n- one\n  - two")
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
     }
 
     func testPictureMenu() {
@@ -472,10 +505,14 @@ final class FlowTests: XCTestCase {
         openNote("格式總覽")
         // A tap shows it on the whole screen, its menu is there while writing.
         app.buttons["圖片"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["圖片"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.otherElements["QLPreviewControllerView"].waitForExistence(timeout: 10))
         settle()
         capture("59-picture")
-        app.buttons["完成"].firstMatch.tap()
+        // The buttons go away by themselves, a tap brings them back.
+        let close = app.buttons["關閉"].firstMatch
+        if !close.isHittable { at(0.5).tap() }
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        close.tap()
         XCTAssertTrue(app.buttons["圖片"].waitForExistence(timeout: 5))
         settle()
         app.textViews["editor"].coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.7)).tap()
@@ -488,6 +525,8 @@ final class FlowTests: XCTestCase {
         remove.tap()
         settle()
         XCTAssertFalse(app.buttons["圖片"].exists)
+        app.buttons["完成"].firstMatch.tap()
+        settle()
         // Pulling down scrolls, it does not close the note.
         at(0.3).press(forDuration: 0, thenDragTo: at(0.8))
         settle()
