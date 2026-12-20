@@ -773,7 +773,7 @@ fn renumber_ordered_lists(body: &mut String, targets: &[usize], mut caret: usize
     struct OrdRun {
         indent: usize,
         delim: char,
-        lines: Vec<(Range<usize>, usize, usize)>, // (full line text range, digit_start_rel, digit_end_rel)
+        lines: Vec<(usize, Range<usize>, usize, usize)>, // (line_idx, full line text range, digit_start_rel, digit_end_rel)
     }
 
     let mut runs: Vec<OrdRun> = Vec::new();
@@ -785,7 +785,7 @@ fn renumber_ordered_lists(body: &mut String, targets: &[usize], mut caret: usize
         runs.append(active);
     };
 
-    for (lr, txt) in &line_ranges {
+    for (line_idx, (lr, txt)) in line_ranges.iter().enumerate() {
         if let Some((fch, flen)) = fence {
             let trimmed = txt.trim();
             if trimmed.starts_with(fch)
@@ -823,7 +823,7 @@ fn renumber_ordered_lists(body: &mut String, targets: &[usize], mut caret: usize
                         .last_mut()
                         .filter(|r| r.indent == indent && r.delim == delim)
                     {
-                        top.lines.push((lr.clone(), ws, ws + digits));
+                        top.lines.push((line_idx, lr.clone(), ws, ws + digits));
                     } else {
                         if active.last().is_some_and(|r| r.indent == indent)
                             && let Some(done) = active.pop()
@@ -833,7 +833,7 @@ fn renumber_ordered_lists(body: &mut String, targets: &[usize], mut caret: usize
                         active.push(OrdRun {
                             indent,
                             delim,
-                            lines: vec![(lr.clone(), ws, ws + digits)],
+                            lines: vec![(line_idx, lr.clone(), ws, ws + digits)],
                         });
                     }
                 }
@@ -864,26 +864,63 @@ fn renumber_ordered_lists(body: &mut String, targets: &[usize], mut caret: usize
     flush_all(&mut active, &mut runs);
 
     let mut edits: Vec<(Range<usize>, String)> = Vec::new();
+    let mut indent_deltas: std::collections::BTreeMap<usize, isize> =
+        std::collections::BTreeMap::new();
     for run in runs {
-        let min_s = run.lines.first().map_or(0, |l| l.0.start);
-        let max_e = run.lines.last().map_or(0, |l| l.0.end);
+        let min_s = run.lines.first().map_or(0, |l| l.1.start);
+        let max_e = run.lines.last().map_or(0, |l| l.1.end);
         let touches = targets
             .iter()
             .any(|&t| t >= min_s.saturating_sub(2) && t <= max_e + 2);
         if !touches {
             continue;
         }
-        for (idx, (lr, d_start, d_end)) in run.lines.into_iter().enumerate() {
+        let run_indent = run.indent;
+        for (idx, (line_idx, lr, d_start, d_end)) in run.lines.into_iter().enumerate() {
             let expected = (idx + 1).to_string();
+            let old_len = d_end - d_start;
             let span = (lr.start + d_start)..(lr.start + d_end);
             if body[span.clone()] != expected {
+                let delta = expected.len() as isize - old_len as isize;
                 edits.push((span, expected));
+                if delta != 0 {
+                    for (child_offset, (_, child_txt)) in
+                        line_ranges[line_idx + 1..].iter().enumerate()
+                    {
+                        if child_txt.trim().is_empty() {
+                            continue;
+                        }
+                        let child_ws =
+                            child_txt.len() - child_txt.trim_start_matches([' ', '\t']).len();
+                        let child_indent = indent_cols(&child_txt[..child_ws]);
+                        if child_indent <= run_indent {
+                            break;
+                        }
+                        *indent_deltas
+                            .entry(line_idx + 1 + child_offset)
+                            .or_insert(0) += delta;
+                    }
+                }
             }
         }
     }
+    for (child_idx, delta) in indent_deltas {
+        let (child_lr, child_txt) = &line_ranges[child_idx];
+        if delta > 0 {
+            edits.push((child_lr.start..child_lr.start, " ".repeat(delta as usize)));
+        } else if delta < 0 {
+            let remove = (-delta) as usize;
+            let leading_spaces = child_txt.bytes().take_while(|&b| b == b' ').count();
+            let trim = remove.min(leading_spaces);
+            if trim > 0 {
+                edits.push((child_lr.start..child_lr.start + trim, String::new()));
+            }
+        }
+    }
+    edits.sort_by_key(|(span, _)| (span.start, span.end));
     for (span, rep) in edits.into_iter().rev() {
         if span.end <= caret {
-            caret = caret + rep.len() - span.len();
+            caret = caret.saturating_add_signed(rep.len() as isize - span.len() as isize);
         }
         body.replace_range(span, &rep);
     }
@@ -993,5 +1030,42 @@ mod tests {
         .unwrap();
         let next = apply_plan(doc, r, &rep);
         assert_eq!(next, "Third\r\n");
+    }
+
+    #[test]
+    fn renumbering_9_to_10_preserves_nested_items_and_tasks() {
+        let mut doc = String::new();
+        for i in 1..=8 {
+            doc.push_str(&format!("{i}. item {i}\n"));
+        }
+        doc.push_str("9. parent\n   - nested bullet\n   - [ ] nested task\n");
+        doc.push_str("10. tail\n");
+        // Simulate inserting an item before 9 so `9. parent` renumbers to `10. parent`.
+        let mut inserted = String::new();
+        for i in 1..=8 {
+            inserted.push_str(&format!("{i}. item {i}\n"));
+        }
+        inserted.push_str("9. inserted\n");
+        let target = inserted.len();
+        inserted.push_str("9. parent\n   - nested bullet\n   - [ ] nested task\n10. tail\n");
+        let _ = renumber_ordered_lists(&mut inserted, &[target], target);
+        assert!(
+            inserted.contains("10. parent\n    - nested bullet\n    - [ ] nested task\n"),
+            "nested items should shift from 3 to 4 spaces:\n{inserted}"
+        );
+        // Verify CommonMark still parses both nested items inside item 10.
+        let parsed = parse(&inserted);
+        let Block::List(Some(1), items) = &parsed.blocks[0] else {
+            panic!("expected ordered list");
+        };
+        assert_eq!(items.len(), 11);
+        assert!(
+            items[9]
+                .blocks
+                .iter()
+                .any(|b| matches!(b, Block::List(None, sub) if sub.len() == 2 && sub[1].task == Some(false))),
+            "item 10 should retain its nested bullet and task: {:?}",
+            items[9].blocks
+        );
     }
 }

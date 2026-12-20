@@ -163,3 +163,29 @@ fn sorting_keeps_the_caret_on_a_utf8_boundary() {
         "| name |\n| --- |\n| a^中 |\n| aaa |"
     );
 }
+
+#[test]
+fn empty_table_cells_place_edits_in_the_exact_column() {
+    for table in [
+        "| A | B | C |\n| --- | --- | --- |\n|   |   |   |",
+        "| A | B | C |\n| --- | --- | --- |\n| | | |",
+        "| A | B | C |\n| --- | --- | --- |\n||||",
+        "| A | B | C |\n| --- | --- | --- |\n| a || c |",
+        "| A | B | C |\n| --- | --- | --- |\n| a | | c |",
+        "| A | B | C |\n| --- | --- | --- |\n| \u{3000} | \u{3000} | \u{3000} |",
+    ] {
+        for col in 0..3 {
+            let caret = cell_caret(table, 1, col).unwrap();
+            assert_eq!(cell_at(table, caret), Some((1, col)), "{table} col={col}");
+            let mut edited = table.to_owned();
+            edited.insert_str(caret, "VAL");
+            let row_line = edited.lines().nth(2).unwrap();
+            let parsed_cells = cells(row_line);
+            assert_eq!(parsed_cells.len(), 3, "{edited}");
+            assert!(
+                row_line[parsed_cells[col].content.clone()].contains("VAL"),
+                "VAL should land in col {col} of {row_line:?}"
+            );
+        }
+    }
+}

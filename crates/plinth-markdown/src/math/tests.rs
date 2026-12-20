@@ -94,3 +94,38 @@ fn tex_macros_expand_safely_and_respect_word_boundaries() {
     set_macros(BTreeMap::new());
     assert_eq!(parse("\\RR"), Node::Error("\\RR".into()));
 }
+
+#[test]
+fn latex_delimiter_preservation_and_active_inline_math() {
+    assert_eq!(replace_math_body("$x^2$", "y^3").as_deref(), Some("$y^3$"));
+    assert_eq!(
+        replace_math_body("$$x^2$$", "y^3").as_deref(),
+        Some("$$y^3$$")
+    );
+    assert_eq!(
+        replace_math_body("$$\nx^2\n$$", "y^3").as_deref(),
+        Some("$$\ny^3\n$$")
+    );
+    assert_eq!(
+        replace_math_body("\\(x^2\\)", "y^3").as_deref(),
+        Some("\\(y^3\\)")
+    );
+    assert_eq!(
+        replace_math_body("\\[x^2\\]", "y^3").as_deref(),
+        Some("\\[y^3\\]")
+    );
+    assert_eq!(
+        replace_math_body("\\[\nx^2\n\\]", "y^3").as_deref(),
+        Some("\\[\ny^3\n\\]")
+    );
+
+    let line = "a $x$ b \\(y\\) c $$z$$ d \\[w\\]";
+    let (_, tex1) = active_inline_math(line, line.find('x').unwrap()).unwrap();
+    assert_eq!(tex1, "x");
+    let (_, tex2) = active_inline_math(line, line.find('y').unwrap()).unwrap();
+    assert_eq!(tex2, "y");
+    let (_, tex3) = active_inline_math(line, line.find('z').unwrap()).unwrap();
+    assert_eq!(tex3, "z");
+    let (_, tex4) = active_inline_math(line, line.find('w').unwrap()).unwrap();
+    assert_eq!(tex4, "w");
+}

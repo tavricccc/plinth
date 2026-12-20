@@ -30,8 +30,8 @@ const fn entry(
     }
 }
 
-/// 可选的浅色主题，第一个是默认的：晴昼、宣纸、晨雾、宣松、若竹、素麻。
-pub static LIGHT_THEMES: [ThemeEntry; 6] = [
+/// 可选的浅色主题，第一个是默认的：晴昼、宣纸、晨雾、宣松、若竹、素麻、罗盘、铅字、晴云。
+pub static LIGHT_THEMES: [ThemeEntry; 9] = [
     entry("plinth-day", "plinth.day", "Plinth Day", &PLINTH_DAY),
     entry(
         "plinth-paper",
@@ -48,10 +48,23 @@ pub static LIGHT_THEMES: [ThemeEntry; 6] = [
         "Plinth Linen",
         &PLINTH_LINEN,
     ),
+    entry(
+        "plinth-compass",
+        "plinth.compass",
+        "Plinth Compass",
+        &PLINTH_COMPASS,
+    ),
+    entry("plinth-type", "plinth.type", "Plinth Type", &PLINTH_TYPE),
+    entry(
+        "plinth-cloud",
+        "plinth.cloud",
+        "Plinth Cloud",
+        &PLINTH_CLOUD,
+    ),
 ];
 
-/// 可选的深色主题，第一个是默认的：夜航、远山、墨砚、深海、苔夜、暮紫。
-pub static DARK_THEMES: [ThemeEntry; 6] = [
+/// 可选的深色主题，第一个是默认的：夜航、远山、墨砚、深海、苔夜、暮紫、书房。
+pub static DARK_THEMES: [ThemeEntry; 7] = [
     entry(
         "plinth-night",
         "plinth.night",
@@ -73,6 +86,12 @@ pub static DARK_THEMES: [ThemeEntry; 6] = [
     ),
     entry("plinth-moss", "plinth.moss", "Plinth Moss", &PLINTH_MOSS),
     entry("plinth-dusk", "plinth.dusk", "Plinth Dusk", &PLINTH_DUSK),
+    entry(
+        "plinth-study",
+        "plinth.study",
+        "Plinth Study",
+        &PLINTH_STUDY,
+    ),
 ];
 
 /// 深色（`dark`）或浅色主题的列表。
@@ -97,10 +116,14 @@ pub fn theme_index(dark: bool, id: Option<&str>) -> usize {
         (false, "han") => 3,
         (false, "sage") => 4,
         (false, "linen") => 5,
+        (false, "compass") => 6,
+        (false, "type") => 7,
+        (false, "cloud") => 8,
         (true, "dusk") => 5,
         (true, "ink" | "ember" | "plinth.ember") => 2,
         (true, "abyss") => 3,
         (true, "moss") => 4,
+        (true, "study") => 6,
         _ => 0,
     }
 }

@@ -223,6 +223,15 @@ fn elements<'a>(
                 .map(|[open, close]| open.start..close.end),
         );
     }
+    if eff.super_sub {
+        for delim in *b"^~" {
+            elements.extend(
+                super::mark::super_sub_pairs(plain, delim, inside)
+                    .into_iter()
+                    .map(|[open, close]| open.start..close.end),
+            );
+        }
+    }
     if eff.comments {
         elements.extend(super::comment::pairs(plain, inside));
     }

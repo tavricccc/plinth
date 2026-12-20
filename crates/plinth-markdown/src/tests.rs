@@ -262,3 +262,43 @@ fn deep_containers_are_flattened() {
     }
     assert_eq!(paragraph(&blocks[0]).text, "deep");
 }
+
+#[test]
+fn superscript_and_subscript_coexist_with_strike_math_and_code() {
+    let doc = parse("x^2^ + H~2~O and ~~old~~ with $a^2$ and `H~2~O`");
+    let inline = paragraph(&doc.blocks[0]);
+    let runs: Vec<(&str, u16)> = inline
+        .runs()
+        .map(|(r, s)| (&inline.text[r], s.flags))
+        .collect();
+    assert!(
+        runs.iter().any(|&(t, f)| t == "2" && f & Style::SUP != 0),
+        "runs: {runs:?}"
+    );
+    assert!(runs.iter().any(|&(t, f)| t == "2" && f & Style::SUB != 0));
+    assert!(
+        runs.iter()
+            .any(|&(t, f)| t == "old" && f & Style::STRIKE != 0 && f & Style::SUB == 0)
+    );
+    assert!(
+        runs.iter()
+            .any(|&(t, f)| t == "a^2" && f & Style::MATH != 0 && f & Style::SUP == 0)
+    );
+    assert!(
+        runs.iter()
+            .any(|&(t, f)| t == "H~2~O" && f & Style::CODE != 0 && f & Style::SUB == 0)
+    );
+
+    let (plain, html) = clipboard::formatted("x^2^ H~2~O");
+    assert_eq!(plain, "x2 H2O");
+    assert!(html.contains("<sup>2</sup>"));
+    assert!(html.contains("<sub>2</sub>"));
+
+    assert_eq!(format::clear_inline("x^2^ H~2~O"), "x2 H2O");
+    assert_eq!(
+        from_html::from_html("<p>x<sup>2</sup> H<sub>2</sub>O</p>")
+            .text
+            .trim(),
+        "x^2^ H~2~O"
+    );
+}

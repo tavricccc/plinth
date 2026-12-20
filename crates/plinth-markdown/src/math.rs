@@ -1071,8 +1071,81 @@ fn negate(s: &str) -> String {
     negated.to_owned()
 }
 
-/// 检测行 `line` 中光标位置 `caret_byte` 是否处于单个行内公式 `$...$` 内，
-/// 返回该公式（含定界符）的字节范围及内部 LaTeX 原文。跳过转义 `\$`、行内代码 `` `…` `` 与 `$$`。
+/// LaTeX 公式定界符种类。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MathDelimiter {
+    /// 行内单美元符：`$...$`。
+    SingleDollar,
+    /// 块级双美元符：`$$...$$`。
+    DoubleDollar,
+    /// LaTeX 行内定界符：`\(...\)`。
+    LatexParen,
+    /// LaTeX 块级定界符：`\[...\]`。
+    LatexBracket,
+}
+
+impl MathDelimiter {
+    /// 开定界符文本。
+    pub const fn open(self) -> &'static str {
+        match self {
+            Self::SingleDollar => "$",
+            Self::DoubleDollar => "$$",
+            Self::LatexParen => "\\(",
+            Self::LatexBracket => "\\[",
+        }
+    }
+
+    /// 闭定界符文本。
+    pub const fn close(self) -> &'static str {
+        match self {
+            Self::SingleDollar => "$",
+            Self::DoubleDollar => "$$",
+            Self::LatexParen => "\\)",
+            Self::LatexBracket => "\\]",
+        }
+    }
+}
+
+/// 拆分一段带定界符的 LaTeX 公式源码，返回 `(定界符类型, 内部公式文本)`。
+pub fn split_math_delimiters(raw: &str) -> Option<(MathDelimiter, &str)> {
+    for kind in [
+        MathDelimiter::DoubleDollar,
+        MathDelimiter::LatexParen,
+        MathDelimiter::LatexBracket,
+        MathDelimiter::SingleDollar,
+    ] {
+        if let Some(rest) = raw.strip_prefix(kind.open())
+            && let Some(inner) = rest.strip_suffix(kind.close())
+        {
+            if kind == MathDelimiter::SingleDollar && (raw.starts_with("$$") || raw.ends_with("$$"))
+            {
+                continue;
+            }
+            return Some((kind, inner));
+        }
+    }
+    None
+}
+
+/// 替换 LaTeX 公式的内部文本，同时严格保留其原始定界符（`$...$`、`$$...$$`、`\(...\)`、`\[...\]`）。
+///
+/// 若 `raw` 不包含已知定界符，则返回 `None`。
+pub fn replace_math_body(raw: &str, new_body: &str) -> Option<String> {
+    let (kind, inner) = split_math_delimiters(raw)?;
+    let lead = inner.len() - inner.trim_start_matches(['\r', '\n']).len();
+    let trail = inner.len() - inner.trim_end_matches(['\r', '\n']).len();
+    let leading_nl = &inner[..lead];
+    let trailing_nl = &inner[inner.len().saturating_sub(trail)..];
+    Some(format!(
+        "{}{leading_nl}{new_body}{trailing_nl}{}",
+        kind.open(),
+        kind.close()
+    ))
+}
+
+/// 检测行 `line` 中光标位置 `caret_byte` 是否处于行内或单行公式内
+/// （支持 `$...$`、`$$...$$`、`\(...\)`、`\[...\]`），
+/// 返回该公式（含定界符）的字节范围及内部 LaTeX 原文。跳过转义符与行内代码 `` `…` ``。
 pub fn active_inline_math(
     line: &str,
     caret_byte: usize,
@@ -1109,9 +1182,60 @@ pub fn active_inline_math(
             escaped = false;
             continue;
         }
+        if b == b'\\' && !escaped && matches!(bytes.get(i + 1), Some(b'(' | b'[')) {
+            let close_byte = if bytes[i + 1] == b'(' { b')' } else { b']' };
+            let inner_start = i + 2;
+            let mut j = inner_start;
+            let mut close_esc = false;
+            let mut closing = None;
+            while j < bytes.len() {
+                let cb = bytes[j];
+                if cb == b'\\' && !close_esc && bytes.get(j + 1) == Some(&close_byte) {
+                    closing = Some(j);
+                    break;
+                }
+                close_esc = cb == b'\\' && !close_esc;
+                j += 1;
+            }
+            if let Some(end) = closing {
+                let span = i..end + 2;
+                let inner = &line[inner_start..end];
+                if span.start <= caret_byte && caret_byte <= span.end && !inner.trim().is_empty() {
+                    return Some((span, inner.to_owned()));
+                }
+                i = end + 2;
+                escaped = false;
+                continue;
+            }
+        }
         if b == b'$' && !escaped {
             if bytes.get(i + 1) == Some(&b'$') {
-                // Skip `$$...$$` display delimiters.
+                let inner_start = i + 2;
+                let mut j = inner_start;
+                let mut close_esc = false;
+                let mut closing = None;
+                while j < bytes.len() {
+                    let cb = bytes[j];
+                    if cb == b'$' && !close_esc && bytes.get(j + 1) == Some(&b'$') {
+                        closing = Some(j);
+                        break;
+                    }
+                    close_esc = cb == b'\\' && !close_esc;
+                    j += 1;
+                }
+                if let Some(end) = closing {
+                    let span = i..end + 2;
+                    let inner = &line[inner_start..end];
+                    if span.start <= caret_byte
+                        && caret_byte <= span.end
+                        && !inner.trim().is_empty()
+                    {
+                        return Some((span, inner.to_owned()));
+                    }
+                    i = end + 2;
+                    escaped = false;
+                    continue;
+                }
                 i += 2;
                 escaped = false;
                 continue;

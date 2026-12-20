@@ -22,6 +22,8 @@ pub fn options() -> Options {
         | Options::ENABLE_YAML_STYLE_METADATA_BLOCKS
         | Options::ENABLE_MATH
         | Options::ENABLE_WIKILINKS
+        | Options::ENABLE_SUPERSCRIPT
+        | Options::ENABLE_SUBSCRIPT
 }
 
 mod comment;
@@ -581,6 +583,9 @@ impl Builder<'_> {
             comment::apply(&mut inline, self.source);
         }
         emphasis::apply(&mut inline, self.source);
+        if self.options.super_sub {
+            mark::apply_super_sub(&mut inline, self.source);
+        }
         if leaf != Leaf::Cell && inline.align == Align::None {
             inline.align = self.aligns.last().copied().unwrap_or_default();
         }
@@ -732,11 +737,16 @@ impl Builder<'_> {
                 self.anchor_empty_item_lead();
                 self.start_leaf(Leaf::Heading(heading_level(level)));
             }
-            // 空单元格没有可对照的文字，因此记录内容应在的位置（左侧 `|` 之后一个空格处，
+            // 空单元格没有可对照的文字，因此记录内容应在的位置（左侧 `|` 之后一个字符处，
             // 规则同 `cells::cells`），使可编辑的预览中可以点击进入。
             Tag::TableCell => {
                 self.start_leaf(Leaf::Cell);
-                self.inline().source = (self.start + 1).min(self.end);
+                let step = self
+                    .source
+                    .get(self.start..self.end)
+                    .and_then(|s| s.chars().next())
+                    .map_or(0, char::len_utf8);
+                self.inline().source = (self.start + step).min(self.end);
             }
             Tag::BlockQuote(kind) => {
                 self.finish_inline();

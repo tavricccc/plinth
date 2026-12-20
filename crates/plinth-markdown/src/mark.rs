@@ -82,6 +82,74 @@ pub(super) fn apply(inline: &mut Inline, source: &str) {
     strip_spans(inline, &removed, Some((&found, Style::MARK)));
 }
 
+/// 返回 `text` 中单字符上下标（`^上标^` 或 `~下标~`）的成对标记范围，按先后排列。
+///
+/// 定界符必须单独出现（前后不是同字符，因此不会干扰 `~~删除线~~`），内部非空且不含空白字符。
+pub(super) fn super_sub_pairs(text: &str, delim: u8, inside: impl Fn(usize) -> bool) -> Vec<Pair> {
+    let bytes = text.as_bytes();
+    let mut marks = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == delim && !inside(i) {
+            let alone = (i == 0 || bytes[i - 1] != delim) && bytes.get(i + 1) != Some(&delim);
+            if alone {
+                marks.push(i);
+            }
+        }
+        i += 1;
+    }
+    let mut out = Vec::new();
+    let mut k = 0;
+    while k + 1 < marks.len() {
+        let (open, close) = (marks[k], marks[k + 1]);
+        let content = &text[open + 1..close];
+        if !content.is_empty() && !content.chars().any(char::is_whitespace) {
+            out.push([open..open + 1, close..close + 1]);
+            k += 2;
+        } else {
+            k += 1;
+        }
+    }
+    out
+}
+
+/// 把 `inline` 中未被 `pulldown-cmark` 识别的行内上下标（如词内 `x^2^`、`H~2~O`）标上
+/// [`Style::SUP`] / [`Style::SUB`]，并去掉单字符定界符。
+pub(super) fn apply_super_sub(inline: &mut Inline, source: &str) {
+    for (delim, flag) in [(b'^', Style::SUP), (b'~', Style::SUB)] {
+        if !inline.text.as_bytes().contains(&delim) {
+            continue;
+        }
+        let styles: Vec<(Range<usize>, Style)> = inline.runs().collect();
+        let literal = |at: usize| {
+            let Some((range, style)) = styles.iter().find(|(range, _)| range.contains(&at)) else {
+                return false;
+            };
+            let address = (style.link as usize)
+                .checked_sub(1)
+                .and_then(|k| inline.links.get(k));
+            style.has(Style::CODE)
+                || style.has(Style::MATH)
+                || address.is_some_and(|url| url.contains(&inline.text[range.clone()]))
+                || !in_source_byte(inline, source, at, delim)
+        };
+        let found = super_sub_pairs(&inline.text, delim, literal);
+        if found.is_empty() {
+            continue;
+        }
+        let removed: Vec<Range<usize>> = found.iter().flatten().cloned().collect();
+        strip_spans(inline, &removed, Some((&found, flag)));
+    }
+}
+
+/// 文字中 `at` 处的单字节定界符在原文中是否同样为该字节，且未被反斜杠转义。
+fn in_source_byte(inline: &Inline, source: &str, at: usize, delim: u8) -> bool {
+    let Some(start) = inline.map.source(at) else {
+        return false;
+    };
+    source.as_bytes().get(start) == Some(&delim) && !escaped(source, start)
+}
+
 /// 从 `inline` 中移除 `removed` 所覆盖的字节范围，并按需在 `mark` 配对区间内附加样式位 `flag`。
 pub(super) fn strip_spans(
     inline: &mut Inline,

@@ -75,6 +75,8 @@ pub fn include_hidden_markers(
                 Tag::Strong
                 | Tag::Emphasis
                 | Tag::Strikethrough
+                | Tag::Superscript
+                | Tag::Subscript
                 | Tag::Link { .. }
                 | Tag::Image { .. },
             ) => {
@@ -84,6 +86,8 @@ pub fn include_hidden_markers(
                 TagEnd::Strong
                 | TagEnd::Emphasis
                 | TagEnd::Strikethrough
+                | TagEnd::Superscript
+                | TagEnd::Subscript
                 | TagEnd::Link
                 | TagEnd::Image,
             ) => {
@@ -127,6 +131,17 @@ pub fn include_hidden_markers(
             open.end..close.start,
         );
     }
+    for delim in *b"^~" {
+        for [open, close] in super::mark::super_sub_pairs(line, delim, inside) {
+            maybe_expand_marker(
+                &mut result,
+                &current,
+                revealed_at,
+                open.start..close.end,
+                open.end..close.start,
+            );
+        }
+    }
     for span in super::emphasis::pairs(line, inside) {
         maybe_expand_marker(
             &mut result,
@@ -153,10 +168,20 @@ pub fn formatted_run(line: &str, selection: Range<usize>) -> Option<(String, Str
     for (event, range) in super::source_events(line, super::options()) {
         match event {
             Event::Start(
-                tag @ (Tag::Strong | Tag::Emphasis | Tag::Strikethrough | Tag::Link { .. }),
+                tag @ (Tag::Strong
+                | Tag::Emphasis
+                | Tag::Strikethrough
+                | Tag::Superscript
+                | Tag::Subscript
+                | Tag::Link { .. }),
             ) => tags.push(tag),
             Event::End(
-                TagEnd::Strong | TagEnd::Emphasis | TagEnd::Strikethrough | TagEnd::Link,
+                TagEnd::Strong
+                | TagEnd::Emphasis
+                | TagEnd::Strikethrough
+                | TagEnd::Superscript
+                | TagEnd::Subscript
+                | TagEnd::Link,
             ) => {
                 tags.pop();
             }
@@ -210,7 +235,14 @@ pub fn formatted_range(source: &str, selection: Range<usize>) -> Option<(String,
             return Some(event);
         }
         match event {
-            Event::Start(Tag::Strong | Tag::Emphasis | Tag::Strikethrough | Tag::Link { .. }) => {
+            Event::Start(
+                Tag::Strong
+                | Tag::Emphasis
+                | Tag::Strikethrough
+                | Tag::Superscript
+                | Tag::Subscript
+                | Tag::Link { .. },
+            ) => {
                 boundary = true;
                 Some(event)
             }
@@ -237,15 +269,87 @@ pub fn formatted(markdown: &str) -> (String, String) {
 fn copy_events<'a>(events: impl Iterator<Item = Event<'a>>) -> (String, String) {
     let mut plain = String::new();
     let mut rich = String::new();
-    let events = events.filter_map(|mut event| {
+    let mut expanded: Vec<Event<'a>> = Vec::new();
+    let mut text_buf = String::new();
+    let mut in_code_block = false;
+    let flush_text = |text_buf: &mut String,
+                      plain: &mut String,
+                      expanded: &mut Vec<Event<'a>>,
+                      in_code_block: bool| {
+        if text_buf.is_empty() {
+            return;
+        }
+        let text = std::mem::take(text_buf);
+        if !in_code_block && (text.contains('^') || text.contains('~')) {
+            let mut pairs: Vec<(usize, usize, bool)> = Vec::new();
+            for (delim, is_sup) in [(b'^', true), (b'~', false)] {
+                for [open, close] in
+                    super::mark::super_sub_pairs(&text, delim, |at| super::mark::escaped(&text, at))
+                {
+                    pairs.push((open.start, close.end, is_sup));
+                }
+            }
+            pairs.sort_unstable_by_key(|&(start, _, _)| start);
+            let mut clean: Vec<(usize, usize, bool)> = Vec::new();
+            let mut cursor = 0usize;
+            for (start, end, is_sup) in pairs {
+                if start >= cursor {
+                    clean.push((start, end, is_sup));
+                    cursor = end;
+                }
+            }
+            if !clean.is_empty() {
+                let mut at = 0usize;
+                for (start, end, is_sup) in clean {
+                    if start > at {
+                        let before = &text[at..start];
+                        plain.push_str(before);
+                        expanded.push(Event::Text(before.to_owned().into()));
+                    }
+                    let inner = &text[start + 1..end - 1];
+                    plain.push_str(inner);
+                    let (tag, tag_end) = if is_sup {
+                        (Tag::Superscript, TagEnd::Superscript)
+                    } else {
+                        (Tag::Subscript, TagEnd::Subscript)
+                    };
+                    expanded.push(Event::Start(tag));
+                    expanded.push(Event::Text(inner.to_owned().into()));
+                    expanded.push(Event::End(tag_end));
+                    at = end;
+                }
+                if at < text.len() {
+                    let tail = &text[at..];
+                    plain.push_str(tail);
+                    expanded.push(Event::Text(tail.to_owned().into()));
+                }
+                return;
+            }
+        }
+        plain.push_str(&text);
+        expanded.push(Event::Text(text.into()));
+    };
+    for mut event in events {
+        if let Event::Text(s) = event {
+            text_buf.push_str(&s);
+            continue;
+        }
+        flush_text(&mut text_buf, &mut plain, &mut expanded, in_code_block);
         match &mut event {
-            Event::Html(_) | Event::InlineHtml(_) => return None,
+            Event::Html(_) | Event::InlineHtml(_) => continue,
+            Event::Start(Tag::CodeBlock(_)) => in_code_block = true,
+            Event::End(TagEnd::CodeBlock) => {
+                in_code_block = false;
+                if !plain.ends_with('\n') {
+                    plain.push('\n');
+                }
+            }
             Event::Start(Tag::Link { dest_url, .. } | Tag::Image { dest_url, .. }) => {
                 if !safe_destination(dest_url) {
                     *dest_url = "".into();
                 }
             }
-            Event::Text(s) | Event::Code(s) | Event::InlineMath(s) | Event::DisplayMath(s) => {
+            Event::Code(s) | Event::InlineMath(s) | Event::DisplayMath(s) => {
                 plain.push_str(s);
             }
             Event::SoftBreak => plain.push(' '),
@@ -259,18 +363,17 @@ fn copy_events<'a>(events: impl Iterator<Item = Event<'a>>) -> (String, String) 
                 }
                 plain.push('\n');
             }
-            Event::End(
-                TagEnd::Paragraph
-                | TagEnd::Heading(_)
-                | TagEnd::CodeBlock
-                | TagEnd::Item
-                | TagEnd::Table,
-            ) if !plain.ends_with('\n') => plain.push('\n'),
+            Event::End(TagEnd::Paragraph | TagEnd::Heading(_) | TagEnd::Item | TagEnd::Table)
+                if !plain.ends_with('\n') =>
+            {
+                plain.push('\n');
+            }
             _ => {}
         }
-        Some(event)
-    });
-    html::push_html(&mut rich, events);
+        expanded.push(event);
+    }
+    flush_text(&mut text_buf, &mut plain, &mut expanded, in_code_block);
+    html::push_html(&mut rich, expanded.into_iter());
     plain.truncate(plain.trim_end_matches('\n').len());
     (plain, rich)
 }

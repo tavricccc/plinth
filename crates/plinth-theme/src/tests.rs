@@ -230,8 +230,13 @@ fn rejects_excessive_package_depth_and_entry_counts() {
 
 #[test]
 fn all_builtin_themes_pass_wcag_aaa_body_and_validation() {
-    assert_eq!(LIGHT_THEMES.len(), 6);
-    assert_eq!(DARK_THEMES.len(), 6);
+    assert_eq!(LIGHT_THEMES.len(), 9);
+    assert_eq!(DARK_THEMES.len(), 7);
+    assert_eq!(theme_index(false, Some("plinth-compass")), 6);
+    assert_eq!(theme_index(false, Some("plinth.type")), 7);
+    assert_eq!(theme_index(false, Some("cloud")), 8);
+    assert_eq!(theme_index(true, Some("plinth-study")), 6);
+    assert_eq!(theme_index(true, Some("study")), 6);
     for entry in LIGHT_THEMES.iter().chain(&DARK_THEMES) {
         let theme = Theme::builtin(entry);
         let report = validate(&theme);

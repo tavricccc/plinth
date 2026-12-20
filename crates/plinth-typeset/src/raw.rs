@@ -193,6 +193,19 @@ fn live_math_tex(raw: &Raw) -> Option<(String, usize)> {
         };
         return Some((stripped[1..end].join("\n"), raw.leaf.start));
     }
+    if let Some(after_open) = first.strip_prefix("\\[") {
+        if stripped.len() == 1 {
+            let inner = after_open.trim();
+            let inner = inner.strip_suffix("\\]").unwrap_or(inner).trim();
+            return Some((inner.to_owned(), raw.leaf.start));
+        }
+        let end = if stripped.last().is_some_and(|l| l.trim() == "\\]") {
+            stripped.len() - 1
+        } else {
+            stripped.len()
+        };
+        return Some((stripped[1..end].join("\n"), raw.leaf.start));
+    }
     let body = live_fenced_body(raw)?;
     Some((body, raw.leaf.start))
 }

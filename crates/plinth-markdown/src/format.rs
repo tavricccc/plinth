@@ -81,6 +81,8 @@ fn target_flags(mark: &str) -> Option<u16> {
         "*" => super::Style::EMPHASIS,
         "**" => super::Style::STRONG,
         "~~" => super::Style::STRIKE,
+        "^" => super::Style::SUP,
+        "~" => super::Style::SUB,
         "==" => super::Style::MARK,
         "`" => super::Style::CODE,
         "$" => super::Style::MATH,
@@ -109,10 +111,18 @@ pub fn find_enclosing_span(
             Event::Start(Tag::Emphasis) => stack.push((super::Style::EMPHASIS, ev_range)),
             Event::Start(Tag::Strong) => stack.push((super::Style::STRONG, ev_range)),
             Event::Start(Tag::Strikethrough) => stack.push((super::Style::STRIKE, ev_range)),
+            Event::Start(Tag::Superscript) => stack.push((super::Style::SUP, ev_range)),
+            Event::Start(Tag::Subscript) => stack.push((super::Style::SUB, ev_range)),
             Event::Start(Tag::Link { .. } | Tag::Image { .. }) => {
                 protect.push(ev_range);
             }
-            Event::End(TagEnd::Emphasis | TagEnd::Strong | TagEnd::Strikethrough) => {
+            Event::End(
+                TagEnd::Emphasis
+                | TagEnd::Strong
+                | TagEnd::Strikethrough
+                | TagEnd::Superscript
+                | TagEnd::Subscript,
+            ) => {
                 if let Some((flags, outer)) = stack.pop() {
                     let raw = line.get(outer.clone()).unwrap_or_default();
                     let inner_of_triple =
@@ -131,7 +141,7 @@ pub fn find_enclosing_span(
                         && raw.len() > 6;
                     let width = match flags {
                         _ if triple => 3,
-                        super::Style::EMPHASIS => 1,
+                        super::Style::EMPHASIS | super::Style::SUP | super::Style::SUB => 1,
                         super::Style::STRONG | super::Style::STRIKE => 2,
                         _ => 0,
                     };
@@ -149,6 +159,13 @@ pub fn find_enclosing_span(
                                 || (raw.starts_with('*') && raw.ends_with('*')))
                                 && (flags != super::Style::STRONG
                                     || (raw.starts_with("**") && raw.ends_with("**")))
+                                && (flags != super::Style::SUP
+                                    || (raw.starts_with('^') && raw.ends_with('^')))
+                                && (flags != super::Style::SUB
+                                    || (raw.starts_with('~')
+                                        && raw.ends_with('~')
+                                        && !raw.starts_with("~~")
+                                        && !raw.ends_with("~~")))
                         };
                         if valid_delim {
                             spans.push((emitted_flags, outer.clone(), inner, triple));
@@ -182,6 +199,9 @@ pub fn find_enclosing_span(
                 {
                     let inner = (ev_range.start + 1)..(ev_range.end - 1);
                     spans.push((super::Style::MATH, ev_range.clone(), inner, false));
+                } else if raw.len() > 4 && raw.starts_with("\\(") && raw.ends_with("\\)") {
+                    let inner = (ev_range.start + 2)..(ev_range.end - 2);
+                    spans.push((super::Style::MATH, ev_range.clone(), inner, false));
                 }
                 code_ranges.push(ev_range.clone());
                 protect.push(ev_range);
@@ -203,6 +223,11 @@ pub fn find_enclosing_span(
             open.end..close.start,
             false,
         ));
+    }
+    for (delim, flag) in [(b'^', super::Style::SUP), (b'~', super::Style::SUB)] {
+        for [open, close] in super::mark::super_sub_pairs(line, delim, inside) {
+            spans.push((flag, open.start..close.end, open.end..close.start, false));
+        }
     }
     for span in super::emphasis::pairs(line, inside) {
         let triple = span.flags == (super::Style::STRONG | super::Style::EMPHASIS);
@@ -278,7 +303,15 @@ fn strip_redundant_inner_marks(core: &str, mark: &str) -> String {
             Event::Start(Tag::Emphasis) => stack.push((super::Style::EMPHASIS, range)),
             Event::Start(Tag::Strong) => stack.push((super::Style::STRONG, range)),
             Event::Start(Tag::Strikethrough) => stack.push((super::Style::STRIKE, range)),
-            Event::End(TagEnd::Emphasis | TagEnd::Strong | TagEnd::Strikethrough) => {
+            Event::Start(Tag::Superscript) => stack.push((super::Style::SUP, range)),
+            Event::Start(Tag::Subscript) => stack.push((super::Style::SUB, range)),
+            Event::End(
+                TagEnd::Emphasis
+                | TagEnd::Strong
+                | TagEnd::Strikethrough
+                | TagEnd::Superscript
+                | TagEnd::Subscript,
+            ) => {
                 if let Some((flags, outer)) = stack.pop()
                     && flags == want
                 {
@@ -319,6 +352,9 @@ fn strip_redundant_inner_marks(core: &str, mark: &str) -> String {
                     {
                         remove.push(range.start..range.start + 1);
                         remove.push(range.end - 1..range.end);
+                    } else if raw.len() > 4 && raw.starts_with("\\(") && raw.ends_with("\\)") {
+                        remove.push(range.start..range.start + 2);
+                        remove.push(range.end - 2..range.end);
                     }
                 }
                 code_ranges.push(range);
@@ -332,6 +368,16 @@ fn strip_redundant_inner_marks(core: &str, mark: &str) -> String {
         |at: usize| code_ranges.iter().any(|r| r.contains(&at)) || super::mark::escaped(core, at);
     if want == super::Style::MARK {
         for [open, close] in super::mark::pairs(core, inside) {
+            remove.push(open);
+            remove.push(close);
+        }
+    } else if want == super::Style::SUP {
+        for [open, close] in super::mark::super_sub_pairs(core, b'^', inside) {
+            remove.push(open);
+            remove.push(close);
+        }
+    } else if want == super::Style::SUB {
+        for [open, close] in super::mark::super_sub_pairs(core, b'~', inside) {
             remove.push(open);
             remove.push(close);
         }
@@ -832,7 +878,15 @@ pub fn clear_inline(line: &str) -> String {
             Event::Start(Tag::Emphasis) => stack.push((super::Style::EMPHASIS, range)),
             Event::Start(Tag::Strong) => stack.push((super::Style::STRONG, range)),
             Event::Start(Tag::Strikethrough) => stack.push((super::Style::STRIKE, range)),
-            Event::End(TagEnd::Emphasis | TagEnd::Strong | TagEnd::Strikethrough) => {
+            Event::Start(Tag::Superscript) => stack.push((super::Style::SUP, range)),
+            Event::Start(Tag::Subscript) => stack.push((super::Style::SUB, range)),
+            Event::End(
+                TagEnd::Emphasis
+                | TagEnd::Strong
+                | TagEnd::Strikethrough
+                | TagEnd::Superscript
+                | TagEnd::Subscript,
+            ) => {
                 if let Some((flags, outer)) = stack.pop() {
                     let raw = line.get(outer.clone()).unwrap_or_default();
                     let inner_of_triple =
@@ -850,7 +904,10 @@ pub fn clear_inline(line: &str) -> String {
                             || (raw.starts_with("___") && raw.ends_with("___")))
                     {
                         3
-                    } else if flags == super::Style::EMPHASIS {
+                    } else if matches!(
+                        flags,
+                        super::Style::EMPHASIS | super::Style::SUP | super::Style::SUB
+                    ) {
                         1
                     } else {
                         2
@@ -892,6 +949,12 @@ pub fn clear_inline(line: &str) -> String {
     for [open, close] in super::mark::pairs(line, inside) {
         remove.push(open);
         remove.push(close);
+    }
+    for delim in *b"^~" {
+        for [open, close] in super::mark::super_sub_pairs(line, delim, inside) {
+            remove.push(open);
+            remove.push(close);
+        }
     }
     for span in super::emphasis::pairs(line, inside) {
         remove.push(span.open);

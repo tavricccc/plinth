@@ -822,6 +822,14 @@ pub fn fence_lazy<S: AsRef<str>>(
             return Some(Fence::Closed);
         }
         "$$".to_owned()
+    } else if body == "\\[" {
+        let closed = below
+            .take_while(|l| !l.as_ref().trim().is_empty())
+            .any(|l| l.as_ref().trim_end().ends_with("\\]"));
+        if closed {
+            return Some(Fence::Closed);
+        }
+        "\\]".to_owned()
     } else {
         let c = body.chars().next().filter(|c| matches!(c, '`' | '~'))?;
         let n = body.chars().take_while(|&x| x == c).count();

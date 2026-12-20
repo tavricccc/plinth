@@ -262,13 +262,17 @@ impl Cx<'_, '_> {
             let code = style.has(Style::CODE);
             let pad = st.size * 0.4;
             if code {
+                let prev_no_break_after = matches!(
+                    atoms.last().map(|a| &a.kind),
+                    Some(AtomKind::Char(p)) if no_break_after(*p)
+                );
                 atoms.push(Atom {
                     kind: AtomKind::Pad,
                     width: pad,
                     trailing_gap: 0.0,
                     lead_shift: 0.0,
                     run,
-                    brk: true,
+                    brk: !atoms.is_empty() && !prev_no_break_after,
                     attached: false,
                     space: false,
                     source: None,
@@ -380,9 +384,10 @@ impl Cx<'_, '_> {
             }
         }
         end_web_link(&mut atoms, &mut runs, inline, 0);
-        // 图片后面可以换行，但外链图标应跟随链接。
+        // 图片、行内公式后面可以换行，但外链图标及行首禁则标点应跟随前项。
         for i in 1..atoms.len() {
             if !matches!(atoms[i].kind, AtomKind::ExternalLink)
+                && !matches!(atoms[i].kind, AtomKind::Char(c) if no_break_before(c))
                 && matches!(
                     atoms[i - 1].kind,
                     AtomKind::Image { .. } | AtomKind::Math { .. }
@@ -621,7 +626,12 @@ impl Cx<'_, '_> {
         let width = self.frame.advance_faux(st.font, st.faux, st.size, c);
         let brk = match prev {
             Some(p) => can_break(p, c),
-            None => !atoms.is_empty(),
+            None => {
+                let after_open_pad = atoms
+                    .last()
+                    .is_some_and(|a| matches!(a.kind, AtomKind::Pad) && a.run == run);
+                !atoms.is_empty() && !after_open_pad && !no_break_before(c)
+            }
         };
         atoms.push(Atom {
             kind: AtomKind::Char(c),
@@ -1342,7 +1352,8 @@ fn break_lines(atoms: &[Atom], width: f32, first_indent: f32) -> Vec<std::ops::R
             let forced = |mut at: usize| {
                 while at > start + 1
                     && (atoms[at].attached
-                        || matches!(atoms[at].kind, AtomKind::Char(c) if no_break_before(c)))
+                        || matches!(atoms[at].kind, AtomKind::Char(c) if no_break_before(c))
+                        || (matches!(atoms[at].kind, AtomKind::Pad) && !atoms[at].brk))
                 {
                     at -= 1;
                 }

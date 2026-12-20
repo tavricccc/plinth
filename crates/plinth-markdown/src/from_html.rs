@@ -309,7 +309,7 @@ impl Writer {
                 let at = self.inline.len();
                 self.spans.push((Span::Code, at));
             }
-            "strong" | "b" | "em" | "i" | "del" | "s" | "strike" | "span" => {
+            "strong" | "b" | "em" | "i" | "del" | "s" | "strike" | "sup" | "sub" | "span" => {
                 let style = attr(attrs, "style")
                     .unwrap_or_default()
                     .to_ascii_lowercase();
@@ -322,6 +322,8 @@ impl Writer {
                     "strong" | "b" => Some("**"),
                     "em" | "i" => Some("*"),
                     "del" | "s" | "strike" => Some("~~"),
+                    "sup" => Some("^"),
+                    "sub" => Some("~"),
                     _ if bold.iter().any(|b| style.contains(b)) => Some("**"),
                     _ if style.contains("font-style:italic") => Some("*"),
                     _ => None,

@@ -91,3 +91,30 @@ fn extreme_packet_gantt_and_flowchart_inputs_are_bounded() {
     assert_eq!(flow.edges.len(), 1);
     assert!(flow.edges[0].span <= 16);
 }
+
+#[test]
+fn flowchart_parses_multiple_edges_and_labels_on_one_line() {
+    let f = flow(
+        "flowchart LR\n  A -->|one| B -->|two| C\n  D & E -->|shared| F\n  G -->|first| H I -->|second| J\n  K --o|circle| L --x|cross| M\n  N[\"a;b\"] -->|x;y| O; P --> Q\n",
+    );
+    let edge = |a: &str, b: &str| {
+        f.edges
+            .iter()
+            .find(|e| f.nodes[e.from].id == a && f.nodes[e.to].id == b)
+            .unwrap_or_else(|| panic!("missing edge {a}->{b}: {:?}", f.edges))
+            .clone()
+    };
+    assert_eq!(edge("A", "B").label, "one");
+    assert_eq!(edge("B", "C").label, "two");
+    assert_eq!(edge("D", "F").label, "shared");
+    assert_eq!(edge("E", "F").label, "shared");
+    assert_eq!(edge("G", "H").label, "first");
+    assert_eq!(edge("I", "J").label, "second");
+    assert_eq!(edge("K", "L").head, Head::Circle);
+    assert_eq!(edge("K", "L").label, "circle");
+    assert_eq!(edge("L", "M").head, Head::Cross);
+    assert_eq!(edge("L", "M").label, "cross");
+    assert_eq!(f.nodes.iter().find(|n| n.id == "N").unwrap().label, "a;b");
+    assert_eq!(edge("N", "O").label, "x;y");
+    assert_eq!(edge("P", "Q").label, "");
+}

@@ -546,3 +546,63 @@ fn text_direction_rtl_and_ltr_control_alignment_indent_and_block_mirroring() {
         },
     );
 }
+
+#[test]
+fn superscript_and_subscript_render_smaller_with_shifted_baselines() {
+    let out = lay("x^2^ and H~2~O", 400.0);
+    let runs: Vec<(String, f32, f32)> = out[0]
+        .0
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            Item::Text {
+                text,
+                size,
+                baseline,
+                ..
+            } => Some((text.to_string(), *size, *baseline)),
+            _ => None,
+        })
+        .collect();
+    let (_, body_size, body_base) = runs.iter().find(|(t, _, _)| t == "x").unwrap();
+    let (_, sup_size, sup_base) = runs
+        .iter()
+        .find(|(t, _, b)| t == "2" && *b < *body_base)
+        .expect("expected raised superscript run");
+    let (_, sub_size, sub_base) = runs
+        .iter()
+        .find(|(t, _, b)| t == "2" && *b > *body_base)
+        .expect("expected lowered subscript run");
+    assert!(*sup_size < *body_size);
+    assert!(*sub_size < *body_size);
+    assert!(*sup_base < *body_base);
+    assert!(*sub_base > *body_base);
+}
+
+#[test]
+fn cjk_closing_punctuation_after_inline_code_never_starts_wrapped_line() {
+    for punct in ["。", "，", "、", "」", "』", "）", "！", "？"] {
+        let md = format!("这是一段用于测试折行禁则的中文前缀`inline_code`{punct}后续文本");
+        for width in (90..=260).step_by(5) {
+            let out = lay(&md, width as f32);
+            let mut lines: Vec<(f32, String)> = Vec::new();
+            for item in &out[0].0.items {
+                if let Item::Text { baseline, text, .. } = item {
+                    if let Some(last) = lines.last_mut()
+                        && (last.0 - *baseline).abs() < 1.0
+                    {
+                        last.1.push_str(text);
+                    } else {
+                        lines.push((*baseline, text.to_string()));
+                    }
+                }
+            }
+            for (idx, (_, line)) in lines.iter().enumerate().skip(1) {
+                assert!(
+                    !line.starts_with(punct),
+                    "punct {punct} stranded at start of line {idx} (width={width}): {lines:?}"
+                );
+            }
+        }
+    }
+}

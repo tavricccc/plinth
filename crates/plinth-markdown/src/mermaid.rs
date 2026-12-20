@@ -458,7 +458,7 @@ fn flowchart(dir: Dir, lines: &[&str]) -> Option<Flow> {
         ids: HashMap::new(),
     };
     for line in lines {
-        for statement in line.split(';') {
+        for statement in split_statements(line) {
             b.statement(statement.trim());
         }
     }
@@ -539,31 +539,39 @@ impl FlowBuilder {
             | "accDescr" => return,
             _ => {}
         }
-        // 一串：节点组 (连线 节点组)*。
-        let mut rest = s;
-        let Some((mut prev, after)) = self.nodes(rest) else {
-            return;
-        };
-        rest = after;
-        while let Some((spec, after)) = edge(rest) {
-            let Some((next, after)) = self.nodes(after) else {
+        // 一串或多串：节点组 (连线 节点组)*。同一行里连续写出多条独立连线（如 `A --> B C --> D`）也逐条解析。
+        let mut rest = s.trim_start();
+        while !rest.is_empty() {
+            let start_len = rest.len();
+            let Some((mut prev, after)) = self.nodes(rest) else {
                 break;
             };
-            for &from in &prev {
-                for &to in &next {
-                    // 已经超过上限，整张图不画（见 [`FlowBuilder::finish`]），不必再生成。
-                    if self.flow.edges.len() > MAX_EDGES {
-                        return;
-                    }
-                    self.flow.edges.push(Edge {
-                        from,
-                        to,
-                        ..spec.clone()
-                    });
-                }
-            }
-            prev = next;
             rest = after;
+            while let Some((spec, after)) = edge(rest) {
+                let Some((next, after)) = self.nodes(after) else {
+                    rest = after;
+                    break;
+                };
+                for &from in &prev {
+                    for &to in &next {
+                        // 已经超过上限，整张图不画（见 [`FlowBuilder::finish`]），不必再生成。
+                        if self.flow.edges.len() > MAX_EDGES {
+                            return;
+                        }
+                        self.flow.edges.push(Edge {
+                            from,
+                            to,
+                            ..spec.clone()
+                        });
+                    }
+                }
+                prev = next;
+                rest = after;
+            }
+            rest = rest.trim_start();
+            if rest.len() >= start_len {
+                break;
+            }
         }
     }
 
@@ -734,7 +742,43 @@ fn edge(s: &str) -> Option<(Edge, &str)> {
     ))
 }
 
-/// 连线末尾的线头：`>`、`o`、`x`（后面是空白或节点时才算）。
+/// 按行内分号切分流程图语句，忽略引号 `"..."`、连线标签 `|...|` 与节点形状括号内部的分号。
+fn split_statements(line: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut start = 0;
+    let mut in_quotes = false;
+    let mut in_pipes = false;
+    let mut escaped = false;
+    let mut brackets: usize = 0;
+    let mut parens: usize = 0;
+    let mut braces: usize = 0;
+    for (i, c) in line.char_indices() {
+        if c == '"' && !escaped {
+            in_quotes = !in_quotes;
+        }
+        if !in_quotes {
+            match c {
+                '|' if brackets == 0 && parens == 0 && braces == 0 => in_pipes = !in_pipes,
+                '[' if !in_pipes => brackets += 1,
+                ']' if !in_pipes => brackets = brackets.saturating_sub(1),
+                '(' if !in_pipes => parens += 1,
+                ')' if !in_pipes => parens = parens.saturating_sub(1),
+                '{' if !in_pipes => braces += 1,
+                '}' if !in_pipes => braces = braces.saturating_sub(1),
+                ';' if !in_pipes && brackets == 0 && parens == 0 && braces == 0 => {
+                    parts.push(&line[start..i]);
+                    start = i + 1;
+                }
+                _ => {}
+            }
+        }
+        escaped = c == '\\' && !escaped;
+    }
+    parts.push(&line[start..]);
+    parts
+}
+
+/// 连线末尾的线头：`>`、`o`、`x`（后面是空白、`|` 标签或行尾时才算）。
 fn arrow_head(rest: &mut &str) -> Head {
     if let Some(after) = rest.strip_prefix('>') {
         *rest = after;
@@ -742,7 +786,7 @@ fn arrow_head(rest: &mut &str) -> Head {
     }
     for (mark, head) in [('o', Head::Circle), ('x', Head::Cross)] {
         if let Some(after) = rest.strip_prefix(mark)
-            && after.starts_with(char::is_whitespace)
+            && (after.is_empty() || after.starts_with(|c: char| c.is_whitespace() || c == '|'))
         {
             *rest = after;
             return head;

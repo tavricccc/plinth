@@ -361,7 +361,8 @@ impl Cx<'_, '_> {
         // 空单元格的原文位置与解析结果一致（左侧 `|` 之后一个空格处），光标进出时不跳动；
         // 有内容时保留光标所及的首尾空格，使在单元格末尾或开头输入空格都能实时推动光标。
         let (start, content) = if trimmed.is_empty() {
-            let start = (range.start + 1).min(range.end);
+            let step = segment.chars().next().map_or(0, char::len_utf8);
+            let start = (range.start + step).min(range.end);
             (start, "")
         } else {
             let lead = segment.len() - segment.trim_start().len();
