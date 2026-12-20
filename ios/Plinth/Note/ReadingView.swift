@@ -78,12 +78,13 @@ private struct BlockList: View {
     /// Positions of the headings among `blocks`, as identifiers to scroll to.
     var anchors: [Int] = []
     var spacing: CGFloat = 10
+    var depth = 0
 
     var body: some View {
         let ids = identifiers
         VStack(alignment: .leading, spacing: spacing) {
             ForEach(blocks.indices, id: \.self) { i in
-                BlockView(block: blocks[i], isFirst: i == 0).id(ids[i])
+                BlockView(block: blocks[i], isFirst: i == 0, depth: depth).id(ids[i])
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -101,6 +102,7 @@ private struct BlockList: View {
 private struct BlockView: View {
     let block: Block
     let isFirst: Bool
+    let depth: Int
     @Environment(\.theme) private var theme
     @Environment(\.toggleTask) private var toggleTask
     @Environment(Appearance.self) private var appearance
@@ -144,7 +146,9 @@ private struct BlockView: View {
                 ForEach(items.indices, id: \.self) { i in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         marker(of: items[i], number: start.map { $0 + i })
-                        BlockList(blocks: items[i].blocks, spacing: 8)
+                        BlockList(blocks: items[i].blocks, spacing: 8, depth: depth + 1)
+                            .strikethrough(items[i].checked == true)
+                            .opacity(items[i].checked == true ? 0.58 : 1)
                     }
                 }
             }
@@ -174,7 +178,7 @@ private struct BlockView: View {
             .buttonStyle(.plain)
             .accessibilityLabel(checked ? "已完成" : "未完成")
         } else {
-            Text(number.map { "\($0)." } ?? "•")
+            Text(number.map { "\($0)." } ?? (depth.isMultiple(of: 2) ? "•" : "◦"))
                 .font(.system(size: size).monospacedDigit())
                 .foregroundStyle(theme.textMuted.color)
                 .frame(minWidth: 18, alignment: .trailing)
@@ -200,6 +204,7 @@ private struct TableView: View {
                             .frame(maxWidth: 260, alignment: alignment(of: column))
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.vertical, 8)
+                            .padding(.horizontal, 8)
                             .gridColumnAlignment(alignment(of: column).horizontal)
                         }
                     }

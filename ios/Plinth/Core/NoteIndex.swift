@@ -104,13 +104,21 @@ actor NoteIndex {
         var parts: [String] = []
         var length = 0
         for block in PlinthCore.parse(String(text.prefix(3000))).blocks {
-            let plain = block.plainText.trimmingCharacters(in: .whitespacesAndNewlines)
+            let plain: String
+            if case .list(let start, let items) = block {
+                plain = items.enumerated().map { index, item in
+                    let marker = start.map { "\($0 + index)." } ?? "•"
+                    return marker + "  " + item.blocks.map(\.plainText).joined(separator: " ")
+                }.joined(separator: "\n")
+            } else {
+                plain = block.plainText.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
             if plain.isEmpty || (parts.isEmpty && plain == name) { continue }
             parts.append(plain)
             length += plain.count
             if length > 120 { break }
         }
-        return String(parts.joined(separator: " ").replacing(/\s+/, with: " ").prefix(160))
+        return String(parts.joined(separator: "\n").replacing(/[ \t]{3,}/, with: " ").prefix(160))
     }
 }
 
