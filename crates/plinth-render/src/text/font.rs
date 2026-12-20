@@ -787,7 +787,15 @@ impl Fonts {
             self.weighted.insert((slot, weight), index);
             index
         };
-        (weighted, glyph)
+        if weighted != slot
+            && let Some(face) = self.face(weighted)
+        {
+            let weighted_glyph = face.glyph(c);
+            if weighted_glyph != 0 {
+                return (weighted, weighted_glyph);
+            }
+        }
+        (slot, glyph)
     }
 
     /// 槽位 `slot` 仍是 `Pending` 时，尝试映射其候选文件，并把槽位更新为 `Ready` 或 `Missing`。
