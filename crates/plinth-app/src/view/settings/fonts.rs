@@ -414,7 +414,7 @@ fn draw_catalog_section(
         }
 
         let name_room = (right_edge - name_x - 8.0).max(0.0);
-        let zh = plinth_i18n::locale() == plinth_i18n::Locale::ZhCn;
+        let zh = plinth_i18n::locale().is_chinese();
         let (primary_label, secondary_label, use_family_font) = match &family.localized_name {
             Some(loc) if zh => (loc.as_str(), Some(family.name.as_str()), family.cjk),
             Some(loc) => (family.name.as_str(), Some(loc.as_str()), family.latin),

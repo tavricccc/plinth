@@ -163,7 +163,7 @@ impl ThemeStudioLayout {
         scroll: f32,
         measure: &mut dyn FnMut(super::SettingsMeasure<'_>) -> f32,
     ) -> Self {
-        let zh = plinth_i18n::locale() == plinth_i18n::Locale::ZhCn;
+        let zh = plinth_i18n::locale().is_chinese();
         let x = body.x + SETTINGS_PAD;
         let group_w = (body.w - SETTINGS_PAD * 2.0).max(0.0);
         let resolved = studio.preview_theme.as_ref().unwrap_or(active_theme);

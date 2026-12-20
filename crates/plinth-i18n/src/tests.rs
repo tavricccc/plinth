@@ -317,7 +317,8 @@ fn source_calls_match_the_catalog() {
 #[test]
 fn tags_match_the_nearest_supported_locale() {
     assert_eq!(Locale::matching("zh-Hans-CN"), Some(Locale::ZhCn));
-    assert_eq!(Locale::matching("zh_TW"), Some(Locale::ZhCn));
+    assert_eq!(Locale::matching("zh_TW"), Some(Locale::ZhTw));
+    assert_eq!(Locale::matching("zh-Hant-HK"), Some(Locale::ZhTw));
     assert_eq!(Locale::matching("en-GB"), Some(Locale::EnUs));
     assert_eq!(Locale::matching("en_US@rg=cnzzzz"), Some(Locale::EnUs));
     assert_eq!(Locale::matching("fr-FR"), None);

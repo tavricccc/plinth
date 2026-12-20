@@ -11,6 +11,7 @@ pub(crate) fn language_label(choice: plinth_i18n::LocaleChoice) -> &'static str 
     match choice {
         LocaleChoice::Auto => t!("settings-language-auto"),
         LocaleChoice::Fixed(Locale::ZhCn) => "简体中文",
+        LocaleChoice::Fixed(Locale::ZhTw) => "繁體中文",
         LocaleChoice::Fixed(Locale::EnUs) => "English",
     }
 }

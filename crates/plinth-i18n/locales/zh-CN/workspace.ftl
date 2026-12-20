@@ -166,6 +166,7 @@ workspace-start-open-folder = 打开目录
 workspace-start-version = 版本 { $version }
 workspace-start-section-start = 开始
 workspace-start-section-recent = 最近
+workspace-start-section-recent-notes = 最近笔记
 
 ## 全局搜索
 

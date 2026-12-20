@@ -70,7 +70,7 @@ impl App {
         if let Some(recipe) = &self.settings.theme_mixer.recipe
             && recipe.dark == dark
         {
-            let zh = plinth_i18n::locale() == plinth_i18n::Locale::ZhCn;
+            let zh = plinth_i18n::locale().is_chinese();
             let title = recipe.summary(zh).title;
             return format!("{title} · {}", t!("settings-theme-mix-previewing"));
         }

@@ -176,6 +176,7 @@ workspace-start-open-folder = Open Folder
 workspace-start-version = Version { $version }
 workspace-start-section-start = Start
 workspace-start-section-recent = Recent
+workspace-start-section-recent-notes = Recent Notes
 
 ## Global search
 

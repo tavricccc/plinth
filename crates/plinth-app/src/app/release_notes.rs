@@ -119,7 +119,7 @@ impl App {
     /// 在应用内只读标签打开双语 Markdown 语法参考卡片。
     pub(in crate::app) fn open_markdown_reference(&mut self) {
         let title = t!("menu-markdown-reference");
-        let content = if plinth_i18n::locale() == plinth_i18n::Locale::ZhCn {
+        let content = if plinth_i18n::locale().is_chinese() {
             MARKDOWN_REFERENCE_ZH
         } else {
             MARKDOWN_REFERENCE_EN

@@ -90,7 +90,7 @@ pub fn managed_workspaces_root() -> Option<PathBuf> {
 
 /// Returns whether the active locale starts with Chinese (`zh`).
 pub fn locale_is_chinese() -> bool {
-    plinth_i18n::locale() == plinth_i18n::Locale::ZhCn
+    plinth_i18n::locale().is_chinese()
 }
 
 /// Generates localized initial `Welcome.md` content for a newly seeded managed workspace.

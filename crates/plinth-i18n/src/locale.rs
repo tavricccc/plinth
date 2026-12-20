@@ -8,16 +8,18 @@ use unic_langid::LanguageIdentifier;
 pub enum Locale {
     /// 简体中文。
     ZhCn,
+    /// 繁體中文（台灣）。
+    ZhTw,
     /// 英文（美国）。
     EnUs,
 }
 
 impl Locale {
     /// 支持的语言数量（种），等于 [`Locale::ALL`] 的长度。
-    pub const COUNT: usize = 2;
+    pub const COUNT: usize = 3;
 
     /// 全部语言，顺序与设置中列出的顺序一致。
-    pub const ALL: [Locale; Locale::COUNT] = [Locale::ZhCn, Locale::EnUs];
+    pub const ALL: [Locale; Locale::COUNT] = [Locale::ZhCn, Locale::ZhTw, Locale::EnUs];
 
     /// 源语言：文案首先以这种语言写成，其他语言缺少某条消息时使用这种语言的文本。
     pub const SOURCE: Locale = Locale::ZhCn;
@@ -34,6 +36,7 @@ impl Locale {
     pub const fn tag(self) -> &'static str {
         match self {
             Locale::ZhCn => "zh-CN",
+            Locale::ZhTw => "zh-TW",
             Locale::EnUs => "en-US",
         }
     }
@@ -42,8 +45,14 @@ impl Locale {
     pub const fn native_name(self) -> &'static str {
         match self {
             Locale::ZhCn => "简体中文",
+            Locale::ZhTw => "繁體中文",
             Locale::EnUs => "English",
         }
+    }
+
+    /// 是否为中文界面（简体中文或繁體中文）。
+    pub const fn is_chinese(self) -> bool {
+        matches!(self, Locale::ZhCn | Locale::ZhTw)
     }
 
     /// 返回解析后的语言标识，供 Fluent 选择复数规则。
@@ -51,16 +60,26 @@ impl Locale {
         self.tag().parse().expect("内置的语言标签合法")
     }
 
-    /// 返回与 BCP 47 语言标签 `tag` 最接近的受支持语言；只比较语言子标签。
+    /// 返回与 BCP 47 语言标签 `tag` 最接近的受支持语言。
     ///
-    /// 例如 `zh-Hans-CN`、`zh-TW` 都对应简体中文，`en-GB` 对应英文。繁体中文没有语言包，
-    /// 简体中文是其中最接近的一种。
+    /// 例如 `zh-Hans-CN` 对应简体中文，`zh-TW`、`zh-Hant`、`zh-HK`、`zh-MO` 对应繁體中文，`en-GB` 对应英文。
     pub fn matching(tag: &str) -> Option<Locale> {
         // macOS 返回的标签可能带 `_` 或 `@` 后缀（如 `zh_CN`、`en_US@rg=cnzzzz`）。
         let tag = tag.split('@').next().unwrap_or(tag).replace('_', "-");
         let langid: LanguageIdentifier = tag.parse().ok()?;
         match langid.language.as_str() {
-            "zh" => Some(Locale::ZhCn),
+            "zh" => {
+                let is_hant = langid.script.as_ref().is_some_and(|s| s.as_str() == "Hant")
+                    || langid
+                        .region
+                        .as_ref()
+                        .is_some_and(|r| matches!(r.as_str(), "TW" | "HK" | "MO"));
+                if is_hant {
+                    Some(Locale::ZhTw)
+                } else {
+                    Some(Locale::ZhCn)
+                }
+            }
             "en" => Some(Locale::EnUs),
             _ => None,
         }
@@ -97,6 +116,7 @@ impl LocaleChoice {
     pub const ALL: [LocaleChoice; Locale::COUNT + 1] = [
         LocaleChoice::Auto,
         LocaleChoice::Fixed(Locale::ZhCn),
+        LocaleChoice::Fixed(Locale::ZhTw),
         LocaleChoice::Fixed(Locale::EnUs),
     ];
 

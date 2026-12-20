@@ -424,6 +424,7 @@ pub(crate) fn set_locale(locale: plinth_i18n::Locale) -> bool {
     plinth_i18n::set_locale(locale);
     plinth_render::set_cjk_language(match locale {
         plinth_i18n::Locale::ZhCn => Some("zh-cn"),
+        plinth_i18n::Locale::ZhTw => Some("zh-tw"),
         plinth_i18n::Locale::EnUs => None,
     })
 }
