@@ -1,7 +1,8 @@
 //! Colors of the mobile app.
 //!
-//! The surfaces are pure neutrals and the controls black or white; color is left to what means
-//! something by it (callouts, highlights, errors) and is then fully saturated.
+//! The surfaces are grays with a trace of warmth and the controls black or white; color is left to
+//! what means something by it (callouts, highlights, errors). The accent is the choice of the user
+//! and is added by the app.
 
 use plinth_theme::Rgba;
 use serde::Serialize;
@@ -30,16 +31,14 @@ pub struct MobileTheme {
     pub text_muted: String,
     /// Visible Markdown marks and finished tasks.
     pub text_dim: String,
-    /// Links, which are told apart by their underline.
-    pub accent: String,
-    /// Checked boxes and primary buttons.
-    pub accent_fill: String,
-    /// Text and icons on `accent_fill`.
-    pub text_on_accent: String,
+    /// Text and icons on a button that is filled with the color of text.
+    pub on_text: String,
     /// Hairlines.
     pub border: String,
     /// Errors and deletion.
     pub error: String,
+    /// Dates that have passed.
+    pub late: String,
     /// Background of inline code.
     pub code_inline: String,
     /// Background of code blocks.
@@ -82,6 +81,7 @@ struct Base {
     text: u32,
     muted: u32,
     dim: u32,
+    late: u32,
     highlight: Rgba,
     alerts: [u32; 5],
 }
@@ -102,11 +102,10 @@ fn theme(base: Base) -> MobileTheme {
         text: solid(base.text),
         text_muted: solid(base.muted),
         text_dim: solid(base.dim),
-        accent: solid(base.text),
-        accent_fill: solid(base.text),
-        text_on_accent: solid(base.page),
+        on_text: solid(base.page),
         border: ink(0.12, 0.08),
         error: solid(base.alerts[4]),
+        late: solid(base.late),
         code_inline: ink(0.14, 0.07),
         code_block: ink(0.07, 0.04),
         table_head: ink(0.08, 0.04),
@@ -125,13 +124,14 @@ pub fn mobile_themes() -> Vec<MobileTheme> {
             id: "day",
             name_zh_tw: "淺色",
             dark: false,
-            frame: 0xf4f4f4,
+            frame: 0xf8f7f6,
             page: 0xffffff,
             popup: 0xffffff,
-            quiet: 0xf0f0f0,
-            text: 0x0a0a0a,
-            muted: 0x6b6b6b,
-            dim: 0xa0a0a0,
+            quiet: 0xf1f0ef,
+            text: 0x1a1b1d,
+            muted: 0x6c6b69,
+            dim: 0xaaa8a5,
+            late: 0xbd4b00,
             highlight: Rgba::hex(0xffe600).alpha(0.65),
             alerts: [0x007aff, 0x00a838, 0xaf52de, 0xff7a00, 0xff3b30],
         }),
@@ -139,13 +139,14 @@ pub fn mobile_themes() -> Vec<MobileTheme> {
             id: "night",
             name_zh_tw: "深色",
             dark: true,
-            frame: 0x000000,
-            page: 0x161616,
-            popup: 0x1f1f1f,
-            quiet: 0x2a2a2a,
-            text: 0xf7f7f7,
+            frame: 0x171717,
+            page: 0x242424,
+            popup: 0x2b2b2b,
+            quiet: 0x333332,
+            text: 0xf5f4f3,
             muted: 0xa3a3a3,
             dim: 0x6e6e6e,
+            late: 0xff9a52,
             highlight: Rgba::hex(0xffd60a).alpha(0.42),
             alerts: [0x0a84ff, 0x30d158, 0xbf5af2, 0xff9f0a, 0xff453a],
         }),
@@ -157,7 +158,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn surfaces_and_controls_are_neutral() {
+    fn surfaces_and_controls_are_nearly_neutral() {
         let themes = mobile_themes();
         assert_eq!(
             themes.iter().map(|t| t.dark).collect::<Vec<_>>(),
@@ -172,14 +173,13 @@ mod tests {
                 &t.text,
                 &t.text_muted,
                 &t.text_dim,
-                &t.accent_fill,
-                &t.text_on_accent,
+                &t.on_text,
             ];
             for color in neutral {
-                assert!(
-                    color[1..3] == color[3..5] && color[3..5] == color[5..7],
-                    "{color}"
-                );
+                let channel = |at| u8::from_str_radix(&color[at..at + 2], 16).expect("hex");
+                let channels = [channel(1), channel(3), channel(5)];
+                let spread = channels.iter().max().zip(channels.iter().min());
+                assert!(spread.is_some_and(|(a, b)| a - b <= 5), "{color}");
                 assert!(color.ends_with("FF"), "opaque: {color}");
             }
         }

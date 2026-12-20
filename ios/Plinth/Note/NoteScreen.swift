@@ -1,4 +1,5 @@
 import PhotosUI
+import QuickLook
 import SwiftUI
 
 /// One note: writing, reading, and what can be done with it.
@@ -7,6 +8,7 @@ struct NoteScreen: View {
 
     @Environment(Library.self) private var library
     @Environment(Appearance.self) private var appearance
+    @Environment(Capture.self) private var capture
     @Environment(\.theme) private var theme
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -20,6 +22,8 @@ struct NoteScreen: View {
     @State private var isPickingPhotos = false
     @State private var photos: [PhotosPickerItem] = []
     @State private var target: Int?
+    /// Picture on the whole screen.
+    @State private var picture: URL?
     /// The formatting panel above the bar of the chosen blocks.
     @State private var showsFormat = false
     /// The name in the bar would only repeat the first line.
@@ -34,15 +38,22 @@ struct NoteScreen: View {
         return repeatsName ? "" : document.name
     }
 
+    /// Where new notes go; a file from outside has no place next to it.
+    private var folder: String { document.isLocal ? "" : Vault.folder(of: document.path) }
+
     /// Set for the notes of the diary.
     private var day: Date? { Day.date(of: document.path) }
     private var showsWeek: Bool { day != nil && isIdle }
+    /// The text view is not part of the hierarchy, so what it needs comes along.
+    private var header: AnyView? {
+        day.map { AnyView(DayHeader(day: $0).environment(library).environment(capture).environment(\.theme, theme)) }
+    }
 
     var body: some View {
         ZStack {
             EditorView(
                 editor: editor, theme: theme, textSize: appearance.textSize,
-                topInset: showsWeek ? WeekStrip.height + WeekStrip.gap : 0
+                topInset: showsWeek ? WeekStrip.height + WeekStrip.gap : 0, header: header
             )
             .ignoresSafeArea()
             .opacity(reading == nil ? 1 : 0)
@@ -50,7 +61,7 @@ struct NoteScreen: View {
             if let reading {
                 ReadingView(
                     note: reading, folder: Vault.url(Vault.folder(of: document.path)),
-                    target: $target, toggle: toggleTask
+                    target: $target, header: header, toggle: toggleTask
                 )
                 .environment(\.removePicture, { span in
                     editor.removeImage(span)
@@ -82,6 +93,8 @@ struct NoteScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
         .toolbar { insertBar }
+        .environment(\.openPicture, { picture = $0 })
+        .quickLookPreview($picture)
         .environment(\.openURL, OpenURLAction { follow($0.absoluteString); return .handled })
         .sheet(item: $outline) { note in
             OutlineView(note: note, mentions: library.mentions(of: document.path)) { heading in
@@ -116,8 +129,9 @@ struct NoteScreen: View {
             editor.suggestions.notes = { library.notes.filter { $0.id != document.path } }
             editor.suggestions.link = { Links.markdown(to: $0, in: library.notes.map(\.id)) }
             editor.suggestions.create = { name in
-                library.makeNote("# \(name)\n", named: name, beside: document.isLocal ? "" : document.path)?.path
+                library.makeNote("# \(name)\n", named: name, in: folder)?.path
             }
+            editor.textView.onOpenPicture = { picture = $0 }
             editor.textView.onPickPhoto = { if acceptsPhotos() { isPickingPhotos = true } }
         }
         .onDisappear { document.save() }
@@ -125,7 +139,7 @@ struct NoteScreen: View {
 
     private func updateTitle() {
         guard !state.isEditing else { return }
-        repeatsName = day == nil && (document.isBlank || document.suggestedName == Vault.stem(of: document.path))
+        repeatsName = day != nil || (document.isBlank || document.suggestedName == Vault.stem(of: document.path))
     }
 
     // MARK: Bars
@@ -283,7 +297,7 @@ struct NoteScreen: View {
     /// The chosen blocks become a note of their own, with a link to it where they were.
     private func extract() {
         guard let text = editor.blocks.selectedText,
-            let made = library.makeNote(text, beside: document.path)
+            let made = library.makeNote(text, in: folder)
         else { return }
         editor.blocks.take(
             leaving: Links.markdown(to: made.path, in: library.notes.map(\.id)),

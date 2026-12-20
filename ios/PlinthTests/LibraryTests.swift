@@ -15,6 +15,7 @@ final class LibraryTests: XCTestCase {
         }
         library.folder = nil
         for file in library.localFiles { library.forget(file) }
+        for path in library.pinned { library.togglePin(path) }
     }
 
     /// A file that does not belong to the vault.
@@ -50,7 +51,7 @@ final class LibraryTests: XCTestCase {
         try write("png", "a/assets/x.png")
         try write("- 舊", "乙.md")
         await library.refresh()
-        let made = try XCTUnwrap(library.makeNote("二", beside: "a/甲.md"))
+        let made = try XCTUnwrap(library.makeNote("二", in: "a"))
         XCTAssertEqual(read("a/二.md"), "二\n")
         XCTAssertEqual(Links.markdown(to: made.path, in: library.notes.map(\.id)), "[[二]]")
         made.undo()
@@ -66,10 +67,11 @@ final class LibraryTests: XCTestCase {
 
     func testTasksOfAllNotesAreTickedOff() async throws {
         try write("\u{FEFF}# 題🐈\r\n\r\n- [ ] 買**貓砂**\r\n- [x] 好了\r\n- [ ] \r\n", "a.md")
-        library.addTask("澆花")
+        library.addTasks("澆花")
         await library.refresh()
-        XCTAssertEqual(Set(library.tasks.map(\.text)), ["買貓砂", "澆花"])
-        let task = try XCTUnwrap(library.tasks.first { $0.note == "a.md" })
+        let open = library.todos.filter { !$0.isDone }
+        XCTAssertEqual(open.map(\.text), ["澆花", "買貓砂"])
+        let task = try XCTUnwrap(open.last)
         library.toggle(task)
         // Bytes, as reading a string leaves out the mark at the start.
         XCTAssertEqual(
@@ -80,6 +82,120 @@ final class LibraryTests: XCTestCase {
         try write("全部改掉了，這裡沒有待辦\n\n", "a.md")
         library.toggle(task)
         XCTAssertEqual(read("a.md"), "全部改掉了，這裡沒有待辦\n\n")
+    }
+
+    func testTasksHaveDatesAndTags() async throws {
+        let monday = try XCTUnwrap(Day.date(from: "2026-12-21"))
+        let friday = Day.adding(4, to: monday)
+        library.addTasks("買**禮物** @2026-12-25 #生活 a#b #12\n\n 讀書 ", tags: ["學校"])
+        XCTAssertEqual(
+            read("待辦.md"), "- [ ] 買**禮物** a#b #12 #生活 #學校 @2026-12-25\n- [ ] 讀書 #學校\n")
+        try write("- [ ] 寫在日記裡\n- [x] 好了 @2026-12-21\n", "日記/2026-12-20.md")
+        await library.refresh()
+        XCTAssertEqual(library.tags, ["學校", "生活"])
+        let gift = try XCTUnwrap(library.todos.first)
+        XCTAssertEqual(gift.text, "買禮物 a#b #12")
+        XCTAssertEqual(gift.day, friday)
+        // Today has what is left from yesterday; what is done stays on its own day.
+        XCTAssertEqual(library.todos.due(on: monday, now: monday).map(\.text), ["寫在日記裡", "好了"])
+        XCTAssertEqual(library.todos.due(on: friday, now: monday).map(\.text), ["買禮物 a#b #12"])
+
+        library.change(gift, body: gift.body, tags: [], day: nil)
+        XCTAssertEqual(read("待辦.md")?.hasPrefix("- [ ] 買**禮物** a#b #12\n"), true)
+        await library.refresh()
+        let last = try XCTUnwrap(library.todos.first { $0.text == "讀書" })
+        library.delete(last)
+        XCTAssertEqual(read("待辦.md"), "- [ ] 買**禮物** a#b #12\n")
+        library.notice?.undo?()
+        XCTAssertEqual(read("待辦.md"), "- [ ] 買**禮物** a#b #12\n- [ ] 讀書 #學校\n")
+        // In the diary, the day goes without saying.
+        let written = try XCTUnwrap(library.todos.first { $0.text == "寫在日記裡" })
+        library.change(written, body: "改過", tags: ["生活"], day: written.day)
+        XCTAssertEqual(read("日記/2026-12-20.md"), "- [ ] 改過 #生活\n- [x] 好了 @2026-12-21\n")
+    }
+
+    func testWordsForDays() throws {
+        let monday = try XCTUnwrap(Day.date(from: "2026-12-21"))
+        XCTAssertEqual(
+            [-2, -1, 0, 1, 3, 7].map { Day.label(of: Day.adding($0, to: monday), now: monday) },
+            ["12月19日", "昨天", "今天", "明天", "星期四", "12月28日"])
+        for (offset, next) in [(-1, 0), (0, 7), (1, 7), (5, 7)] {
+            XCTAssertEqual(Day.nextMonday(after: Day.adding(offset, to: monday)), Day.adding(next, to: monday))
+        }
+        XCTAssertEqual(Day.time(of: monday.addingTimeInterval(14 * 3600 + 5 * 60)), "14:05")
+        XCTAssertEqual(Todo.tag(from: " #新 專案 "), "新-專案")
+        XCTAssertNil(Todo.tag(from: "#12"))
+    }
+
+    func testThoughtsGoWhereTheyBelong() async throws {
+        let capture = Capture(library: library)
+        capture.text = ""
+        let today = Day.path(for: .now)
+        try write("早上的日記。", today)
+        capture.open()
+        XCTAssertEqual(capture.mode, .day)
+        capture.text = "走廊的聲音"
+        capture.send()
+        XCTAssertFalse(capture.isOpen)
+        XCTAssertNotNil(read(today)?.wholeMatch(of: /早上的日記。\n\n\d\d:\d\d 走廊的聲音\n/), read(today) ?? "")
+        library.notice?.undo?()
+        XCTAssertEqual(read(today), "早上的日記。")
+
+        library.go(to: .tasks)
+        capture.open()
+        capture.text = "背稿"
+        capture.day = Day.date(from: "2030-01-02")
+        capture.send(goesOn: true)
+        XCTAssertTrue(capture.isOpen)
+        XCTAssertEqual(capture.text, "")
+        capture.close()
+        XCTAssertEqual(read("待辦.md"), "- [ ] 背稿 @2030-01-02\n")
+
+        // What was begun is still there after a task was changed, and after the app was closed.
+        capture.text = "寫到一半"
+        await library.refresh()
+        capture.open(try XCTUnwrap(library.todos.first))
+        XCTAssertEqual(capture.text, "背稿")
+        capture.text = "背講稿"
+        capture.day = nil
+        capture.send()
+        XCTAssertEqual(read("待辦.md"), "- [ ] 背講稿\n")
+        XCTAssertEqual(capture.text, "寫到一半")
+        XCTAssertEqual(Capture(library: library).text, "寫到一半")
+
+        capture.mode = .note
+        capture.text = "片名\n第一段"
+        capture.send()
+        XCTAssertEqual(read("片名.md"), "# 片名\n\n第一段\n")
+    }
+
+    func testShortcutsWriteWithoutOpeningTheApp() async throws {
+        let previous = Entry.library
+        defer { Entry.library = previous }
+        Entry.library = library
+        let thought = AddThoughtIntent()
+        thought.text = "走廊的聲音"
+        _ = try await thought.perform()
+        let task = AddTaskIntent()
+        (task.text, task.day) = ("買牛奶", Day.date(from: "2026-12-23"))
+        _ = try await task.perform()
+        XCTAssertEqual(read(Day.path(for: .now))?.contains(" 走廊的聲音"), true)
+        XCTAssertEqual(read(Todo.inbox)?.contains("- [ ] 買牛奶 @2026-12-23"), true)
+    }
+
+    func testLinksInThoughtsStandOnTheirOwn() {
+        XCTAssertEqual("看這個\nhttps://example.com/a\n很好".withLinksApart, "看這個\n\nhttps://example.com/a\n\n很好")
+        XCTAssertEqual("看 https://example.com/a".loneAddresses, [])
+    }
+
+    func testAccentsCanBeRead() {
+        for hue in Hue.allCases {
+            for theme in Theme.all {
+                let accent = Accent.of(hue, dark: theme.dark)
+                XCTAssertGreaterThan(accent.text.contrast(to: accent.soft), 4.5, "\(hue) \(theme.id)")
+                XCTAssertGreaterThan(accent.fill.contrast(to: accent.onFill), 2.2, "\(hue) \(theme.id)")
+            }
+        }
     }
 
     func testDaysHaveTheirNotes() async throws {
@@ -185,7 +301,7 @@ final class LibraryTests: XCTestCase {
         await library.refresh()
         library.folder = "小說/草稿"
         library.open("小說/草稿/a.md")
-        library.setColor(.red, of: "小說/草稿")
+        library.setColor(.magenta, of: "小說/草稿")
         library.togglePin("小說/草稿/a.md")
 
         library.moveFolder("小說/草稿", to: "日記")
@@ -194,7 +310,7 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(library.document?.path, "日記/草稿/a.md")
         XCTAssertEqual(library.folder, "日記/草稿")
         XCTAssertEqual(library.pinned, ["日記/草稿/a.md"])
-        XCTAssertEqual(library.color(of: "日記/草稿"), .red)
+        XCTAssertEqual(library.color(of: "日記/草稿"), .magenta)
         XCTAssertEqual(library.routes.count, 3)
 
         // Neither into itself nor over another folder.

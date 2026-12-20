@@ -63,9 +63,9 @@ struct FormatPanel: View {
         let isOn = state.isOn(command)
         return Button { run(command) } label: {
             label()
-                .foregroundStyle(isOn ? theme.onInk : theme.ink)
+                .foregroundStyle(isOn ? theme.accent.text.color : theme.ink)
                 .frame(maxWidth: .infinity, minHeight: 50)
-                .background(isOn ? theme.ink : theme.ink.opacity(theme.dark ? 0.11 : 0.06), in: .rect(cornerRadius: 13))
+                .background(isOn ? theme.accent.soft.color : theme.ink.opacity(theme.dark ? 0.11 : 0.06), in: .rect(cornerRadius: 13))
                 .contentShape(.rect)
         }
         .buttonStyle(PressStyle(scale: 0.94))

@@ -14,9 +14,11 @@ struct SettingsView: View {
             Form {
                 Section("外觀") {
                     ThemePicker()
+                    HuePicker()
                     HStack(spacing: 12) {
                         Text("字").font(.system(size: 14))
                         Slider(value: $appearance.textSize, in: Appearance.sizes, step: 1) { Text("文字大小") }
+                            .tint(theme.accent.fill.color)
                         Text("字").font(.system(size: 24))
                     }
                     .frame(minHeight: 44)
@@ -89,6 +91,37 @@ struct SettingsView: View {
     }
 }
 
+/// The ten colors that what is chosen can have.
+private struct HuePicker: View {
+    @Environment(Appearance.self) private var appearance
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 5), spacing: 4) {
+            ForEach(Hue.allCases) { hue in
+                let isChosen = appearance.hue == hue
+                let fill = Accent.of(hue, dark: theme.dark).fill.color
+                Button {
+                    UISelectionFeedbackGenerator().selectionChanged()
+                    withAnimation(.quick) { appearance.hue = hue }
+                } label: {
+                    Circle().fill(fill).frame(width: 30, height: 30)
+                        .padding(5)
+                        .overlay { Circle().strokeBorder(isChosen ? fill : .clear, lineWidth: 2.5) }
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(hue.name)
+                .accessibilityAddTraits(isChosen ? .isSelected : [])
+            }
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("強調色")
+    }
+}
+
 /// The appearances as small pages in their own colors.
 private struct ThemePicker: View {
     @Environment(Appearance.self) private var appearance
@@ -126,7 +159,7 @@ private struct ThemePicker: View {
                 .overlay {
                     RoundedRectangle(cornerRadius: 14)
                         .strokeBorder(
-                            isChosen ? theme.ink : theme.border.color, lineWidth: isChosen ? 2.5 : 1)
+                            isChosen ? theme.accent.fill.color : theme.border.color, lineWidth: isChosen ? 2.5 : 1)
                 }
                 Text(name)
                     .font(.footnote.weight(isChosen ? .semibold : .regular))

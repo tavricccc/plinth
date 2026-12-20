@@ -1,3 +1,4 @@
+import LinkPresentation
 import XCTest
 
 @testable import Plinth
@@ -140,10 +141,55 @@ final class EditorTests: XCTestCase {
         XCTAssertEqual(editor.text, "甲\n\n[[乙]]\n\n丙\n")
         XCTAssertEqual(visible(editor), "甲\n\n乙\n\n丙\n")
         let line = editor.textView.textStorage.attribute(.line, at: 3, effectiveRange: nil) as? LineStyle
-        XCTAssertEqual(line?.isPage, true)
+        XCTAssertEqual(line?.card, .page)
         takeBack?()
         XCTAssertEqual(editor.text, "甲\n\n乙\n\n丙\n")
         XCTAssertTrue(isUndone)
+    }
+
+    func testLinksOnTheirOwnLineAreCards() throws {
+        let address = "https://www.example.com/a"
+        XCTAssertEqual(WebLink(address)?.host, "example.com")
+        XCTAssertEqual(WebLink("[頁](\(address))")?.isTitled, true)
+        for text in ["見 \(address)", "[頁](貓.md)", "https://example", "[a](\(address)) [b](\(address))"] {
+            XCTAssertNil(WebLink(text), text)
+        }
+        XCTAssertEqual(WebLink.markdown(" A [b]\n c ", address), "[A (b) c](\(address))")
+
+        let editor = editor("甲\n\n[頁](\(address))\n\n\(address)\n\n見 [頁](\(address)) 乙", caret: 0)
+        XCTAssertEqual(visible(editor), "甲\n\n頁\n\nexample.com\n\n見 頁 乙")
+        XCTAssertEqual(editor.link(at: 5), address)
+        // With the caret in it, it is text that can be changed.
+        editor.textView.selectedRange = NSRange(location: 5, length: 0)
+        XCTAssertTrue(visible(editor).hasPrefix("甲\n\n[頁](\(address))\n"), visible(editor))
+    }
+
+    func testAddressesGetTheTitleOfTheirPage() async throws {
+        let fetch = LinkPreviews.shared.fetch
+        defer { LinkPreviews.shared.fetch = fetch }
+        LinkPreviews.shared.fetch = { _ in
+            let data = LPLinkMetadata()
+            data.title = "一頁"
+            return data
+        }
+        let address = "https://example.com/a"
+        let editor = editor("甲\n\n\(address)\n\n乙", caret: 3 + address.utf16.count + 3)
+        editor.addTitle(to: address)
+        for _ in 0..<50 where !editor.text.contains("一頁") { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertEqual(editor.text, "甲\n\n[一頁](\(address))\n\n乙")
+        XCTAssertEqual(editor.selection.location, editor.text.utf16.count)
+        editor.textView.undoManager?.undo()
+        XCTAssertEqual(editor.text, "甲\n\n\(address)\n\n乙")
+    }
+
+    func testIndentingKeepsTheCaretInItsItem() {
+        let editor = editor("甲\n\n- 一\n- 二", caret: 1)
+        editor.textView.selectedRange = NSRange(location: 9, length: 0)
+        editor.perform(.indent)
+        XCTAssertEqual(editor.text, "甲\n\n- 一\n  - 二")
+        XCTAssertEqual(editor.selection.location, 11)
+        editor.perform(.outdent)
+        XCTAssertEqual(editor.text, "甲\n\n- 一\n- 二")
     }
 
     func testListsAtTheCaretCompleteWhatIsTyped() {

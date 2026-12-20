@@ -12,14 +12,17 @@ enum DemoContent {
                 try? files.removeItem(at: folder.appending(path: name))
             }
         }
-        for key in ["listMode", "folder", "folderTints", "pinned", "theme", "textSize", "syncServer", "syncedAt", "localFiles"] {
+        for key in ["listMode", "folder", "folderTints", "pinned", "theme", "textSize", "accent", "draft", "syncServer", "syncedAt", "localFiles"] {
             UserDefaults.standard.removeObject(forKey: key)
         }
         if let i = arguments.firstIndex(of: "--theme"), i + 1 < arguments.count {
             UserDefaults.standard.set(arguments[i + 1], forKey: "theme")
         }
         guard !arguments.contains("--empty") else { return }
-        for (path, days, text) in notes {
+        if let i = arguments.firstIndex(of: "--accent"), i + 1 < arguments.count {
+            UserDefaults.standard.set(Int(arguments[i + 1]), forKey: "accent")
+        }
+        for (path, days, text) in notes + days {
             try? Vault.write(Data(text.utf8), to: path)
             let date = Date.now.addingTimeInterval(-days * 86_400)
             try? files.setAttributes([.modificationDate: date], ofItemAtPath: Vault.url(path).path)
@@ -45,6 +48,36 @@ enum DemoContent {
         LocalFile.stored = [LocalFile(draft)]
     }
 
+    /// The diary and the tasks, which depend on what day it is.
+    private static var days: [(String, Double, String)] {
+        func day(_ offset: Int) -> Date { Day.adding(offset, to: .now) }
+        func at(_ offset: Int) -> String { "@" + Day.stamp(of: day(offset)) }
+        return [
+            (Todo.inbox, 0, """
+                - [ ] 還圖書館的書 #生活 \(at(-1))
+                - [ ] 交英文作業 #學校 \(at(0))
+                - [ ] 專題開會 #專題 \(at(1))
+                - [ ] 買禮物 #生活 \(at(3))
+                - [ ] 報告初稿 #專題 \(at(40))
+                - [x] 訂車票 #生活 \(at(-2))
+                - [ ] 整理桌面
+                - [ ] 挑封面照片 #專題
+
+                """),
+            (Day.path(for: day(0)), 0, """
+                今天比較早起，走路去學校。路上的風很冷，但天空很乾淨，難得可以看到遠方的山。
+
+                下午把專題的架構重新想了一次，刪掉兩個章節之後反而清楚很多。
+
+                14:20 片頭可以用走廊的聲音
+
+                """),
+            (Day.path(for: day(-1)), 1, "整天在家，晚上煮了番茄麵。\n"),
+            (Day.path(for: day(-3)), 3, "放學後去書店，買了一本講字體的書。\n"),
+            (Day.path(for: day(-4)), 4, "早上把簡報的順序重排，比較像在講故事。\n"),
+        ]
+    }
+
     private static let notes: [(String, Double, String)] = [
         ("格式總覽.md", 0, """
             # 格式總覽
@@ -67,6 +100,8 @@ enum DemoContent {
             > 每個人都是大陸的一部分。
 
             ![](assets/night.png)
+
+            [Markdown 語法說明](https://www.markdownguide.org/basic-syntax/)
 
             ```swift
             let cat = "黑貓"

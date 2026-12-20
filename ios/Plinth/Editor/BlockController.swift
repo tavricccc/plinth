@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// Whole blocks under the finger: swipe right to choose one, hold to lift it and drag it to another
+/// Whole blocks under the finger: swipe right to choose one, or to indent it while writing; hold to lift it and drag it to another
 /// place, and change everything that is chosen at once.
 @MainActor
 final class BlockController: NSObject {
@@ -349,14 +349,19 @@ final class BlockController: NSObject {
                 sweep = (!selected.contains(block.start), [])
                 sweepOver(block)
             } else {
-                slide = Slide(block: block, in: view, editor: editor, frame: frame(of: block), isChosen: selected.contains(block.start))
+                slide = Slide(
+                    block: block, in: view, editor: editor, frame: frame(of: block),
+                    isChosen: selected.contains(block.start), indents: view.isFirstResponder)
             }
         case .changed:
             if sweep != nil, let block = block(at: point) { sweepOver(block) }
             slide?.move(by: swipe.translation(in: view).x)
         case .ended:
             if let slide {
-                if slide.isFar {
+                if slide.isFar, slide.indents {
+                    let line = NSRange(location: slide.block.start, length: 0)
+                    editor.perform(slide.distance > 0 ? .indent : .outdent, at: line)
+                } else if slide.isFar {
                     if isSelecting { toggle(slide.block) } else { beginSelection(at: slide.block.start) }
                 }
                 slide.end()
@@ -493,12 +498,14 @@ extension BlockController: UIGestureRecognizerDelegate {
     func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
         guard drag == nil, view.markedTextRange == nil else { return false }
         let point = recognizer.location(in: view)
+        if view.header?.frame.contains(point) == true { return false }
         guard recognizer === swipe else { return recognizer === pick || block(at: point) != nil }
         let way = swipe.translation(in: view)
         let start = CGPoint(x: point.x - way.x, y: point.y - way.y)
         if isSelecting, start.x > view.pageFrame.maxX - 60 { return block(at: start) != nil }
         // The edge of the screen belongs to going back.
-        return start.x > 24 && way.x > 0 && way.x > abs(way.y) * 1.6 && block(at: start) != nil
+        guard start.x > 24, abs(way.x) > abs(way.y) * 1.6, let block = block(at: start) else { return false }
+        return view.isFirstResponder ? block.list : way.x > 0
     }
 
     /// The gestures of the text view, and going back, wait until these are out of the question.
@@ -533,7 +540,7 @@ private final class BlockRow {
 
     func apply(_ theme: Theme) {
         self.theme = theme
-        highlight.backgroundColor = theme.text.ui.withAlphaComponent(theme.dark ? 0.16 : 0.1)
+        highlight.backgroundColor = theme.accent.soft
         isChosen = nil
     }
 
@@ -549,7 +556,7 @@ private final class BlockRow {
         let symbol = UIImage(
             systemName: isOn ? "checkmark.circle.fill" : "circle",
             withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: isOn ? .semibold : .light))
-        mark.tintColor = isOn ? theme.text.ui : theme.textDim.ui
+        mark.tintColor = isOn ? theme.accent.fill : theme.textDim.ui
         mark.image = symbol
         guard isOn else { return }
         mark.transform = CGAffineTransform(scaleX: 0.6, y: 0.6)
@@ -609,23 +616,27 @@ private final class BlockHandle: UIView {
     required init?(coder: NSCoder) { fatalError("not used") }
 }
 
-/// A block that follows the finger to the right until it is far enough to be chosen.
+/// A block that follows the finger until it is far enough to be chosen, or indented.
 @MainActor
 private final class Slide {
     let block: DocumentBlock
     private(set) var isFar = false
+    private(set) var distance: CGFloat = 0
+    /// Goes both ways, and changes how deep an item is.
+    let indents: Bool
     private let cover = UIView()
     private let text: UIImageView
 
-    init(block: DocumentBlock, in view: MarkdownTextView, editor: NoteEditor, frame: CGRect, isChosen: Bool) {
+    init(block: DocumentBlock, in view: MarkdownTextView, editor: NoteEditor, frame: CGRect, isChosen: Bool, indents: Bool) {
         self.block = block
+        self.indents = indents
         cover.frame = frame
         cover.backgroundColor = editor.theme.editorBg.ui
         cover.clipsToBounds = true
         text = UIImageView(image: editor.picture(of: block.range, in: frame))
         text.frame = cover.bounds
         if isChosen {
-            text.backgroundColor = editor.theme.text.ui.withAlphaComponent(editor.theme.dark ? 0.16 : 0.1)
+            text.backgroundColor = editor.theme.accent.soft
             text.layer.cornerRadius = 9
         }
         cover.addSubview(text)
@@ -633,10 +644,12 @@ private final class Slide {
     }
 
     func move(by distance: CGFloat) {
-        let distance = max(0, distance)
+        let distance = indents ? distance : max(0, distance)
+        self.distance = distance
         // The further it is, the harder it pulls back.
-        text.transform = CGAffineTransform(translationX: 92 * (1 - 1 / (distance / 92 + 1)), y: 0)
-        let isFar = distance > 48
+        let pulled = 92 * (1 - 1 / (abs(distance) / 92 + 1))
+        text.transform = CGAffineTransform(translationX: distance < 0 ? -pulled : pulled, y: 0)
+        let isFar = abs(distance) > (indents ? 36 : 48)
         if isFar, !self.isFar { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
         self.isFar = isFar
     }

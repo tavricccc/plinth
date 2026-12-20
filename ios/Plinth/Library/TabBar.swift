@@ -1,0 +1,99 @@
+import SwiftUI
+
+/// The three places of the app, and the button that adds something from anywhere.
+struct TabBar: View {
+    /// What the screens above keep free for it at their end.
+    static let height: CGFloat = 72
+
+    @Environment(Library.self) private var library
+    @Environment(Capture.self) private var capture
+    @Environment(\.theme) private var theme
+    @Namespace private var mark
+    /// Space below for the home indicator.
+    @State private var inset: CGFloat = 0
+
+    var body: some View {
+        HStack {
+            HStack(spacing: 0) {
+                ForEach(Library.Tab.allCases, id: \.self, content: button)
+            }
+            .padding(4)
+            .floating(theme, radius: 29)
+            .accessibilityElement(children: .contain)
+            .accessibilityAddTraits(.isTabBar)
+            Spacer()
+            Button { capture.open() } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(theme.onInk)
+                    .frame(width: 56, height: 56)
+                    .background(theme.ink, in: .circle)
+                    .shadow(color: .black.opacity(0.18), radius: 12, y: 6)
+                    .contentShape(.circle)
+            }
+            .buttonStyle(PressStyle(scale: 0.92))
+            .accessibilityLabel("新增")
+        }
+        .padding(.horizontal, 18)
+        .frame(maxWidth: 520)
+        .padding(.top, 34)
+        // Lower than the safe area, but never at the very edge.
+        .padding(.bottom, inset > 20 ? -12 : 10)
+        .frame(maxWidth: .infinity)
+        .background {
+            LinearGradient(
+                colors: [theme.frameBg.color.opacity(0), theme.frameBg.color.opacity(0.94)],
+                startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { inset = $0 }
+        .sensoryFeedback(.selection, trigger: library.tab)
+    }
+
+    private func button(_ tab: Library.Tab) -> some View {
+        let isOn = library.tab == tab
+        return Button { withAnimation(.glide) { library.go(to: tab) } } label: {
+            Image(systemName: isOn ? tab.chosenSymbol : tab.symbol)
+                .font(.system(size: 20, weight: .medium))
+                .foregroundStyle(isOn ? theme.accent.text.color : theme.ink)
+                .frame(width: 66, height: 48)
+                .background {
+                    if isOn {
+                        Capsule().fill(theme.accent.soft.color).matchedGeometryEffect(id: "mark", in: mark)
+                    }
+                }
+                .contentShape(.rect)
+        }
+        .buttonStyle(PressStyle(scale: 0.92))
+        .accessibilityLabel(tab.title)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+extension Library.Tab {
+    var title: String {
+        switch self {
+        case .home: "主頁"
+        case .calendar: "日曆"
+        case .tasks: "待辦"
+        }
+    }
+
+    var chosenSymbol: String { self == .calendar ? symbol : symbol + ".fill" }
+
+    var symbol: String {
+        switch self {
+        case .home: "house"
+        case .calendar: "calendar"
+        case .tasks: "checkmark.square"
+        }
+    }
+}
+
+extension View {
+    /// Keeps the end of what scrolls clear of the bar at the bottom.
+    func endsAboveTabs() -> some View {
+        safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: TabBar.height) }
+    }
+}

@@ -111,9 +111,9 @@ struct ActionLabel: View {
                 .frame(height: 24)
             Text(title).font(.caption2.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
         }
-        .foregroundStyle(isOn ? theme.onInk : isDestructive ? theme.error.color : theme.ink)
+        .foregroundStyle(isOn ? theme.accent.text.color : isDestructive ? theme.error.color : theme.ink)
         .frame(maxWidth: .infinity, minHeight: 58)
-        .background(theme.ink.opacity(isOn ? 1 : theme.dark ? 0.11 : 0.06), in: .rect(cornerRadius: 14))
+        .background(isOn ? theme.accent.soft.color : theme.ink.opacity(theme.dark ? 0.11 : 0.06), in: .rect(cornerRadius: 14))
         .contentShape(.rect)
         .opacity(isEnabled ? 1 : 0.35)
     }
@@ -132,6 +132,8 @@ struct DoneButton: View {
             .buttonStyle(.glassProminent)
             .tint(theme.ink)
             .accessibilityLabel("完成")
+            // The glass keeps its color when the appearance changes.
+            .id(theme.id)
         } else {
             Button(action: action) {
                 Image(systemName: "checkmark")
@@ -152,11 +154,11 @@ struct SelectionDot: View {
 
     var body: some View {
         ZStack {
-            Circle().fill(isOn ? theme.ink : theme.popupBg.color.opacity(0.85))
-            Circle().strokeBorder(isOn ? theme.ink : theme.textDim.color, lineWidth: 1.5)
+            Circle().fill(isOn ? theme.accent.fill.color : theme.popupBg.color.opacity(0.85))
+            Circle().strokeBorder(isOn ? theme.accent.fill.color : theme.textDim.color, lineWidth: 1.5)
             Image(systemName: "checkmark")
                 .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(theme.onInk)
+                .foregroundStyle(theme.accent.onFill.color)
                 .opacity(isOn ? 1 : 0)
                 .scaleEffect(isOn ? 1 : 0.4)
         }

@@ -13,8 +13,6 @@ struct LibraryView: View {
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @State private var query = ""
-    @State private var results: [Note]?
     /// Chosen notes and folders; `nil` while nothing is being chosen.
     @State private var selection: Set<String>?
     @State private var renaming: String?
@@ -35,10 +33,12 @@ struct LibraryView: View {
     private var isHome: Bool { folder == nil }
     private var folders: [String] { library.folders(in: folder) }
     private var isSelecting: Bool { selection != nil }
+    /// The tasks that belong to no note have a screen of their own.
+    private var all: [Note] { library.notes(below: folder).filter { $0.id != Todo.inbox } }
 
     /// Notes of the cards: those right here, pinned ones first.
     private var notes: [Note] {
-        let here = library.notes.filter { $0.folder == folder ?? "" }
+        let here = all.filter { $0.folder == folder ?? "" }
         return here.filter { library.pinned.contains($0.id) } + here.filter { !library.pinned.contains($0.id) }
     }
 
@@ -55,13 +55,11 @@ struct LibraryView: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(isSelecting ? .inline : .large)
             .navigationBarBackButtonHidden(isSelecting)
-            .searchable(text: $query, prompt: "搜尋")
-            .task(id: query) { await search() }
-            .onChange(of: library.notes) { Task { await search() } }
             .toolbar { toolbar }
-            .toolbar(isSelecting ? .hidden : .automatic, for: .bottomBar)
-            .modifier(BottomBar(isHidden: isSelecting) { library.create(in: folder) })
-            .safeAreaInset(edge: .bottom) { selectionBar }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if isSelecting { selectionBar } else { Color.clear.frame(height: TabBar.height) }
+            }
+            .onChange(of: isSelecting) { withAnimation(.glide) { library.isChoosing = isSelecting } }
             .fileImporter(
                 isPresented: $isPickingFiles, allowedContentTypes: Self.fileTypes,
                 allowsMultipleSelection: importsFiles
@@ -100,7 +98,7 @@ struct LibraryView: View {
     }
 
     @ViewBuilder private var content: some View {
-        if listMode || results != nil {
+        if listMode {
             rows.transition(.opacity)
         } else {
             cards.transition(.opacity)
@@ -118,7 +116,6 @@ struct LibraryView: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 syncProblem
-                if isHome { Shortcuts(zoom: zoom).disabled(isSelecting).opacity(isSelecting ? 0.4 : 1) }
                 if !folders.isEmpty {
                     LazyVGrid(columns: columns, spacing: 20) {
                         ForEach(folders, id: \.self) { folderCard($0).transition(appearing) }
@@ -203,46 +200,37 @@ struct LibraryView: View {
 
     private var rows: some View {
         List {
-            if let results {
-                Section { ForEach(results) { row($0) } }.listRowBackground(theme.popupBg.color)
-            } else {
-                if isHome {
-                    Section { Shortcuts(hasShadow: false).disabled(isSelecting).opacity(isSelecting ? 0.4 : 1) }
-                        .listRowInsets(EdgeInsets())
-                        .listRowBackground(Color.clear)
-                }
-                if !folders.isEmpty {
-                    Section { ForEach(folders, id: \.self) { folderRow($0) } }
-                        .listRowBackground(theme.popupBg.color)
-                }
-                if isHome, !library.localFiles.isEmpty {
-                    Section {
-                        ForEach(library.localFiles) { file in
-                            Button { library.open(file.id) } label: { LocalFileRow(file: file) }
-                                .contextMenu { fileActions(file) }
-                                .swipeActions(edge: .trailing) {
-                                    Button("移除", systemImage: "minus.circle") { library.forget(file) }
-                                        .tint(Color(uiColor: .systemGray))
-                                }
-                                .swipeActions(edge: .leading) {
-                                    Button("匯入", systemImage: "square.and.arrow.down") { library.add(file) }
-                                        .tint(Color(uiColor: .darkGray))
-                                }
-                                .accessibilityLabel(file.name)
-                        }
-                    } header: {
-                        header("未同步的檔案")
-                    }
+            if !folders.isEmpty {
+                Section { ForEach(folders, id: \.self) { folderRow($0) } }
                     .listRowBackground(theme.popupBg.color)
-                }
-                ForEach(NoteGroup.groups(of: library.notes(below: folder), pinned: library.pinned)) { group in
-                    Section {
-                        ForEach(group.notes) { row($0) }
-                    } header: {
-                        header(group.title)
+            }
+            if isHome, !library.localFiles.isEmpty {
+                Section {
+                    ForEach(library.localFiles) { file in
+                        Button { library.open(file.id) } label: { LocalFileRow(file: file) }
+                            .contextMenu { fileActions(file) }
+                            .swipeActions(edge: .trailing) {
+                                Button("移除", systemImage: "minus.circle") { library.forget(file) }
+                                    .tint(Color(uiColor: .systemGray))
+                            }
+                            .swipeActions(edge: .leading) {
+                                Button("匯入", systemImage: "square.and.arrow.down") { library.add(file) }
+                                    .tint(Color(uiColor: .darkGray))
+                            }
+                            .accessibilityLabel(file.name)
                     }
-                    .listRowBackground(theme.popupBg.color)
+                } header: {
+                    header("未同步的檔案")
                 }
+                .listRowBackground(theme.popupBg.color)
+            }
+            ForEach(NoteGroup.groups(of: all, pinned: library.pinned)) { group in
+                Section {
+                    ForEach(group.notes) { row($0) }
+                } header: {
+                    header(group.title)
+                }
+                .listRowBackground(theme.popupBg.color)
             }
         }
         .listStyle(.insetGrouped)
@@ -321,7 +309,7 @@ struct LibraryView: View {
             } set: { color in
                 withAnimation(.quick) { library.setColor(color, of: path) }
             }) {
-                ForEach(FolderColor.allCases) { color in
+                ForEach(Hue.allCases) { color in
                     Label(color.name, systemImage: "circle.fill").tint(color.symbol).tag(color)
                 }
             }
@@ -366,7 +354,7 @@ struct LibraryView: View {
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         if let selection {
             ToolbarItem(placement: .topBarLeading) {
-                let all = Set(listMode ? folders + library.notes(below: folder).map(\.id) : folders + notes.map(\.id))
+                let all = Set(listMode ? folders + all.map(\.id) : folders + notes.map(\.id))
                 Button(selection == all ? "取消全選" : "全選") {
                     withAnimation(.quick) { self.selection = selection == all ? [] : all }
                 }
@@ -375,7 +363,8 @@ struct LibraryView: View {
                 DoneButton { withAnimation(.glide) { self.selection = nil } }
             }
         } else {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button("搜尋", systemImage: "magnifyingglass") { library.isSearching = true }
                 Menu("更多", systemImage: "ellipsis") { menu }
             }
         }
@@ -458,11 +447,7 @@ struct LibraryView: View {
     }
 
     @ViewBuilder private var emptyState: some View {
-        if let results {
-            if results.isEmpty {
-                Text("沒有符合「\(query)」的筆記").foregroundStyle(theme.textMuted.color)
-            }
-        } else if library.isLoaded, folders.isEmpty, library.notes(below: folder).isEmpty,
+        if library.isLoaded, folders.isEmpty, all.isEmpty,
             !isHome || library.localFiles.isEmpty
         {
             VStack(spacing: 18) {
@@ -483,52 +468,6 @@ struct LibraryView: View {
         }
     }
 
-    private func search() async {
-        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else {
-            if results != nil { withAnimation(.quick) { results = nil } }
-            return
-        }
-        let found = await library.search(query)
-        guard !Task.isCancelled else { return }
-        let matches = found.filter { note in folder.map { Vault.contains($0, note.id) } ?? true }
-        withAnimation(.quick) { results = matches }
-    }
-}
-
-/// Search and the button for a new note, next to each other within reach of the thumb.
-private struct BottomBar: ViewModifier {
-    let isHidden: Bool
-    let create: () -> Void
-    @Environment(\.theme) private var theme
-
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.toolbar {
-                if !isHidden {
-                    DefaultToolbarItem(kind: .search, placement: .bottomBar)
-                    ToolbarSpacer(.fixed, placement: .bottomBar)
-                    ToolbarItem(placement: .bottomBar) {
-                        Button(action: create) {
-                            Image(systemName: "square.and.pencil").foregroundStyle(theme.onInk)
-                        }
-                        .buttonStyle(.glassProminent)
-                        .tint(theme.ink)
-                        .accessibilityLabel("新增筆記")
-                    }
-                }
-            }
-        } else {
-            content.toolbar {
-                ToolbarItemGroup(placement: .bottomBar) {
-                    if !isHidden {
-                        Spacer()
-                        Button("新增筆記", systemImage: "square.and.pencil", action: create)
-                    }
-                }
-            }
-        }
-    }
 }
 
 /// Mark on a card while things are being chosen.

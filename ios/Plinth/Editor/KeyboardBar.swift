@@ -5,7 +5,7 @@ final class KeyboardBar: UIInputView {
     enum Action {
         case format(Command)
         case insert(Insertion)
-        case selectBlocks, togglePanel, undo, redo, dismiss
+        case photo, togglePanel, undo, redo, dismiss
     }
 
     var theme = Theme.all[0] {
@@ -24,7 +24,8 @@ final class KeyboardBar: UIInputView {
     private let task: UIButton
     private let panel: UIButton
     private let undo: UIButton
-    private let redo: UIButton
+    /// Only there in a list, where they mean something.
+    private let indents: [UIButton]
     private let surface: UIVisualEffectView
 
     init(run: @escaping (Action) -> Void) {
@@ -37,14 +38,19 @@ final class KeyboardBar: UIInputView {
         panel = button("textformat", "格式", .togglePanel)
         task = button("checklist", "待辦", .format(.task))
         undo = button("arrow.uturn.backward", "復原", .undo)
-        redo = button("arrow.uturn.forward", "重做", .redo)
+        undo.menu = UIMenu(children: [
+            UIAction(title: "重做", image: UIImage(systemName: "arrow.uturn.forward")) { _ in run(.redo) }
+        ])
+        indents = [
+            button("decrease.indent", "減少縮排", .format(.outdent)), button("increase.indent", "縮排", .format(.indent)),
+        ]
         let add = button("plus", "插入", .insert(.text))
         add.showsMenuAsPrimaryAction = true
         add.menu = UIMenu(
             children: Insertion.groups.map { group in
                 UIMenu(
                     options: .displayInline,
-                    children: group.filter { $0 != .text }.map { block in
+                    children: group.filter { $0 != .text && $0 != .photo }.map { block in
                         UIAction(title: block.title, image: UIImage(systemName: block.symbol)) { _ in
                             run(.insert(block))
                         }
@@ -61,17 +67,13 @@ final class KeyboardBar: UIInputView {
         surface.layer.cornerRadius = 23
         surface.layer.cornerCurve = .continuous
         surface.clipsToBounds = true
-        let row = UIStackView(arrangedSubviews: [
-            button("checkmark.circle", "選取區塊", .selectBlocks),
+        let row = UIStackView(arrangedSubviews: [add, task] + indents + [
+            button("photo", "照片", .photo),
             panel,
-            add,
-            task,
-            button("decrease.indent", "減少縮排", .format(.outdent)),
-            button("increase.indent", "縮排", .format(.indent)),
             undo,
-            redo,
             button("keyboard.chevron.compact.down", "收起鍵盤", .dismiss),
         ])
+        for button in indents { button.isHidden = true }
         row.distribution = .fillEqually
         addSubview(surface)
         surface.contentView.addSubview(row)
@@ -98,19 +100,34 @@ final class KeyboardBar: UIInputView {
     /// Shows what applies at the caret.
     func update(_ state: EditorState) {
         mark(task, isOn: state.isOn(.task))
-        undo.isEnabled = state.canUndo
-        redo.isEnabled = state.canRedo
+        // Held down, it also takes back what was undone.
+        undo.isEnabled = state.canUndo || state.canRedo
+        let isInList = !state.kinds.isDisjoint(with: [.bullet, .ordered, .task])
+        guard indents[0].isHidden == isInList else { return }
+        let change = {
+            for button in self.indents {
+                button.isHidden = !isInList
+                button.alpha = isInList ? 1 : 0
+            }
+            self.layoutIfNeeded()
+        }
+        if window == nil || UIAccessibility.isReduceMotionEnabled {
+            change()
+        } else {
+            UIView.animate(springDuration: 0.28, bounce: 0.1, animations: change)
+        }
     }
 
     private func mark(_ button: UIButton, isOn: Bool) {
-        button.backgroundColor = isOn ? theme.text.ui.withAlphaComponent(theme.dark ? 0.2 : 0.1) : .clear
+        button.backgroundColor = isOn ? theme.accent.soft : .clear
+        button.tintColor = isOn ? theme.accent.text : theme.text.ui
         button.layer.cornerRadius = 12
         button.accessibilityTraits = isOn ? [.button, .selected] : .button
     }
 
     private func updateColors() {
         tintColor = theme.text.ui
-        task.tintColor = theme.text.ui
+        task.tintColor = task.accessibilityTraits.contains(.selected) ? theme.accent.text : theme.text.ui
     }
 
     private static func image(_ symbol: String) -> UIImage? {

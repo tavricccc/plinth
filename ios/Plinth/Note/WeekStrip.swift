@@ -47,13 +47,12 @@ struct WeekStrip: View {
                     .foregroundStyle(theme.textMuted.color)
                 Text(Day.number(of: date).formatted())
                     .font(.system(size: 16, weight: isToday || isOpen ? .bold : .medium).monospacedDigit())
-                    .foregroundStyle(isOpen ? theme.onInk : theme.text.color)
+                    .foregroundStyle(isOpen || isToday ? theme.accent.text.color : theme.text.color)
                     .frame(width: 34, height: 34)
-                    .background { if isOpen { Circle().fill(theme.ink) } }
-                    .overlay { if isToday, !isOpen { Circle().strokeBorder(theme.ink, lineWidth: 1.5) } }
+                    .background { if isOpen { Circle().fill(theme.accent.soft.color) } }
                     .overlay(alignment: .bottom) {
                         if isWritten, !isOpen {
-                            Circle().fill(theme.ink).frame(width: 4, height: 4).offset(y: isToday ? -4 : 2)
+                            Circle().fill(theme.textDim.color).frame(width: 4, height: 4).offset(y: 1)
                         }
                     }
             }

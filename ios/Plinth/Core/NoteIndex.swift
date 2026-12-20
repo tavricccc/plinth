@@ -98,7 +98,7 @@ actor NoteIndex {
         var excerpt: String
         var lines: [PreviewLine]
         var links: [String]
-        var tasks: [OpenTask]
+        var todos: [Todo]
     }
 
     private var entries: [String: Entry] = [:]
@@ -106,7 +106,7 @@ actor NoteIndex {
     struct Listing: Sendable {
         var notes: [Note] = []
         var folders: [String] = []
-        var tasks: [OpenTask] = []
+        var todos: [Todo] = []
     }
 
     /// Reads files that changed since the last call.
@@ -139,7 +139,7 @@ actor NoteIndex {
                     modified: modified, size: size, text: text,
                     excerpt: Self.excerpt(of: blocks, name: name),
                     lines: PreviewLine.lines(of: blocks, name: name, folder: Vault.folder(of: path)),
-                    links: Links.targets(in: text), tasks: OpenTask.all(in: text, of: path))
+                    links: Links.targets(in: text), todos: Todo.all(in: text, of: path))
             }
         }
         entries = found
@@ -150,7 +150,10 @@ actor NoteIndex {
         return Listing(
             notes: notes,
             folders: folders.sorted { $0.localizedStandardCompare($1) == .orderedAscending },
-            tasks: notes.flatMap { found[$0.id]?.tasks ?? [] }
+            // Not by the time of the last change, which ticking one off would be.
+            todos: found.values.map(\.todos).filter { !$0.isEmpty }
+                .sorted { a, b in a[0].note == Todo.inbox || (b[0].note != Todo.inbox && a[0].note < b[0].note) }
+                .flatMap { $0 }
         )
     }
 

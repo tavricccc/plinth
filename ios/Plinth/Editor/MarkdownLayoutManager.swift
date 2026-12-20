@@ -47,8 +47,10 @@ final class MarkdownLayoutManager: NSLayoutManager {
                 roundedRect: area, byRoundingCorners: corners, cornerRadii: CGSize(width: 12, height: 12)
             ).fill()
         }
-        if style.isPage { drawPage(in: area.inset(by: UIEdgeInsets(
-            top: style.before, left: 0, bottom: style.after, right: 0))) }
+        if let card = style.card {
+            let area = area.inset(by: UIEdgeInsets(top: style.before, left: 0, bottom: style.after, right: 0))
+            draw(card, in: area, style: style)
+        }
         let bar = style.alert.map { theme.alerts[$0].ui } ?? theme.quoteBar.ui
         if style.showsAlertTitle, let kind = style.alert {
             (Theme.titles[kind] as NSString).draw(
@@ -83,8 +85,7 @@ final class MarkdownLayoutManager: NSLayoutManager {
         }
     }
 
-    /// The card of another note.
-    private func drawPage(in area: CGRect) {
+    private func draw(_ kind: LineStyle.Card, in area: CGRect, style: LineStyle) {
         let card = UIBezierPath(roundedRect: area.insetBy(dx: 0.5, dy: 0.5), cornerRadius: 12)
         theme.codeBlock.ui.setFill()
         card.fill()
@@ -96,8 +97,33 @@ final class MarkdownLayoutManager: NSLayoutManager {
             guard let image = symbol?.withTintColor(color, renderingMode: .alwaysOriginal) else { return }
             image.draw(at: CGPoint(x: centerX - image.size.width / 2, y: area.midY - image.size.height / 2))
         }
-        icon("doc.text", 18, theme.text.ui, centerX: area.minX + 24)
-        icon("chevron.right", 12, theme.textDim.ui, centerX: area.maxX - 20)
+        icon(kind == .page ? "chevron.right" : "arrow.up.right", 12, theme.textDim.ui, centerX: area.maxX - 20)
+        guard case .web(let link) = kind else {
+            return icon("doc.text", 18, theme.text.ui, centerX: area.minX + 24)
+        }
+        let frame = CGRect(x: area.minX + 11, y: area.midY - 17, width: 34, height: 34)
+        let tile = UIBezierPath(roundedRect: frame, cornerRadius: 9)
+        if let image = MainActor.assumeIsolated({ LinkPreviews.shared.icon(for: link) }) {
+            // Many icons are meant for a white ground.
+            UIColor.white.setFill()
+            tile.fill()
+            tile.addClipAndDraw { image.draw(in: frame) }
+        } else {
+            theme.codeInline.ui.setFill()
+            tile.fill()
+            icon("globe", 16, theme.textMuted.ui, centerX: frame.midX)
+        }
+        guard link.isTitled else { return }
+        let size = style.textSize * 0.78
+        let truncating = NSMutableParagraphStyle()
+        truncating.lineBreakMode = .byTruncatingTail
+        (link.host as NSString).draw(
+            in: CGRect(
+                x: area.minX + style.indent, y: area.midY + style.textSize * 0.14,
+                width: area.width - style.indent - 36, height: size * 1.5),
+            withAttributes: [
+                .font: UIFont.document(size), .foregroundColor: theme.textMuted.ui, .paragraphStyle: truncating,
+            ])
     }
 
     private func draw(
@@ -141,7 +167,7 @@ final class MarkdownLayoutManager: NSLayoutManager {
                 box.stroke()
                 return
             }
-            theme.accentFill.ui.setFill()
+            theme.accent.fill.setFill()
             box.fill()
             let check = UIBezierPath()
             check.move(to: CGPoint(x: box.bounds.minX + 4.5, y: center.y + 0.5))
@@ -150,7 +176,7 @@ final class MarkdownLayoutManager: NSLayoutManager {
             check.lineWidth = 2
             check.lineCapStyle = .round
             check.lineJoinStyle = .round
-            theme.textOnAccent.ui.setStroke()
+            theme.accent.onFill.setStroke()
             check.stroke()
         }
     }

@@ -25,6 +25,8 @@ struct ReadingView: View {
     let folder: URL
     /// Heading to scroll to.
     @Binding var target: Int?
+    /// Stands above the text.
+    var header: AnyView?
     let toggle: (Int) -> Void
     /// Height between the bars, which the sheet fills at least.
     @State private var viewport: CGFloat = 0
@@ -33,10 +35,13 @@ struct ReadingView: View {
     var body: some View {
         ScrollViewReader { scroll in
             ScrollView {
-                BlockList(blocks: note.blocks, anchors: note.headings.map(\.utf16Start))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, PageMetrics.padding)
-                    .padding(.trailing, PageMetrics.trailing)
+                VStack(spacing: 0) {
+                    header.padding(.horizontal, PageMetrics.padding)
+                    BlockList(blocks: note.blocks, anchors: note.headings.map(\.utf16Start))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.leading, PageMetrics.padding)
+                        .padding(.trailing, PageMetrics.trailing)
+                }
                     .padding(.top, PageMetrics.padding)
                     .padding(.bottom, 56)
                     .frame(minHeight: max(0, viewport - 12), alignment: .top)
@@ -63,9 +68,14 @@ struct ReadingView: View {
 private struct NoteFolderKey: EnvironmentKey { static let defaultValue = Vault.root }
 private struct ToggleTaskKey: EnvironmentKey { static let defaultValue: (Int) -> Void = { _ in } }
 
+private struct OpenPictureKey: EnvironmentKey { static let defaultValue: (URL) -> Void = { _ in } }
 private struct RemovePictureKey: EnvironmentKey { static let defaultValue: (Span) -> Void = { _ in } }
 
 extension EnvironmentValues {
+    var openPicture: (URL) -> Void {
+        get { self[OpenPictureKey.self] }
+        set { self[OpenPictureKey.self] = newValue }
+    }
     var removePicture: (Span) -> Void {
         get { self[RemovePictureKey.self] }
         set { self[RemovePictureKey.self] = newValue }
@@ -129,7 +139,11 @@ private struct BlockView: View {
                 .padding(.top, isFirst ? 0 : size * 0.6)
                 .accessibilityAddTraits(.isHeader)
         case .paragraph(let runs):
-            if depth == 0, runs.count == 1, let link = runs[0].link, let url = NoteLink.url(for: link),
+            if depth == 0, runs.count == 1, let link = runs[0].link,
+                let web = WebLink(runs[0].text == link ? link : WebLink.markdown(runs[0].text, link))
+            {
+                WebCard(title: web.isTitled ? runs[0].text : web.host, link: web, size: size)
+            } else if depth == 0, runs.count == 1, let link = runs[0].link, let url = NoteLink.url(for: link),
                 url.scheme == NoteLink.scheme, !link.hasPrefix("#")
             {
                 PageLink(title: runs[0].text, url: url, size: size)
@@ -188,7 +202,7 @@ private struct BlockView: View {
             } label: {
                 Image(systemName: checked ? "checkmark.square.fill" : "square")
                     .font(.system(size: size * 1.1))
-                    .foregroundStyle(checked ? theme.accentFill.color : theme.textDim.color)
+                    .foregroundStyle(checked ? theme.accent.fill.color : theme.textDim.color)
                     .contentShape(.rect.inset(by: -12))
             }
             .buttonStyle(.plain)
@@ -234,6 +248,57 @@ private struct PageLink: View {
             .contentShape(.rect)
         }
         .buttonStyle(PressStyle())
+    }
+}
+
+/// The card of a page on the web.
+private struct WebCard: View {
+    let title: String
+    let link: WebLink
+    let size: CGFloat
+    @State private var icon: UIImage?
+    @Environment(\.theme) private var theme
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        Button { openURL(link.url) } label: {
+            HStack(spacing: 12) {
+                Group {
+                    if let icon {
+                        Image(uiImage: icon).resizable().scaledToFill().background(.white)
+                    } else {
+                        Image(systemName: "globe").font(.system(size: 16, weight: .medium))
+                            .foregroundStyle(theme.textMuted.color)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity).background(theme.codeInline.color)
+                    }
+                }
+                .frame(width: 34, height: 34)
+                .clipShape(.rect(cornerRadius: 9))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(Font(UIFont.document(size * 0.94, bold: true)))
+                        .foregroundStyle(theme.text.color)
+                    if link.isTitled {
+                        Text(link.host).font(Font(UIFont.document(size * 0.78)))
+                            .foregroundStyle(theme.textMuted.color)
+                    }
+                }
+                .lineLimit(1)
+                Spacer(minLength: 0)
+                Image(systemName: "arrow.up.right").font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(theme.textDim.color)
+            }
+            .padding(.leading, 11)
+            .padding(.trailing, 15)
+            .frame(minHeight: size * 3.1)
+            .background(theme.codeBlock.color, in: .rect(cornerRadius: 12))
+            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(theme.border.color) }
+            .contentShape(.rect)
+        }
+        .buttonStyle(PressStyle())
+        .onAppear { icon = LinkPreviews.shared.icon(for: link) }
+        .onReceive(NotificationCenter.default.publisher(for: LinkPreviews.changed)) { _ in
+            icon = LinkPreviews.shared.icon(for: link)
+        }
     }
 }
 
@@ -302,7 +367,7 @@ private struct RunsView: View {
                     Text(text)
                         .lineSpacing(size * 0.24)
                         .textSelection(.enabled)
-                        .tint(theme.accent.color)
+                        .tint(theme.ink)
                 case .picture(let url, let label):
                     PictureView(reference: url, folder: folder, label: label)
                 }
@@ -355,6 +420,7 @@ private struct RunsView: View {
 private struct PictureView: View {
     let reference: ImageReference
     private var link: String { reference.url }
+    @Environment(\.openPicture) private var openPicture
     @Environment(\.removePicture) private var removePicture
     let folder: URL
     let label: String
@@ -368,6 +434,7 @@ private struct PictureView: View {
                 Image(uiImage: image).resizable().scaledToFit()
                     .frame(maxWidth: image.size.width, maxHeight: 560, alignment: .leading)
                     .clipShape(.rect(cornerRadius: 3))
+                    .onTapGesture { if let file = NoteEditor.localImage(link, in: folder) { openPicture(file) } }
             } else if isMissing {
                 Text("找不到圖片「\(link.removingPercentEncoding ?? link)」")
                     .font(.subheadline)

@@ -76,7 +76,7 @@ final class BlockDrag {
             view.addSubview(veil)
             veils.append(veil)
         }
-        line.backgroundColor = theme.text.ui
+        line.backgroundColor = theme.accent.fill
         line.layer.cornerRadius = 1.25
         line.alpha = 0
         line.isUserInteractionEnabled = false
@@ -84,9 +84,9 @@ final class BlockDrag {
         if blocks.count > 1 {
             badge.text = blocks.count.formatted()
             badge.font = .systemFont(ofSize: 13, weight: .bold)
-            badge.textColor = theme.textOnAccent.ui
+            badge.textColor = theme.accent.onFill
             badge.textAlignment = .center
-            badge.backgroundColor = theme.text.ui
+            badge.backgroundColor = theme.accent.fill
             let width = max(24, badge.intrinsicContentSize.width + 14)
             badge.bounds = CGRect(x: 0, y: 0, width: width, height: 24)
             badge.layer.cornerRadius = 12

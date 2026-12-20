@@ -62,6 +62,8 @@ final class NoteEditor: NSObject {
         }
         applyAppearance()
         blocks.install()
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(linkIconsChanged), name: LinkPreviews.changed, object: nil)
     }
 
     var text: String { storage.string }
@@ -121,7 +123,7 @@ final class NoteEditor: NSObject {
     private func applyAppearance() {
         layout.theme = theme
         layout.lastLine = styler.bodyLine
-        textView.tintColor = theme.text.ui
+        textView.tintColor = theme.accent.fill
         textView.backgroundColor = .clear
         textView.keyboardAppearance = theme.dark ? .dark : .light
         textView.applyTheme(theme)
@@ -143,9 +145,13 @@ final class NoteEditor: NSObject {
         guard let edit = PlinthCore.edit(text, selection: range ?? selection, command: command) else {
             return false
         }
-        let selection = range == nil
-            ? NSRange(location: edit.selectStart, length: edit.selectEnd - edit.selectStart)
-            : self.selection
+        var selection = NSRange(location: edit.selectStart, length: edit.selectEnd - edit.selectStart)
+        if range != nil {
+            // The caret stays in its text, wherever that goes.
+            selection = self.selection
+            let growth = edit.text.utf16.count - (edit.end - edit.start)
+            if selection.location >= edit.end { selection.location += growth }
+        }
         replace(NSRange(location: edit.start, length: edit.end - edit.start), with: edit.text)
         textView.selectedRange = selection
         if range == nil { textView.scrollRangeToVisible(selection) }
@@ -170,6 +176,41 @@ final class NoteEditor: NSObject {
         let caret = NSRange(location: end + (before + parts[0]).utf16.count, length: 0)
         textView.selectedRange = caret
         textView.scrollRangeToVisible(caret)
+    }
+
+    @objc private func linkIconsChanged() {
+        layout.invalidateDisplay(forCharacterRange: NSRange(location: 0, length: storage.length))
+    }
+
+    /// Gives an address that was just pasted on a line of its own the title of its page.
+    func addTitle(to address: String) {
+        guard let link = WebLink(address), !link.isTitled else { return }
+        Task { [weak self] in
+            guard let title = await LinkPreviews.shared.title(of: link.url) else { return }
+            // Not in the middle of a word.
+            while self?.textView.markedTextRange != nil { try? await Task.sleep(for: .milliseconds(300)) }
+            guard let self else { return }
+            let text = storage.mutableString
+            var place = NSRange(location: 0, length: 0)
+            text.enumerateSubstrings(
+                in: NSRange(location: 0, length: text.length), options: .byParagraphs
+            ) { line, range, _, stop in
+                guard line == address else { return }
+                place = range
+                stop.pointee = true
+            }
+            guard place.length > 0, (storage.attribute(.line, at: place.location, effectiveRange: nil) as? LineStyle)?.code == nil
+            else { return }
+            let new = WebLink.markdown(title, address)
+            var caret = selection
+            if caret.location >= NSMaxRange(place) {
+                caret.location += new.utf16.count - place.length
+            } else if caret.location > place.location {
+                caret = NSRange(location: place.location + new.utf16.count, length: 0)
+            }
+            replace(place, with: new)
+            textView.selectedRange = caret
+        }
     }
 
     func apply(_ edit: TextEdit) {
@@ -337,6 +378,14 @@ final class NoteEditor: NSObject {
         for range in Self.difference(before, now) { restyle(range, revealing: now) }
     }
 
+    /// The paragraph at `location` without its end.
+    private func content(of location: Int) -> NSRange {
+        let text = storage.mutableString
+        var range = text.paragraphRange(for: NSRange(location: location, length: 0))
+        while range.length > 0, [10, 13].contains(text.character(at: NSMaxRange(range) - 1)) { range.length -= 1 }
+        return range
+    }
+
     private static func difference(_ old: [NSRange], _ new: [NSRange]) -> [NSRange] {
         old.filter { !new.contains($0) } + new.filter { !old.contains($0) }
     }
@@ -385,6 +434,8 @@ final class NoteEditor: NSObject {
             range.location <= caret.location && caret.location <= NSMaxRange(range)
         }
         var found: [NSRange] = []
+        let line = content(of: caret.location)
+        if WebLink(storage.mutableString.substring(with: line)) != nil { found.append(line) }
         for span in spans {
             let construct: NSRange? = switch span.kind {
             case .marker: span.extra
@@ -438,13 +489,17 @@ final class NoteEditor: NSObject {
         }
         // While writing, a tap in a link places the caret; the link then opens from the edit menu.
         let used = layout.lineFragmentUsedRect(forGlyphAt: glyph, effectiveRange: nil)
-        guard !textView.isFirstResponder, point.x <= used.maxX || line.isPage else { return nil }
+        guard !textView.isFirstResponder, point.x <= used.maxX || line.card != nil else { return nil }
         let start = storage.mutableString.paragraphRange(for: NSRange(location: character, length: 0)).location
-        return link(at: line.isPage ? start : character).map(Target.link)
+        return link(at: line.card != nil ? start : character).map(Target.link)
     }
 
     func link(at location: Int) -> String? {
-        spans.contains { $0.kind == .link && $0.start <= location && location <= $0.end }
+        if storage.length > 0,
+            let line = storage.attribute(.line, at: min(location, storage.length - 1), effectiveRange: nil) as? LineStyle,
+            case .web(let link) = line.card
+        { return link.url.absoluteString }
+        return spans.contains { $0.kind == .link && $0.start <= location && location <= $0.end }
             ? PlinthCore.link(in: text, at: location) : nil
     }
 

@@ -33,6 +33,17 @@ final class FlowTests: XCTestCase {
         settle()
     }
 
+    /// Starts a note from the "+" button and goes on with it on the whole screen.
+    private func newNote() {
+        app.buttons["新增"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["新筆記"].waitForExistence(timeout: 10))
+        app.buttons["新筆記"].tap()
+        app.buttons["展開"].tap()
+        XCTAssertTrue(app.textViews["editor"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
+        settle()
+    }
+
     func testReadingAndWriting() {
         launch()
         XCTAssertTrue(app.buttons["格式總覽"].waitForExistence(timeout: 20))
@@ -61,8 +72,7 @@ final class FlowTests: XCTestCase {
         settle()
         back()
 
-        app.buttons["新增筆記"].firstMatch.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
+        newNote()
         app.typeText("Night rain\nIt rained all week.\n- cat litter\nnew book\n\nThe end")
         settle()
         capture("08-writing")
@@ -98,10 +108,9 @@ final class FlowTests: XCTestCase {
         app.buttons["復原"].tap()
         XCTAssertTrue(app.buttons["會議記錄"].waitForExistence(timeout: 5))
 
-        app.swipeDown()
-        let search = app.searchFields.firstMatch
+        app.buttons["搜尋"].tap()
+        let search = app.textFields["搜尋"]
         XCTAssertTrue(search.waitForExistence(timeout: 5))
-        search.tap()
         search.typeText("黑貓")
         settle()
         capture("13-search")
@@ -279,8 +288,7 @@ final class FlowTests: XCTestCase {
 
     func testListsAtTheCaret() {
         launch()
-        app.buttons["新增筆記"].firstMatch.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
+        newNote()
         app.typeText("Plan\n/")
         XCTAssertTrue(app.buttons["表格"].waitForExistence(timeout: 3) || app.buttons["標題 1"].exists)
         settle()
@@ -301,57 +309,178 @@ final class FlowTests: XCTestCase {
         XCTAssertEqual(app.textViews["editor"].value as? String, "# Plan\n\n- [ ] cat food\n\n[[讀書計畫]]")
     }
 
-    func testTodayAndTasks() throws {
+    func testTodayAndTheCalendar() throws {
         launch()
-        XCTAssertTrue(app.buttons["今天"].waitForExistence(timeout: 20))
+        app.buttons["日曆"].tap()
+        XCTAssertTrue(app.buttons["寫今天的日記"].waitForExistence(timeout: 20))
         settle()
-        app.buttons["待辦"].firstMatch.tap()
+        capture("90-calendar")
+        app.buttons["寫今天的日記"].tap()
+        XCTAssertTrue(app.textViews["editor"].waitForExistence(timeout: 5))
         settle()
-        capture("90-tasks")
-        let open = app.buttons.matching(NSPredicate(format: "label == '未完成'"))
-        XCTAssertEqual(open.count, 3)
-        open.element(boundBy: 0).tap()
+        capture("91-today")
+        // The tasks stand above the diary, but are not part of it.
+        XCTAssertTrue(app.buttons["還圖書館的書"].exists)
+        XCTAssertEqual((app.textViews["editor"].value as? String)?.contains("還圖書館"), false)
+        app.buttons["未完成"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["已完成"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        app.buttons["新增待辦"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        app.typeText("pack the bag")
         settle()
-        XCTAssertEqual(open.count, 2)
-        capture("91-ticked")
-        app.textFields["新增待辦"].tap()
-        app.typeText("water the plants\n")
-        XCTAssertTrue(app.buttons["water the plants"].waitForExistence(timeout: 5))
+        capture("92-task-for-today")
+        app.buttons["加入"].tap()
+        XCTAssertTrue(app.buttons["pack the bag"].waitForExistence(timeout: 5))
         settle()
-        capture("92-added")
-        back()
-        app.buttons["今天"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["新增"].waitForExistence(timeout: 5))
+        capture("93-ticked-and-added")
+        app.textViews["editor"].coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.6)).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         settle()
-        capture("93-today")
-        XCTAssertEqual(app.textViews["editor"].value as? String, "- [ ] water the plants\n")
-        app.buttons["更多"].firstMatch.tap()
-        app.buttons["大綱"].tap()
+        capture("94-writing-today")
+        app.buttons["收起鍵盤"].tap()
         settle()
-        capture("94-outline")
-        app.swipeDown(velocity: .fast)
-        settle()
+
         // The other days take the place of this one.
-        let days = app.buttons.matching(
-            NSPredicate(format: "label MATCHES '[0-9]+月[0-9]+日 星期.' AND isSelected == false"))
-        let other = try XCTUnwrap(days.allElementsBoundByIndex.first(where: \.isHittable))
-        let day = other.label
-        other.tap()
+        let isLateInTheWeek = Calendar.current.component(.weekday, from: .now) > 5
+        let other = Date.now.addingTimeInterval(isLateInTheWeek ? -2 * 86_400 : 2 * 86_400)
+        let names = DateFormatter()
+        names.locale = Locale(identifier: "zh_Hant_TW")
+        names.dateFormat = "M月d日 EEEE"
+        let day = names.string(from: other)
+        app.buttons[day].firstMatch.tap()
         settle()
         XCTAssertTrue(app.staticTexts[day].exists)
         XCTAssertEqual(app.textViews["editor"].value as? String, "")
-        app.textViews["editor"].tap()
+        app.textViews["editor"].coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.6)).tap()
         app.typeText("a walk")
         settle()
         capture("95-writing-a-day")
         app.buttons["收起鍵盤"].tap()
         settle()
-        capture("96-other-day")
+        back()
+        capture("96-calendar-after")
+    }
+
+    func testTasks() throws {
+        launch()
+        app.buttons["待辦"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["交英文作業"].waitForExistence(timeout: 20))
+        settle()
+        capture("100-tasks")
+        let open = app.buttons.matching(NSPredicate(format: "label == '未完成'"))
+        let count = open.count
+        open.element(boundBy: 0).tap()
+        settle()
+        XCTAssertEqual(open.count, count - 1)
+        app.buttons["學校"].tap()
+        settle()
+        capture("101-one-tag")
+        XCTAssertFalse(app.buttons["整理桌面"].exists)
+        app.buttons["全部"].tap()
+
+        // Return goes on with the next task.
+        app.buttons["新增"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        app.typeText("water the plants #home\nread\n")
+        XCTAssertTrue(app.buttons["加入"].exists)
+        app.typeText("call back")
+        app.buttons["日期"].tap()
+        settle()
+        capture("102-dates")
+        app.buttons["明天"].tap()
+        settle()
+        capture("103-dated")
+        app.buttons["加入"].tap()
+        settle()
+        capture("104-added")
+        for task in ["water the plants", "read", "call back"] {
+            XCTAssertTrue(app.buttons[task].waitForExistence(timeout: 5), task)
+        }
+
+        app.buttons["read"].tap()
+        XCTAssertTrue(app.buttons["完成"].waitForExistence(timeout: 5))
+        app.typeText(" a book")
+        settle()
+        capture("105-changing")
+        app.buttons["標籤"].tap()
+        app.buttons["學校"].firstMatch.tap()
+        settle()
+        capture("106-tagging")
+        app.buttons["完成"].tap()
+        XCTAssertTrue(app.buttons["read a book"].waitForExistence(timeout: 5))
+    }
+
+    func testQuickThought() {
+        launch()
+        app.buttons["新增"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
+        app.typeText("a good idea")
+        settle()
+        capture("110-thought")
+        app.buttons["新筆記"].tap()
+        settle()
+        capture("111-as-a-note")
+        app.buttons["今天"].tap()
+        app.buttons["加入"].tap()
+        XCTAssertTrue(app.buttons["復原"].waitForExistence(timeout: 3))
+        settle()
+        capture("112-sent")
+        XCTAssertTrue(app.buttons["格式總覽"].exists)
+    }
+
+    /// The icon on the home screen leads straight to the keyboard.
+    func testIconOfTheApp() {
+        launch()
+        XCTAssertTrue(app.buttons["新增"].waitForExistence(timeout: 20))
+        for isRunning in [true, false] {
+            if isRunning { XCUIDevice.shared.press(.home) } else { app.terminate() }
+            let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+            let icon = home.icons["Plinth"].firstMatch
+            XCTAssertTrue(icon.waitForExistence(timeout: 10))
+            settle()
+            if !icon.isHittable { home.swipeLeft() }
+            icon.press(forDuration: 1.2)
+            XCTAssertTrue(home.buttons["新增待辦"].waitForExistence(timeout: 5))
+            settle()
+            capture("120-icon")
+            home.buttons["新增待辦"].tap()
+            XCTAssertTrue(app.buttons["加入"].waitForExistence(timeout: 20))
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+            settle()
+            capture(isRunning ? "121-from-the-icon" : "122-started-from-the-icon")
+        }
+    }
+
+    func testWritingALinkAndAList() {
+        launch()
+        newNote()
+        app.typeText("Trip\nhttps://example.com/\n- one\ntwo")
+        settle()
+        capture("130-link-and-list")
+        XCTAssertTrue(app.buttons["縮排"].exists)
+        let editor = app.textViews["editor"]
+        XCTAssertEqual(editor.value as? String, "# Trip\n\nhttps://example.com/\n\n- one\n- two")
+        app.buttons["縮排"].tap()
+        settle()
+        XCTAssertEqual(editor.value as? String, "# Trip\n\nhttps://example.com/\n\n- one\n  - two")
+        capture("131-indented")
     }
 
     func testPictureMenu() {
         launch("--gestures")
         openNote("格式總覽")
+        // A tap shows it on the whole screen, its menu is there while writing.
+        app.buttons["圖片"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["圖片"].waitForNonExistence(timeout: 5))
+        settle()
+        capture("59-picture")
+        app.buttons["完成"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["圖片"].waitForExistence(timeout: 5))
+        settle()
+        app.textViews["editor"].coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.7)).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        settle()
         app.buttons["圖片"].firstMatch.tap()
         let remove = app.menuItems["刪除圖片"].firstMatch
         XCTAssertTrue(remove.waitForExistence(timeout: 5))

@@ -21,6 +21,12 @@ final class LineStyle: NSObject {
         static let bottom = CodeEdge(rawValue: 2)
     }
 
+    enum Card: Equatable {
+        /// Another note.
+        case page
+        case web(WebLink)
+    }
+
     struct Picture {
         var url: URL
         var size: CGSize
@@ -42,8 +48,10 @@ final class LineStyle: NSObject {
     var code: CodeEdge?
     var isRule = false
     var picture: Picture?
-    /// The paragraph is a link to another note and nothing else, which is drawn as a card.
-    var isPage = false
+    /// The paragraph is a link and nothing else, which is drawn as a card.
+    var card: Card?
+    /// How much higher the text is than the middle of the line, for a second line below it.
+    var lift: CGFloat = 0
 
     init(textSize: CGFloat, height: CGFloat) {
         self.textSize = textSize
@@ -52,7 +60,7 @@ final class LineStyle: NSObject {
 
     /// Distance from the top of a line to its baseline. Measured from the text size rather than
     /// from the font, so that Latin and Chinese lines sit at the same height.
-    var baseline: CGFloat { height / 2 + textSize * 0.36 }
+    var baseline: CGFloat { height / 2 + textSize * 0.36 - lift }
 }
 
 /// Space between the columns of a nested list item and its text.

@@ -41,7 +41,7 @@ struct Miniature: View {
                     .lineLimit(2)
                     .padding(.trailing, 6 * unit)
                     .padding(.bottom, 1.4 * unit)
-                ForEach(note.lines.indices, id: \.self) { line(note.lines[$0], unit) }
+                ForEach(note.lines.indices, id: \.self) { PreviewLineView(line: note.lines[$0], unit: unit) }
             }
             .multilineTextAlignment(.leading)
             .foregroundStyle(theme.text.color)
@@ -57,9 +57,15 @@ struct Miniature: View {
         }
         .accessibilityHidden(true)
     }
+}
 
-    @ViewBuilder
-    private func line(_ line: PreviewLine, _ unit: CGFloat) -> some View {
+/// One of the first lines of a note. Text is 5.9 times as tall as `unit`.
+struct PreviewLineView: View {
+    let line: PreviewLine
+    let unit: CGFloat
+    @Environment(\.theme) private var theme
+
+    var body: some View {
         let size = 5.9 * unit
         let text = Text(line.text).font(.document(size)).lineSpacing(1.3 * unit)
         Group {
@@ -83,7 +89,7 @@ struct Miniature: View {
                 HStack(alignment: .firstTextBaseline, spacing: 2.2 * unit) {
                     Image(systemName: isDone ? "checkmark.square.fill" : "square")
                         .font(.system(size: size))
-                        .foregroundStyle(isDone ? theme.ink : theme.textMuted.color)
+                        .foregroundStyle(isDone ? theme.accent.fill.color : theme.textMuted.color)
                     text.lineLimit(1).strikethrough(isDone)
                         .foregroundStyle(theme.text.color.opacity(isDone ? 0.4 : 0.72))
                 }

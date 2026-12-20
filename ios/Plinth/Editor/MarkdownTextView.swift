@@ -6,6 +6,8 @@ final class MarkdownTextView: UITextView {
     private(set) lazy var bar = KeyboardBar { [weak self] action in self?.run(action) }
     /// Asks for a picture to insert.
     var onPickPhoto: () -> Void = {}
+    /// Shows a picture on the whole screen.
+    var onOpenPicture: (URL) -> Void = { _ in }
 
     /// Sheet of paper behind the text.
     let page = UIView()
@@ -13,6 +15,9 @@ final class MarkdownTextView: UITextView {
     var pageColumn: ClosedRange<CGFloat> = 0...0 {
         didSet { setNeedsLayout() }
     }
+
+    /// Stands above the text, and takes the touches on it.
+    weak var header: UIView?
 
     private let tap = TargetTap()
     private lazy var formatPanel = FormatInputView(state: editor?.state) { [weak self] in
@@ -69,6 +74,14 @@ final class MarkdownTextView: UITextView {
         super.canBecomeFirstResponder && editor?.state.isSelecting != true
     }
 
+    /// Nothing but scrolling reaches through what stands above the text.
+    override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+        if recognizer !== panGestureRecognizer, let header, header.frame.contains(recognizer.location(in: self)) {
+            return false
+        }
+        return super.gestureRecognizerShouldBegin(recognizer)
+    }
+
     func applyTheme(_ theme: Theme) {
         bar.theme = theme
         formatPanel.theme = theme
@@ -123,13 +136,18 @@ final class MarkdownTextView: UITextView {
         var span: Span?
         var url: URL?
         var actions: [UIAction] = []
+        /// What a tap does instead of showing the menu, if it returns `true`.
+        var open: () -> Bool = { false }
         private lazy var editMenu = UIEditMenuInteraction(delegate: self)
 
         override init(frame: CGRect) {
             super.init(frame: frame)
             accessibilityLabel = "圖片"
             addInteraction(editMenu)
-            addAction(UIAction { [weak self] _ in self?.showMenu() }, for: .touchUpInside)
+            addAction(UIAction { [weak self] _ in
+                guard let self, !open() else { return }
+                showMenu()
+            }, for: .touchUpInside)
         }
 
         required init?(coder: NSCoder) { fatalError("not used") }
@@ -171,7 +189,14 @@ final class MarkdownTextView: UITextView {
             if button.span == span && button.url == url { continue }
             button.span = span
             button.url = url
+            button.open = { [weak self] in
+                // While writing, pictures are something to change.
+                guard let self, !isFirstResponder else { return false }
+                onOpenPicture(url)
+                return true
+            }
             button.actions = [
+                UIAction(title: "放大") { [weak self] _ in self?.onOpenPicture(url) },
                 UIAction(title: "拷貝圖片") { _ in
                     if let image = UIImage(contentsOfFile: url.path) { UIPasteboard.general.image = image }
                 },
@@ -201,7 +226,10 @@ final class MarkdownTextView: UITextView {
         if pasteboard.hasImages, !pasteboard.hasStrings {
             editor?.onPasteImages(pasteboard.images ?? [])
         } else if let text = pasteboard.string {
-            insertText(text)
+            let address = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let editor, address.loneAddresses == [address] else { return insertText(text) }
+            insertText(address)
+            editor.addTitle(to: address)
         }
     }
 
@@ -213,8 +241,8 @@ final class MarkdownTextView: UITextView {
             if let editor, !editor.perform(command) { UISelectionFeedbackGenerator().selectionChanged() }
         case .insert(.photo): onPickPhoto()
         case .insert(let block): editor?.insertBlock(block.template)
-        case .selectBlocks: editor?.blocks.beginSelection(at: selectedRange.location)
         case .togglePanel: showsFormatPanel.toggle()
+        case .photo: onPickPhoto()
         case .undo: undoManager?.undo()
         case .redo: undoManager?.redo()
         case .dismiss: resignFirstResponder()

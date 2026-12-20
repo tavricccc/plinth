@@ -6,8 +6,8 @@ import Foundation
 final class Library {
     private(set) var notes: [Note] = []
     private(set) var folders: [String] = []
-    /// Unfinished tasks of all notes.
-    private(set) var tasks: [OpenTask] = []
+    /// Tasks of all notes, done or not.
+    private(set) var todos: [Todo] = []
     private(set) var isLoaded = false
     private(set) var document: NoteDocument?
     /// Files outside of the vault that were opened, newest first.
@@ -16,12 +16,18 @@ final class Library {
     }
     /// A short message at the bottom, if there is something to say.
     var notice: Notice?
+    /// What the buttons at the bottom switch between.
+    var tab = Tab.home {
+        didSet { if tab != oldValue { isSearching = false } }
+    }
+    /// The search is open, in front of the folder on screen.
+    var isSearching = false
+    /// Several things are being chosen, which needs the bottom of the screen.
+    var isChoosing = false
     /// Folder on screen; `nil` is the home screen.
     var folder: String? {
         didSet { UserDefaults.standard.set(folder, forKey: "folder") }
     }
-    /// The screen with all the tasks is open.
-    var showsTasks = false
     /// Colors that were chosen for folders.
     private var colors: [String: Int] {
         didSet { UserDefaults.standard.set(colors, forKey: "folderTints") }
@@ -34,11 +40,15 @@ final class Library {
     @ObservationIgnored var onChange: () -> Void = {}
     @ObservationIgnored private let index = NoteIndex()
 
-    /// Screens on top of the home screen: the tasks or the folders down to the current one, then the
-    /// open note.
+    enum Tab: CaseIterable {
+        case home, calendar, tasks
+    }
+
+    /// Screens on top of the first one of a tab: the folders down to the current one, the search, and
+    /// the open note.
     enum Route: Hashable {
-        case tasks
         case folder(String)
+        case search
         case note(UUID)
     }
 
@@ -67,14 +77,18 @@ final class Library {
 
     // MARK: Screens
 
-    var routes: [Route] {
+    var routes: [Route] { routes(in: tab) }
+
+    /// Only the tab on screen has a note open.
+    func routes(in tab: Tab) -> [Route] {
         var routes: [Route] = []
         var path = ""
-        if showsTasks { routes.append(.tasks) }
-        for part in (showsTasks ? "" : folder ?? "").split(separator: "/") {
+        for part in (tab == .home ? folder ?? "" : "").split(separator: "/") {
             path = Vault.join(path, String(part))
             routes.append(.folder(path))
         }
+        guard tab == self.tab else { return routes }
+        if isSearching { routes.append(.search) }
         if let document { routes.append(.note(document.id)) }
         return routes
     }
@@ -82,23 +96,32 @@ final class Library {
     /// Follows a step back that the user took.
     func show(_ routes: [Route]) {
         if let document, !routes.contains(.note(document.id)), !close() { return }
-        showsTasks = routes.contains(.tasks)
+        if isSearching, !routes.contains(.search) { isSearching = false }
+        guard tab == .home else { return }
         var last: String?
         for case .folder(let path) in routes { last = path }
         if folder != last { folder = last }
     }
 
-    func color(of folder: String) -> FolderColor {
-        colors[folder].flatMap { FolderColor(rawValue: $0) } ?? .gray
+    /// Goes to the first screen of a tab. The button of the tab on screen leads back there, too.
+    func go(to tab: Tab) {
+        guard close() else { return }
+        if tab == self.tab, tab == .home { folder = nil }
+        isSearching = false
+        self.tab = tab
     }
 
-    func setColor(_ color: FolderColor, of folder: String) { colors[folder] = color.rawValue }
+    func color(of folder: String) -> Hue {
+        colors[folder].flatMap { Hue(rawValue: $0) } ?? .gray
+    }
+
+    func setColor(_ color: Hue, of folder: String) { colors[folder] = color.rawValue }
 
     func refresh() async {
         let listing = await index.refresh()
         notes = listing.notes
         folders = listing.folders
-        tasks = listing.tasks
+        todos = listing.todos
         isLoaded = true
         leaveMissingFolder()
     }
@@ -317,16 +340,16 @@ final class Library {
 
     // MARK: Between notes
 
-    /// Makes a note of `text` next to the one at `path` without opening it. Returns where it is, and
+    /// Makes a note of `text` in `folder` without opening it. Returns where it is, and
     /// what takes it away again.
-    func makeNote(_ text: String, named name: String? = nil, beside path: String) -> (path: String, undo: @MainActor () -> Void)? {
+    func makeNote(_ text: String, named name: String? = nil, in folder: String) -> (path: String, undo: @MainActor () -> Void)? {
         let first = PlinthCore.parse(text).blocks.map(\.plainText)
             .compactMap { $0.split(whereSeparator: \.isNewline).first }.first
         let file = (name ?? first.map { String($0) }).flatMap { Vault.fileName(from: $0) } ?? Vault.untitled
         let data = Data((text.trimmingCharacters(in: .newlines) + "\n").utf8)
         return attempt("無法新增筆記") {
             let new = try Vault.locked {
-                let new = Vault.freePath(file, in: Vault.folder(of: path))
+                let new = Vault.freePath(file, in: folder)
                 try Vault.write(data, to: new)
                 return new
             }
@@ -345,22 +368,23 @@ final class Library {
         }
     }
 
-    /// Adds blocks to the end of the note at `path`, which is created if there is none. Returns what
-    /// takes them away again.
-    @discardableResult
-    func append(_ blocks: String, to path: String) -> (@MainActor () -> Void)? {
+    /// Changes the text of a note, whether it is open or not; a note that does not exist is empty
+    /// and gets created. Returns what takes the change back.
+    private func rewrite(
+        _ path: String, _ failure: String, _ change: (String) throws -> String
+    ) -> (@MainActor () -> Void)? {
         let open = document?.path == path ? document : nil
         guard open?.save() != false else { return nil }
-        return attempt("無法加到「\(Vault.displayName(of: path))」") {
+        defer { changed() }
+        return attempt(failure) {
             let (old, new) = try Vault.locked {
                 let old = try Vault.read(path)
                 let (text, format) = try old.map(TextFormat.decode) ?? ("", TextFormat())
-                let new = format.encode(text.appending(blocks: blocks))
+                let new = format.encode(try change(text))
                 try Vault.write(new, to: path)
                 return (old, new)
             }
             open?.reload()
-            changed()
             return { [weak self] in
                 self?.attempt("無法復原") {
                     try Vault.locked {
@@ -378,27 +402,101 @@ final class Library {
         }
     }
 
-    /// Adds a task to the note of today.
-    func addTask(_ text: String) { append("- [ ] \(text)", to: Day.path(for: .now)) }
+    /// Adds blocks to the end of the note at `path`, which is created if there is none. Returns what
+    /// takes them away again.
+    @discardableResult
+    func append(_ blocks: String, to path: String) -> (@MainActor () -> Void)? {
+        rewrite(path, "無法加到「\(Vault.displayName(of: path))」") { $0.appending(blocks: blocks) }
+    }
+
+    // MARK: Tasks and the diary
+
+    /// Adds a thought to the diary of today, with the time it came.
+    @discardableResult
+    func jot(_ text: String, at time: Date = .now) -> (@MainActor () -> Void)? {
+        let path = Day.path(for: time)
+        // A link on its own becomes a card, which needs the line for itself.
+        let entry = WebLink(text) == nil ? "\(Day.time(of: time)) \(text)" : text
+        let undo = append(entry.withLinksApart, to: path)
+        if undo != nil { for address in text.loneAddresses { addTitle(to: address, in: path) } }
+        return undo
+    }
+
+    /// Gives an address on a line of its own the title of its page, as soon as that is known.
+    private func addTitle(to address: String, in path: String) {
+        guard let link = WebLink(address) else { return }
+        Task {
+            guard let title = await LinkPreviews.shared.title(of: link.url) else { return }
+            // While the note is open, changing the file would take away what can be undone.
+            if document?.path == path { return document?.editor.addTitle(to: address) ?? () }
+            let text = (try? Vault.read(path)).flatMap { try? TextFormat.decode($0).0 } ?? ""
+            guard text.loneAddresses.contains(address) else { return }
+            _ = rewrite(path, "無法更新連結") { text in
+                text.split(separator: "\n", omittingEmptySubsequences: false)
+                    .map { $0 == address ? WebLink.markdown(title, address) : String($0) }.joined(separator: "\n")
+            }
+        }
+    }
+
+    /// Adds tasks, one for each line of `text`.
+    @discardableResult
+    func addTasks(_ text: String, tags: [String] = [], day: Date? = nil) -> (@MainActor () -> Void)? {
+        let lines = text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        guard !lines.isEmpty else { return nil }
+        let tasks = lines.map { "- [ ] " + Todo.source($0, tags: tags, day: day) }
+        return append(tasks.joined(separator: "\n"), to: Todo.inbox)
+    }
 
     /// Ticks a task off, or takes that back.
-    func toggle(_ task: OpenTask) {
-        let open = document?.path == task.note ? document : nil
-        guard open?.save() != false else { return }
-        attempt("這個待辦剛剛改過了") {
-            try Vault.locked {
-                guard let data = try Vault.read(task.note) else { throw CocoaError(.fileReadNoSuchFile) }
-                let (text, format) = try TextFormat.decode(data)
-                let place = NSRange(location: task.location, length: 0)
-                guard task.location < text.utf16.count,
-                    (text as NSString).substring(with: (text as NSString).lineRange(for: place)).contains(task.source),
-                    let edit = PlinthCore.edit(text, selection: place, command: .toggleTask)
-                else { throw CocoaError(.fileReadCorruptFile) }
-                try Vault.write(format.encode(edit.applied(to: text)), to: task.note)
-            }
-            open?.reload()
+    func toggle(_ todo: Todo) {
+        let line = NSRange(location: todo.location, length: 0)
+        let undo = rewrite(todo) { text, _ in
+            PlinthCore.edit(text, selection: line, command: .toggleTask)?.applied(to: text)
         }
-        changed()
+        // The list does not wait for the file to be read again.
+        if undo != nil, let index = todos.firstIndex(where: { $0.id == todo.id }) { todos[index].isDone.toggle() }
+    }
+
+    func change(_ todo: Todo, body: String, tags: [String], day: Date?) {
+        // A task of the diary is for the day of the diary as it is.
+        let day = day.flatMap { day in
+            Day.date(of: todo.note).map { Day.isSame($0, day) } == true ? nil : day
+        }
+        let source = Todo.source(body, tags: tags, day: day)
+        guard source != todo.source else { return }
+        _ = rewrite(todo) { text, line in
+            let place = (text as NSString).range(of: todo.source, options: .backwards, range: line)
+            return (text as NSString).replacingCharacters(in: place, with: source)
+        }
+    }
+
+    /// Deletes a task and what is nested in it.
+    func delete(_ todo: Todo) {
+        let undo = rewrite(todo) { text, line in
+            PlinthCore.blocks(text).first { $0.list && NSLocationInRange($0.start, line) }
+                .flatMap { PlinthCore.deleteBlocks(text, at: [$0.start]) }?.applied(to: text)
+        }
+        guard let undo else { return }
+        todos.removeAll { $0.id == todo.id }
+        notice = Notice(text: "已刪除「\(todo.text)」", undo: undo)
+    }
+
+    /// Changes the note of a task, given the line the task is in, unless the task is not there any more.
+    private func rewrite(_ todo: Todo, _ change: (String, NSRange) -> String?) -> (@MainActor () -> Void)? {
+        rewrite(todo.note, "這個待辦剛剛改過了") { text in
+            guard todo.location < text.utf16.count else { throw CocoaError(.fileReadCorruptFile) }
+            let line = (text as NSString).lineRange(for: NSRange(location: todo.location, length: 0))
+            guard (text as NSString).substring(with: line).contains(todo.source), let new = change(text, line)
+            else { throw CocoaError(.fileReadCorruptFile) }
+            return new
+        }
+    }
+
+    /// Tags of all tasks, the most used first.
+    var tags: [String] {
+        Dictionary(todos.flatMap(\.tags).map { ($0, 1) }, uniquingKeysWith: +)
+            .sorted { ($0.value, $1.key) > ($1.value, $0.key) }.map(\.key)
     }
 
     // MARK: Organizing

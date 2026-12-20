@@ -6,7 +6,7 @@ struct FolderCard: View {
     let name: String
     let notes: [Note]
     let count: Int
-    let color: FolderColor
+    let color: Hue
     var isOpen = false
     /// Something is about to be dropped into it.
     var isTarget = false
@@ -21,7 +21,7 @@ struct FolderCard: View {
                 .overlay { GeometryReader { folder(in: $0.size) } }
                 .zoomSource(path, in: zoom)
                 .background {
-                    FolderSide(isFront: false).fill(color.color)
+                    FolderSide(isFront: false).fill(color.folder)
                         .shadow(color: shadow, radius: 14, y: 8)
                 }
                 .contentShape(.contextMenuPreview, .rect(cornerRadius: 18))
@@ -44,13 +44,13 @@ struct FolderCard: View {
         let mouth: CGFloat = isTarget ? 1 : 0
         return ZStack(alignment: .topLeading) {
             FolderSide(isFront: false)
-                .fill(color.color.gradient)
+                .fill(color.folder.gradient)
                 .brightness(color == .gray ? -0.13 : -0.1)
             ForEach(Array(notes.prefix(3).enumerated()).reversed(), id: \.element.id) { index, note in
                 paper(note, at: index, in: size, flap: flap, mouth: mouth)
             }
             FolderSide(isFront: true, flap: flap, mouth: mouth)
-                .fill(color.color)
+                .fill(color.folder)
                 .overlay {
                     FolderSide(isFront: true, flap: flap, mouth: mouth)
                         .fill(LinearGradient(

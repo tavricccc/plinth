@@ -11,6 +11,8 @@ struct Styler {
     var folder: URL
 
     private static let newline = UInt16(UnicodeScalar("\n").value)
+    private static let bracket = UInt16(UnicodeScalar("[").value)
+    private static let h = UInt16(UnicodeScalar("h").value)
 
     var bodyLine: LineStyle {
         LineStyle(textSize: size, height: (size * 1.52).rounded())
@@ -138,16 +140,27 @@ struct Styler {
             text.substring(with: NSRange(location: content.location, length: 2)) == "[[",
             spans.contains(where: { $0.kind == .marker && $0.extra == content })
         {
-            line.isPage = true
+            line.card = .page
+        }
+        var link: WebLink?
+        if line.card == nil, line.marker == nil, line.quoteDepth == 0, line.code == nil, content.length > 10,
+            [Self.bracket, Self.h].contains(text.character(at: content.location)), !isRevealed(content)
+        {
+            link = WebLink(text.substring(with: content))
+            line.card = link.map(LineStyle.Card.web)
+        }
+        if line.card != nil {
             line.height = (size * 3.1).rounded()
             line.before = 4
             line.after = 4
-            line.indent = 46
+            line.indent = link == nil ? 46 : 58
             tail = -36
-            font = .document(size, bold: true)
+            font = .document(link == nil ? size : size * 0.94, bold: true)
+            if link?.isTitled == true { line.lift = (size * 0.62).rounded() }
         }
 
-        let style = Self.paragraph(indent: line.indent, tail: tail)
+        let style = Self.paragraph(
+            indent: line.indent, tail: tail, isSingleLine: line.card != nil)
         storage.setAttributes(
             [.font: font, .foregroundColor: color, .paragraphStyle: style, .line: line],
             range: paragraph
@@ -156,9 +169,20 @@ struct Styler {
             storage.addAttribute(.collapsed, value: true, range: content)
             return
         }
+        if let link {
+            // Only the title is left to see.
+            let title = NSRange(location: content.location + link.title.location, length: link.title.length)
+            let before = NSRange(location: content.location, length: title.location - content.location)
+            let after = NSRange(location: NSMaxRange(title), length: NSMaxRange(content) - NSMaxRange(title))
+            for range in [before, after] where range.length > 0 {
+                storage.addAttribute(.collapsed, value: true, range: range)
+            }
+            return
+        }
+        if case .task(done: false) = line.marker { fadeTokens(in: content, of: storage) }
         for span in spans {
             let range = NSIntersectionRange(span.range, content)
-            if line.isPage, span.kind == .link { continue }
+            if line.card != nil, span.kind == .link { continue }
             if range.length > 0 { decorate(range, with: span, in: storage, isRevealed: isRevealed) }
         }
     }
@@ -221,8 +245,21 @@ struct Styler {
         }
     }
 
-    private static func paragraph(indent: CGFloat, tail: CGFloat = 0) -> NSParagraphStyle {
+    private static let tokens = try! NSRegularExpression(
+        pattern: "(?<=\\s)(?:#[\\p{L}\\p{N}_/-]*\\p{L}[\\p{L}\\p{N}_/-]*|@\\d{4}-\\d{2}-\\d{2})(?=\\s|$)")
+
+    /// The tags and the date of a task step back behind what it says.
+    private func fadeTokens(in range: NSRange, of storage: NSTextStorage) {
+        for match in Self.tokens.matches(in: storage.string, range: range) {
+            storage.addAttribute(.foregroundColor, value: theme.textMuted.ui, range: match.range)
+        }
+    }
+
+    private static func paragraph(
+        indent: CGFloat, tail: CGFloat = 0, isSingleLine: Bool = false
+    ) -> NSParagraphStyle {
         let style = NSMutableParagraphStyle()
+        if isSingleLine { style.lineBreakMode = .byTruncatingTail }
         style.firstLineHeadIndent = indent
         style.headIndent = indent
         style.tailIndent = tail

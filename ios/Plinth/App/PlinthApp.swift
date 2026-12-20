@@ -2,9 +2,11 @@ import SwiftUI
 
 @main
 struct PlinthApp: App {
+    @UIApplicationDelegateAdaptor private var delegate: AppDelegate
     @State private var library: Library
     @State private var sync: SyncService
     @State private var appearance: Appearance
+    @State private var capture: Capture
 
     init() {
         #if DEBUG
@@ -14,6 +16,9 @@ struct PlinthApp: App {
         _library = State(initialValue: library)
         _sync = State(initialValue: SyncService(library: library))
         _appearance = State(initialValue: Appearance())
+        let capture = Capture(library: library)
+        _capture = State(initialValue: capture)
+        (Entry.library, Entry.capture) = (library, capture)
     }
 
     var body: some Scene {
@@ -22,6 +27,7 @@ struct PlinthApp: App {
                 .environment(library)
                 .environment(sync)
                 .environment(appearance)
+                .environment(capture)
                 .preferredColorScheme(appearance.colorScheme)
         }
     }
@@ -31,55 +37,34 @@ private struct RootView: View {
     @Environment(Library.self) private var library
     @Environment(SyncService.self) private var sync
     @Environment(Appearance.self) private var appearance
+    @Environment(Capture.self) private var capture
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var phase
-
     @Environment(\.horizontalSizeClass) private var width
-    @Namespace private var zoom
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// While the app is open, changes from other devices and agents arrive within a minute.
     private static let interval: Duration = .seconds(60)
 
-    /// The screens on a phone, or those of the sidebar.
-    private func path(withNote: Bool) -> Binding<[Library.Route]> {
-        Binding {
-            withNote ? library.routes : library.routes.filter { if case .note = $0 { false } else { true } }
-        } set: { routes in
-            if withNote {
-                library.show(routes)
-            } else {
-                library.show(routes + (library.document.map { [Library.Route.note($0.id)] } ?? []))
-            }
-        }
-    }
-
-    private func screen(for route: Library.Route) -> some View {
-        Group {
-            switch route {
-            case .folder(let path):
-                LibraryView(folder: path, zoom: zoom).zooms(from: path, in: zoom)
-            case .tasks:
-                TasksView().zooms(from: TasksView.zoomID, in: zoom)
-            case .note(let id):
-                NoteDestination(document: library.document?.id == id ? library.document : nil, zoom: zoom).id(id)
-            }
-        }
+    private var showsTabs: Bool {
+        (width != .compact || library.document == nil) && !library.isSearching && !library.isChoosing
     }
 
     var body: some View {
         let theme = appearance.theme(for: colorScheme)
         Group {
             if width == .compact {
-                NavigationStack(path: path(withNote: true)) {
-                    LibraryView(folder: nil, zoom: zoom)
-                        .navigationDestination(for: Library.Route.self) { screen(for: $0) }
+                @Bindable var library = library
+                TabView(selection: $library.tab) {
+                    ForEach(Library.Tab.allCases, id: \.self) { tab in
+                        TabScreens(tab: tab, showsNote: true).toolbar(.hidden, for: .tabBar).tag(tab)
+                    }
                 }
+                .overlay(alignment: .bottom) { tabs }
             } else {
                 NavigationSplitView {
-                    NavigationStack(path: path(withNote: false)) {
-                        LibraryView(folder: nil, zoom: zoom)
-                            .navigationDestination(for: Library.Route.self) { screen(for: $0) }
-                    }
+                    TabScreens(tab: library.tab, showsNote: false).id(library.tab)
+                        .overlay(alignment: .bottom) { tabs }
                 } detail: {
                     NavigationStack {
                         if let document = library.document {
@@ -91,6 +76,7 @@ private struct RootView: View {
                 }
             }
         }
+        .overlay { CapturePanel() }
         .overlay(alignment: .bottom) { NoticeView() }
         .environment(\.theme, theme)
         .tint(theme.ink)
@@ -107,6 +93,56 @@ private struct RootView: View {
             guard phase == .background else { return }
             library.document?.save()
             Task { await sync.sync() }
+        }
+    }
+
+    private var tabs: some View {
+        ZStack(alignment: .bottom) {
+            if showsTabs {
+                TabBar().transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.glide, value: showsTabs)
+        .ignoresSafeArea(.keyboard)
+    }
+}
+
+/// The first screen of a tab and those on top of it.
+private struct TabScreens: View {
+    let tab: Library.Tab
+    /// The open note is on top; otherwise it is shown elsewhere.
+    let showsNote: Bool
+    @Environment(Library.self) private var library
+    @Namespace private var zoom
+
+    private var path: Binding<[Library.Route]> {
+        Binding {
+            library.routes(in: tab).filter { showsNote || !isNote($0) }
+        } set: { routes in
+            guard tab == library.tab else { return }
+            library.show(showsNote ? routes : routes + library.routes.filter(isNote))
+        }
+    }
+
+    private func isNote(_ route: Library.Route) -> Bool { if case .note = route { true } else { false } }
+
+    var body: some View {
+        NavigationStack(path: path) {
+            Group {
+                switch tab {
+                case .home: LibraryView(folder: nil, zoom: zoom)
+                case .calendar: CalendarView(zoom: zoom)
+                case .tasks: TasksView()
+                }
+            }
+            .navigationDestination(for: Library.Route.self) { route in
+                switch route {
+                case .folder(let path): LibraryView(folder: path, zoom: zoom).zooms(from: path, in: zoom)
+                case .search: SearchView()
+                case .note(let id):
+                    NoteDestination(document: library.document?.id == id ? library.document : nil, zoom: zoom).id(id)
+                }
+            }
         }
     }
 }
@@ -169,7 +205,7 @@ private struct NoticeView: View {
                 .background(theme.ink, in: .capsule)
                 .shadow(color: .black.opacity(0.2), radius: 18, y: 8)
                 .padding(.horizontal, 24)
-                .padding(.bottom, 72)
+                .padding(.bottom, TabBar.height + 4)
                 .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                 .task(id: notice.id) {
                     AccessibilityNotification.Announcement(notice.text).post()
