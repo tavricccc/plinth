@@ -28,8 +28,8 @@ targets:
         SWIFT_OBJC_BRIDGING_HEADER: Plinth/Bridge/Plinth-Bridging-Header.h
         HEADER_SEARCH_PATHS: $(PROJECT_DIR)/../crates/plinth-mobile-ffi/include
         LIBRARY_SEARCH_PATHS[sdk=iphoneos*]: $(PROJECT_DIR)/../target/aarch64-apple-ios/release
-        LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*]: $(PROJECT_DIR)/../target/aarch64-apple-ios-sim/release
-        EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64
+        LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*][arch=arm64]: $(PROJECT_DIR)/../target/aarch64-apple-ios-sim/release
+        LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*][arch=x86_64]: $(PROJECT_DIR)/../target/x86_64-apple-ios/release
         OTHER_LDFLAGS: -lplinth_mobile_ffi
 
   PlinthTests:
@@ -43,7 +43,6 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.tavricccc.plinth.tests
         GENERATE_INFOPLIST_FILE: YES
         HEADER_SEARCH_PATHS: $(PROJECT_DIR)/../crates/plinth-mobile-ffi/include
-        EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64
 
   PlinthUITests:
     type: bundle.ui-testing
@@ -55,7 +54,6 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.tavricccc.plinth.uitests
         GENERATE_INFOPLIST_FILE: YES
-        EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64
 
 schemes:
   Plinth:

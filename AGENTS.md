@@ -55,6 +55,25 @@ cargo check -p plinth-web --target wasm32-unknown-unknown --locked   # optional 
 
 The official website lives separately in `Loosand/plinth-site`. For releases that update the browser playground, run `bash scripts/build-web.sh <path-to-plinth-site>/public/wasm` and commit the updated bundle in `plinth-site`.
 
+## iOS Development from Windows
+
+Do everything that Windows can do on Windows, including building the Rust core. Use the Mac only for what needs Xcode: building the Swift app, the simulator, and the iOS tests. Do not install Rust on the Mac.
+
+- **SSH**: connect with `ssh macos`. The address, user, and key belong in `~/.ssh/config` on the Windows machine; never commit them, the repository is public. Use `ssh -o BatchMode=yes macos '<command>'` in scripts so that a missing key fails instead of asking for a password.
+- **Shell on the Mac**: commands run in a non-login zsh, which does not read `.zprofile` and stops at a glob that matches nothing. Pass longer scripts to `ssh macos bash -s`.
+- **On the Mac**: the clone is in `~/projects/plinth`, and XcodeGen is unpacked in `~/tools/xcodegen` (not installed system-wide).
+- **Build and open the app**: commit, then run this in Git Bash on Windows:
+
+```bash
+bash scripts/ios-mac.sh
+```
+
+It builds the Rust core for `x86_64-apple-ios` on Windows, sends the commit and the library to the Mac over SSH, builds the app there, and opens it in the simulator. Nothing is pushed to GitHub. Set `PLINTH_SIMULATOR="iPad mini (A17 Pro)"` to pick another device. The full build log is `ios/build.log` on the Mac.
+
+- **One-time setup on Windows**: `rustup target add x86_64-apple-ios`.
+- **Edit on Windows only**: the script stops instead of overwriting commits or conflicting edits made on the Mac.
+- **Screenshot**: `ssh macos 'xcrun simctl io booted screenshot /tmp/plinth.png'`, then `scp macos:/tmp/plinth.png <path>`.
+
 ## Changelog and Release Notes Standard
 
 - Both `CHANGELOG.md` and `CHANGELOG.zh-CN.md` follow Winc-style categorized release notes under each `## <version> · YYYY-MM-DD` heading (omit empty categories):
