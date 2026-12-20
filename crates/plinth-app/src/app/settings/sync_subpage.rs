@@ -28,6 +28,8 @@ pub struct SyncSubpageState {
     pub credentials: SyncCredentials,
 }
 
+const DEFAULT_BRANCH: &str = "main";
+
 fn default_draft(root: Option<&Path>) -> FolderSyncProfile {
     FolderSyncProfile {
         folder: root.map_or_else(PathBuf::new, Path::to_path_buf),
@@ -35,7 +37,7 @@ fn default_draft(root: Option<&Path>) -> FolderSyncProfile {
         enabled: false,
         remote_url: String::new(),
         bucket_or_repo: String::new(),
-        prefix_or_branch: "main".to_owned(),
+        prefix_or_branch: DEFAULT_BRANCH.to_owned(),
         region: "auto".to_owned(),
         e2ee_enabled: false,
         last_synced_unix: None,
@@ -150,6 +152,15 @@ impl App {
         }
         if let Some(sub) = self.settings.sync_subpage_mut() {
             sub.draft.channel = channel;
+            // `main` 是分支名的默认值，对 WebDAV 会变成一个不存在的子目录。
+            let prefix = &mut sub.draft.prefix_or_branch;
+            match channel {
+                SyncChannelKind::WebDav if prefix == DEFAULT_BRANCH => prefix.clear(),
+                SyncChannelKind::GitLocal | SyncChannelKind::GithubApi if prefix.is_empty() => {
+                    DEFAULT_BRANCH.clone_into(prefix);
+                }
+                _ => {}
+            }
             self.request_redraw();
         }
     }
