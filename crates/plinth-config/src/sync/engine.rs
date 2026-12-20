@@ -148,6 +148,14 @@ pub trait RemoteStore {
     /// 网络、权限或存储 I/O 错误时返回原因。
     fn get_object(&self, key: &str) -> Result<Option<RemoteObject>, String>;
 
+    /// 键 `key` 是否已存在；默认读取整个对象判断，支持 `HEAD` 的后端应改写以省去下载。
+    ///
+    /// # Errors
+    /// 网络、权限或存储 I/O 错误时返回原因。
+    fn has_object(&self, key: &str) -> Result<bool, String> {
+        Ok(self.get_object(key)?.is_some())
+    }
+
     /// 写入键 `key`；当 `if_match` 为 `Some(etag)` 且远端版本已变化时应拒绝并发覆盖。
     ///
     /// # Errors
@@ -640,7 +648,7 @@ fn upload_blob_if_needed(
         return Ok(());
     }
     let obj_key = object_key(&local.entry.blob_hash, key.is_some())?;
-    if remote.get_object(&obj_key)?.is_some() {
+    if remote.has_object(&obj_key)? {
         return Ok(());
     }
     let payload = match key {

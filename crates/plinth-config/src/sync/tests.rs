@@ -347,14 +347,16 @@ fn credentials_redacted_debug_permissions_and_profiles_round_trip() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+type GetHook<'a> = Box<dyn Fn(&str) + 'a>;
+
 /// 带标识的内存远端；`on_get` 在每次读取对象时执行，用来模拟传输期间的本地保存。
 struct NamedStore<'a> {
     name: &'static str,
     inner: MemoryStore,
-    on_get: Option<Box<dyn Fn(&str) + 'a>>,
+    on_get: Option<GetHook<'a>>,
 }
 
-impl<'a> NamedStore<'a> {
+impl NamedStore<'_> {
     fn new(name: &'static str) -> Self {
         Self {
             name,
