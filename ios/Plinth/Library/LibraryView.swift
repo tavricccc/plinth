@@ -207,7 +207,7 @@ struct LibraryView: View {
                 Section { ForEach(results) { row($0) } }.listRowBackground(theme.popupBg.color)
             } else {
                 if isHome {
-                    Section { Shortcuts().disabled(isSelecting).opacity(isSelecting ? 0.4 : 1) }
+                    Section { Shortcuts(hasShadow: false).disabled(isSelecting).opacity(isSelecting ? 0.4 : 1) }
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
                 }

@@ -53,7 +53,7 @@ struct WeekStrip: View {
                     .overlay { if isToday, !isOpen { Circle().strokeBorder(theme.ink, lineWidth: 1.5) } }
                     .overlay(alignment: .bottom) {
                         if isWritten, !isOpen {
-                            Circle().fill(theme.ink).frame(width: 4, height: 4).offset(y: isToday ? 7 : 2)
+                            Circle().fill(theme.ink).frame(width: 4, height: 4).offset(y: isToday ? -4 : 2)
                         }
                     }
             }

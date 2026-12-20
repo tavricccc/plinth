@@ -86,6 +86,8 @@ final class FlowTests: XCTestCase {
         app.buttons["更多"].firstMatch.tap()
         app.buttons["列表"].tap()
         settle()
+        app.swipeUp()
+        settle()
         app.buttons["會議記錄"].firstMatch.press(forDuration: 1)
         settle()
         capture("11-actions")

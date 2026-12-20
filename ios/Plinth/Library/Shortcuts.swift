@@ -3,6 +3,8 @@ import SwiftUI
 /// The note of today and the tasks, at the top of the home screen.
 struct Shortcuts: View {
     var zoom: Namespace.ID?
+    /// Rows of a list cut off what is around them.
+    var hasShadow = true
     @Environment(Library.self) private var library
     @Environment(\.theme) private var theme
 
@@ -20,10 +22,10 @@ struct Shortcuts: View {
         .buttonStyle(PressStyle())
     }
 
-    private func tile(
+    @ViewBuilder private func tile(
         _ id: String, _ title: String, _ detail: String, @ViewBuilder _ icon: () -> some View
     ) -> some View {
-        HStack(spacing: 12) {
+        let tile = HStack(spacing: 12) {
             icon()
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.interface(16, bold: true)).foregroundStyle(theme.text.color)
@@ -37,10 +39,10 @@ struct Shortcuts: View {
         .frame(minHeight: 64)
         .flatPaper(theme)
         .zoomSource(id, in: zoom)
-        .paperShadow(theme)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(title)
         .accessibilityValue(detail)
+        if hasShadow { tile.paperShadow(theme) } else { tile }
     }
 }
 
