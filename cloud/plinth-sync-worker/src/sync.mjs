@@ -15,7 +15,7 @@ export async function handleSync(request, store, vault, key) {
     switch (route) {
       case "GET manifest.json":
       case "HEAD manifest.json":
-        return await getManifest(store, vault);
+        return await getManifest(request, store, vault);
       case "PUT manifest.json":
         return await putManifest(request, store, vault);
       case "HEAD object":
@@ -48,9 +48,11 @@ export async function handleSync(request, store, vault, key) {
   }
 }
 
-async function getManifest(store, vault) {
-  const { version, body } = await store.manifest(vault);
-  return reply(200, body, {
+async function getManifest(request, store, vault) {
+  const tag = request.headers.get("If-None-Match")?.match(/^"(0|[1-9][0-9]*)"$/);
+  const validator = tag && Number.isSafeInteger(Number(tag[1])) ? Number(tag[1]) : -1;
+  const { version, body } = await store.manifest(vault, validator);
+  return reply(body === null ? 304 : 200, request.method === "HEAD" ? null : body, {
     "Content-Type": "application/json",
     ETag: `"${version}"`,
     "Cache-Control": "no-store",

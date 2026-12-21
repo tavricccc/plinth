@@ -42,7 +42,7 @@ claude.ai 網頁版的連接器只接受 OAuth 登入，不能直接用這組金
 
 ## 運作方式
 
-- `GET/PUT /v1/vaults/{vault}/manifest.json`：檔案清單，由資料庫即時產生。寫入要帶 `If-Match`，版本不符回 412。
+- `GET/PUT /v1/vaults/{vault}/manifest.json`：檔案清單，由資料庫即時產生。讀取可帶上次的 `If-None-Match`，版本相同回 304，不重傳清單。寫入要帶 `If-Match`，版本不符回 412。
 - `GET/HEAD/PUT /v1/vaults/{vault}/objects/{sha256}.bin`：檔案內容，以雜湊命名。
 - 每次變更都是一筆完整交易：要嘛全部寫入，要嘛完全沒寫。
 - 舊版本保留 90 天，每天自動清理一次。

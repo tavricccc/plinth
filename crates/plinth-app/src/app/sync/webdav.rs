@@ -44,17 +44,19 @@ impl RemoteStore for WebDavStore {
     }
 
     fn direct_upload_limit(&self) -> u64 {
-        64 * 1024
+        plinth_config::sync::cloud::DIRECT_UPLOAD_LIMIT
     }
 
     fn get_object(&self, key: &str) -> Result<Option<(Vec<u8>, Option<String>)>, String> {
         let url = self.url_for(key);
-        let resp = http_request("GET", &url, &self.headers(&[]), None)?;
-        match resp.status {
-            200..=299 => Ok(Some((resp.body, resp.etag))),
-            404 => Ok(None),
-            code => Err(format!("WebDAV GET {key} returned HTTP {code}")),
-        }
+        plinth_config::sync::cloud::get(&self.base_url, key, |tag| {
+            let mut headers = self.headers(&[]);
+            if let Some(tag) = tag {
+                headers.push(("If-None-Match".into(), format!("\"{tag}\"")));
+            }
+            let resp = http_request("GET", &url, &headers, None)?;
+            Ok((resp.status, resp.body, resp.etag))
+        })
     }
 
     fn has_object(&self, key: &str) -> Result<bool, String> {
@@ -152,6 +154,11 @@ mod tests {
         std::fs::write(a.join("old.md"), "old").unwrap();
         assert_eq!(sync(&a, &a_state).uploaded, 3);
         assert_eq!(sync(&b, &b_state).downloaded, 3);
+        assert_eq!(sync(&b, &b_state).downloaded, 0);
+        std::fs::write(a.join("large.bin"), vec![7; 65536]).unwrap();
+        assert_eq!(sync(&a, &a_state).uploaded, 1);
+        assert_eq!(sync(&b, &b_state).downloaded, 1);
+        assert_eq!(read(&b, "large.bin"), Some(vec![7; 65536]));
         assert_eq!(read(&b, "cat.png"), Some(vec![0x89, 0, 255, 1]));
 
         std::fs::write(a.join("日記/貓.md"), "一 A\n\n二\n").unwrap();

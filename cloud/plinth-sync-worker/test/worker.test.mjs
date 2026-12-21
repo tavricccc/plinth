@@ -111,6 +111,21 @@ test("without a configured token nobody gets in", () => {
   for (const tokens of [undefined, "", " , "]) assert.equal(isAuthorized(request, tokens), false);
 });
 
+test("unchanged vaults send no manifest and edits invalidate the tag", async () => {
+  const key = "conditional/manifest.json";
+  const check = (tag) => call("GET", key, { headers: { "If-None-Match": tag } });
+  assert.equal((await check('"0"')).status, 304);
+  await push("conditional", { "a.md": "a" });
+  const fresh = await check('"0"');
+  assert.equal(fresh.status, 200);
+  const tag = fresh.headers.get("etag");
+  const cached = await check(tag);
+  assert.equal(cached.status, 304);
+  assert.equal(await cached.text(), "");
+  await push("conditional", { "a.md": "b" });
+  assert.equal((await check(tag)).status, 200);
+});
+
 test("a mismatched upload leaves no orphan blob", async () => {
   const data = "wrong object";
   assert.equal((await call("PUT", `invalid/objects/${sha("other")}.bin`, { body: data })).status, 400);

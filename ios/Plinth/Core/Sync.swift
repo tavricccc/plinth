@@ -170,7 +170,7 @@ private final class VaultClient: @unchecked Sendable {
         http.httpMethod = request.method
         http.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         if let etag = request.ifMatch {
-            http.setValue("\"\(etag)\"", forHTTPHeaderField: "If-Match")
+            http.setValue("\"\(etag)\"", forHTTPHeaderField: request.method == "GET" ? "If-None-Match" : "If-Match")
         }
         if request.method == "PUT" { http.httpBody = request.body }
 

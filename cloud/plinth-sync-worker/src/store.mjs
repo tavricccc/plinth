@@ -57,15 +57,16 @@ export class Store {
   }
 
   /** The newest file list as JSON, with its version. */
-  async manifest(vault) {
+  async manifest(vault, validator) {
     const stored = await this.db
       .prepare(
         `WITH latest AS (SELECT coalesce(max(version), 0) AS version FROM commits WHERE vault = ?1)
-         SELECT latest.version, m.body FROM latest LEFT JOIN manifests m
+         SELECT latest.version, CASE WHEN latest.version = ?2 THEN NULL ELSE m.body END AS body FROM latest LEFT JOIN manifests m
            ON m.vault = ?1 AND m.version = latest.version`,
       )
-      .bind(vault)
+      .bind(vault, validator)
       .first();
+    if (stored.version === validator) return { version: validator, body: null };
     if (stored.body !== null) return stored;
     if (stored.version === 0) return { version: 0, body: '{"version":1,"files":{}}' };
 

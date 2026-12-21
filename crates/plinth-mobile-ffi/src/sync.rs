@@ -23,7 +23,7 @@ pub struct Request<'a> {
     pub method: &'a str,
     /// Object key, such as `manifest.json`.
     pub key: &'a str,
-    /// Expected `ETag` for a conditional write.
+    /// Validator for If-None-Match on GET or If-Match on PUT.
     pub if_match: Option<&'a str>,
     /// Body of a `PUT`.
     pub body: &'a [u8],
@@ -70,6 +70,7 @@ impl<F: Fn(Request<'_>) -> Reply> HttpStore<F> {
         let detail = || String::from_utf8_lossy(&reply.body[..reply.body.len().min(300)]);
         match reply.status {
             200..=299 | 404 => Ok(reply),
+            304 if request.method == "GET" => Ok(reply),
             0 => Err(format!("{OFFLINE}{}", detail())),
             401 | 403 => Err(format!("{UNAUTHORIZED}HTTP {}", reply.status)),
             409 | 412 => Err(REMOTE_CHANGED.to_owned()),
@@ -84,17 +85,19 @@ impl<F: Fn(Request<'_>) -> Reply> RemoteStore for HttpStore<F> {
     }
 
     fn direct_upload_limit(&self) -> u64 {
-        64 * 1024
+        plinth_config::sync::cloud::DIRECT_UPLOAD_LIMIT
     }
 
     fn get_object(&self, key: &str) -> Result<Option<(Vec<u8>, Option<String>)>, String> {
-        let reply = self.request(Request {
-            method: "GET",
-            key,
-            if_match: None,
-            body: &[],
-        })?;
-        Ok((reply.status != 404).then_some((reply.body, reply.etag)))
+        plinth_config::sync::cloud::get(&self.identity, key, |tag| {
+            let reply = self.request(Request {
+                method: "GET",
+                key,
+                if_match: tag,
+                body: &[],
+            })?;
+            Ok((reply.status, reply.body, reply.etag))
+        })
     }
 
     fn has_object(&self, key: &str) -> Result<bool, String> {
@@ -271,6 +274,28 @@ mod tests {
                 },
             }
         }
+    }
+
+    #[test]
+    fn cloud_round_trips_scale_with_new_content() {
+        let server = Server::default();
+        let (root, state) = (temp("traffic"), temp("traffic-state"));
+        let run = || {
+            let methods = std::cell::RefCell::new(Vec::new());
+            let result = sync(&root, &state, "https://traffic/v", |r| {
+                methods.borrow_mut().push(r.method.to_owned());
+                server.handle(r)
+            });
+            assert_eq!(result.error, None);
+            methods.into_inner()
+        };
+        std::fs::write(root.join("a.md"), "one").unwrap();
+        assert_eq!(run(), ["GET", "PUT", "PUT"]);
+        assert_eq!(run(), ["GET"]);
+        std::fs::rename(root.join("a.md"), root.join("b.md")).unwrap();
+        assert_eq!(run(), ["GET", "PUT"]);
+        std::fs::write(root.join("large.bin"), vec![1; 65536]).unwrap();
+        assert_eq!(run(), ["GET", "HEAD", "PUT", "PUT"]);
     }
 
     #[test]

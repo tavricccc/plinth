@@ -3,6 +3,7 @@
 //! 本模块不直接发起网络系统调用，保持 `wasm32` 与离线测试环境完全可编译；具体传输由
 //! `plinth-app` 提供 `RemoteStore` 适配器完成。
 
+pub mod cloud;
 pub mod credentials;
 pub mod e2ee;
 pub mod engine;
