@@ -115,6 +115,15 @@ impl App {
                     configured_fonts(&self.config.markdown_body_font),
                     Vec::new(),
                 )
+            } else if self.config.markdown_note_font.is_some()
+                || plinth_theme::is_sheet_theme_id(&theme.meta.id)
+            {
+                (
+                    crate::app::settings::note_font::resolve_note_font_specs(
+                        self.config.markdown_note_font.as_deref(),
+                    ),
+                    Vec::new(),
+                )
             } else {
                 (themed(&fonts.body, false), themed(&fonts.body_cjk, false))
             };
@@ -127,6 +136,15 @@ impl App {
             } else if self.config.markdown_heading_font.is_some() {
                 (
                     configured_fonts(&self.config.markdown_heading_font),
+                    Vec::new(),
+                )
+            } else if self.config.markdown_note_font.is_some()
+                || plinth_theme::is_sheet_theme_id(&theme.meta.id)
+            {
+                (
+                    crate::app::settings::note_font::resolve_note_font_specs(
+                        self.config.markdown_note_font.as_deref(),
+                    ),
                     Vec::new(),
                 )
             } else {

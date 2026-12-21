@@ -14,6 +14,7 @@ pub(crate) use fields::ZOOM_STEPS;
 pub(crate) mod font_subpage;
 mod menus;
 mod navigation;
+pub(crate) mod note_font;
 mod segmented;
 pub(super) mod shortcuts;
 mod store;

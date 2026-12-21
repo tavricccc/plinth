@@ -92,6 +92,11 @@ pub fn themes_dir() -> Option<PathBuf> {
     config_dir().map(|dir| dir.join("themes"))
 }
 
+/// Return the local directory storing user-imported note font files (`<config>/fonts`).
+pub fn fonts_dir() -> Option<PathBuf> {
+    config_dir().map(|dir| dir.join("fonts"))
+}
+
 /// 返回用户可安装扩展的目录。
 pub fn extensions_dir() -> Option<PathBuf> {
     config_dir().map(|dir| dir.join("extensions"))

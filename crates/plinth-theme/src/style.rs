@@ -323,6 +323,55 @@ impl TypesetStyle {
         strong_weight: None,
         em_font: false,
     };
+    /// Built-in warm-gray "Plinth 紙" typography (`docs/windows-redesign-plan.md` §4.2).
+    pub const SHEET: Self = Self {
+        font_size: Some(16.0),
+        line_height: 1.52,
+        letter_spacing: 0.0,
+        paragraph_gap: 0.5,
+        content_width: Some(760),
+        headings: [
+            sheet_heading(1.35),
+            sheet_heading(1.20),
+            sheet_heading(1.08),
+            sheet_heading(1.0),
+            sheet_heading(1.0),
+            sheet_heading(1.0),
+        ],
+        quote: QuoteStyle::Bar,
+        quote_bar_width: None,
+        quote_indent: None,
+        quote_radius: 4.0,
+        inline_code_scale: 0.86,
+        inline_code_radius: 4.0,
+        code: CodeStyle::Flat,
+        code_scale: 0.86,
+        code_line_height: 1.45,
+        code_radius: 6.0,
+        table: TableStyle::Grid,
+        table_scale: 0.875,
+        table_radius: 6.0,
+        list_bullet: ListBullet::Disc,
+        list_indent: None,
+        list_gap: None,
+        hr_height: 1.0,
+        hr_margin: None,
+        link_underline: LinkUnderline::Always,
+        strong_weight: None,
+        em_font: false,
+    };
+}
+
+const fn sheet_heading(scale: f32) -> HeadingStyle {
+    HeadingStyle {
+        scale,
+        weight: Some(700),
+        line_height: 1.4,
+        margin_top: Some(0.6),
+        margin_bottom: None,
+        rule: HeadingRule::None,
+        align: HeadingAlign::Left,
+    }
 }
 
 const fn heading(scale: f32, rule: HeadingRule) -> HeadingStyle {
@@ -371,10 +420,33 @@ impl Theme {
     /// 将既有内置配色放入主题模型。
     pub fn builtin(entry: &ThemeEntry) -> Self {
         let dark = entry.palette.dark;
+        let is_sheet = crate::is_sheet_theme_id(entry.id);
+        let colors = if is_sheet {
+            let t = crate::PaperTokens::for_dark(dark);
+            DocColors {
+                quote_bar: Some(t.quote_bar),
+                inline_code_bg: Some(t.code_inline),
+                code_bg: Some(t.code_block),
+                table_head: Some(t.table_head),
+                table_border: Some(t.table_frame),
+                table_line: Some(t.table_line),
+                hr: Some(t.quote_bar),
+                link: Some(t.text),
+                mark_bg: Some(t.highlight),
+                alerts: t.alerts.map(Some),
+                ..DocColors::default()
+            }
+        } else {
+            DocColors::default()
+        };
         let variant = ThemeVariant {
             palette: *entry.palette,
-            colors: DocColors::default(),
-            style: TypesetStyle::BUILTIN,
+            colors,
+            style: if is_sheet {
+                TypesetStyle::SHEET
+            } else {
+                TypesetStyle::BUILTIN
+            },
         };
         let (light, night) = if dark {
             (None, Some(variant))
