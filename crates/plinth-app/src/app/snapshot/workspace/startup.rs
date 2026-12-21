@@ -190,14 +190,39 @@ fn startup_behavior_controls_launch_targets_and_default_folder() {
 }
 
 #[test]
-fn cloud_launch_preserves_other_local_windows_without_duplicates() {
-    let cloud = PathBuf::from("Cloud");
-    let local = PathBuf::from("Local");
+fn startup_prefers_last_workspace_then_cloud_without_saved_tabs() {
+    let base = search_folder("startup-cloud");
+    let cloud = base.join("Cloud");
+    let local = base.join("Local");
+    std::fs::create_dir_all(&cloud).unwrap();
+    std::fs::create_dir_all(&local).unwrap();
     let mut state = plinth_config::State::default();
     state.last = Some(local.clone());
-    state.others = vec![cloud.clone(), PathBuf::from("Work")];
-    crate::prioritize_cloud(&mut state, cloud.clone());
-    crate::prioritize_cloud(&mut state, cloud.clone());
-    assert_eq!(state.last, Some(cloud));
-    assert_eq!(state.others, vec![PathBuf::from("Work"), local]);
+    state.others = vec![cloud.clone(), base.join("Work")];
+    crate::select_startup_workspace(&mut state, || panic!("unexpected profile read"));
+    assert_eq!(state.last_session().unwrap().folder, local);
+    assert_eq!(state.others[0], cloud);
+    for last in [None, Some(base.join("missing")), Some(cloud.clone())] {
+        state.last = last;
+        crate::select_startup_workspace(&mut state, || Some(cloud.clone()));
+        let mut editor = plinth_editor::Editor::default();
+        crate::open_launch_targets(
+            &mut editor,
+            &Default::default(),
+            &Default::default(),
+            &state,
+            None,
+        );
+        assert_eq!(
+            editor.root(),
+            Some(
+                plinth_config::files::canonicalize(&cloud)
+                    .unwrap()
+                    .as_path()
+            )
+        );
+        assert_eq!(state.others, vec![base.join("Work")]);
+    }
+    assert_eq!(state.sessions.len(), 2);
+    std::fs::remove_dir_all(base).unwrap();
 }

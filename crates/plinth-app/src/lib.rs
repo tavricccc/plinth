@@ -151,14 +151,15 @@ pub fn run() {
         && !args.one_off()
         && !bench.silent()
         && config.effective_startup_behavior() != plinth_config::StartupBehavior::NewFile
-        && let Some(root) = cloud_root()
-        && plinth_backend::fs::is_dir(&root)
-        && state.session_for(&root).is_some()
-        && plinth_config::sync::SyncProfiles::load()
-            .for_folder(&root)
-            .is_some_and(is_cloud_profile)
     {
-        prioritize_cloud(&mut state, root);
+        select_startup_workspace(&mut state, || {
+            let root = cloud_root()?;
+            (plinth_backend::fs::is_dir(&root)
+                && plinth_config::sync::SyncProfiles::load()
+                    .for_folder(&root)
+                    .is_some_and(is_cloud_profile))
+            .then_some(root)
+        });
     }
     App::apply_preview_state(&mut editor, &state);
     let (problems, restored) =
@@ -300,14 +301,24 @@ pub fn run() {
     updates::after_exit();
 }
 
-pub(crate) fn prioritize_cloud(state: &mut State, root: std::path::PathBuf) {
-    state.others.retain(|path| path != &root);
-    if let Some(local) = state.last.replace(root.clone())
-        && local != root
-        && !state.others.contains(&local)
-    {
-        state.others.push(local);
+/// Restore the last folder even when its tab history has expired.
+fn select_startup_workspace(state: &mut State, cloud: impl FnOnce() -> Option<std::path::PathBuf>) {
+    let Some(folder) = state
+        .last
+        .clone()
+        .filter(|p| plinth_backend::fs::is_dir(p))
+        .or_else(cloud)
+    else {
+        return;
+    };
+    state.others.retain(|p| p != &folder);
+    if state.session_for(&folder).is_none() {
+        state.sessions.push(Session {
+            folder: folder.clone(),
+            ..Default::default()
+        });
     }
+    state.last = Some(folder);
 }
 
 /// Keep upstream release checks dormant until personal builds have their own feed.
