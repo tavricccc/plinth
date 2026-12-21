@@ -5,7 +5,7 @@ use std::time::Duration;
 use super::*;
 
 #[test]
-fn a_found_update_shows_in_the_status_bar_and_the_setting_turns_checks_off() {
+fn hidden_updater_keeps_the_preference_and_suppresses_status_prompts() {
     let dir = sample_folder("status-update");
     let mut app = app_with(&dir.join("short.rs"), false);
     paint(&mut app);
@@ -17,10 +17,10 @@ fn a_found_update_shows_in_the_status_bar_and_the_setting_turns_checks_off() {
     };
     assert!(!has_update(&app));
 
-    // 后台检查找到了新版本：状态栏上有可以点的提示；收起后不再显示。
+    // Even a cached update must stay hidden.
     *app.link.shared.update.borrow_mut() = Some("0.1.400".into());
     paint(&mut app);
-    assert!(has_update(&app));
+    assert!(!has_update(&app));
     app.open_status_menu(StatusItem::Update);
     assert!(app.overlays.context_menu.is_none());
     *app.link.shared.update.borrow_mut() = None;

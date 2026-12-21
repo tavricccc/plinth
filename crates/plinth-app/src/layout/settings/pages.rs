@@ -190,22 +190,24 @@ impl SettingsPage {
                 }
                 #[cfg(not(target_arch = "wasm32"))]
                 app_items.push(Setting::TerminalModule);
+                app_items.push(Setting::NetworkProxy);
                 app_items.push(Setting::ResetWarnings);
 
                 #[allow(unused_mut)]
                 let mut sections = vec![
                     group(t!("settings-section-language"), vec![Setting::Language]),
                     group(t!("settings-section-application"), app_items),
-                    group(
+                ];
+                if crate::SHOW_UPDATES {
+                    sections.push(group(
                         t!("settings-section-updates"),
                         vec![
                             Setting::CheckUpdates,
                             Setting::UpdateChannel,
                             Setting::Updates,
-                            Setting::NetworkProxy,
                         ],
-                    ),
-                ];
+                    ));
+                }
 
                 #[cfg(not(target_arch = "wasm32"))]
                 {
@@ -502,21 +504,9 @@ impl SettingsPage {
                         folder_items.push(Setting::SyncAddICloudFolder);
                     }
                 }
-                let mut channel_items = Vec::new();
-                #[cfg(all(not(target_arch = "wasm32"), feature = "experimental-modules"))]
-                {
-                    channel_items.push(Setting::SyncNow);
-                    channel_items.push(Setting::SyncProfilesFile);
-                }
-                channel_items.push(Setting::SyncProfileForm);
                 vec![
                     group(t!("cloud-library"), vec![Setting::CloudServer]),
                     group(t!("settings-section-sync-folders"), folder_items),
-                    group(
-                        t!("settings-section-sync-policy"),
-                        vec![Setting::SyncConflictPolicy, Setting::SyncStatusOverview],
-                    ),
-                    group(t!("settings-section-sync-status"), channel_items),
                 ]
             }
             SettingsPage::ImportExport => {
@@ -713,29 +703,6 @@ pub(crate) fn subpage_sections(entry: Setting) -> Vec<Section> {
                 Setting::SyncFormRemove,
             ],
         )],
-        Setting::SyncProfileForm => vec![
-            group(
-                t!("settings-section-sync-form-channel"),
-                vec![
-                    Setting::SyncFormWorkspace,
-                    Setting::SyncFormEnabled,
-                    Setting::SyncFormChannel,
-                ],
-            ),
-            group(
-                t!("settings-section-sync-form-endpoint"),
-                vec![
-                    Setting::SyncFormRemoteUrl,
-                    Setting::SyncFormToken,
-                    Setting::SyncFormBucketOrRepo,
-                    Setting::SyncFormPrefixOrBranch,
-                    Setting::SyncFormRegion,
-                    Setting::SyncFormE2ee,
-                    Setting::SyncFormSave,
-                    Setting::SyncFormRemove,
-                ],
-            ),
-        ],
         _ => Vec::new(),
     }
 }

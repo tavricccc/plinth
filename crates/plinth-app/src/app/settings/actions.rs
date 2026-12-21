@@ -92,10 +92,6 @@ impl App {
             #[cfg(not(target_arch = "wasm32"))]
             Setting::SyncAddFolder => normal(t!("settings-sync-add-folder-btn"), true),
             #[cfg(not(target_arch = "wasm32"))]
-            Setting::SyncNow => normal(t!("settings-sync-now-btn"), true),
-            #[cfg(not(target_arch = "wasm32"))]
-            Setting::SyncProfilesFile => normal(t!("settings-sync-profiles-file-btn"), true),
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::DiscardedDraftsFolder => {
                 normal(t!("settings-discarded-drafts-folder-btn"), true)
             }
@@ -133,7 +129,6 @@ impl App {
                 role: ButtonKind::Destructive,
             }),
             Setting::CloudServer => normal(t!("settings-sync-profile-form-btn"), true),
-            Setting::SyncProfileForm => normal(t!("settings-sync-profile-form-btn"), true),
             Setting::SyncFormSave => {
                 normal(t!("settings-sync-form-save-btn"), self.sync_form_can_edit())
             }
@@ -286,18 +281,6 @@ impl App {
                 return;
             }
             #[cfg(not(target_arch = "wasm32"))]
-            Setting::SyncNow => {
-                self.settings.selected = setting;
-                self.sync_active_workspace();
-                return;
-            }
-            #[cfg(not(target_arch = "wasm32"))]
-            Setting::SyncProfilesFile => {
-                self.settings.selected = setting;
-                self.open_sync_profiles_file();
-                return;
-            }
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::DiscardedDraftsFolder => {
                 self.settings.selected = setting;
                 self.open_discarded_drafts_dir();
@@ -333,10 +316,6 @@ impl App {
             }
             Setting::CloudServer => {
                 self.open_cloud_server();
-                return;
-            }
-            Setting::SyncProfileForm => {
-                self.open_sync_subpage();
                 return;
             }
             Setting::SyncFormSave => {

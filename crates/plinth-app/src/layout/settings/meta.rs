@@ -40,14 +40,9 @@ impl Setting {
             #[cfg(not(target_arch = "wasm32"))]
             Setting::SyncAddFolder => t!("settings-sync-add-folder"),
             #[cfg(not(target_arch = "wasm32"))]
-            Setting::SyncNow => t!("settings-sync-now"),
-            #[cfg(not(target_arch = "wasm32"))]
-            Setting::SyncProfilesFile => t!("settings-sync-profiles-file"),
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::DiscardedDraftsFolder => t!("settings-discarded-drafts-folder"),
             #[cfg(not(target_arch = "wasm32"))]
             Setting::TemplatesFolder => t!("settings-templates-folder"),
-            Setting::SyncConflictPolicy => t!("settings-sync-conflict-policy"),
             Setting::WorkspaceConfig => t!("settings-workspace-config"),
             Setting::ImportLocalizeImages => t!("settings-import-localize-images"),
             Setting::ImportOpenAfter => t!("settings-import-open-after"),
@@ -206,8 +201,6 @@ impl Setting {
             Setting::ImageLocalizeRemote => t!("settings-image-localize-remote"),
             Setting::CleanUnusedImages => t!("settings-clean-unused-images"),
             Setting::CloudServer => t!("cloud-server"),
-            Setting::SyncProfileForm => t!("settings-sync-profile-form"),
-            Setting::SyncStatusOverview => t!("settings-sync-status-overview"),
             Setting::ExportAfterAction => t!("settings-export-after-action"),
             Setting::ExportPdfOutline => t!("settings-export-pdf-outline"),
             Setting::ExportPdfHeaderFooter => t!("settings-export-pdf-header-footer"),
@@ -229,15 +222,8 @@ impl Setting {
             }
             Setting::ExportSubpageMarkdownWikilinks => t!("settings-export-markdown-wikilinks"),
             Setting::StatusBarDateFormat => t!("settings-status-bar-date-format"),
-            Setting::SyncFormWorkspace => t!("settings-sync-form-workspace"),
-            Setting::SyncFormEnabled => t!("settings-sync-form-enabled"),
-            Setting::SyncFormChannel => t!("settings-sync-form-channel"),
             Setting::SyncFormRemoteUrl => t!("settings-sync-form-remote-url"),
-            Setting::SyncFormBucketOrRepo => t!("settings-sync-form-bucket-or-repo"),
-            Setting::SyncFormPrefixOrBranch => t!("settings-sync-form-prefix-or-branch"),
-            Setting::SyncFormRegion => t!("settings-sync-form-region"),
             Setting::SyncFormToken => t!("settings-sync-form-token"),
-            Setting::SyncFormE2ee => t!("settings-sync-form-e2ee"),
             Setting::SyncFormSave => t!("settings-sync-form-save"),
             Setting::SyncFormRemove => t!("settings-sync-form-remove"),
             Setting::CopyDiagnostics => t!("settings-copy-diagnostics"),
@@ -276,11 +262,6 @@ impl Setting {
             Setting::SyncAddICloudFolder => Some(t!("settings-sync-add-icloud-desc")),
             #[cfg(not(target_arch = "wasm32"))]
             Setting::SyncAddFolder => Some(t!("settings-sync-add-folder-desc")),
-            #[cfg(not(target_arch = "wasm32"))]
-            Setting::SyncNow => Some(t!("settings-sync-now-desc")),
-            #[cfg(not(target_arch = "wasm32"))]
-            Setting::SyncProfilesFile => Some(t!("settings-sync-profiles-file-desc")),
-            Setting::SyncConflictPolicy => Some(t!("settings-sync-conflict-policy-desc")),
             Setting::WorkspaceConfig => Some(t!("settings-workspace-config-path")),
             Setting::ImportLocalizeImages => Some(t!("settings-import-localize-images-desc")),
             Setting::ImportOpenAfter => Some(t!("settings-import-open-after-desc")),
@@ -422,8 +403,6 @@ impl Setting {
             Setting::ImageEscapeUrl => Some(t!("settings-image-escape-url-desc")),
             Setting::ImageLocalizeRemote => Some(t!("settings-image-localize-remote-desc")),
             Setting::CleanUnusedImages => Some(t!("settings-clean-unused-images-desc")),
-            Setting::SyncProfileForm => Some(t!("settings-sync-profile-form-desc")),
-            Setting::SyncStatusOverview => Some(t!("settings-sync-status-overview-desc")),
             Setting::ExportAfterAction => Some(t!("settings-export-after-action-desc")),
             Setting::ExportPdfOutline => Some(t!("settings-export-pdf-outline-desc")),
             Setting::ExportPdfHeaderFooter => Some(t!("settings-export-pdf-header-footer-desc")),
@@ -437,10 +416,6 @@ impl Setting {
             Setting::StatusBarDateFormat => Some(t!("settings-status-bar-date-format-desc")),
             Setting::StatusBarAutoFade => Some(t!("settings-status-bar-auto-fade-desc")),
             Setting::TextDirection => Some(t!("settings-text-direction-desc")),
-            Setting::SyncFormWorkspace => Some(t!("settings-sync-form-workspace-desc")),
-            Setting::SyncFormEnabled => Some(t!("settings-sync-form-enabled-desc")),
-            Setting::SyncFormChannel => Some(t!("settings-sync-form-channel-desc")),
-            Setting::SyncFormE2ee => Some(t!("settings-sync-form-e2ee-desc")),
             Setting::CopyDiagnostics => Some(t!("settings-copy-diagnostics-desc")),
             Setting::OpenLogsDirectory => Some(t!("settings-open-logs-dir-desc")),
             Setting::Tribute => Some(t!("settings-tribute-desc")),
@@ -473,17 +448,7 @@ impl Setting {
 
     /// 是否属于「同步通道表单」二级页内受当前工作区托管条件约束的输入控件。
     pub const fn is_sync_form_input(self) -> bool {
-        matches!(
-            self,
-            Setting::SyncFormEnabled
-                | Setting::SyncFormChannel
-                | Setting::SyncFormRemoteUrl
-                | Setting::SyncFormBucketOrRepo
-                | Setting::SyncFormPrefixOrBranch
-                | Setting::SyncFormRegion
-                | Setting::SyncFormToken
-                | Setting::SyncFormE2ee
-        )
+        matches!(self, Setting::SyncFormRemoteUrl | Setting::SyncFormToken)
     }
 
     /// 该步进器控件是否支持点击中间数值区域直接键入编辑。
@@ -519,9 +484,6 @@ impl Setting {
             | Setting::SpellCheckDictionary
             | Setting::ExportSubpageName
             | Setting::SyncFormRemoteUrl
-            | Setting::SyncFormBucketOrRepo
-            | Setting::SyncFormPrefixOrBranch
-            | Setting::SyncFormRegion
             | Setting::SyncFormToken => SettingControl::Text,
             #[cfg(not(target_arch = "wasm32"))]
             Setting::ExportPandocPath => SettingControl::Text,
@@ -545,8 +507,6 @@ impl Setting {
             | Setting::AutoUpdateLinksOnRename
             | Setting::ImageInsertAction
             | Setting::ImageRelativePath
-            | Setting::SyncConflictPolicy
-            | Setting::SyncFormChannel
             | Setting::ExportAfterAction
             | Setting::ExportPdfPageSize
             | Setting::ExportImageScale
@@ -645,9 +605,7 @@ impl Setting {
             | Setting::ExportSubpagePdfOutline
             | Setting::ExportSubpagePdfHeaderFooter
             | Setting::ExportSubpageHtmlInlineAssets
-            | Setting::ExportSubpageMarkdownWikilinks
-            | Setting::SyncFormEnabled
-            | Setting::SyncFormE2ee => SettingControl::Switch,
+            | Setting::ExportSubpageMarkdownWikilinks => SettingControl::Switch,
             Setting::TerminalShell | Setting::NetworkProxy | Setting::AccentColor => {
                 SettingControl::Command
             }
@@ -669,10 +627,7 @@ impl Setting {
             | Setting::ExportPreset
             | Setting::ExportSubpagePreset => SettingControl::Choice,
             Setting::KeySearch => SettingControl::Search,
-            Setting::Version
-            | Setting::SyncStatusOverview
-            | Setting::SyncFormWorkspace
-            | Setting::Tribute => SettingControl::CopyValue,
+            Setting::Version | Setting::Tribute => SettingControl::CopyValue,
             Setting::ReleaseNotes
             | Setting::Website
             | Setting::Repository
@@ -684,8 +639,6 @@ impl Setting {
             | Setting::WorkspaceNewManaged
             | Setting::SyncAddICloudFolder
             | Setting::SyncAddFolder
-            | Setting::SyncNow
-            | Setting::SyncProfilesFile
             | Setting::DiscardedDraftsFolder
             | Setting::TemplatesFolder
             | Setting::ExportPresetsFile => SettingControl::Button,
@@ -713,7 +666,6 @@ impl Setting {
             | Setting::ExportSubpageDuplicate
             | Setting::ExportSubpageDelete
             | Setting::CloudServer
-            | Setting::SyncProfileForm
             | Setting::SyncFormSave
             | Setting::SyncFormRemove
             | Setting::ThemeStudio => SettingControl::Button,
@@ -790,15 +742,6 @@ pub fn front_matter_export_label(choice: plinth_config::FrontMatterExport) -> &'
     match choice {
         Keep => t!("settings-export-front-matter-keep"),
         Strip => t!("settings-export-front-matter-strip"),
-    }
-}
-
-/// 返回「同步冲突处理策略」选项 `choice` 的显示文字。
-pub fn sync_conflict_policy_label(choice: plinth_config::SyncConflictPolicy) -> &'static str {
-    use plinth_config::SyncConflictPolicy::{AlwaysAsk, AutoMerge};
-    match choice {
-        AutoMerge => t!("settings-sync-conflict-auto"),
-        AlwaysAsk => t!("settings-sync-conflict-ask"),
     }
 }
 

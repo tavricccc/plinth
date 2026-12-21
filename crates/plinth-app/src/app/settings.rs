@@ -371,29 +371,7 @@ impl App {
 
     /// 返回 `SettingControl::CopyValue` 行右侧展示的动态摘要文本。
     pub(crate) fn settings_copy_text(&self, setting: Setting) -> Option<String> {
-        match setting {
-            Setting::SyncStatusOverview => Some(self.sync_status_summary_label()),
-            Setting::SyncFormWorkspace => Some(self.sync_form_workspace_label()),
-            _ => crate::layout::about_value(setting),
-        }
-    }
-
-    /// 返回「当前同步与云盘状态概览」的单行状态摘要。
-    pub(crate) fn sync_status_summary_label(&self) -> String {
-        #[cfg(not(target_arch = "wasm32"))]
-        let count = self.sync_folder_items().len();
-        #[cfg(target_arch = "wasm32")]
-        let count = 0usize;
-        if let Some(root) = self.effective_active_workspace_root() {
-            let provider = crate::system::detect_sync_provider(root).label();
-            t!(
-                "settings-sync-status-active",
-                provider = provider,
-                count = count
-            )
-        } else {
-            t!("settings-sync-status-none", count = count)
-        }
+        crate::layout::about_value(setting)
     }
 
     /// 是否支持应用内更新：不支持时「通用」页只写明原因，不显示「检查更新」按钮。
@@ -752,37 +730,12 @@ impl App {
         self.request_redraw();
     }
 
-    /// 将值 `setting`（版本号或当前同步状态概览）复制到剪贴板，并在状态栏提示。
+    /// 将值 `setting`（版本号或致谢）复制到剪贴板，并在状态栏提示。
     pub(in crate::app) fn settings_copy_value(&mut self, setting: Setting) {
         self.settings.selected = setting;
         if setting == Setting::Tribute {
             self.set_clipboard(t!("settings-tribute-value").to_owned(), false);
             self.flash_done(t!("settings-copied"));
-            return;
-        }
-        if setting == Setting::SyncFormWorkspace {
-            let text = self.sync_form_workspace_label();
-            self.set_clipboard(text, false);
-            self.flash_done(t!("settings-copied"));
-            return;
-        }
-        if setting == Setting::SyncStatusOverview {
-            #[cfg(not(target_arch = "wasm32"))]
-            let folders = self.sync_folder_items().len();
-            #[cfg(target_arch = "wasm32")]
-            let folders = 0usize;
-            let workspace = self
-                .effective_active_workspace_root()
-                .map(|r| {
-                    let provider = crate::system::detect_sync_provider(r).label();
-                    format!("{} ({provider})", r.display())
-                })
-                .unwrap_or_else(|| t!("settings-sync-demo-no-workspace").to_owned());
-            let policy = crate::layout::sync_conflict_policy_label(self.sync_conflict_policy());
-            let summary =
-                format!("workspace: {workspace} | folders: {folders} | conflictPolicy: {policy}");
-            self.set_clipboard(summary, false);
-            self.flash_done(t!("settings-sync-status-copied"));
             return;
         }
         let version = crate::layout::version_label();

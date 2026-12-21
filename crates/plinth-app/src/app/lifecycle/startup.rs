@@ -301,26 +301,28 @@ impl App {
     pub(super) fn install_system_hooks(&mut self) {
         // 其他平台：以 AppImage 运行或由安装包安装时由应用自行更新（`updates.rs`），
         // 结果同样交给应用层。
-        self.sync_update_channel();
-        #[cfg(all(not(target_os = "macos"), not(target_arch = "wasm32")))]
-        if let Some(proxy) = self
-            .link
-            .proxy
-            .as_ref()
-            .map(crate::plinth::WindowProxy::active)
-        {
-            let (found, state, tick) = (proxy.clone(), proxy.clone(), proxy);
-            crate::updates::start(
-                move |version| {
-                    let _ = found.send_event(UserEvent::UpdateFound(version));
-                },
-                move |update| {
-                    let _ = state.send_event(UserEvent::UpdateState(update));
-                },
-                move || {
-                    let _ = tick.send_event(UserEvent::UpdateTick);
-                },
-            );
+        if crate::SHOW_UPDATES {
+            self.sync_update_channel();
+            #[cfg(all(not(target_os = "macos"), not(target_arch = "wasm32")))]
+            if let Some(proxy) = self
+                .link
+                .proxy
+                .as_ref()
+                .map(crate::plinth::WindowProxy::active)
+            {
+                let (found, state, tick) = (proxy.clone(), proxy.clone(), proxy);
+                crate::updates::start(
+                    move |version| {
+                        let _ = found.send_event(UserEvent::UpdateFound(version));
+                    },
+                    move |update| {
+                        let _ = state.send_event(UserEvent::UpdateState(update));
+                    },
+                    move || {
+                        let _ = tick.send_event(UserEvent::UpdateTick);
+                    },
+                );
+            }
         }
         // 系统中的最近目录（程序坞菜单、任务栏跳转列表）独立保存：启动时按当前的最近列表核对
         // 一次，之后随列表变化重写。
@@ -337,10 +339,12 @@ impl App {
             crate::macos::add_settings_menu(move || {
                 let _ = settings.send_event(UserEvent::OpenSettings);
             });
-            let updates = proxy.clone();
-            crate::macos::add_check_updates_menu(move || {
-                let _ = updates.send_event(UserEvent::CheckForUpdates);
-            });
+            if crate::SHOW_UPDATES {
+                let updates = proxy.clone();
+                crate::macos::add_check_updates_menu(move || {
+                    let _ = updates.send_event(UserEvent::CheckForUpdates);
+                });
+            }
             // 菜单在事件回调中弹出，选中结果不能在该回调内直接处理，因此转成用户事件。
             let menu = proxy.clone();
             crate::macos::on_menu_command(move |tag| {
@@ -367,21 +371,22 @@ impl App {
             });
 
             // 应用内更新：后台检查的结果和定时检查都交给应用层（`Plinth`），各窗口一起提示。
-            let found = proxy.clone();
-            let state = proxy.clone();
-            let tick = proxy.clone();
-            crate::macos::start_updates(
-                move |version| {
-                    let _ = found.send_event(UserEvent::UpdateFound(version));
-                },
-                move |update| {
-                    let _ = state.send_event(UserEvent::UpdateState(update));
-                },
-                move || {
-                    let _ = tick.send_event(UserEvent::UpdateTick);
-                },
-            );
-
+            if crate::SHOW_UPDATES {
+                let found = proxy.clone();
+                let state = proxy.clone();
+                let tick = proxy.clone();
+                crate::macos::start_updates(
+                    move |version| {
+                        let _ = found.send_event(UserEvent::UpdateFound(version));
+                    },
+                    move |update| {
+                        let _ = state.send_event(UserEvent::UpdateState(update));
+                    },
+                    move || {
+                        let _ = tick.send_event(UserEvent::UpdateTick);
+                    },
+                );
+            }
             let ask = Arc::clone(&self.ask_on_quit);
             crate::macos::intercept_quit(move || {
                 if !ask.load(Ordering::Relaxed) {

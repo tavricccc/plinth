@@ -84,8 +84,6 @@ pub enum Action {
     ExportLatex,
     /// Export the active document as RTF via Pandoc.
     ExportRtf,
-    /// Synchronize the active workspace with its configured Git/BYOS remote.
-    SyncWorkspace,
     /// Open PDF/page size setup for printing and export.
     PageSetup,
     /// Render the active document to PDF and open it in the system print/viewer flow.
@@ -503,7 +501,6 @@ impl Action {
             ExportEpub => t!("cmd-export-epub"),
             ExportLatex => t!("cmd-export-latex"),
             ExportRtf => t!("cmd-export-rtf"),
-            SyncWorkspace => t!("cmd-sync-workspace"),
             PageSetup => t!("menu-page-setup"),
             Print => t!("menu-print"),
             CleanUnusedImages => t!("cmd-clean-unused-images"),
@@ -1027,7 +1024,6 @@ impl Action {
                 | Action::ExportEpub
                 | Action::ExportLatex
                 | Action::ExportRtf
-                | Action::SyncWorkspace
         )
     }
 
@@ -1295,7 +1291,6 @@ pub const ACTIONS: &[Action] = {
         ExportLastSettings,
         OpenExportSettings,
         OpenImageSettings,
-        SyncWorkspace,
         PageSetup,
         Print,
         CleanUnusedImages,

@@ -400,6 +400,9 @@ impl UpdateButton {
 ///
 /// macOS 上下载、安装和重新启动都在 Sparkle 的窗口里进行，按钮一直是「更新」。
 fn update_button(app: &App) -> Option<UpdateButton> {
+    if !crate::SHOW_UPDATES {
+        return None;
+    }
     use crate::plinth::UpdateState;
     app.link.shared.update.borrow().as_ref()?;
     let (icon, label) = match &*app.link.shared.update_state.borrow() {

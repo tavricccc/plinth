@@ -300,14 +300,6 @@ pub enum Setting {
     /// 通过系统面板将本机或云盘文件夹加入常用列表。
     #[cfg(not(target_arch = "wasm32"))]
     SyncAddFolder,
-    /// 立即同步当前工作区（执行 Git 提交/推送或 E2EE 对象存储同步）。
-    #[cfg(not(target_arch = "wasm32"))]
-    SyncNow,
-    /// 打开用于配置 Git/S3/WebDAV/GitHub E2EE 同步通道的配置文件。
-    #[cfg(not(target_arch = "wasm32"))]
-    SyncProfilesFile,
-    /// 磁盘与云端产生差异时的默认冲突处理策略。
-    SyncConflictPolicy,
     WorkspaceConfig,
     /// 导入时自动将外链图片本地化。
     ImportLocalizeImages,
@@ -610,9 +602,6 @@ pub enum Setting {
     CleanUnusedImages,
     /// 同步页：打开「同步通道配置」表单二级页面。
     CloudServer,
-    SyncProfileForm,
-    /// 同步页：当前工作区云盘托管、常用目录数量与同步安全状态只读概览。
-    SyncStatusOverview,
     /// 导入与导出页：导出完成后的后置动作（仅提示 / 显示所在目录 / 打开文件）。
     ExportAfterAction,
     /// 导入与导出页：导出 PDF 时生成书签目录大纲（`/Outlines`）。
@@ -651,24 +640,10 @@ pub enum Setting {
     ExportSubpageMarkdownWikilinks,
     /// 状态栏：创建/编辑日期格式。
     StatusBarDateFormat,
-    /// 同步二级页：当前工作区与托管状态摘要。
-    SyncFormWorkspace,
-    /// 同步二级页：启用该工作区远端同步绑定。
-    SyncFormEnabled,
-    /// 同步二级页：远端同步通道类型（Git / GitHub / S3 / `WebDAV`）。
-    SyncFormChannel,
     /// 同步二级页：远端地址或 API 基准 URL。
     SyncFormRemoteUrl,
-    /// 同步二级页：存储桶名称或 `owner/repo`。
-    SyncFormBucketOrRepo,
-    /// 同步二级页：远端对象前缀或 Git 分支名。
-    SyncFormPrefixOrBranch,
-    /// 同步二级页：S3 / R2 区域标识。
-    SyncFormRegion,
     /// 同步二级页：WebDAV 或 GitHub 的访问令牌，保存在独立的凭据文件里。
     SyncFormToken,
-    /// 同步二级页：启用客户端端到端加密（E2EE）。
-    SyncFormE2ee,
     /// 同步二级页：保存当前工作区同步通道配置。
     SyncFormSave,
     /// 同步二级页：移除当前工作区同步绑定。
@@ -734,7 +709,7 @@ impl Setting {
             }
             for (entry, page) in [
                 (Setting::ExportPresetsManager, SettingsPage::ImportExport),
-                (Setting::SyncProfileForm, SettingsPage::Workspaces),
+                (Setting::CloudServer, SettingsPage::Workspaces),
             ] {
                 for section in super::pages::subpage_sections(entry) {
                     for setting in section.items {
@@ -898,11 +873,6 @@ const EXPORT_FRONT_MATTER_LABELS: [Label; 2] = [
     || t!("settings-export-front-matter-strip"),
 ];
 
-const SYNC_CONFLICT_POLICY_LABELS: [Label; 2] = [
-    || t!("settings-sync-conflict-auto-short"),
-    || t!("settings-sync-conflict-ask-short"),
-];
-
 const EXPORT_IMAGE_SCALE_LABELS: [Label; 3] = [
     || t!("settings-export-image-scale-1x"),
     || t!("settings-export-image-scale-2x"),
@@ -923,13 +893,6 @@ const TERMINAL_POSITION_LABELS: [Label; 2] = [
 const TERMINAL_TAB_POSITION_LABELS: [Label; 2] = [
     || t!("settings-terminal-tab-position-top"),
     || t!("settings-terminal-tab-position-right"),
-];
-
-const SYNC_CHANNEL_LABELS: [Label; 4] = [
-    || t!("settings-sync-channel-git"),
-    || t!("settings-sync-channel-github"),
-    || t!("settings-sync-channel-s3"),
-    || t!("settings-sync-channel-webdav"),
 ];
 
 const STATUS_BAR_MODE_LABELS: [Label; 3] = [
@@ -1016,8 +979,6 @@ impl Setting {
             Setting::ExportMarkdownFrontMatter | Setting::ExportSubpageMarkdownFrontMatter => {
                 Some(&EXPORT_FRONT_MATTER_LABELS)
             }
-            Setting::SyncConflictPolicy => Some(&SYNC_CONFLICT_POLICY_LABELS),
-            Setting::SyncFormChannel => Some(&SYNC_CHANNEL_LABELS),
             Setting::TerminalPosition => Some(&TERMINAL_POSITION_LABELS),
             Setting::TerminalTabPosition => Some(&TERMINAL_TAB_POSITION_LABELS),
             Setting::UpdateChannel => Some(&UPDATE_CHANNEL_LABELS),

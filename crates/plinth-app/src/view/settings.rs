@@ -748,9 +748,7 @@ fn draw_link(app: &App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect) {
     let right = area.right() - SETTINGS_GLYPH_PAD;
     let center = (right - 4.5, area.y + area.h / 2.0);
     match row.setting {
-        Setting::Version | Setting::SyncStatusOverview | Setting::SyncFormWorkspace => {
-            icons::copy(frame, center, p.text_dim, clip)
-        }
+        Setting::Version => icons::copy(frame, center, p.text_dim, clip),
         Setting::ReleaseNotes => {
             icons::chevron(frame, center, 6.5, Direction::Right, p.text_dim, clip)
         }
@@ -819,12 +817,9 @@ fn draw_field(app: &mut App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect
             app.config.export_pandoc_path.clone(),
             t!("settings-export-pandoc-placeholder"),
         ),
-        Setting::ExportSubpageName
-        | Setting::SyncFormRemoteUrl
-        | Setting::SyncFormBucketOrRepo
-        | Setting::SyncFormPrefixOrBranch
-        | Setting::SyncFormRegion
-        | Setting::SyncFormToken => app.detail_subpage_field_display(row.setting),
+        Setting::ExportSubpageName | Setting::SyncFormRemoteUrl | Setting::SyncFormToken => {
+            app.detail_subpage_field_display(row.setting)
+        }
         _ => (app.config.editor_font.clone(), t!("settings-font-default")),
     };
 

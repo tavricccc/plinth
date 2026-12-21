@@ -156,7 +156,7 @@ pub fn run() {
         && state.session_for(&root).is_some()
         && plinth_config::sync::SyncProfiles::load()
             .for_folder(&root)
-            .is_some_and(|p| p.enabled)
+            .is_some_and(is_cloud_profile)
     {
         prioritize_cloud(&mut state, root);
     }
@@ -308,6 +308,18 @@ pub(crate) fn prioritize_cloud(state: &mut State, root: std::path::PathBuf) {
     {
         state.others.push(local);
     }
+}
+
+/// Keep upstream release checks dormant until personal builds have their own feed.
+pub(crate) const SHOW_UPDATES: bool = false;
+
+pub(crate) fn is_cloud_profile(p: &plinth_config::sync::FolderSyncProfile) -> bool {
+    p.enabled
+        && p.channel == plinth_config::sync::SyncChannelKind::WebDav
+        && p.prefix_or_branch.is_empty()
+        && p.bucket_or_repo.is_empty()
+        && !p.e2ee_enabled
+        && p.remote_url.starts_with("https://")
 }
 
 pub(crate) fn cloud_root() -> Option<std::path::PathBuf> {

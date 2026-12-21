@@ -108,7 +108,7 @@ impl App {
             files_visibility_label, first_line_indent_label, font_size_label,
             front_matter_export_label, language_label, letter_spacing_label, line_height_label,
             open_folder_label, option_as_meta_label, paragraph_spacing_label, pdf_page_size_label,
-            startup_behavior_label, sync_conflict_policy_label, word_count_unit_label,
+            startup_behavior_label, word_count_unit_label,
         };
 
         let label = match setting {
@@ -229,9 +229,6 @@ impl App {
             Setting::ExportMarkdownFrontMatter => front_matter_export_label(
                 self.config.export_markdown_front_matter.unwrap_or_default(),
             ),
-            Setting::SyncConflictPolicy => {
-                sync_conflict_policy_label(self.config.sync_conflict_policy.unwrap_or_default())
-            }
             Setting::TerminalPosition if self.terminal_right() => {
                 t!("settings-terminal-position-right")
             }

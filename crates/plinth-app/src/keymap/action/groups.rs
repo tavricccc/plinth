@@ -189,7 +189,6 @@ impl Action {
             | ExportRtf
             | ExportLastSettings
             | OpenExportSettings
-            | SyncWorkspace
             | PageSetup
             | Print
             | CleanUnusedImages

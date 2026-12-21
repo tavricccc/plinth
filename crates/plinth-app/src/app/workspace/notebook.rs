@@ -424,11 +424,7 @@ impl App {
                 roots.push(path);
             }
         }
-        if let Some(cloud) = crate::cloud_root()
-            && self
-                .sync_profiles
-                .for_folder(&cloud)
-                .is_some_and(|p| p.enabled)
+        if let Some(cloud) = self.configured_cloud()
             && plinth_backend::fs::is_dir(&cloud)
         {
             roots.retain(|path| path != &cloud);

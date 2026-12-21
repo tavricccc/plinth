@@ -1,13 +1,7 @@
-//! 工作区 BYOS / Git / E2EE 多端同步编排与系统云盘互斥守卫。
+//! Personal cloud transport. Local workspaces never run remote jobs.
 
 #[cfg(not(target_arch = "wasm32"))]
 mod curl;
-#[cfg(not(target_arch = "wasm32"))]
-mod git;
-#[cfg(not(target_arch = "wasm32"))]
-mod github;
-#[cfg(not(target_arch = "wasm32"))]
-mod s3;
 #[cfg(not(target_arch = "wasm32"))]
 mod webdav;
 
@@ -17,8 +11,8 @@ use std::path::PathBuf;
 
 #[cfg(not(target_arch = "wasm32"))]
 use plinth_config::sync::{
-    CredentialStore, FolderSyncProfile, LOCAL_CHANGED, SyncChannelKind, SyncCredentials,
-    SyncOptions, SyncSummary, e2ee::derive_master_key, sync_workspace,
+    CredentialStore, FolderSyncProfile, LOCAL_CHANGED, SyncCredentials, SyncOptions, SyncSummary,
+    sync_workspace,
 };
 use plinth_i18n::t;
 #[cfg(not(target_arch = "wasm32"))]
@@ -49,17 +43,8 @@ pub(crate) struct SyncOutcome {
     root: PathBuf,
     /// 自动触发的同步：没有需要用户知道的事就不提示。
     quiet: bool,
-    kind: SyncOutcomeKind,
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-#[derive(Debug)]
-enum SyncOutcomeKind {
-    Git(Result<String, String>),
-    Remote {
-        profile: FolderSyncProfile,
-        result: Result<SyncSummary, String>,
-    },
+    profile: FolderSyncProfile,
+    result: Result<SyncSummary, String>,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -69,52 +54,29 @@ struct RemoteSyncJob {
     policy: plinth_config::SyncConflictPolicy,
     profile: FolderSyncProfile,
     cred: SyncCredentials,
-    key: Option<[u8; 32]>,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-enum SyncJob {
-    Git { root: PathBuf },
-    Remote(Box<RemoteSyncJob>),
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn run_sync_job(job: SyncJob, quiet: bool) -> SyncOutcome {
-    match job {
-        SyncJob::Git { root } => SyncOutcome {
-            kind: SyncOutcomeKind::Git(git::sync_git_repo(&root)),
-            root,
-            quiet,
-        },
-        SyncJob::Remote(job) => {
-            let RemoteSyncJob {
-                root,
-                state_dir,
-                policy,
-                profile,
-                cred,
-                key,
-            } = *job;
-            let options = SyncOptions {
-                key: key.as_ref(),
-                conflict_policy: policy,
-                discard: &crate::system::move_to_trash,
-            };
-            let result: Result<SyncSummary, String> = match profile.channel {
-                SyncChannelKind::S3 => s3::S3Store::from_profile(&profile, &cred)
-                    .and_then(|store| sync_workspace(&root, &state_dir, &store, &options)),
-                SyncChannelKind::WebDav => webdav::WebDavStore::from_profile(&profile, &cred)
-                    .and_then(|store| sync_workspace(&root, &state_dir, &store, &options)),
-                SyncChannelKind::GithubApi => github::GithubApiStore::from_profile(&profile, &cred)
-                    .and_then(|store| sync_workspace(&root, &state_dir, &store, &options)),
-                SyncChannelKind::GitLocal => unreachable!(),
-            };
-            SyncOutcome {
-                root,
-                quiet,
-                kind: SyncOutcomeKind::Remote { profile, result },
-            }
-        }
+fn run_sync_job(job: RemoteSyncJob, quiet: bool) -> SyncOutcome {
+    let RemoteSyncJob {
+        root,
+        state_dir,
+        policy,
+        profile,
+        cred,
+    } = job;
+    let options = SyncOptions {
+        key: None,
+        conflict_policy: policy,
+        discard: &crate::system::move_to_trash,
+    };
+    let result = webdav::WebDavStore::from_profile(&profile, &cred)
+        .and_then(|store| sync_workspace(&root, &state_dir, &store, &options));
+    SyncOutcome {
+        root,
+        quiet,
+        profile,
+        result,
     }
 }
 
@@ -134,33 +96,7 @@ pub(crate) fn validate_sync_binding(path: &Path) -> Result<(), String> {
 }
 
 impl App {
-    /// 打开或生成 `<config_dir>/sync-profiles.json` 供用户配置 S3 / `WebDAV` / GitHub 同步绑定。
-    #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn open_sync_profiles_file(&mut self) {
-        let Some(path) = plinth_config::sync::sync_profiles_path() else {
-            self.notify(NoticeKind::Error, t!("sync-profiles-unavailable"));
-            return;
-        };
-        if !plinth_backend::fs::exists(&path)
-            && let Err(error) = self.sync_profiles.save_to(&path)
-        {
-            self.notify(
-                NoticeKind::Error,
-                t!("sync-failed", error = error.to_string()),
-            );
-            return;
-        }
-        if self.settings.standalone {
-            self.link
-                .shared
-                .request(crate::plinth::Request::SettingsOpenFile(path));
-        } else {
-            self.close_settings();
-            self.open_path(&path);
-        }
-    }
-
-    /// 对当前打开的工作区执行一轮同步（尊重系统云盘互斥拦截与 E2EE 配置）。
+    /// Start a sync after saving the server settings.
     pub(crate) fn sync_active_workspace(&mut self) {
         #[cfg(target_arch = "wasm32")]
         {
@@ -181,27 +117,15 @@ impl App {
                 return;
             }
 
-            let job = if let Some(profile) = self.sync_profiles.for_folder(&root).cloned() {
-                if !profile.enabled {
-                    self.notify(NoticeKind::Warning, t!("sync-disabled"));
+            let Some((root, profile)) = self.auto_sync_profile() else {
+                return;
+            };
+            let job = match self.remote_sync_job(root, profile) {
+                Ok(job) => job,
+                Err(reason) => {
+                    self.notify(NoticeKind::Warning, reason);
                     return;
                 }
-                if profile.channel == SyncChannelKind::GitLocal {
-                    SyncJob::Git { root }
-                } else {
-                    match self.remote_sync_job(root, profile) {
-                        Ok(job) => job,
-                        Err(reason) => {
-                            self.notify(NoticeKind::Warning, reason);
-                            return;
-                        }
-                    }
-                }
-            } else if git::is_git_repo(&root) {
-                SyncJob::Git { root }
-            } else {
-                self.notify(NoticeKind::Warning, t!("sync-not-configured"));
-                return;
             };
 
             if let Some(proxy) = self.link.proxy.clone() {
@@ -217,37 +141,27 @@ impl App {
         }
     }
 
-    /// 准备一次远端同步：读取凭据，开启加密时派生密钥。
+    /// Load credentials for the personal vault only.
     #[cfg(not(target_arch = "wasm32"))]
     fn remote_sync_job(
         &self,
         root: PathBuf,
         profile: FolderSyncProfile,
-    ) -> Result<SyncJob, String> {
+    ) -> Result<RemoteSyncJob, String> {
         let cred = CredentialStore::load()
             .get(&root)
             .cloned()
             .unwrap_or_default();
-        let key = if profile.e2ee_enabled {
-            let pass = (cred.e2ee_passphrase.as_deref())
-                .filter(|s| !s.is_empty())
-                .ok_or_else(|| t!("sync-e2ee-passphrase-missing").to_owned())?;
-            let salt = format!("plinth:{}", profile.bucket_or_repo);
-            Some(derive_master_key(pass, salt.as_bytes()))
-        } else {
-            None
-        };
         let state_dir = plinth_config::state_path()
             .and_then(|p| p.parent().map(Path::to_path_buf))
             .ok_or_else(|| t!("sync-profiles-unavailable").to_owned())?;
-        Ok(SyncJob::Remote(Box::new(RemoteSyncJob {
+        Ok(RemoteSyncJob {
             root,
             state_dir,
             policy: self.config.sync_conflict_policy.unwrap_or_default(),
             profile,
             cred,
-            key,
-        })))
+        })
     }
 
     /// 事件循环空闲时调用：窗口有焦点时每隔 [`AUTO_SYNC_INTERVAL`] 在后台同步一次已启用的远端
@@ -292,13 +206,14 @@ impl App {
         });
     }
 
-    /// 当前工作区中已启用的远端绑定。Git 通道会产生提交，只在用户要求时同步。
     #[cfg(not(target_arch = "wasm32"))]
-    fn auto_sync_profile(&self) -> Option<(PathBuf, FolderSyncProfile)> {
-        let root = self.editor.root()?;
-        let profile = self.sync_profiles.for_folder(root)?;
-        (profile.enabled && profile.channel != SyncChannelKind::GitLocal)
-            .then(|| (root.to_path_buf(), profile.clone()))
+    pub(in crate::app) fn auto_sync_profile(&self) -> Option<(PathBuf, FolderSyncProfile)> {
+        let root = self.configured_cloud()?;
+        if self.editor.root() != Some(root.as_path()) {
+            return None;
+        }
+        let profile = self.sync_profiles.for_folder(&root)?.clone();
+        Some((root, profile))
     }
 
     /// 自动同步失败时只在第一次提示；传输期间本地又有保存属于正常情况，下一轮会重试。
@@ -320,20 +235,13 @@ impl App {
         self.tasks.syncing = false;
         self.tasks.auto_sync.last = Some(Instant::now());
         let same_root = self.editor.root() == Some(outcome.root.as_path());
-        match outcome.kind {
-            SyncOutcomeKind::Git(Ok(msg)) => {
-                self.flash(msg);
-                if same_root {
-                    self.after_workspace_sync();
-                }
-            }
-            SyncOutcomeKind::Git(Err(error)) => {
-                self.notify(NoticeKind::Error, t!("sync-failed", error = error));
-            }
-            SyncOutcomeKind::Remote {
-                mut profile,
-                result: Ok(summary),
-            } => {
+        let mut profile = outcome.profile;
+        // A server change or disconnect while a request was in flight must win.
+        if self.sync_profiles.for_folder(&outcome.root) != Some(&profile) {
+            return;
+        }
+        match outcome.result {
+            Ok(summary) => {
                 profile.last_synced_unix = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .ok()
@@ -352,14 +260,10 @@ impl App {
                     self.after_workspace_sync();
                 }
             }
-            SyncOutcomeKind::Remote {
-                result: Err(error), ..
-            } if outcome.quiet => {
+            Err(error) if outcome.quiet => {
                 self.report_auto_sync_failure(&error);
             }
-            SyncOutcomeKind::Remote {
-                result: Err(error), ..
-            } => {
+            Err(error) => {
                 self.notify(NoticeKind::Error, t!("sync-failed", error = error));
             }
         }

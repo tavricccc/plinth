@@ -98,7 +98,6 @@ impl App {
                 ImportAuto | ImportNotion | ImportFeishu | ImportDocx | ImportMarkdownFolder => {
                     !cfg!(target_arch = "wasm32")
                 }
-                SyncWorkspace => !cfg!(target_arch = "wasm32") && self.editor.root().is_some(),
                 CleanUnusedImages => {
                     !cfg!(target_arch = "wasm32")
                         && (self.editor.root().is_some() || doc.is_some_and(|d| d.path.is_some()))
@@ -257,13 +256,15 @@ impl App {
                 self.desktop_menu_state(action).enabled,
             ));
         }
-        let updates_enabled = self.overlays.alert.is_none()
-            && !self.settings.open
-            && self.overlays.form_dialog.is_none();
-        entries.push(MenuEntry::Item(
-            MenuCommand::CheckForUpdates,
-            updates_enabled,
-        ));
+        if crate::SHOW_UPDATES {
+            let updates_enabled = self.overlays.alert.is_none()
+                && !self.settings.open
+                && self.overlays.form_dialog.is_none();
+            entries.push(MenuEntry::Item(
+                MenuCommand::CheckForUpdates,
+                updates_enabled,
+            ));
+        }
         entries.push(MenuEntry::Separator);
         entries.push(MenuEntry::Item(
             MenuCommand::DesktopAction(Action::Quit),

@@ -159,19 +159,6 @@ impl App {
                     plinth_config::FrontMatterExport::Strip => 1,
                 }
             }
-            Setting::SyncConflictPolicy => plinth_config::SyncConflictPolicy::ALL
-                .iter()
-                .position(|&p| p == self.sync_conflict_policy())
-                .unwrap_or(0),
-            Setting::SyncFormChannel => self
-                .settings
-                .sync_subpage()
-                .and_then(|sub| {
-                    plinth_config::sync::SyncChannelKind::ALL
-                        .iter()
-                        .position(|&c| c == sub.draft.channel)
-                })
-                .unwrap_or(0),
             Setting::TerminalPosition => usize::from(self.terminal_right()),
             Setting::TerminalTabPosition => {
                 usize::from(self.config.terminal_vertical_tabs == Some(true))
@@ -360,16 +347,6 @@ impl App {
             Setting::ExportSubpageMarkdownFrontMatter => {
                 if let Some(&choice) = plinth_config::FrontMatterExport::ALL.get(index) {
                     self.set_export_subpage_markdown_front_matter(choice);
-                }
-            }
-            Setting::SyncConflictPolicy => {
-                if let Some(&choice) = plinth_config::SyncConflictPolicy::ALL.get(index) {
-                    self.set_sync_conflict_policy(choice);
-                }
-            }
-            Setting::SyncFormChannel => {
-                if let Some(&choice) = plinth_config::sync::SyncChannelKind::ALL.get(index) {
-                    self.set_sync_form_channel(choice);
                 }
             }
             Setting::TerminalPosition => self.set_terminal_position(index == 1),

@@ -56,7 +56,7 @@
 
 ### Personal Workspace & Local Folders
 
-Switch between your built-in **Personal** workspace and any local folder from the top sidebar dropdown menu—no file copying and no hidden config files inside your folders. Browse stacked paper-card subfolders on Home, pin priority notes privately per workspace, collapse the sidebar (and toggle a floating sheet on narrow windows), choose compact or comfortable row density, open an in-document collapsible outline beside the prose, and configure per-workspace sync in **Settings › Workspaces**.
+Switch between your built-in **Personal** workspace and any local folder from the top sidebar dropdown menu—no file copying and no hidden config files inside your folders. Browse stacked paper-card subfolders on Home, pin priority notes privately per workspace, collapse the sidebar (and toggle a floating sheet on narrow windows), choose compact or comfortable row density, open an in-document collapsible outline beside the prose, and connect a personal server in **Settings › Workspaces**. Only the Cloud library syncs to that server. Other folders stay local to Plinth, including folders managed by an external drive provider.
 
 ### Live-Formatted Writing & YAML Properties
 

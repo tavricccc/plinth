@@ -308,6 +308,17 @@ fn cloud_setup_is_separate_from_local_notes() {
         "https://notes.example.org/v1/vaults/default"
     );
     assert!(app.sync_profiles.for_folder(&local).is_none());
+    let mut legacy = profile.clone();
+    assert!(crate::is_cloud_profile(&legacy));
+    legacy.folder = local.clone();
+    for channel in plinth_config::sync::SyncChannelKind::ALL {
+        legacy.channel = channel;
+        if channel != plinth_config::sync::SyncChannelKind::WebDav {
+            assert!(!crate::is_cloud_profile(&legacy));
+        }
+        app.sync_profiles.upsert(legacy.clone());
+        assert!(app.auto_sync_profile().is_none());
+    }
 }
 
 #[test]
@@ -339,10 +350,38 @@ fn writing_capture_button_tracks_the_active_area() {
 fn day_controls_stay_outside_the_editor_and_take_pointer_input() {
     use winit::{event::MouseButton, window::CursorIcon};
     let root = build_demo_notebook("day-controls");
+    let lines = (0..100)
+        .map(|i| format!("Paragraph {i}\n\n"))
+        .collect::<String>();
+    std::fs::write(root.join(day_path(local_today(), DayPart::Diary)), lines).unwrap();
     let mut app = new_demo_app(&root, false);
     app.open_day(local_today(), DayPart::Diary, false);
     paint(&mut app);
+    app.parse_markdown_inline();
+    paint(&mut app);
     let header = app.layout.day_header;
+    let header_pixels = |app: &App| {
+        let image = app.frame.renderer.as_ref().unwrap().image().unwrap();
+        let width = image.width as usize;
+        let left = (header.x * 1.5).ceil() as usize;
+        let right = (header.right() * 1.5).floor() as usize;
+        ((header.y * 1.5).ceil() as usize..(header.bottom() * 1.5).floor() as usize)
+            .flat_map(|row| {
+                image.pixels[row * width + left..row * width + right]
+                    .iter()
+                    .copied()
+            })
+            .collect::<Vec<_>>()
+    };
+    let before = header_pixels(&app);
+    app.preview.markdown.scroll_to(314.0);
+    paint(&mut app);
+    assert!(app.preview.markdown.scroll() > 300.0);
+    assert!(
+        before == header_pixels(&app),
+        "scrolling changed the fixed header"
+    );
+
     assert!(
         header.h > 0.0
             && header.bottom() <= app.layout.editor.y

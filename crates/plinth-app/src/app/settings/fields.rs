@@ -64,12 +64,9 @@ impl App {
                 self.panels.project_image_folder.clone()
             }
             setting if setting.is_sync_form_input() && !self.sync_form_can_edit() => return,
-            Setting::ExportSubpageName
-            | Setting::SyncFormRemoteUrl
-            | Setting::SyncFormBucketOrRepo
-            | Setting::SyncFormPrefixOrBranch
-            | Setting::SyncFormRegion
-            | Setting::SyncFormToken => self.detail_subpage_field_raw(setting),
+            Setting::ExportSubpageName | Setting::SyncFormRemoteUrl | Setting::SyncFormToken => {
+                self.detail_subpage_field_raw(setting)
+            }
             Setting::ImageFolder => self.config.markdown_image_folder.clone(),
             Setting::ImageName => self.config.markdown_image_name.clone(),
             Setting::FilesExclude => (!self.config.files_exclude.is_empty())
@@ -258,12 +255,7 @@ impl App {
                 self.finish_setting_edit();
                 self.save_config();
             }
-            Setting::ExportSubpageName
-            | Setting::SyncFormRemoteUrl
-            | Setting::SyncFormBucketOrRepo
-            | Setting::SyncFormPrefixOrBranch
-            | Setting::SyncFormRegion
-            | Setting::SyncFormToken => {
+            Setting::ExportSubpageName | Setting::SyncFormRemoteUrl | Setting::SyncFormToken => {
                 self.commit_detail_subpage_field(setting, value);
             }
             Setting::EditorSize => {

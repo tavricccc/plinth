@@ -29,16 +29,14 @@ pub struct SyncSubpageState {
     pub credentials: SyncCredentials,
 }
 
-const DEFAULT_BRANCH: &str = "main";
-
 fn default_draft(root: Option<&Path>) -> FolderSyncProfile {
     FolderSyncProfile {
         folder: root.map_or_else(PathBuf::new, Path::to_path_buf),
-        channel: SyncChannelKind::GitLocal,
+        channel: SyncChannelKind::WebDav,
         enabled: false,
         remote_url: String::new(),
         bucket_or_repo: String::new(),
-        prefix_or_branch: DEFAULT_BRANCH.to_owned(),
+        prefix_or_branch: String::new(),
         region: "auto".to_owned(),
         e2ee_enabled: false,
         last_synced_unix: None,
@@ -80,23 +78,11 @@ fn vault_url(input: &str) -> Option<String> {
 }
 
 impl App {
-    /// 打开「同步 › 同步通道配置」二级页面。
-    pub(crate) fn open_sync_subpage(&mut self) {
-        self.overlays.context_menu = None;
-        self.settings_leave_field();
-        let workspace_root = self
-            .workspace_config_root()
-            .or_else(|| self.editor.root())
-            .map(Path::to_path_buf);
-        self.open_binding(Setting::SyncProfileForm, workspace_root);
-    }
-
     pub(crate) fn configured_cloud(&self) -> Option<PathBuf> {
         let root = crate::cloud_root()?;
         self.sync_profiles
-            .profiles
-            .iter()
-            .any(|profile| profile.enabled && profile.folder == root)
+            .for_folder(&root)
+            .is_some_and(crate::is_cloud_profile)
             .then_some(root)
     }
 
@@ -121,10 +107,7 @@ impl App {
 
     pub(super) fn open_cloud_server(&mut self) {
         self.settings_leave_field();
-        self.open_binding(Setting::CloudServer, crate::cloud_root());
-    }
-
-    fn open_binding(&mut self, entry: Setting, workspace_root: Option<PathBuf>) {
+        let workspace_root = crate::cloud_root();
         let return_scroll = self.settings.scroll;
         let return_selected = Some(self.settings.selected);
         let cloud_blocked_reason = workspace_root
@@ -132,16 +115,22 @@ impl App {
             .and_then(|root| crate::app::sync::validate_sync_binding(root).err());
         let draft = workspace_root
             .as_deref()
-            .and_then(|root| self.sync_profiles.for_folder(root).cloned())
+            .and_then(|root| {
+                self.sync_profiles
+                    .for_folder(root)
+                    .filter(|p| crate::is_cloud_profile(p))
+                    .cloned()
+            })
             .unwrap_or_else(|| default_draft(workspace_root.as_deref()));
 
         let credentials = workspace_root
             .as_deref()
+            .filter(|_| draft.enabled)
             .map(load_credentials)
             .unwrap_or_default();
 
         let subpage = ActiveSubpage::Sync(SyncSubpageState {
-            entry,
+            entry: Setting::CloudServer,
             return_scroll,
             return_selected,
             workspace_root,
@@ -149,14 +138,7 @@ impl App {
             draft,
             credentials,
         });
-        self.enter_settings_subpage(
-            subpage,
-            if entry == Setting::CloudServer {
-                Setting::SyncFormRemoteUrl
-            } else {
-                Setting::SyncFormEnabled
-            },
-        );
+        self.enter_settings_subpage(subpage, Setting::SyncFormRemoteUrl);
     }
 
     /// 当前「同步通道配置」表单是否允许修改并保存（需打开本地工作区且未被系统云盘托管）。
@@ -171,78 +153,13 @@ impl App {
         self.settings
             .sync_subpage()
             .and_then(|sub| sub.workspace_root.as_deref())
-            .is_some_and(|root| self.sync_profiles.for_folder(root).is_some())
+            .is_some_and(|root| {
+                self.sync_profiles
+                    .for_folder(root)
+                    .is_some_and(crate::is_cloud_profile)
+            })
     }
 
-    /// 返回「同步通道配置」首行展示的工作区与托管状态摘要。
-    pub(crate) fn sync_form_workspace_label(&self) -> String {
-        let Some(sub) = self.settings.sync_subpage() else {
-            return t!("settings-sync-demo-no-workspace").to_owned();
-        };
-        let Some(root) = sub.workspace_root.as_deref() else {
-            return t!("settings-sync-demo-no-workspace").to_owned();
-        };
-        let name = root
-            .file_name()
-            .and_then(|s| s.to_str())
-            .filter(|s| !s.is_empty())
-            .map(str::to_owned)
-            .unwrap_or_else(|| root.display().to_string());
-        if sub.cloud_blocked_reason.is_some() {
-            let provider = crate::system::detect_sync_provider(root).label();
-            t!(
-                "settings-sync-form-workspace-cloud",
-                name = name,
-                provider = provider
-            )
-        } else {
-            name
-        }
-    }
-
-    /// 修改草稿中的通道启用开关。
-    pub(crate) fn set_sync_form_enabled(&mut self, on: bool) {
-        if !self.sync_form_can_edit() {
-            return;
-        }
-        if let Some(sub) = self.settings.sync_subpage_mut() {
-            sub.draft.enabled = on;
-            self.request_redraw();
-        }
-    }
-
-    /// 修改草稿中的远端同步通道类型。
-    pub(crate) fn set_sync_form_channel(&mut self, channel: SyncChannelKind) {
-        if !self.sync_form_can_edit() {
-            return;
-        }
-        if let Some(sub) = self.settings.sync_subpage_mut() {
-            sub.draft.channel = channel;
-            // `main` 是分支名的默认值，对 WebDAV 会变成一个不存在的子目录。
-            let prefix = &mut sub.draft.prefix_or_branch;
-            match channel {
-                SyncChannelKind::WebDav if prefix == DEFAULT_BRANCH => prefix.clear(),
-                SyncChannelKind::GitLocal | SyncChannelKind::GithubApi if prefix.is_empty() => {
-                    DEFAULT_BRANCH.clone_into(prefix);
-                }
-                _ => {}
-            }
-            self.request_redraw();
-        }
-    }
-
-    /// 修改草稿中的客户端 E2EE 加密开关。
-    pub(crate) fn set_sync_form_e2ee(&mut self, on: bool) {
-        if !self.sync_form_can_edit() {
-            return;
-        }
-        if let Some(sub) = self.settings.sync_subpage_mut() {
-            sub.draft.e2ee_enabled = on;
-            self.request_redraw();
-        }
-    }
-
-    /// 将当前表单草稿持久化到 `sync-profiles.json`。
     pub(crate) fn sync_form_save(&mut self) {
         let Some(sub) = self.settings.sync_subpage() else {
             return;
@@ -257,35 +174,32 @@ impl App {
         let mut profile = sub.draft.clone();
         profile.folder = root.to_path_buf();
         let (root, credentials) = (root.to_path_buf(), sub.credentials.clone());
-        let cloud = sub.entry == Setting::CloudServer;
-        if cloud {
-            let Some(url) = vault_url(&profile.remote_url).filter(|_| {
-                credentials
-                    .token
-                    .as_deref()
-                    .is_some_and(|t| !t.trim().is_empty())
-            }) else {
-                self.notify(NoticeKind::Warning, t!("cloud-invalid").to_owned());
-                return;
-            };
-            if self
-                .sync_profiles
-                .for_folder(&root)
-                .is_some_and(|old| old.remote_url != url)
-                && load_credentials(&root).token == credentials.token
-            {
-                self.notify(NoticeKind::Warning, t!("cloud-change-key").to_owned());
-                return;
-            }
-            if let Err(error) = plinth_backend::fs::create_dir_all(&root) {
-                self.notify(NoticeKind::Error, error.to_string());
-                return;
-            }
-            profile.channel = SyncChannelKind::WebDav;
-            profile.enabled = true;
-            profile.remote_url = url;
-            profile.prefix_or_branch.clear();
+        let Some(url) = vault_url(&profile.remote_url).filter(|_| {
+            credentials
+                .token
+                .as_deref()
+                .is_some_and(|t| !t.trim().is_empty())
+        }) else {
+            self.notify(NoticeKind::Warning, t!("cloud-invalid").to_owned());
+            return;
+        };
+        if self
+            .sync_profiles
+            .for_folder(&root)
+            .is_some_and(|old| old.remote_url != url)
+            && load_credentials(&root).token == credentials.token
+        {
+            self.notify(NoticeKind::Warning, t!("cloud-change-key").to_owned());
+            return;
         }
+        if let Err(error) = plinth_backend::fs::create_dir_all(&root) {
+            self.notify(NoticeKind::Error, error.to_string());
+            return;
+        }
+        profile.channel = SyncChannelKind::WebDav;
+        profile.enabled = true;
+        profile.remote_url = url;
+        profile.prefix_or_branch.clear();
         if !self.persist_credentials(&root, credentials) {
             return;
         }
@@ -295,18 +209,13 @@ impl App {
             self.sync_profiles = previous;
             return;
         }
-        if cloud {
-            self.close_settings();
-            if self.editor.root() == Some(root.as_path()) {
-                #[cfg(not(target_arch = "wasm32"))]
-                self.sync_active_workspace();
-            } else if !self.focus_window_with(&root) {
-                self.new_window(Some(root));
-            }
-            return;
+        self.close_settings();
+        if self.editor.root() == Some(root.as_path()) {
+            #[cfg(not(target_arch = "wasm32"))]
+            self.sync_active_workspace();
+        } else if !self.focus_window_with(&root) {
+            self.new_window(Some(root));
         }
-        self.flash_done(t!("settings-sync-form-saved"));
-        self.request_redraw();
     }
 
     /// 移除当前工作区的远端同步绑定并保存。
@@ -401,31 +310,8 @@ impl App {
                 self.settings
                     .sync_subpage()
                     .and_then(|sub| non_empty(&sub.draft.remote_url)),
-                if self.detail_subpage_setting() == Some(Setting::CloudServer) {
-                    "notes.example.org"
-                } else {
-                    t!("settings-sync-form-remote-url-placeholder")
-                },
+                "notes.example.org",
             ),
-            Setting::SyncFormBucketOrRepo => (
-                self.settings
-                    .sync_subpage()
-                    .and_then(|sub| non_empty(&sub.draft.bucket_or_repo)),
-                t!("settings-sync-form-bucket-placeholder"),
-            ),
-            Setting::SyncFormPrefixOrBranch => (
-                self.settings
-                    .sync_subpage()
-                    .and_then(|sub| non_empty(&sub.draft.prefix_or_branch)),
-                t!("settings-sync-form-prefix-placeholder"),
-            ),
-            Setting::SyncFormRegion => (
-                self.settings
-                    .sync_subpage()
-                    .and_then(|sub| non_empty(&sub.draft.region)),
-                t!("settings-sync-form-region-placeholder"),
-            ),
-            // Keep the saved token masked even outside the editor.
             Setting::SyncFormToken => (
                 self.settings
                     .sync_subpage()
@@ -442,9 +328,6 @@ impl App {
         let sub = self.settings.sync_subpage()?;
         match setting {
             Setting::SyncFormRemoteUrl => Some(sub.draft.remote_url.clone()),
-            Setting::SyncFormBucketOrRepo => Some(sub.draft.bucket_or_repo.clone()),
-            Setting::SyncFormPrefixOrBranch => Some(sub.draft.prefix_or_branch.clone()),
-            Setting::SyncFormRegion => Some(sub.draft.region.clone()),
             Setting::SyncFormToken => sub.credentials.token.clone(),
             _ => None,
         }
@@ -457,18 +340,11 @@ impl App {
         value: Option<String>,
     ) -> bool {
         match setting {
-            Setting::SyncFormRemoteUrl
-            | Setting::SyncFormBucketOrRepo
-            | Setting::SyncFormPrefixOrBranch
-            | Setting::SyncFormRegion
-            | Setting::SyncFormToken => {
+            Setting::SyncFormRemoteUrl | Setting::SyncFormToken => {
                 if let Some(sub) = self.settings.sync_subpage_mut() {
                     let text = value.unwrap_or_default();
                     match setting {
                         Setting::SyncFormRemoteUrl => sub.draft.remote_url = text,
-                        Setting::SyncFormBucketOrRepo => sub.draft.bucket_or_repo = text,
-                        Setting::SyncFormPrefixOrBranch => sub.draft.prefix_or_branch = text,
-                        Setting::SyncFormRegion => sub.draft.region = text,
                         Setting::SyncFormToken => {
                             let text = text.trim();
                             sub.credentials.token = (!text.is_empty()).then(|| text.to_owned());

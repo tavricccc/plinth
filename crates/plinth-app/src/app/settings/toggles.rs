@@ -302,21 +302,6 @@ impl App {
         self.request_redraw();
     }
 
-    /// 返回当前生效的「同步与磁盘冲突策略」。
-    pub(crate) fn sync_conflict_policy(&self) -> plinth_config::SyncConflictPolicy {
-        self.config.sync_conflict_policy.unwrap_or_default()
-    }
-
-    /// 设定同步与磁盘冲突策略（自动三方合并 / 始终弹窗询问）。
-    pub(in crate::app) fn set_sync_conflict_policy(
-        &mut self,
-        policy: plinth_config::SyncConflictPolicy,
-    ) {
-        self.config.sync_conflict_policy = Some(policy);
-        self.save_config();
-        self.request_redraw();
-    }
-
     /// 返回当前生效的「导出 PDF 书签目录大纲」开关状态。
     pub(crate) fn export_pdf_outline_on(&self) -> bool {
         self.config
@@ -526,14 +511,6 @@ impl App {
             Setting::ExportSubpageMarkdownWikilinks => {
                 self.export_subpage_preset().markdown_wikilinks_to_relative
             }
-            Setting::SyncFormEnabled => self
-                .settings
-                .sync_subpage()
-                .is_some_and(|sub| sub.draft.enabled),
-            Setting::SyncFormE2ee => self
-                .settings
-                .sync_subpage()
-                .is_some_and(|sub| sub.draft.e2ee_enabled),
             _ => false,
         }
     }
@@ -562,14 +539,6 @@ impl App {
             }
             Setting::ExportSubpageMarkdownWikilinks => {
                 self.set_export_subpage_markdown_wikilinks(on);
-                return;
-            }
-            Setting::SyncFormEnabled => {
-                self.set_sync_form_enabled(on);
-                return;
-            }
-            Setting::SyncFormE2ee => {
-                self.set_sync_form_e2ee(on);
                 return;
             }
             Setting::RestoreWindow => self.config.restore_window = Some(on),

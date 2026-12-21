@@ -1,9 +1,8 @@
-//! 标准 WebDAV（坚果云、NAS 等）远端存储后端，支持 Basic / Bearer 鉴权与 `If-Match` 条件写。
+//! Object transport for the personal cloud vault.
 
 use plinth_config::sync::{FolderSyncProfile, RemoteStore, SyncCredentials};
 
 use super::curl::http_request;
-use super::github::encode_base64;
 
 pub(crate) struct WebDavStore {
     base_url: String,
@@ -15,32 +14,14 @@ impl WebDavStore {
         profile: &FolderSyncProfile,
         cred: &SyncCredentials,
     ) -> Result<Self, String> {
-        let base = profile.remote_url.trim().trim_end_matches('/');
-        if base.is_empty() {
-            return Err("Missing WebDAV URL in sync profile.".to_owned());
-        }
-        let prefix = profile.prefix_or_branch.trim_matches('/');
-        let base_url = if prefix.is_empty() {
-            base.to_owned()
-        } else {
-            format!("{base}/{prefix}")
-        };
-
-        let auth_header = if let Some(user) = cred.username.as_deref().filter(|s| !s.is_empty()) {
-            let pass = cred.password.as_deref().unwrap_or("");
-            let raw = format!("{user}:{pass}");
-            format!("Basic {}", encode_base64(raw.as_bytes()))
-        } else if let Some(token) = cred.token.as_deref().filter(|s| !s.is_empty()) {
-            format!("Bearer {token}")
-        } else {
-            return Err(
-                "Missing WebDAV username/password or token in credentials store.".to_owned(),
-            );
-        };
-
+        let token = cred
+            .token
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| "Missing cloud token.".to_owned())?;
         Ok(Self {
-            base_url,
-            auth_header,
+            base_url: profile.remote_url.trim().trim_end_matches('/').to_owned(),
+            auth_header: format!("Bearer {token}"),
         })
     }
 
