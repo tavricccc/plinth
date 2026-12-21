@@ -2,7 +2,7 @@
 
 use std::io::Write;
 use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 static TEMP_SEQ: AtomicU64 = AtomicU64::new(1);
@@ -58,7 +58,7 @@ pub(crate) fn http_request(
         ));
     }
 
-    let mut cmd = Command::new("curl");
+    let mut cmd = crate::web::curl();
     cmd.args([
         "--silent",
         "--show-error",
