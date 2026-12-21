@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The colors to choose from, for folders and for the accent. The numbers are stored.
+/// The colors to choose from for the accent; folders are always gray. The numbers are stored.
 enum Hue: Int, CaseIterable, Identifiable, Decodable {
     case blue = 0, cyan = 9, teal = 6, green = 2, yellow = 5, orange = 1, pink = 4, magenta = 7, purple = 3, gray = 8
 

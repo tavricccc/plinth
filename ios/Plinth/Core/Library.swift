@@ -34,10 +34,6 @@ final class Library {
     var folder: String? {
         didSet { UserDefaults.standard.set(folder, forKey: "folder") }
     }
-    /// Colors that were chosen for folders.
-    private var colors: [String: Int] {
-        didSet { UserDefaults.standard.set(colors, forKey: "folderTints") }
-    }
     /// Symbols that were chosen for folders.
     private var icons: [String: String] {
         didSet { UserDefaults.standard.set(icons, forKey: "folderIcons") }
@@ -70,7 +66,6 @@ final class Library {
 
     init() {
         folder = UserDefaults.standard.string(forKey: "folder")
-        colors = UserDefaults.standard.dictionary(forKey: "folderTints") as? [String: Int] ?? [:]
         icons = UserDefaults.standard.dictionary(forKey: "folderIcons") as? [String: String] ?? [:]
         pinned = Set(UserDefaults.standard.stringArray(forKey: "pinned") ?? [])
     }
@@ -124,12 +119,6 @@ final class Library {
         isSearching = false
         self.tab = tab
     }
-
-    func color(of folder: String) -> Hue {
-        colors[folder].flatMap { Hue(rawValue: $0) } ?? .gray
-    }
-
-    func setColor(_ color: Hue, of folder: String) { colors[folder] = color.rawValue }
 
     func icon(of folder: String) -> FolderIcon {
         icons[folder].flatMap(FolderIcon.init) ?? Day.Part.allCases.first { $0.folder == folder }?.icon ?? .folder
@@ -714,7 +703,6 @@ final class Library {
             document.reload()
         }
         pinned = Set(pinned.map(moved))
-        colors = Dictionary(colors.map { (moved($0.key), $0.value) }) { first, _ in first }
         icons = Dictionary(icons.map { (moved($0.key), $0.value) }) { first, _ in first }
         folders = folders.map(moved).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         notes = notes.map { note in

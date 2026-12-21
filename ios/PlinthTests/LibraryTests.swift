@@ -452,7 +452,6 @@ final class LibraryTests: XCTestCase {
         await library.refresh()
         library.folder = "小說/草稿"
         library.open("小說/草稿/a.md")
-        library.setColor(.magenta, of: "小說/草稿")
         library.togglePin("小說/草稿/a.md")
 
         library.moveFolder("小說/草稿", to: "日記")
@@ -461,7 +460,6 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(library.document?.path, "日記/草稿/a.md")
         XCTAssertEqual(library.folder, "日記/草稿")
         XCTAssertEqual(library.pinned, ["日記/草稿/a.md"])
-        XCTAssertEqual(library.color(of: "日記/草稿"), .magenta)
         XCTAssertEqual(library.routes.count, 3)
 
         // Neither into itself nor over another folder.

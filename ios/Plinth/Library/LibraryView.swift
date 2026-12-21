@@ -144,7 +144,7 @@ struct LibraryView: View {
             .buttonStyle(FolderButtonStyle { isPressed in
                 FolderCard(
                     name: name, notes: Array(contents.prefix(3)), count: contents.count,
-                    color: library.color(of: path), icon: library.icon(of: path), isOpen: isPressed && !isSelecting,
+                    icon: library.icon(of: path), isOpen: isPressed && !isSelecting,
                     isTarget: dropTarget == path, path: path, zoom: zoom)
             })
             .modifier(Selectable(isOn: selection?.contains(path), inset: CardMetrics.label))
@@ -273,7 +273,7 @@ struct LibraryView: View {
                 if let selection { SelectionDot(isOn: selection.contains(path)).transition(.scale) }
                 FolderLabel(
                     name: (path as NSString).lastPathComponent, symbol: library.icon(of: path).symbol,
-                    color: library.color(of: path).symbol, count: count)
+                    color: Hue.gray.symbol, count: count)
             }
         }
         .contextMenu { if !isSelecting { folderActions(path) } }
@@ -325,17 +325,6 @@ struct LibraryView: View {
 
     @ViewBuilder private func folderActions(_ path: String) -> some View {
         Section {
-            Picker("顏色", selection: Binding {
-                library.color(of: path)
-            } set: { color in
-                withAnimation(.quick) { library.setColor(color, of: path) }
-            }) {
-                ForEach(Hue.allCases) { color in
-                    Label(color.name, systemImage: "circle.fill").tint(color.symbol).tag(color)
-                }
-            }
-            .pickerStyle(.palette)
-            .paletteSelectionEffect(.symbolVariant(.slash))
             Menu("圖示", systemImage: library.icon(of: path).symbol) {
                 Picker("圖示", selection: Binding {
                     library.icon(of: path)

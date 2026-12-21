@@ -6,7 +6,6 @@ struct FolderCard: View {
     let name: String
     let notes: [Note]
     let count: Int
-    let color: Hue
     var icon = FolderIcon.folder
     var isOpen = false
     /// Something is about to be dropped into it.
@@ -22,8 +21,8 @@ struct FolderCard: View {
                 .overlay { GeometryReader { folder(in: $0.size) } }
                 .zoomSource(path, in: zoom)
                 .background {
-                    FolderSide(isFront: false).fill(color.folder)
-                        .shadow(color: shadow, radius: 14, y: 8)
+                    FolderSide(isFront: false).fill(Hue.gray.folder)
+                        .shadow(color: .black.opacity(theme.dark ? 0.4 : 0.1), radius: 14, y: 8)
                 }
                 .contentShape(.contextMenuPreview, .rect(cornerRadius: 18))
             CardLabel(name: name, detail: "\(count) 篇")
@@ -31,22 +30,18 @@ struct FolderCard: View {
         .contentShape(.rect)
     }
 
-    private var shadow: Color {
-        color == .gray ? .black.opacity(theme.dark ? 0.4 : 0.1) : color.color.opacity(theme.dark ? 0.22 : 0.32)
-    }
-
     private func folder(in size: CGSize) -> some View {
         let flap: CGFloat = isOpen || isTarget ? 1 : 0
         let mouth: CGFloat = isTarget ? 1 : 0
         return ZStack(alignment: .topLeading) {
             FolderSide(isFront: false)
-                .fill(color.folder.gradient)
-                .brightness(color == .gray ? -0.13 : -0.1)
+                .fill(Hue.gray.folder.gradient)
+                .brightness(-0.13)
             ForEach(Array(notes.prefix(3).enumerated()).reversed(), id: \.element.id) { index, note in
                 paper(note, at: index, in: size, flap: flap, mouth: mouth)
             }
             FolderSide(isFront: true, flap: flap, mouth: mouth)
-                .fill(color.folder)
+                .fill(Hue.gray.folder)
                 .overlay {
                     FolderSide(isFront: true, flap: flap, mouth: mouth)
                         .fill(LinearGradient(
@@ -62,16 +57,14 @@ struct FolderCard: View {
                             lineWidth: 1.2)
                 }
                 .overlay {
-                    if color == .gray {
-                        FolderSide(isFront: true, flap: flap, mouth: mouth).stroke(theme.border.color, lineWidth: 0.75)
-                    }
+                    FolderSide(isFront: true, flap: flap, mouth: mouth).stroke(theme.border.color, lineWidth: 0.75)
                 }
                 .overlay(alignment: .bottomLeading) {
                     // A folder on a folder would say nothing.
                     if icon != .folder {
                         Image(systemName: icon.symbol)
                             .font(.system(size: size.width * 0.12, weight: .medium))
-                            .foregroundStyle(color == .gray ? theme.textMuted.color : .white.opacity(0.92))
+                            .foregroundStyle(theme.textMuted.color)
                             .padding(size.width * 0.085)
                     }
                 }
