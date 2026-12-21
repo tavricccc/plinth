@@ -11,7 +11,7 @@ use plinth_render::{FontKind, Frame, Rect};
 use crate::app::App;
 use crate::icons::{self, UiIcon};
 use crate::theme::{R_CHIP, R_TILE};
-use crate::view::writing::stroke_hairline_inside;
+use crate::view::writing::stroke_hairline_outside;
 
 /// Click target recorded when a standalone note or web link card is painted.
 #[derive(Debug, Clone)]
@@ -162,7 +162,7 @@ pub(super) fn draw_link_cards(
                 if rect.contains(mouse.0, mouse.1) {
                     frame.rect_clipped(rect, p.ink_wash(), R_CHIP, clip);
                 }
-                stroke_hairline_inside(frame, rect, R_CHIP, card_bg, tokens.border);
+                stroke_hairline_outside(frame, rect, R_CHIP, tokens.border);
 
                 let cy = rect.y + rect.h * 0.5;
                 icons::ui(
@@ -229,7 +229,7 @@ pub(super) fn draw_link_cards(
                 if rect.contains(mouse.0, mouse.1) {
                     frame.rect_clipped(rect, p.ink_wash(), R_CHIP, clip);
                 }
-                stroke_hairline_inside(frame, rect, R_CHIP, card_bg, tokens.border);
+                stroke_hairline_outside(frame, rect, R_CHIP, tokens.border);
 
                 let cy = rect.y + rect.h * 0.5;
                 let icon_box = Rect::new(rect.x + 10.0, cy - 17.0, 34.0, 34.0);

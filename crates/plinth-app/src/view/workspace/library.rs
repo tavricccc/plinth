@@ -1131,7 +1131,8 @@ impl CardBrush<'_> {
     ) {
         let colored = hue != plinth_theme::Hue::Gray;
         let base_color = hue.folder_color(self.p.dark);
-        let back_color = base_color.mix(Color::hex(0x000000), if colored { 0.10 } else { 0.13 });
+        // `Color::mix(other, t)` keeps `t` of `self` and `1 - t` of `other`.
+        let back_color = base_color.mix(Color::hex(0x000000), if colored { 0.84 } else { 0.88 });
         // 背板和前袋轮廓来自 Quiet MD home_folder.rs；MIT 署名见 NOTICE。
         let base = Rect::new(rect.x, rect.y + pose.lift(), rect.w, rect.h);
         let back = folder_outline(

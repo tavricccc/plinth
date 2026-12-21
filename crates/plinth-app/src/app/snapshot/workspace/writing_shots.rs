@@ -1,0 +1,232 @@
+//! Manual visual screenshot generator for the redesigned Plinth Sheet Windows desktop UI.
+//!
+//! Run with:
+//! `PLINTH_SNAPSHOT_DIR=<dir> cargo test -p plinth-app --lib -- --ignored capture_redesign_screenshots`
+
+use plinth_markdown::daily::{DayPart, day_path};
+use plinth_markdown::todos::TODO_INBOX;
+use plinth_render::Renderer;
+use plinth_theme::Hue;
+
+use super::*;
+use crate::app::preview::markdown::block_ops::BlockSelection;
+use crate::app::workspace::writing::capture::CaptureMode;
+use crate::app::workspace::writing::{FolderIcon, WritingArea, local_today};
+use crate::field::TextField;
+
+fn build_demo_notebook(name: &str) -> PathBuf {
+    let root = sample_folder(name).join("我的筆記");
+    std::fs::create_dir_all(root.join("日記/隨手記")).unwrap();
+    std::fs::create_dir_all(root.join("工作")).unwrap();
+    std::fs::create_dir_all(root.join("閱讀筆記")).unwrap();
+    std::fs::create_dir_all(root.join("生活靈感")).unwrap();
+
+    let today = local_today();
+    let d1 = today.add_days(-1);
+    let d3 = today.add_days(-3);
+    let d5 = today.add_days(-5);
+    let tomorrow = today.add_days(1);
+    let next3 = today.add_days(3);
+
+    std::fs::write(
+        root.join(day_path(today, DayPart::Diary)),
+        "# 十二月的暖灰紙張\n\n\
+         早上重新調整了桌面版的閱讀版面，寬視窗下讓紙張置中並延續到視窗底部，視覺上安定很多。\n\n\
+         [[產品設計草稿]]\n\n\
+         [Rust 官方網站](https://www.rust-lang.org)\n\n\
+         ## 今天的想法\n\n\
+         - [ ] 確認 150% DPI 下細線與圓角的清晰度\n\
+         - [x] 把共用 Markdown 規則搬進 plinth-markdown\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join(day_path(d1, DayPart::Diary)),
+        "昨天把 iOS 版的強調色算法搬到桌面端，十個顏色在淺深色模式下的對比度都過關。\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join(day_path(d3, DayPart::Diary)),
+        "整理工作區裡的舊筆記，把專案文件分門別類收進資料夾。\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join(day_path(d5, DayPart::Diary)),
+        "下雨的週末下午，泡了一壺烏龍茶慢慢看書。\n",
+    )
+    .unwrap();
+
+    std::fs::write(
+        root.join(day_path(today, DayPart::Thoughts)),
+        "09:15\n\n窗外起霧了，開機先寫一段今日待辦。\n\n---\n\n\
+         14:20\n\n剛才想到：資料夾封面加上柔光和細微彩影，辨識度提升很多。\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join(day_path(d1, DayPart::Thoughts)),
+        "21:40\n\n睡前記下明天要檢查的捲動效能測試。\n",
+    )
+    .unwrap();
+
+    std::fs::write(
+        root.join(TODO_INBOX),
+        format!(
+            "- [ ] 檢視桌面版改造截圖 #工作 @{}\n\
+             - [ ] 補買手沖咖啡濾紙 #生活 @{}\n\
+             - [ ] 整理 Windows 跳轉清單說明 #工作 @{}\n\
+             - [ ] 讀完《設計心理學》第四章 #學習 @{}\n\
+             - [ ] 回覆設計師關於字體大小的建議 #工作\n",
+            d1.stamp(),
+            today.stamp(),
+            tomorrow.stamp(),
+            next3.stamp(),
+        ),
+    )
+    .unwrap();
+
+    std::fs::write(
+        root.join("產品設計草稿.md"),
+        "# 產品設計草稿\n\n\
+         以暖灰紙張與單一強調色為核心，將主頁、日曆與待辦整合成統一的寫作空間。\n\n\
+         ## 核心原則\n\n\
+         1. 能點的按鈕維持黑白墨水色，不搶走閱讀焦點。\n\
+         2. 強調色僅用於狀態標記：選中項目、打勾方塊與今天。\n\n\
+         [[週末行程]]\n\n\
+         [Plinth 專案首頁](https://github.com/DEEIX-AI/plinth)\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("週末行程.md"),
+        "# 週末行程\n\n- 上午去市立圖書館還書\n- 中午吃牛肉麵\n- 下午整理陽台盆栽\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("工作/週會記錄.md"),
+        "# 週會記錄\n\n討論桌面版與手機版的資料相容性與同步規則。\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("閱讀筆記/排版的細節.md"),
+        "# 排版的細節\n\n行高 1.52 與 760px 紙寬在中英混排下最容易維持視線節奏。\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("生活靈感/咖啡比例.md"),
+        "# 咖啡比例\n\n水粉比 1:15，水溫 91 度，悶蒸 30 秒。\n",
+    )
+    .unwrap();
+
+    root
+}
+
+fn new_demo_app(root: &Path, dark: bool) -> App {
+    crate::set_locale(plinth_i18n::Locale::ZhTw);
+    let mut app = blank_app(dark);
+    app.panels.sidebar.legacy_chrome = false;
+    app.config.ui_accent_hue = Some(Hue::Blue.id());
+    app.select_theme(dark);
+
+    let renderer = Renderer::offscreen_with_glyphs(
+        1280.0,
+        820.0,
+        1.5,
+        app.palette.frame_bg,
+        shared_default_glyphs(),
+    );
+    app.frame.renderer = Some(renderer);
+    app.measure_fonts();
+
+    app.open_path(root);
+    app.state
+        .set_folder_color(root, "日記", Some(Hue::Orange.id()));
+    app.state
+        .set_folder_icon(root, "日記", Some(FolderIcon::Diary.id()));
+    app.state
+        .set_folder_color(root, "工作", Some(Hue::Blue.id()));
+    app.state
+        .set_folder_icon(root, "工作", Some(FolderIcon::Work.id()));
+    app.state
+        .set_folder_color(root, "閱讀筆記", Some(Hue::Green.id()));
+    app.state
+        .set_folder_icon(root, "閱讀筆記", Some(FolderIcon::Book.id()));
+    app.state
+        .set_folder_color(root, "生活靈感", Some(Hue::Purple.id()));
+    app.state
+        .set_folder_icon(root, "生活靈感", Some(FolderIcon::Idea.id()));
+    app.refresh_writing_index();
+    app.browse_library();
+    app.relayout();
+
+    // Wait briefly for the background library scan so note previews & folder covers populate.
+    let start = std::time::Instant::now();
+    while app.library.loading() && start.elapsed() < std::time::Duration::from_secs(3) {
+        app.poll_library();
+        std::thread::sleep(std::time::Duration::from_millis(15));
+    }
+    app.poll_library();
+    paint(&mut app);
+    app
+}
+
+#[test]
+#[ignore = "manual visual screenshot export"]
+fn capture_redesign_screenshots() {
+    let root = build_demo_notebook("redesign-shots");
+
+    // 1. Home (Light)
+    let mut app = new_demo_app(&root, false);
+    shoot(&mut app, "01-home-light");
+
+    // 2. Calendar (Light)
+    app.go_writing_area(WritingArea::Calendar);
+    paint(&mut app);
+    shoot(&mut app, "02-calendar-light");
+
+    // 3. Tasks (Light)
+    app.go_writing_area(WritingArea::Tasks);
+    paint(&mut app);
+    shoot(&mut app, "03-tasks-light");
+
+    // 4. Day View + Floating Quick Capture overlay
+    let today = local_today();
+    app.open_day(today, DayPart::Thoughts, false);
+    paint(&mut app);
+    shoot(&mut app, "04-day-thoughts");
+
+    app.open_capture(Some(CaptureMode::Task));
+    app.writing.capture.input = TextField::with_text("確認 Windows 高 DPI 顯示效果", false);
+    app.writing.capture.tags = vec!["工作".to_owned()];
+    app.writing.capture.day = Some(today);
+    paint(&mut app);
+    shoot(&mut app, "05-quick-capture");
+    app.close_capture();
+
+    // 5. Note on floating paper sheet + Link Cards + Block Selection Floating Bar
+    let note_path = root.join("產品設計草稿.md");
+    let idx = app.editor.open(&note_path);
+    app.editor.active = Some(idx);
+    app.writing.area_active = false;
+    app.set_preview_mode(plinth_editor::PreviewMode::Preview);
+    app.parse_markdown_inline();
+    paint(&mut app);
+    shoot(&mut app, "06-note-paper-links");
+
+    let doc = app.editor.active().unwrap();
+    let source = doc.text().rope().unwrap().to_string();
+    let parsed = app.preview.markdown.session.parsed.as_ref().unwrap();
+    let units = plinth_preview::markdown::blocks::scan_units(&source, parsed);
+    if units.len() >= 3 {
+        let ranges = vec![units[1].range.clone(), units[2].range.clone()];
+        app.preview.markdown.blocks.selection = Some(BlockSelection {
+            doc: doc.id,
+            revision: doc.revision,
+            anchor: ranges[0].clone(),
+            ranges,
+        });
+    }
+    paint(&mut app);
+    shoot(&mut app, "07-block-selection-bar");
+
+    // 6. Dark mode Home
+    let mut dark_app = new_demo_app(&root, true);
+    shoot(&mut dark_app, "08-home-dark");
+}

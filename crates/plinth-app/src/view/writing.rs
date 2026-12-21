@@ -40,21 +40,3 @@ pub(crate) fn stroke_hairline_outside(
     let covered = frame.covered(snapped, radius);
     frame.rect_except(snapped.inset(-px, -px), color, radius + px, covered);
 }
-
-/// Draw a 1-physical-pixel border inside `rect`.
-pub(crate) fn stroke_hairline_inside(
-    frame: &mut Frame<'_>,
-    rect: Rect,
-    radius: f32,
-    fill: Color,
-    border: Color,
-) {
-    let scale = frame.scale();
-    let snapped = snap_rect(rect, scale);
-    let px = hairline(scale);
-    frame.rounded(snapped, border, radius);
-    let inner = snapped.inset(px, px);
-    if inner.w > 0.0 && inner.h > 0.0 {
-        frame.rounded(inner, fill, (radius - px).max(0.0));
-    }
-}

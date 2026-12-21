@@ -50,6 +50,23 @@ pub(crate) fn draw_day_chrome(app: &mut App, frame: &mut Frame<'_>) {
     let strip_x = area.x + (area.w - strip_w) * 0.5;
     let strip_rect = Rect::new(strip_x, area.y + 8.0, strip_w, WEEK_STRIP_H);
 
+    // When showing the Thoughts stream, paint the full backdrop before WeekStrip so the underlying
+    // diary editor never peeks through around the floating strip.
+    if app.writing.day.part == DayPartState::Thoughts {
+        if app.is_sheet_theme() && area.w >= crate::theme::PAPER_FULL_BLEED_WIDTH {
+            frame.rect(area, p.frame_bg);
+            let sheet_w = (PAPER_MAX_WIDTH + 64.0).min((area.w - 32.0).max(320.0));
+            let sheet_x = (area.x + (area.w - sheet_w) * 0.5).round();
+            let sheet_top = strip_rect.bottom() + WEEK_STRIP_GAP;
+            let sheet = Rect::new(sheet_x, sheet_top, sheet_w, area.h + R_SHEET + 24.0);
+            frame.within(area, |frame| {
+                crate::view::writing::paper::draw_paper(frame, &p, sheet, R_SHEET, p.editor_bg);
+            });
+        } else {
+            frame.rect(area, p.editor_bg);
+        }
+    }
+
     let mut hits = DayViewHits::default();
 
     // 1. Floating WeekStrip (7 days starting Sunday + prev/next week + calendar picker).
@@ -172,14 +189,13 @@ pub(crate) fn draw_day_chrome(app: &mut App, frame: &mut Frame<'_>) {
     .collect();
 
     if app.writing.day.part == DayPartState::Thoughts {
-        // Full paper surface for DayHeader + ThoughtsView stream.
+        // Full paper surface for DayHeader + ThoughtsView stream (backdrop already painted above).
         let body = Rect::new(
             area.x,
             header_y,
             area.w,
             (area.bottom() - header_y).max(0.0),
         );
-        frame.rect_clipped(body, p.editor_bg, 0.0, area);
 
         let col_w = PAPER_MAX_WIDTH.min((body.w - 32.0).max(280.0));
         let col_x = body.x + (body.w - col_w) * 0.5 + 24.0;

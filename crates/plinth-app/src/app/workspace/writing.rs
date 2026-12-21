@@ -547,6 +547,9 @@ impl App {
             }
         }
         self.open_path(&diary_abs);
+        if self.editor.active().is_some() {
+            self.set_preview_mode(plinth_editor::PreviewMode::Preview);
+        }
         self.refresh_writing_index();
         if focus_editor {
             self.focus = Focus::Editor;

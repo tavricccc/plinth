@@ -23,6 +23,7 @@ pub(super) mod tabs;
 pub(super) mod tree;
 mod tree_drag;
 pub(super) mod watch;
+mod writing_shots;
 
 fn note_app(name: &str) -> (App, PathBuf) {
     let dir = sample_folder(name);
