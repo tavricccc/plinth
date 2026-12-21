@@ -83,6 +83,10 @@ impl<F: Fn(Request<'_>) -> Reply> RemoteStore for HttpStore<F> {
         self.identity.clone()
     }
 
+    fn direct_upload_limit(&self) -> u64 {
+        64 * 1024
+    }
+
     fn get_object(&self, key: &str) -> Result<Option<(Vec<u8>, Option<String>)>, String> {
         let reply = self.request(Request {
             method: "GET",

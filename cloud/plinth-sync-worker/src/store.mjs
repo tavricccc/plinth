@@ -60,12 +60,14 @@ export class Store {
   async manifest(vault) {
     const stored = await this.db
       .prepare(
-        `SELECT version, body FROM manifests WHERE vault = ?1
-           AND version = (SELECT max(version) FROM commits WHERE vault = ?1)`,
+        `WITH latest AS (SELECT coalesce(max(version), 0) AS version FROM commits WHERE vault = ?1)
+         SELECT latest.version, m.body FROM latest LEFT JOIN manifests m
+           ON m.vault = ?1 AND m.version = latest.version`,
       )
       .bind(vault)
       .first();
-    if (stored !== null) return stored;
+    if (stored.body !== null) return stored;
+    if (stored.version === 0) return { version: 0, body: '{"version":1,"files":{}}' };
 
     const { version, files } = await this.snapshot(vault);
     const entries = files.map((file) => [
@@ -150,8 +152,9 @@ export class Store {
   }
 
   /** Stores `bytes` and returns their SHA-256. */
-  async putBlob(bytes) {
+  async putBlob(bytes, expected) {
     const sha256 = createHash("sha256").update(bytes).digest("hex");
+    if (expected !== undefined && sha256 !== expected) return null;
     const small = bytes.byteLength <= D1_LIMIT;
     const text = small ? decodeText(bytes) : null;
     let storage = "text";

@@ -59,6 +59,9 @@ pub(crate) fn http_request(
     }
 
     let mut cmd = crate::web::curl();
+    if method == "HEAD" {
+        cmd.arg("--head");
+    }
     cmd.args([
         "--silent",
         "--show-error",

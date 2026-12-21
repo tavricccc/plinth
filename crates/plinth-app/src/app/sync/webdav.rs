@@ -43,6 +43,10 @@ impl RemoteStore for WebDavStore {
         self.base_url.clone()
     }
 
+    fn direct_upload_limit(&self) -> u64 {
+        64 * 1024
+    }
+
     fn get_object(&self, key: &str) -> Result<Option<(Vec<u8>, Option<String>)>, String> {
         let url = self.url_for(key);
         let resp = http_request("GET", &url, &self.headers(&[]), None)?;
@@ -53,16 +57,21 @@ impl RemoteStore for WebDavStore {
         }
     }
 
+    fn has_object(&self, key: &str) -> Result<bool, String> {
+        let resp = http_request("HEAD", &self.url_for(key), &self.headers(&[]), None)?;
+        match resp.status {
+            200..=299 => Ok(true),
+            404 => Ok(false),
+            code => Err(format!("Cloud HEAD {key} returned HTTP {code}")),
+        }
+    }
+
     fn put_object(
         &self,
         key: &str,
         data: &[u8],
         if_match: Option<&str>,
     ) -> Result<Option<String>, String> {
-        if let Some((parent, _)) = key.rsplit_once('/') {
-            let mkcol_url = self.url_for(parent);
-            let _ = http_request("MKCOL", &mkcol_url, &self.headers(&[]), None);
-        }
         let mut headers = self.headers(&[("Content-Type", "application/octet-stream")]);
         if let Some(etag) = if_match {
             headers.push(("If-Match".to_owned(), format!("\"{etag}\"")));

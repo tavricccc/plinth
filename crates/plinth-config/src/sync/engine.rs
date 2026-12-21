@@ -148,6 +148,11 @@ pub trait RemoteStore {
     /// 网络、权限或存储 I/O 错误时返回原因。
     fn get_object(&self, key: &str) -> Result<Option<RemoteObject>, String>;
 
+    /// Small content-addressed uploads can skip a round trip on idempotent servers.
+    fn direct_upload_limit(&self) -> u64 {
+        0
+    }
+
     /// 键 `key` 是否已存在；默认读取整个对象判断，支持 `HEAD` 的后端应改写以省去下载。
     ///
     /// # Errors
@@ -357,7 +362,11 @@ pub fn sync_with_baseline(
     let mut next_manifest = WorkspaceManifest::default();
     // 本轮没有处理的路径在基线里保持原样，等内容可读时再比较。
     let mut untouched = Vec::new();
-    let mut uploaded_blobs = HashSet::new();
+    let mut uploaded_blobs: HashSet<_> = remote_manifest
+        .files
+        .values()
+        .map(|entry| entry.blob_hash.clone())
+        .collect();
 
     for rel in all_paths {
         let local_item = scanned.files.get(&rel);
@@ -479,6 +488,9 @@ pub fn sync_with_baseline(
             Some(entry) => next_baseline.files.insert(rel, entry),
             None => next_baseline.files.remove(&rel),
         };
+    }
+    if !remote_manifest.files.is_empty() && next_baseline == baseline && baseline_path.is_file() {
+        return Ok(());
     }
     write_atomic_bytes(baseline_path, &next_baseline.to_json_bytes())
         .map_err(|e| format!("Failed saving local sync baseline: {e}"))
@@ -745,7 +757,7 @@ fn upload_blob_if_needed(
         return Ok(());
     }
     let obj_key = object_key(&entry.blob_hash, key.is_some())?;
-    if remote.has_object(&obj_key)? {
+    if entry.size >= remote.direct_upload_limit() && remote.has_object(&obj_key)? {
         return Ok(());
     }
     let bytes = read()?;

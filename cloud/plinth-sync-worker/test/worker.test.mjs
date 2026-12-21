@@ -111,6 +111,12 @@ test("without a configured token nobody gets in", () => {
   for (const tokens of [undefined, "", " , "]) assert.equal(isAuthorized(request, tokens), false);
 });
 
+test("a mismatched upload leaves no orphan blob", async () => {
+  const data = "wrong object";
+  assert.equal((await call("PUT", `invalid/objects/${sha("other")}.bin`, { body: data })).status, 400);
+  assert.equal((await call("HEAD", `invalid/objects/${sha(data)}.bin`)).status, 404);
+});
+
 test("text, images and empty files come back byte for byte", async () => {
   const files = {
     "筆記/貓.md": Buffer.from("\uFEFF# 貓\r\n\r\n🐈\r\n"),

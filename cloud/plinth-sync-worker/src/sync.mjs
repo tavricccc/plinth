@@ -29,7 +29,7 @@ export async function handleSync(request, store, vault, key) {
         });
       }
       case "PUT object": {
-        const sha256 = await store.putBlob(new Uint8Array(await request.arrayBuffer()));
+        const sha256 = await store.putBlob(new Uint8Array(await request.arrayBuffer()), object[1]);
         return sha256 === object[1]
           ? reply(201, null, { ETag: `"${sha256}"` })
           : reply(400, "The content does not match its SHA-256; encrypted sync is not supported\n");
