@@ -111,6 +111,11 @@ pub enum MenuCommand {
     /// 把一个目录加为窗口的附加目录。
     AddFolder,
     AddNotebookWorkspace,
+    RecentlyDeleted,
+    DeletedItem(usize),
+    RestoreDeleted,
+    PurgeDeleted,
+    NoDeletedItems,
     /// 在应用托管目录下新建独立工作区。
     NewManagedWorkspace,
     /// 打开「设置 › 工作区管理」。
@@ -521,6 +526,11 @@ impl MenuCommand {
             MenuCommand::NewBase => t!("menu-new-base"),
             MenuCommand::NewFolder => t!("menu-new-folder"),
             MenuCommand::AddFolder => t!("cmd-add-folder"),
+            MenuCommand::RecentlyDeleted => t!("recent-trash"),
+            MenuCommand::DeletedItem(_) => "",
+            MenuCommand::RestoreDeleted => t!("recent-trash-restore"),
+            MenuCommand::PurgeDeleted => t!("common-delete-button"),
+            MenuCommand::NoDeletedItems => t!("recent-trash-empty"),
             MenuCommand::AddNotebookWorkspace => t!("workspace-add-notebook"),
             MenuCommand::NewManagedWorkspace => t!("workspace-new-managed"),
             MenuCommand::ManageWorkspaces => t!("workspace-manage-workspaces"),
@@ -968,6 +978,8 @@ pub enum MenuTarget {
     },
     /// Right-click context menu for an individual workspace row inside the switcher dropdown.
     NotebookWorkspaceItem(PathBuf),
+    RecentlyDeleted(Vec<plinth_config::sync::trash::Item>),
+    DeletedItem(plinth_config::sync::trash::Item),
     /// 标签栏中的一个标签。
     Tab(DocumentId),
     /// 编辑区中当前标签的文字。

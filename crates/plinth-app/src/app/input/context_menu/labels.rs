@@ -66,6 +66,22 @@ impl App {
                 };
                 MenuLabel::plain(label)
             }
+            MenuCommand::DeletedItem(i) => {
+                let Some(MenuTarget::RecentlyDeleted(items)) =
+                    self.overlays.context_menu.as_ref().map(|menu| &menu.target)
+                else {
+                    return MenuLabel::plain("");
+                };
+                let Some(item) = items.get(i) else {
+                    return MenuLabel::plain("");
+                };
+                let (_, month, day, h, m, _) =
+                    crate::system::local_time_from_secs(item.deleted as i64);
+                MenuLabel::with_detail(
+                    &item.relative.to_string_lossy(),
+                    format!("{month:02}/{day:02} {h:02}:{m:02}"),
+                )
+            }
             MenuCommand::SwitchNotebookWorkspace(i) => {
                 let Some(MenuTarget::NotebookWorkspaces { roots }) =
                     self.overlays.context_menu.as_ref().map(|menu| &menu.target)

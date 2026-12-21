@@ -387,3 +387,27 @@ fn day_shares_tasks_and_wraps_long_thoughts_without_truncation() {
         crate::app::workspace::writing::DAY_HEADER_H
     );
 }
+
+#[test]
+fn recently_deleted_menu_restores_a_note_in_place() {
+    use crate::app::input::context_menu::MenuCommand;
+    let root = build_demo_notebook("trash-menu");
+    let mut app = new_demo_app(&root, false);
+    let note = root.join("會議記錄.md");
+    let text = std::fs::read_to_string(&note).unwrap();
+    // The setting for other folders must not make library notes unrecoverable.
+    app.config.trash_destination = Some(plinth_config::TrashDestination::Permanent);
+    app.ask_delete(&note);
+    assert!(!note.exists());
+    app.open_notebook_workspaces((40.0, 40.0));
+    app.run_menu_command(MenuCommand::RecentlyDeleted);
+    assert!(
+        app.menu_label(MenuCommand::DeletedItem(0))
+            .title
+            .contains("會議記錄")
+    );
+    app.run_menu_command(MenuCommand::DeletedItem(0));
+    app.run_menu_command(MenuCommand::RestoreDeleted);
+    assert_eq!(std::fs::read_to_string(&note).unwrap(), text);
+    assert!(plinth_config::sync::trash::items(&root).unwrap().is_empty());
+}

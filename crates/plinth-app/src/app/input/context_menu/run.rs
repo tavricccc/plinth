@@ -93,7 +93,41 @@ impl App {
                 }
                 _ => {}
             },
+            MenuTarget::RecentlyDeleted(items) => {
+                if let MenuCommand::DeletedItem(i) = command
+                    && let Some(item) = items.get(i)
+                {
+                    self.open_context_menu(MenuTarget::DeletedItem(item.clone()), self.mouse());
+                }
+            }
+            MenuTarget::DeletedItem(item) => match command {
+                MenuCommand::RestoreDeleted => self.finish_trash_item(&item, false),
+                MenuCommand::PurgeDeleted => {
+                    let message = t!(
+                        "common-delete-confirm-item",
+                        name = item.relative.to_string_lossy().into_owned()
+                    );
+                    self.show_confirm(
+                        &message,
+                        t!("recent-trash-purge"),
+                        t!("common-delete-button"),
+                        move |ok| ok.then(|| UserEvent::PurgeTrash(item.clone())),
+                    );
+                }
+                _ => {}
+            },
             MenuTarget::NotebookWorkspaces { roots } => match command {
+                MenuCommand::RecentlyDeleted => {
+                    if let Some(root) = self.library_root() {
+                        match plinth_config::sync::trash::items(root) {
+                            Ok(items) => self.open_context_menu(
+                                MenuTarget::RecentlyDeleted(items),
+                                self.mouse(),
+                            ),
+                            Err(error) => self.notify(NoticeKind::Error, error.to_string()),
+                        }
+                    }
+                }
                 MenuCommand::AddNotebookWorkspace => self.pick(Pick::OpenFolder),
                 MenuCommand::NewManagedWorkspace => self.create_managed_workspace(),
                 MenuCommand::ManageWorkspaces => {
@@ -1125,6 +1159,37 @@ impl App {
         self.request_redraw();
     }
 
+    /// Restore `item` from Recently Deleted, or remove it for good when `permanent`.
+    pub(in crate::app) fn finish_trash_item(
+        &mut self,
+        item: &plinth_config::sync::trash::Item,
+        permanent: bool,
+    ) {
+        let Some(root) = self.library_root() else {
+            return;
+        };
+        if let Err(error) = item.finish(root, permanent) {
+            self.notify(NoticeKind::Error, error.to_string());
+            return;
+        }
+        if let Some(ws) = &mut self.editor.workspace {
+            ws.refresh();
+        }
+        self.refresh_library();
+        self.refresh_writing_index();
+        self.invalidate_flat_notes();
+        self.request_redraw();
+        #[cfg(not(target_arch = "wasm32"))]
+        self.auto_sync(web_time::Instant::now());
+    }
+
+    /// The library whose Recently Deleted takes `paths`, or `None` if any of them lies outside.
+    fn recently_deleted_root(&self, paths: &[PathBuf]) -> Option<&Path> {
+        self.library_root().filter(|root| {
+            self.writing_workspace() && paths.iter().all(|path| path.starts_with(root))
+        })
+    }
+
     /// 删除前先确认（[`App::show_confirm`]），确认后移到废纸篓。
     pub(in crate::app) fn ask_delete(&mut self, path: &Path) {
         self.ask_delete_all(vec![path.to_path_buf()], false);
@@ -1142,9 +1207,11 @@ impl App {
             return;
         }
 
-        let permanent =
-            permanent || self.trash_destination() == plinth_config::TrashDestination::Permanent;
-        if self.window.handle.is_some() && self.confirm_delete_on() {
+        // The destination setting only applies outside the library: notes in it stay recoverable.
+        let permanent = permanent
+            || (self.recently_deleted_root(&paths).is_none()
+                && self.trash_destination() == plinth_config::TrashDestination::Permanent);
+        if self.window.handle.is_some() && (permanent || self.confirm_delete_on()) {
             let (message, detail, button) = self.delete_prompt(&paths, permanent);
             self.show_confirm(&message, &detail, &button, move |ok| {
                 ok.then(|| UserEvent::Delete(paths.clone(), permanent))
@@ -1162,6 +1229,13 @@ impl App {
         paths: &[PathBuf],
         permanent: bool,
     ) -> (String, String, String) {
+        if !permanent && self.recently_deleted_root(paths).is_some() {
+            return (
+                t!("recent-trash-confirm", count = paths.len()),
+                t!("recent-trash-detail").to_owned(),
+                t!("recent-trash-move").to_owned(),
+            );
+        }
         let workspace_trash = !permanent
             && self.trash_destination() == plinth_config::TrashDestination::WorkspaceTrash;
         let message = match paths {
@@ -1220,6 +1294,7 @@ impl App {
             .map(|p| (p.clone(), plinth_editor::canonical_path(p)))
             .collect();
         let trash = self.trash;
+        let recent = self.recently_deleted_root(paths).map(Path::to_owned);
         let workspace_trash_root = (!permanent
             && self.trash_destination() == plinth_config::TrashDestination::WorkspaceTrash)
             .then(|| self.editor.workspace.as_ref().map(|w| w.root.to_path_buf()))
@@ -1230,6 +1305,8 @@ impl App {
                 .map(|(path, _)| {
                     if permanent {
                         plinth_backend::fs::remove_all(path)
+                    } else if let Some(root) = recent.as_deref() {
+                        plinth_config::sync::trash::add(root, path)
                     } else if let Some(root) = workspace_trash_root.as_deref()
                         && path.strip_prefix(root).is_ok()
                     {
@@ -1344,7 +1421,9 @@ impl App {
             self.remember_session();
         }
 
+        let moved = !permanent && self.recently_deleted_root(&deleted_orig).is_some();
         let message = match deleted_orig.as_slice() {
+            _ if moved => t!("recent-trash-moved", count = deleted_orig.len()),
             [path] if permanent => t!(
                 "common-deleted-item",
                 name = plinth_editor::display_name(path)
@@ -1356,6 +1435,12 @@ impl App {
             many if permanent => t!("common-deleted-items", count = many.len()),
             many => t!("common-trash-moved-items", count = many.len()),
         };
+        if moved {
+            self.refresh_writing_index();
+            self.refresh_library();
+            #[cfg(not(target_arch = "wasm32"))]
+            self.auto_sync(web_time::Instant::now());
+        }
         self.picker_touched(deleted_orig);
         self.files_changed_under_results();
         self.flash(message);

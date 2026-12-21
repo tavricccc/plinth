@@ -293,6 +293,8 @@ pub enum UserEvent {
     /// 后台打印 PDF 生成完成。
     #[cfg(not(target_arch = "wasm32"))]
     PrintDone(Box<crate::app::export::ExportOutcome>),
+    /// Permanently remove a confirmed item from Recently Deleted.
+    PurgeTrash(plinth_config::sync::trash::Item),
     /// 后台删除或移入废纸篓完成。
     TrashDone(Box<crate::app::input::context_menu::TrashOutcome>),
     #[cfg(target_os = "macos")]

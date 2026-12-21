@@ -550,6 +550,16 @@ impl App {
                 self.add_folder_entries(&mut menu);
                 menu
             }
+            MenuTarget::RecentlyDeleted(items) if items.is_empty() => {
+                vec![MenuEntry::Item(MenuCommand::NoDeletedItems, false)]
+            }
+            MenuTarget::RecentlyDeleted(items) => (0..items.len())
+                .map(|i| MenuEntry::Item(MenuCommand::DeletedItem(i), true))
+                .collect(),
+            MenuTarget::DeletedItem(_) => vec![
+                MenuEntry::Item(MenuCommand::RestoreDeleted, true),
+                MenuEntry::Item(MenuCommand::PurgeDeleted, true),
+            ],
             MenuTarget::NotebookWorkspaces { roots } => {
                 notebook_workspace_entries(roots, self.library_root().is_some())
             }
@@ -1403,6 +1413,9 @@ pub(super) fn notebook_workspace_entries(
     menu.push(MenuEntry::Item(MenuCommand::AddNotebookWorkspace, true));
     menu.push(MenuEntry::Separator);
     menu.push(MenuEntry::Item(MenuCommand::Reveal, has_library_root));
+    if has_library_root {
+        menu.push(MenuEntry::Item(MenuCommand::RecentlyDeleted, true));
+    }
     menu.push(MenuEntry::Separator);
     menu.push(MenuEntry::Item(MenuCommand::NewManagedWorkspace, true));
     menu.push(MenuEntry::Item(MenuCommand::ManageWorkspaces, true));
