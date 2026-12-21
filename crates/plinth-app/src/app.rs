@@ -392,6 +392,10 @@ pub enum Focus {
     BaseCell,
     /// `.base` 数据库筛选器弹窗中的比较值输入框。
     BaseFilterValue,
+    /// Quick Capture floating panel input (`Ctrl+Shift+Space`).
+    Capture,
+    /// Inline task text edit inside the Tasks area.
+    TaskInline,
 }
 
 impl Focus {
@@ -588,6 +592,8 @@ impl Hover {
                         | workspace::notebook::SidebarTarget::TreeMenu
                         | workspace::notebook::SidebarTarget::ViewModeToggle
                         | workspace::notebook::SidebarTarget::Settings
+                        | workspace::notebook::SidebarTarget::Area(_)
+                        | workspace::notebook::SidebarTarget::QuickCapture
                 )
                 | Hover::Outline(OutlineTarget::FoldAll | OutlineTarget::Close)
                 | Hover::MarkdownLink(_)
@@ -808,6 +814,8 @@ pub struct App {
     pub editor: Editor,
     /// 终端面板（终端模块）。
     pub(crate) terminal: terminal::TerminalPanel,
+    /// Writing-mode areas (Home / Calendar / Tasks), quick capture, and daily index.
+    pub(crate) writing: workspace::writing::WritingState,
     /// 当前生效的配置。
     pub config: Config,
     /// Export preset registry (`export-presets.json`).

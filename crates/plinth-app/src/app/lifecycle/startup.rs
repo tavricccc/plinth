@@ -59,6 +59,7 @@ impl App {
         let mut app = Self {
             editor,
             terminal: terminal::TerminalPanel::default(),
+            writing: Default::default(),
             store: crate::app::settings::Store {
                 saved_config: config.clone(),
                 config_path: None,

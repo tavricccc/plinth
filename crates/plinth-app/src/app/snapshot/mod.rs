@@ -173,7 +173,7 @@ fn restore_default_keys() {
 /// 打开 `path`（目录或文件），按给定主题准备好一个画进内存的界面。
 ///
 /// `path` 为文件时，按命令行打开文件的流程先打开其所在目录，再打开该文件。
-fn app_with(path: &Path, dark: bool) -> App {
+pub(in crate::app) fn app_with(path: &Path, dark: bool) -> App {
     let mut app = blank_app(dark);
     if !path.is_dir()
         && let Some(parent) = path.parent()

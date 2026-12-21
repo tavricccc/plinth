@@ -67,10 +67,12 @@ pub(in crate::view) fn kind_shade(p: &Palette, kind: HunkKind) -> DiffShade {
     }
 }
 
-/// 编辑区绘制的结果：由上层绘制的非编辑器视图（笔记库、开始页、差异）交回调用方分发。
+/// 编辑区绘制的结果：由上层绘制的非编辑器视图（笔记库、日历、待办、开始页、差异）交回调用方分发。
 pub(super) enum PaneView {
     Drawn,
     Library,
+    Calendar,
+    Tasks,
     Start,
     Diff(usize),
 }
@@ -89,6 +91,14 @@ pub(super) fn draw_editor(app: &mut App, frame: &mut Frame<'_>) -> PaneView {
     app.preview.pdf.strip = Rect::default();
     app.hits.placeholder.clear();
 
+    if app.calendar_shown() {
+        app.preview.picture_cache = None;
+        return PaneView::Calendar;
+    }
+    if app.tasks_shown() {
+        app.preview.picture_cache = None;
+        return PaneView::Tasks;
+    }
     if app.library_shown() {
         app.preview.picture_cache = None;
         return PaneView::Library;

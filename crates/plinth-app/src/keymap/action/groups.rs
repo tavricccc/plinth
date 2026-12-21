@@ -149,6 +149,14 @@ impl Action {
             | GoBack | GoForward => Group::Search,
             NewFile
             | NewFromTemplate
+            | QuickCapture
+            | OpenHome
+            | OpenCalendar
+            | OpenTasks
+            | OpenTodayDiary
+            | PrevDay
+            | NextDay
+            | ToggleDayPart
             | NewWindow
             | OpenFile
             | OpenFolder

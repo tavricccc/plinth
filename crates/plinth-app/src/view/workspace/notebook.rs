@@ -253,12 +253,80 @@ fn draw_section_heading(
 /// 绘制写作侧栏「置顶」可折叠快捷分组及列表行（支持文件夹与笔记）。
 pub(super) fn draw_quick_sections(app: &App, frame: &mut Frame<'_>) {
     use crate::app::workspace::notebook::SidebarSection;
+    use crate::app::workspace::writing::WritingArea;
     if app.panels.sidebar.view != crate::layout::SidebarView::Files {
         return;
     }
     let p = &app.palette;
+    let accent = app.active_accent();
     let nav = &app.panels.sidebar.navigation;
     let clip = app.layout.sidebar;
+
+    // 3 writing area rows: 主頁 / 日曆 / 待辦 (§4.3).
+    for &(row, area) in &nav.areas {
+        if row.w <= 0.0 || row.h <= 0.0 {
+            continue;
+        }
+        let active = app.writing_area_highlighted(area);
+        let hovered = app.shell_hovered(row, clip);
+        if active {
+            frame.rect_clipped(row, accent.soft, RADIUS_ROW, clip);
+        } else if hovered {
+            frame.rect_clipped(row, p.ink_wash(), RADIUS_ROW, clip);
+        }
+        let fg = if active { accent.text } else { p.text };
+        let icon = match area {
+            WritingArea::Home => icons::UiIcon::Home,
+            WritingArea::Calendar => icons::UiIcon::Calendar,
+            WritingArea::Tasks => icons::UiIcon::SquareCheck,
+        };
+        let cy = center(row).1;
+        icons::with_emphasized(active && area != WritingArea::Calendar, || {
+            icons::ui(frame, icon, (row.x + 16.0, cy), 16.0, fg, row);
+        });
+        let base = super::super::text::ui_baseline(app, row, app.fonts.ui);
+        let faux = plinth_render::Faux {
+            bold: active,
+            italic: false,
+            weight: active.then_some(600),
+        };
+        frame.text_faux(
+            FontKind::Ui,
+            faux,
+            app.fonts.ui,
+            row.x + 34.0,
+            base,
+            area.title_zh_tw(),
+            fg,
+            row,
+        );
+        if area == WritingArea::Tasks && app.writing.index.due_today_count > 0 {
+            let count = app.writing.index.due_today_count.to_string();
+            let cw = frame.measure(FontKind::Mono, 12.0, &count);
+            frame.text(
+                FontKind::Mono,
+                12.0,
+                row.right() - 10.0 - cw,
+                base,
+                &count,
+                p.text_muted,
+                row,
+            );
+        }
+    }
+    if let Some(&(last_row, _)) = nav.areas.last()
+        && last_row.h > 0.0
+    {
+        crate::view::writing::tiles::draw_divider(
+            frame,
+            p,
+            clip.x + 12.0,
+            last_row.bottom() + 6.0,
+            (clip.w - 24.0).max(0.0),
+            clip,
+        );
+    }
+
     let side_bg = crate::view::workspace_sidebar_bg(app);
     let active_path = app
         .editor
@@ -499,6 +567,46 @@ pub(super) fn draw_footer(app: &App, frame: &mut Frame<'_>) {
         frame.rect_clipped(footer, side_bg, 0.0, clip);
     }
     frame.with_opacity(opacity, |frame| {
+        // Bottom monochrome ink Quick Capture pill (`＋ 記一下`, height 36, radius 18, §4.3).
+        let cap = nav.quick_capture;
+        if cap.w > 0.0 && cap.h > 0.0 {
+            let hovered = app.shell_hovered(cap, clip);
+            let bg = if hovered { p.text.alpha(0.88) } else { p.text };
+            frame.rect_clipped(cap, bg, 18.0, clip);
+            let cy = center(cap).1;
+            let on_ink = p.on_ink();
+            crate::view::writing::tiles::draw_plus_glyph(
+                frame,
+                (cap.x + 18.0, cy),
+                10.0,
+                1.6,
+                on_ink,
+                cap,
+            );
+            let base = super::super::text::ui_baseline(app, cap, app.fonts.ui);
+            frame.text(
+                FontKind::Ui,
+                app.fonts.ui,
+                cap.x + 30.0,
+                base,
+                "記一下",
+                on_ink,
+                cap,
+            );
+            let hint = "Ctrl+Shift+Space";
+            let hw = frame.measure(FontKind::Ui, 10.5, hint);
+            if cap.w > 160.0 {
+                frame.text(
+                    FontKind::Ui,
+                    10.5,
+                    cap.right() - 12.0 - hw,
+                    base,
+                    hint,
+                    on_ink.alpha(0.60),
+                    cap,
+                );
+            }
+        }
         let settings = nav.settings;
         if settings.w > 0.0 && settings.h > 0.0 {
             let hovered = app.shell_hovered(settings, clip);

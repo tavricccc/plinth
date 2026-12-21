@@ -23,6 +23,7 @@ plinth-cpui.workspace = true
 plinth-syntax.workspace = true
 plinth-render.workspace = true
 plinth-editor.workspace = true
+plinth-markdown.workspace = true
 plinth-preview.workspace = true
 plinth-richtext.workspace = true
 plinth-typeset.workspace = true

@@ -169,6 +169,21 @@ impl App {
     pub(in crate::app) fn on_wheel_event(&mut self, delta: MouseScrollDelta, phase: TouchPhase) {
         let fresh = self.note_wheel_gesture(delta, phase);
         let wheel = move |app: &mut App| {
+            let (mx, my) = app.pointer.mouse;
+            let dy = match delta {
+                MouseScrollDelta::LineDelta(_, y) => y * 48.0,
+                MouseScrollDelta::PixelDelta(d) => {
+                    let scale = app
+                        .frame
+                        .renderer
+                        .as_ref()
+                        .map_or(1.0, Renderer::scale_factor);
+                    d.y as f32 / scale
+                }
+            };
+            if app.writing_scroll(mx, my, dy) {
+                return;
+            }
             if !app.wheel_json(delta) && !app.wheel_zoom(delta, fresh) {
                 app.scroll_by_wheel(delta, true);
             }

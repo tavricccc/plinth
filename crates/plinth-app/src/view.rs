@@ -135,8 +135,12 @@ fn draw_pane(app: &mut App, frame: &mut Frame<'_>, front: bool) {
     draw_top_bar(app, frame);
     workspace::doc_chrome::draw_view_header(app, frame, front);
     match draw_editor(app, frame) {
-        editor::PaneView::Drawn => {}
+        editor::PaneView::Drawn => {
+            workspace::day::draw_day_chrome(app, frame);
+        }
         editor::PaneView::Library => workspace::library::draw(app, frame),
+        editor::PaneView::Calendar => workspace::calendar::draw(app, frame),
+        editor::PaneView::Tasks => workspace::tasks::draw(app, frame),
         editor::PaneView::Start => workspace::start::draw(app, frame),
         editor::PaneView::Diff(index) => diff::draw_diff(app, frame, index),
     }
@@ -468,6 +472,32 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     draw_tree_drag(app, frame);
     draw_tab_drag(app, frame);
     workspace::library::draw_card_drag(app, frame);
+
+    // Writing-mode narrow area bar, bottom undo toast, and floating Quick Capture panel.
+    workspace::area_bar::draw_area_bar(app, frame);
+    if let Some(notice) = app.writing.notice.clone() {
+        let content = if app.layout.editor.w > 0.0 {
+            app.layout.editor
+        } else {
+            app.layout.window
+        };
+        let clearance = if app.writing.area_bar_hits.bar.w > 0.0 {
+            64.0
+        } else {
+            0.0
+        };
+        let hit = writing::notice::draw_notice(frame, &app.palette, content, clearance, &notice);
+        let mouse = app.mouse();
+        if let Some(live) = app.writing.notice.as_mut() {
+            live.hovered = hit.pill.contains(mouse.0, mouse.1);
+            if live.is_expired(std::time::Instant::now()) {
+                app.writing.clear_notice();
+            } else {
+                app.writing.notice_hit = hit;
+            }
+        }
+    }
+    overlays::capture::draw_capture_overlay(app, frame);
 
     // 设置浮层盖住整个窗口（侧栏、编辑区、状态栏）；绘制后直接返回，不再绘制主界面的悬停提示。
     // 若同时在设置页之上弹出表单对话框（如重命名工作区），先画设置页再将对话框叠画在最上层。

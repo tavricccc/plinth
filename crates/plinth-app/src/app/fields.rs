@@ -70,6 +70,19 @@ impl App {
             Focus::BaseSearch => self.preview.base.active_search_field(),
             Focus::BaseCell => self.preview.base.cell_edit.as_mut().map(|e| &mut e.field),
             Focus::BaseFilterValue => self.preview.base.active_filter_field(),
+            Focus::Capture => {
+                if let Some(tag_field) = self.writing.capture.new_tag_input.as_mut() {
+                    Some(tag_field)
+                } else {
+                    Some(&mut self.writing.capture.input)
+                }
+            }
+            Focus::TaskInline => self
+                .writing
+                .tasks
+                .editing
+                .as_mut()
+                .map(|(_, field)| field),
             Focus::Editor => self.seamless_popover_field_mut(),
             Focus::Tree | Focus::Results | Focus::Settings | Focus::Outline | Focus::Terminal => {
                 None

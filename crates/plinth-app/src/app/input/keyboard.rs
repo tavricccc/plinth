@@ -244,6 +244,8 @@ impl App {
             Focus::BaseSearch | Focus::BaseCell | Focus::BaseFilterValue => {
                 self.base_key(event, base, cmd);
             }
+            Focus::Capture => self.on_key_capture(event, base, cmd),
+            Focus::TaskInline => self.on_key_task_inline(event, base, cmd),
         }
     }
 

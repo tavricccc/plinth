@@ -393,6 +393,16 @@ impl App {
 
             NewFile => self.new_file(),
             NewFromTemplate => self.open_template_picker(),
+            QuickCapture => self.open_capture(None),
+            OpenHome => self.go_writing_area(crate::app::workspace::writing::WritingArea::Home),
+            OpenCalendar => {
+                self.go_writing_area(crate::app::workspace::writing::WritingArea::Calendar)
+            }
+            OpenTasks => self.go_writing_area(crate::app::workspace::writing::WritingArea::Tasks),
+            OpenTodayDiary => self.open_today_diary(),
+            PrevDay => self.step_active_day(-1),
+            NextDay => self.step_active_day(1),
+            ToggleDayPart => self.toggle_day_part(),
             NewWindow => self.new_window(None),
             MoveTabToWindow => self.move_active_to_new_window(),
             OpenFile => self.pick(Pick::Open),

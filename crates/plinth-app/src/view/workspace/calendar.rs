@@ -1,0 +1,592 @@
+//! Calendar timeline view: past month DayCard grids, Today hero section, and upcoming days
+//! (`docs/windows-redesign-plan.md` §4.4.2).
+
+use std::collections::{BTreeMap, HashSet};
+
+use plinth_markdown::daily::{DateKey, DayPart, day_path};
+use plinth_markdown::todos::due_on;
+use plinth_render::{FontKind, Frame, Rect};
+
+use crate::app::App;
+use crate::app::workspace::writing::{CalendarHits, local_today, to_simple_date};
+use crate::icons::{self, UiIcon};
+use crate::theme::{PAPER_MAX_WIDTH, R_CARD, R_DAYCARD, R_PILL};
+use crate::view::writing::day_picker::draw_day_picker;
+use crate::view::writing::paper::{draw_paper, draw_paper_with_blur};
+use crate::view::writing::tiles::{
+    draw_add_task_button, draw_divider, draw_time_label, draw_todo_box, truncate_to_width,
+};
+
+/// Draw the full Calendar timeline inside `app.layout.editor`.
+pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
+    let area = app.layout.editor;
+    if area.w <= 0.0 || area.h <= 0.0 {
+        return;
+    }
+    let p = app.palette;
+    let accent = app.active_accent();
+    let mouse = app.mouse();
+    let today = local_today();
+
+    frame.rect(area, p.frame_bg);
+
+    let mut hits = CalendarHits::default();
+
+    // Header bar (height 48): right side DayPicker & Search buttons.
+    let header_h = 48.0;
+    let header = Rect::new(area.x, area.y, area.w, header_h);
+    let search_btn = Rect::new(header.right() - 24.0 - 28.0, header.y + 10.0, 28.0, 28.0);
+    let picker_btn = Rect::new(search_btn.x - 6.0 - 28.0, header.y + 10.0, 28.0, 28.0);
+    for (btn, icon) in [
+        (picker_btn, UiIcon::Calendar),
+        (search_btn, UiIcon::Search),
+    ] {
+        if btn.contains(mouse.0, mouse.1) {
+            frame.rect_clipped(btn, p.ink_wash(), 8.0, header);
+        }
+        icons::ui(
+            frame,
+            icon,
+            (btn.x + 14.0, btn.y + 14.0),
+            15.0,
+            p.text_muted,
+            header,
+        );
+    }
+    hits.day_picker_btn = picker_btn;
+    hits.search_btn = search_btn;
+
+    let body = Rect::new(area.x, area.y + header_h, area.w, (area.h - header_h).max(0.0));
+    let col_w = PAPER_MAX_WIDTH.min((body.w - 32.0).max(280.0));
+    let col_x = body.x + (body.w - col_w) * 0.5;
+    let margin = 22.0;
+    let inner_x = col_x + margin;
+    let inner_w = (col_w - margin * 2.0).max(160.0);
+
+    // Collect past written days grouped by previous months vs this month so far.
+    let month_start = today.start_of_month();
+    let mut prev_months: BTreeMap<DateKey, Vec<DateKey>> = BTreeMap::new();
+    let mut this_month_past: Vec<DateKey> = Vec::new();
+    for &day in &app.writing.index.written_days {
+        if day < month_start {
+            prev_months.entry(day.start_of_month()).or_default().push(day);
+        } else if day < today {
+            this_month_past.push(day);
+        }
+    }
+
+    // Determine how many upcoming days to show (at least 365, or up to latest open task).
+    let max_due = app
+        .writing
+        .index
+        .todos
+        .iter()
+        .filter(|t| !t.done)
+        .filter_map(|t| t.day)
+        .max();
+    let upcoming_count: i64 = max_due
+        .map(|d| today.days_until(d))
+        .unwrap_or(0)
+        .max(365);
+
+    // Pre-compute layout height of past sections so we can anchor `scroll` at Today on first open.
+    let grid_x = col_x + 14.0;
+    let grid_w = (col_w - 28.0).max(160.0);
+    let card_gap = 6.0;
+    let cols = ((grid_w + card_gap) / (108.0 + card_gap)).floor().max(2.0) as usize;
+    let card_w = ((grid_w - card_gap * (cols - 1) as f32) / cols as f32).clamp(86.0, 140.0);
+    let card_h = 76.0;
+
+    let section_height = |count: usize| -> f32 {
+        let rows = count.div_ceil(cols);
+        30.0 + 14.0 + rows as f32 * (card_h + card_gap) + 32.0
+    };
+
+    let mut past_total_h = 6.0;
+    for days in prev_months.values() {
+        past_total_h += section_height(days.len());
+    }
+    if !this_month_past.is_empty() {
+        past_total_h += section_height(this_month_past.len()) + 12.0;
+    }
+
+    app.writing.calendar.today_y = past_total_h;
+    if app.writing.calendar.needs_anchor_today {
+        app.writing.calendar.scroll = past_total_h;
+        app.writing.calendar.needs_anchor_today = false;
+    }
+
+    let scroll = app.writing.calendar.scroll.max(0.0);
+    let empty_ticked = HashSet::new();
+    let today_diary_path = day_path(today, DayPart::Diary);
+    let today_todos: Vec<_> = due_on(&app.writing.index.todos, today, &empty_ticked, today)
+        .into_iter()
+        .filter(|t| t.note != today_diary_path)
+        .collect();
+    let today_thoughts = app.writing.index.thoughts_on(today).to_vec();
+
+    // Paint inside `body`.
+    let mut y = body.y + 6.0 - scroll;
+
+    frame.within(body, |frame| {
+        // 1. Previous months.
+        for (&m_start, days) in &prev_months {
+            let h = section_height(days.len());
+            if y + h >= body.y && y <= body.bottom() {
+                draw_past_group(
+                    app,
+                    frame,
+                    &m_start.month_zh_tw(today),
+                    days,
+                    today,
+                    (inner_x, inner_w),
+                    (grid_x, cols, card_w, card_h, card_gap),
+                    y,
+                    body,
+                    mouse,
+                    &mut hits,
+                );
+            }
+            y += h;
+        }
+
+        // 2. This month so far (before today).
+        if !this_month_past.is_empty() {
+            let yesterday = today.add_days(-1);
+            let title = if month_start == yesterday {
+                month_start.name_zh_tw(today)
+            } else {
+                format!(
+                    "{} – {}",
+                    month_start.name_zh_tw(today),
+                    yesterday.name_zh_tw(today)
+                )
+            };
+            let h = section_height(this_month_past.len());
+            if y + h >= body.y && y <= body.bottom() {
+                draw_past_group(
+                    app,
+                    frame,
+                    &title,
+                    &this_month_past,
+                    today,
+                    (inner_x, inner_w),
+                    (grid_x, cols, card_w, card_h, card_gap),
+                    y,
+                    body,
+                    mouse,
+                    &mut hits,
+                );
+            }
+            y += h + 12.0;
+        }
+
+        // 3. Today hero section.
+        let today_header_h = 46.0;
+        if y + today_header_h >= body.y && y <= body.bottom() {
+            let name = today.name_zh_tw(today);
+            frame.text(FontKind::Body, 18.0, inner_x, y + 18.0, &name, p.text, body);
+            let today_word = "今天";
+            let tw = frame.measure(FontKind::Ui, 14.0, today_word);
+            frame.text(
+                FontKind::Ui,
+                14.0,
+                inner_x,
+                y + 38.0,
+                today_word,
+                accent.text,
+                body,
+            );
+            let sub = format!(" · {}", today.weekday_zh_tw());
+            frame.text(
+                FontKind::Ui,
+                14.0,
+                inner_x + tw,
+                y + 38.0,
+                &sub,
+                p.text_muted,
+                body,
+            );
+            let plus_cx = inner_x + inner_w - 11.0;
+            let plus_cy = y + 22.0;
+            let plus_hit = Rect::new(plus_cx - 16.0, plus_cy - 16.0, 32.0, 32.0);
+            draw_add_task_button(
+                frame,
+                &p,
+                (plus_cx, plus_cy),
+                plus_hit.contains(mouse.0, mouse.1),
+                body,
+            );
+            hits.add_task_days.push((plus_hit, today));
+        }
+        y += today_header_h + 12.0;
+
+        // Today Diary Card (min height 116).
+        let diary_card = Rect::new(col_x + 14.0, y, col_w - 28.0, 116.0);
+        if diary_card.bottom() >= body.y && diary_card.y <= body.bottom() {
+            draw_paper(frame, &p, diary_card, R_CARD, p.editor_bg);
+            icons::ui(
+                frame,
+                UiIcon::Bookmark,
+                (diary_card.x + 23.0, diary_card.y + 23.0),
+                14.0,
+                p.text_muted,
+                diary_card,
+            );
+            frame.text(
+                FontKind::Ui,
+                13.0,
+                diary_card.x + 36.0,
+                diary_card.y + 27.0,
+                "日記",
+                p.text_muted,
+                diary_card,
+            );
+            if let Some(excerpt) = app.writing.index.diary_excerpts.get(&today) {
+                for (i, line) in excerpt.lines().take(3).enumerate() {
+                    let fit =
+                        truncate_to_width(frame, FontKind::Body, 13.0, line, diary_card.w - 32.0);
+                    frame.text(
+                        FontKind::Body,
+                        13.0,
+                        diary_card.x + 16.0,
+                        diary_card.y + 50.0 + i as f32 * 20.0,
+                        &fit,
+                        p.text.alpha(0.80),
+                        diary_card,
+                    );
+                }
+            }
+            hits.open_days.push((diary_card, today, DayPart::Diary));
+        }
+        y += diary_card.h + 10.0;
+
+        // Today Thoughts Card (if any thoughts exist today).
+        if !today_thoughts.is_empty() {
+            let shown: Vec<_> = today_thoughts.iter().rev().take(2).collect();
+            let card_h = 44.0 + shown.len() as f32 * 38.0 + 10.0;
+            let t_card = Rect::new(col_x + 14.0, y, col_w - 28.0, card_h);
+            if t_card.bottom() >= body.y && t_card.y <= body.bottom() {
+                draw_paper(frame, &p, t_card, R_CARD, p.editor_bg);
+                icons::ui(
+                    frame,
+                    UiIcon::Pencil,
+                    (t_card.x + 23.0, t_card.y + 23.0),
+                    14.0,
+                    p.text_muted,
+                    t_card,
+                );
+                frame.text(
+                    FontKind::Ui,
+                    13.0,
+                    t_card.x + 36.0,
+                    t_card.y + 27.0,
+                    "隨手記",
+                    p.text_muted,
+                    t_card,
+                );
+                for (i, thought) in shown.iter().enumerate() {
+                    let ty = t_card.y + 44.0 + i as f32 * 38.0;
+                    let first = thought.text.lines().next().unwrap_or_default();
+                    let fit = truncate_to_width(frame, FontKind::Body, 14.0, first, t_card.w - 32.0);
+                    frame.text(
+                        FontKind::Body,
+                        14.0,
+                        t_card.x + 16.0,
+                        ty + 14.0,
+                        &fit,
+                        p.text.alpha(0.84),
+                        t_card,
+                    );
+                    if let Some(time) = &thought.time {
+                        draw_time_label(frame, &p, (t_card.x + 16.0, ty + 30.0), time, t_card);
+                    }
+                }
+                hits.open_days.push((t_card, today, DayPart::Thoughts));
+            }
+            y += card_h + 10.0;
+        }
+
+        // Today Todos.
+        for todo in &today_todos {
+            let row_h = 38.0;
+            let row = Rect::new(inner_x, y, inner_w, row_h);
+            if row.bottom() >= body.y && row.y <= body.bottom() {
+                draw_compact_todo_row(
+                    frame, &p, accent, row, todo, Some(today), today, mouse, body, &mut hits.todo_boxes,
+                    &mut hits.todo_rows,
+                );
+            }
+            y += row_h;
+        }
+        y += 38.0;
+
+        // 4. Upcoming days (virtualized: only draw visible rows).
+        let upcoming_start_y = y;
+        let stride = 76.0;
+        let first_idx = ((body.y - upcoming_start_y) / stride).floor().max(0.0) as i64;
+        let last_idx = (((body.bottom() - upcoming_start_y) / stride).ceil() as i64 + 2)
+            .clamp(0, upcoming_count);
+
+        for offset in first_idx..last_idx {
+            let day = today.add_days(offset + 1);
+            let dy = upcoming_start_y + offset as f32 * stride;
+            let title_row = Rect::new(inner_x, dy, inner_w - 36.0, 26.0);
+            let date_name = day.name_zh_tw(today);
+            let name_w = frame.measure(FontKind::Body, 14.0, &date_name);
+            frame.text(
+                FontKind::Body,
+                14.0,
+                inner_x,
+                dy + 18.0,
+                &date_name,
+                p.text,
+                body,
+            );
+            let sub = if offset == 0 {
+                format!("  明天 · {}", day.weekday_zh_tw())
+            } else {
+                format!("  {}", day.weekday_zh_tw())
+            };
+            frame.text(
+                FontKind::Ui,
+                13.0,
+                inner_x + name_w,
+                dy + 18.0,
+                &sub,
+                p.text_muted,
+                body,
+            );
+            hits.open_days.push((title_row, day, DayPart::Diary));
+
+            let plus_cx = inner_x + inner_w - 11.0;
+            let plus_cy = dy + 13.0;
+            let plus_hit = Rect::new(plus_cx - 15.0, plus_cy - 15.0, 30.0, 30.0);
+            draw_add_task_button(
+                frame,
+                &p,
+                (plus_cx, plus_cy),
+                plus_hit.contains(mouse.0, mouse.1),
+                body,
+            );
+            hits.add_task_days.push((plus_hit, day));
+
+            draw_divider(frame, &p, inner_x, dy + 28.0, inner_w, body);
+
+            // Show up to 1 due todo or diary excerpt preview in the row's body.
+            let day_todos = due_on(&app.writing.index.todos, day, &empty_ticked, today);
+            if let Some(first_todo) = day_todos.first() {
+                let trow = Rect::new(inner_x, dy + 32.0, inner_w, 34.0);
+                draw_compact_todo_row(
+                    frame,
+                    &p,
+                    accent,
+                    trow,
+                    first_todo,
+                    Some(day),
+                    today,
+                    mouse,
+                    body,
+                    &mut hits.todo_boxes,
+                    &mut hits.todo_rows,
+                );
+            } else if let Some(excerpt) = app.writing.index.diary_excerpts.get(&day) {
+                let first_line = excerpt.lines().next().unwrap_or_default();
+                let fit = truncate_to_width(frame, FontKind::Body, 13.0, first_line, inner_w);
+                frame.text(
+                    FontKind::Body,
+                    13.0,
+                    inner_x,
+                    dy + 48.0,
+                    &fit,
+                    p.text_muted,
+                    body,
+                );
+            }
+        }
+
+        let total_content = (upcoming_start_y - (body.y - scroll)) + upcoming_count as f32 * stride + 60.0;
+        app.writing.calendar.max_scroll = (total_content - body.h).max(0.0);
+    });
+
+    // Optional DayPicker popover below the header button.
+    app.writing.calendar.day_picker_hits = Default::default();
+    if let Some((year, month)) = app.writing.calendar.day_picker {
+        let ox = (picker_btn.right() - 320.0).max(area.x + 12.0);
+        let oy = picker_btn.bottom() + 8.0;
+        app.writing.calendar.day_picker_hits = draw_day_picker(
+            frame,
+            &p,
+            accent,
+            (ox, oy),
+            (year, month),
+            to_simple_date(today),
+            None,
+            Some(mouse),
+        );
+    }
+
+    app.writing.calendar.hits = hits;
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_past_group(
+    app: &App,
+    frame: &mut Frame<'_>,
+    title: &str,
+    days: &[DateKey],
+    today: DateKey,
+    (inner_x, inner_w): (f32, f32),
+    (grid_x, cols, card_w, card_h, card_gap): (f32, usize, f32, f32, f32),
+    top_y: f32,
+    clip: Rect,
+    mouse: (f32, f32),
+    hits: &mut CalendarHits,
+) {
+    let p = &app.palette;
+    frame.text(FontKind::Ui, 14.0, inner_x, top_y + 18.0, title, p.text, clip);
+    draw_divider(frame, p, inner_x, top_y + 28.0, inner_w, clip);
+
+    let grid_y = top_y + 42.0;
+    for (i, &day) in days.iter().enumerate() {
+        let col = i % cols;
+        let row = i / cols;
+        let rect = Rect::new(
+            grid_x + col as f32 * (card_w + card_gap),
+            grid_y + row as f32 * (card_h + card_gap),
+            card_w,
+            card_h,
+        );
+        if rect.bottom() < clip.y || rect.y > clip.bottom() {
+            continue;
+        }
+        draw_paper_with_blur(frame, p, rect, R_DAYCARD, p.editor_bg, 10.0);
+        if rect.contains(mouse.0, mouse.1) {
+            frame.rect_clipped(rect, p.ink_wash(), R_DAYCARD, rect);
+        }
+        let label = day.past_label_zh_tw(today);
+        let fit_label = truncate_to_width(frame, FontKind::Body, 12.0, &label, rect.w - 20.0);
+        frame.text(
+            FontKind::Body,
+            12.0,
+            rect.x + 10.0,
+            rect.y + 20.0,
+            &fit_label,
+            p.text,
+            rect,
+        );
+        let excerpt = app.writing.index.day_excerpt(day);
+        for (li, line) in excerpt.lines().take(3).enumerate() {
+            let fit = truncate_to_width(frame, FontKind::Body, 9.0, line, rect.w - 20.0);
+            let alpha = match li {
+                0 => 0.72,
+                1 => 0.54,
+                _ => 0.30,
+            };
+            frame.text(
+                FontKind::Body,
+                9.0,
+                rect.x + 10.0,
+                rect.y + 36.0 + li as f32 * 12.0,
+                &fit,
+                p.text.alpha(alpha),
+                rect,
+            );
+        }
+        hits.open_days.push((rect, day, DayPart::Diary));
+    }
+}
+
+/// Draw a reusable `TodoRow` (used by Calendar, Tasks, and DayHeader).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn draw_compact_todo_row(
+    frame: &mut Frame<'_>,
+    p: &crate::theme::Palette,
+    accent: plinth_theme::Accent,
+    rect: Rect,
+    todo: &plinth_markdown::todos::Todo,
+    context_day: Option<DateKey>,
+    today: DateKey,
+    mouse: (f32, f32),
+    clip: Rect,
+    box_hits: &mut Vec<(Rect, plinth_markdown::todos::Todo)>,
+    row_hits: &mut Vec<(Rect, plinth_markdown::todos::Todo)>,
+) {
+    let hovered = rect.contains(mouse.0, mouse.1);
+    if hovered {
+        frame.rect_clipped(rect, p.ink_wash(), 8.0, clip);
+    }
+    let box_rect = Rect::new(rect.x, rect.y, 36.0, rect.h);
+    draw_todo_box(
+        frame,
+        p,
+        accent,
+        (box_rect.x + 18.0, box_rect.y + 18.0),
+        todo.done,
+        clip,
+    );
+    box_hits.push((box_rect, todo.clone()));
+
+    // Trailing tag pills (up to 2 + `+N`).
+    let mut right_edge = rect.right() - 8.0;
+    if !todo.tags.is_empty() {
+        let mut labels: Vec<String> = todo.tags.iter().take(2).cloned().collect();
+        if todo.tags.len() > 2 {
+            labels.push(format!("+{}", todo.tags.len() - 2));
+        }
+        let opacity = if todo.done { 0.55 } else { 1.0 };
+        frame.with_opacity(opacity, |frame| {
+            for label in labels.iter().rev() {
+                let fit = truncate_to_width(frame, FontKind::Ui, 11.0, label, 88.0);
+                let tw = frame.measure(FontKind::Ui, 11.0, &fit);
+                let pw = (tw + 12.0).min(100.0);
+                let pill = Rect::new(right_edge - pw, rect.y + 8.0, pw, 20.0);
+                frame.rect_clipped(pill, p.ink_wash(), R_PILL, clip);
+                frame.text(
+                    FontKind::Ui,
+                    11.0,
+                    pill.x + 6.0,
+                    pill.y + 14.0,
+                    &fit,
+                    p.text_muted,
+                    clip,
+                );
+                right_edge -= pw + 5.0;
+            }
+        });
+    }
+
+    let text_x = box_rect.right() + 2.0;
+    let text_max = (right_edge - text_x - 8.0).max(40.0);
+    let fg = if todo.done { p.text_dim } else { p.text };
+    let fit_text = truncate_to_width(frame, FontKind::Body, 14.0, &todo.text, text_max);
+    let baseline = rect.y + 22.0;
+    let text_end = frame.text(FontKind::Body, 14.0, text_x, baseline, &fit_text, fg, clip);
+    if todo.done {
+        frame.rect_clipped(
+            Rect::new(text_x, baseline - 5.0, (text_end - text_x).max(0.0), 1.0),
+            p.text_dim,
+            0.0,
+            clip,
+        );
+    }
+
+    // Optional date line beneath text when different from context_day.
+    let show_date = todo.day.filter(|&d| context_day != Some(d));
+    if let Some(d) = show_date {
+        let label = d.label_zh_tw(today);
+        let d_color = if todo.done {
+            p.text_muted
+        } else if todo.is_late(today) {
+            p.late_color()
+        } else if d == today {
+            accent.text
+        } else {
+            p.text_muted
+        };
+        frame.text(FontKind::Ui, 12.0, text_x, rect.y + 39.0, &label, d_color, clip);
+    }
+
+    let body_rect = Rect::new(text_x, rect.y, (rect.right() - text_x).max(0.0), rect.h);
+    row_hits.push((body_rect, todo.clone()));
+}

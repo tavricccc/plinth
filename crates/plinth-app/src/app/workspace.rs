@@ -42,6 +42,7 @@ pub(super) mod tree_drag;
 pub(super) mod tree_label;
 pub(crate) mod unused_images;
 pub(super) mod watch;
+pub(crate) mod writing;
 
 /// 侧栏文件区域的展示模式：层级目录树或按时间排序的平铺笔记列表。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

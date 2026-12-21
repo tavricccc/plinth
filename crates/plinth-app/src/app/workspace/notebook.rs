@@ -4,7 +4,8 @@ use super::*;
 use std::path::{Path, PathBuf};
 
 const ROW: f32 = 30.0;
-pub(crate) const FOOTER: f32 = 38.0;
+pub(crate) const FOOTER: f32 = 82.0;
+pub(crate) const AREA_ROW_H: f32 = 32.0;
 pub(crate) const EXPLORER_BAR_H: f32 = 26.0;
 const RECENT_LIMIT: usize = 2;
 /// 写作侧栏分组标题行的高度（逻辑像素）。
@@ -50,10 +51,14 @@ pub(crate) enum SidebarTarget {
     MoreFolders,
     PinnedItem(usize),
     Section(SidebarSection),
+    Area(super::writing::WritingArea),
+    QuickCapture,
 }
 
 #[derive(Default)]
 pub(crate) struct Navigation {
+    pub(crate) areas: [(Rect, super::writing::WritingArea); 3],
+    pub(crate) quick_capture: Rect,
     pub(crate) files_tab: Rect,
     pub(crate) search: Rect,
     pub(crate) outline: Rect,
@@ -193,6 +198,15 @@ impl App {
                 )
                 .intersect(side);
                 nav.footer = footer;
+                let capture_w = (footer.w - 24.0).max(0.0);
+                let capture_h = 36.0_f32.min(footer.h);
+                nav.quick_capture = Rect::new(
+                    footer.x + 12.0,
+                    footer.y + 6.0,
+                    capture_w,
+                    capture_h,
+                )
+                .intersect(side);
                 let settings_w = (footer.w - 12.0).max(0.0);
                 let settings_h = 28.0_f32.min(footer.h);
                 nav.settings = Rect::new(
@@ -208,7 +222,12 @@ impl App {
                 if self.panels.sidebar.view == SidebarView::Files {
                     let row_x = side.x + 8.0;
                     let row_w = (side.w - 16.0).max(0.0);
-                    let mut y = nav.search.bottom() + 10.0;
+                    let mut y = nav.search.bottom() + 8.0;
+                    for (i, area) in super::writing::WritingArea::ALL.iter().copied().enumerate() {
+                        nav.areas[i] = (Rect::new(row_x, y, row_w, AREA_ROW_H).intersect(side), area);
+                        y += AREA_ROW_H + 2.0;
+                    }
+                    y += 12.0;
                     if !pinned_items.is_empty() {
                         let head = Rect::new(row_x, y, row_w, SECTION_H).intersect(side);
                         nav.sections.push((head, SidebarSection::Pinned));
@@ -478,6 +497,9 @@ impl App {
     pub(in crate::app) fn notebook_sidebar_at(&self, x: f32, y: f32) -> Option<SidebarTarget> {
         let nav = &self.panels.sidebar.navigation;
         if self.sidebar_footer_present() {
+            if nav.quick_capture.contains(x, y) {
+                return Some(SidebarTarget::QuickCapture);
+            }
             if nav.settings.contains(x, y) {
                 return Some(SidebarTarget::Settings);
             }
@@ -489,6 +511,11 @@ impl App {
             }
             if nav.footer.contains(x, y) {
                 return Some(SidebarTarget::FooterBg);
+            }
+        }
+        for &(rect, area) in &nav.areas {
+            if rect.contains(x, y) {
+                return Some(SidebarTarget::Area(area));
             }
         }
         [
@@ -597,6 +624,12 @@ impl App {
             }
             SidebarTarget::Settings => {
                 let _ = self.run_action(crate::keymap::Action::Settings);
+            }
+            SidebarTarget::Area(area) => {
+                self.go_writing_area(area);
+            }
+            SidebarTarget::QuickCapture => {
+                self.open_capture(None);
             }
             SidebarTarget::FooterBg => {}
             SidebarTarget::FlatRow(index) => {

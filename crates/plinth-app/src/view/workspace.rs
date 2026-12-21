@@ -2,6 +2,9 @@
 
 use super::*;
 
+pub(super) mod area_bar;
+pub(super) mod calendar;
+pub(super) mod day;
 pub(super) mod doc_chrome;
 pub(super) mod flat_list;
 pub(super) mod library;
@@ -12,6 +15,7 @@ pub(super) mod panel;
 mod preview_table;
 pub(super) mod sidebar;
 pub(super) mod start;
+pub(super) mod tasks;
 pub(super) mod top_bar;
 
 pub(in crate::view) use super::controls::list::retracting_color;

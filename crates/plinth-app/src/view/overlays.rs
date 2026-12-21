@@ -15,6 +15,7 @@ use crate::icons::Direction;
 use crate::layout::{PickerParts, SearchButton};
 use crate::ui;
 
+pub(crate) mod capture;
 mod picker_rows;
 mod search_dialog;
 use picker_rows::*;

@@ -30,6 +30,12 @@ impl App {
         {
             return;
         }
+        if !self.settings.open
+            && self.overlays.form_dialog.is_none()
+            && self.writing_mouse_down(button, x, y)
+        {
+            return;
+        }
         if self
             .overlays
             .context_menu
