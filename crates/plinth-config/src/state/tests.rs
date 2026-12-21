@@ -45,10 +45,6 @@ fn sample() -> State {
         home_tab_order: vec!["favorites".into(), "recent".into(), "documents".into()],
         note_property_schema: BTreeMap::from([("/b".into(), Json::Object(BTreeMap::new()))]),
         capture_draft: "未送出的隨手記".into(),
-        folder_colors: BTreeMap::from([(
-            "/b".into(),
-            BTreeMap::from([("日記".into(), 2), ("工作".into(), 0)]),
-        )]),
         folder_icons: BTreeMap::from([(
             "/b".into(),
             BTreeMap::from([("工作".into(), "briefcase".into())]),

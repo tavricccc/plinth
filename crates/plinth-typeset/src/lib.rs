@@ -630,6 +630,14 @@ pub struct Cx<'a, 'f> {
     pub toggles: HashMap<u64, u32>,
 }
 
+/// Space kept above and below a link card inside its paragraph (logical pixels).
+pub const LINK_CARD_GAP: f32 = 4.0;
+
+/// Height of a note or web link card for body text of `base` pixels (iOS: `size × 3.1`).
+pub fn link_card_height(base: f32) -> f32 {
+    (base * 3.1).round()
+}
+
 /// 块里文字继承的样式：颜色和嵌套深度。
 #[derive(Clone, Copy)]
 pub struct Env {
@@ -929,7 +937,16 @@ impl Cx<'_, '_> {
                     flow
                 } else {
                     let para = self.paragraph_para(inline, env, false);
-                    self.flow(inline, x, y, width, para, &mut out.items)
+                    let mut flow = self.flow(inline, x, y, width, para, &mut out.items);
+                    if out.options.link_cards
+                        && env.depth == 0
+                        && plinth_markdown::web_link::LinkCard::of(inline).is_some()
+                    {
+                        flow.height = flow
+                            .height
+                            .max(link_card_height(base) + 2.0 * LINK_CARD_GAP);
+                    }
+                    flow
                 }
             }
             Block::Heading(level, inline) => self.heading(*level, inline, x, y, width, env, out),

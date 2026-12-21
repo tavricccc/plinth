@@ -498,6 +498,7 @@ fn refresh_near_shifts_tops_starts_blanks_and_widgets_on_block_growth() {
         task_strikethrough: true,
         mermaid_enabled: true,
         math_left_align: false,
+        link_cards: false,
         hide_front_matter: false,
         hide_syntax: false,
         base_embeds_rev: 0,

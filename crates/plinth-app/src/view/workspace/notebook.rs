@@ -302,9 +302,9 @@ pub(super) fn draw_quick_sections(app: &App, frame: &mut Frame<'_>) {
         );
         if area == WritingArea::Tasks && app.writing.index.due_today_count > 0 {
             let count = app.writing.index.due_today_count.to_string();
-            let cw = frame.measure(FontKind::Mono, 12.0, &count);
+            let cw = frame.measure(FontKind::Ui, 12.0, &count);
             frame.text(
-                FontKind::Mono,
+                FontKind::Ui,
                 12.0,
                 row.right() - 10.0 - cw,
                 base,

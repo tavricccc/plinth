@@ -189,6 +189,14 @@
             <RegistryValue Root="HKLM" Key="Software\Classes\plinth\DefaultIcon" Value="[#PlinthExe],0" Type="string"/>
             <RegistryValue Root="HKLM" Key="Software\Classes\plinth\shell\open\command" Value="&quot;[#PlinthExe]&quot; &quot;%1&quot;" Type="string"/>
           </Component>
+          <!-- Swei Inter, the default font of notes; plinth looks for it in fonts\ beside plinth.exe. -->
+          <Directory Id="FONTSFOLDER" Name="fonts">
+            <Component Id="NoteFont" Guid="*" Win64="yes">
+              <File Id="SweiInterRegular" Source="$(var.Source)\fonts\SweiInter-Regular.ttf" KeyPath="yes"/>
+              <File Id="SweiInterBold" Source="$(var.Source)\fonts\SweiInter-Bold.ttf"/>
+              <File Id="SweiInterLicense" Source="$(var.Source)\fonts\OFL.txt"/>
+            </Component>
+          </Directory>
           <Directory Id="BINFOLDER" Name="bin">
             <Component Id="CommandLine" Guid="*" Win64="yes">
               <File Id="PlinthLauncher" Source="$(var.Source)\bin\plinth" KeyPath="yes"/>
@@ -215,7 +223,7 @@
     <Feature Id="Main" Title="plinth" Level="1">
       <ComponentRef Id="Application"/><ComponentRef Id="InstallationKind"/>
       <ComponentRef Id="FileAssociations"/><ComponentRef Id="ContextMenu"/><ComponentRef Id="UrlScheme"/>
-      <ComponentRef Id="CommandLine"/><ComponentRef Id="CommandLineCmd"/>
+      <ComponentRef Id="CommandLine"/><ComponentRef Id="CommandLineCmd"/><ComponentRef Id="NoteFont"/>
       <ComponentRef Id="License"/><ComponentRef Id="Notice"/><ComponentRef Id="StartMenu"/>
       <ComponentRef Id="Icon_markdown"/><ComponentRef Id="Icon_json"/><ComponentRef Id="Icon_config"/><ComponentRef Id="Icon_markup"/><ComponentRef Id="Icon_style"/><ComponentRef Id="Icon_script"/><ComponentRef Id="Icon_table"/><ComponentRef Id="Icon_text"/><ComponentRef Id="Icon_javascript"/><ComponentRef Id="Icon_typescript"/><ComponentRef Id="Icon_python"/><ComponentRef Id="Icon_rust"/><ComponentRef Id="Icon_go"/><ComponentRef Id="Icon_c"/><ComponentRef Id="Icon_code"/><ComponentRef Id="Icon_file"/>
     </Feature>

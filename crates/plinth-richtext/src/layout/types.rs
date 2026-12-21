@@ -145,6 +145,8 @@ pub struct Key {
     pub mermaid_enabled: bool,
     /// 块级公式是否左对齐。
     pub math_left_align: bool,
+    /// Whether lone note and web links get the height of a link card.
+    pub link_cards: bool,
     /// 是否隐藏文档开头的 YAML 属性头块（`i == 0` 且 `parsed.properties.is_some()`）。
     pub hide_front_matter: bool,
     /// 纯净写作模式下隐藏所有 Markdown 原始语法符号。
@@ -162,6 +164,7 @@ impl Key {
             task_strikethrough: self.task_strikethrough,
             mermaid_enabled: self.mermaid_enabled,
             math_left_align: self.math_left_align,
+            link_cards: self.link_cards,
         }
     }
 }
@@ -311,6 +314,7 @@ pub(super) fn prepare_memo(memo: &mut Memo, key: Key) {
         key.task_strikethrough.hash(h);
         key.mermaid_enabled.hash(h);
         key.math_left_align.hash(h);
+        key.link_cards.hash(h);
         key.hide_syntax.hash(h);
         key.base_embeds_rev.hash(h);
     }));

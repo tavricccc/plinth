@@ -28,6 +28,9 @@ Copy-Item "$PSScriptRoot/path.ps1" $stage -Force
 # Document icons for the file types, one per group of types (see installer.nsi).
 New-Item -ItemType Directory -Force "$stage/icons" | Out-Null
 Copy-Item "$PSScriptRoot/icons/*.ico" "$stage/icons" -Force
+# Swei Inter, the default font of notes, shared with the iOS app; plinth reads it from fonts/.
+New-Item -ItemType Directory -Force "$stage/fonts" | Out-Null
+Copy-Item "$root/ios/Plinth/Resources/SweiInter-Regular.ttf", "$root/ios/Plinth/Resources/SweiInter-Bold.ttf", "$root/ios/Plinth/Resources/OFL.txt" "$stage/fonts" -Force
 if ($Phase -eq 'portable') {
     $portable = "$bundle/portable"
     New-Item -ItemType Directory -Force $portable | Out-Null
@@ -36,7 +39,7 @@ if ($Phase -eq 'portable') {
     New-Item -ItemType Directory -Force "$stage/data" | Out-Null
     Copy-Item "$PSScriptRoot/portable-data-readme.txt" "$stage/data/README.txt" -Force
     # Enumerate the files: installer markers never enter a portable archive.
-    Compress-Archive -Path "$stage/plinth.exe", "$stage/bin", "$stage/data", "$stage/LICENSE", "$stage/NOTICE", "$stage/plinth.ico" -DestinationPath "$portable/$stem-portable.zip" -Force
+    Compress-Archive -Path "$stage/plinth.exe", "$stage/bin", "$stage/fonts", "$stage/data", "$stage/LICENSE", "$stage/NOTICE", "$stage/plinth.ico" -DestinationPath "$portable/$stem-portable.zip" -Force
     return
 }
 

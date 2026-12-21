@@ -187,6 +187,7 @@ pub(super) fn resolve_layout(
         task_strikethrough: app.markdown_task_strikethrough_on(),
         mermaid_enabled: app.markdown_mermaid_enabled_on(),
         math_left_align: app.markdown_math_align() == plinth_config::MathAlign::Left,
+        link_cards: app.writing_workspace(),
         hide_front_matter,
         hide_syntax: app.markdown_hide_syntax(),
         base_embeds_rev,

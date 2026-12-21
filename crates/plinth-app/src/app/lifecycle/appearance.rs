@@ -102,6 +102,15 @@ impl App {
             specs
         } else if self.config.ui_font.is_some() {
             configured_fonts(&self.config.ui_font)
+        } else if plinth_theme::is_sheet_theme_id(&theme.meta.id) {
+            // The writing workspace sets its names, dates and buttons in the note font, as iOS
+            // does; the theme's interface fonts stay behind it for what that font lacks.
+            let mut specs = crate::app::settings::note_font::resolve_note_font_specs(
+                self.config.markdown_note_font.as_deref(),
+            );
+            specs.extend(themed(&fonts.ui, false));
+            specs.extend(themed(&fonts.ui_cjk, false));
+            specs
         } else {
             let mut specs = themed(&fonts.ui, false);
             specs.extend(themed(&fonts.ui_cjk, false));

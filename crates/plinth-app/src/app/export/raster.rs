@@ -236,6 +236,7 @@ fn layout_offscreen(snapshot: &ExportSnapshot, width: f32) -> Result<OffscreenDo
         task_strikethrough: snapshot.task_strikethrough,
         mermaid_enabled: snapshot.mermaid_enabled,
         math_left_align: snapshot.math_left_align,
+        link_cards: false,
         hide_front_matter: snapshot.hide_front_matter,
         hide_syntax: false,
         base_embeds_rev: u64::from(snapshot.base_resolver.is_some()),

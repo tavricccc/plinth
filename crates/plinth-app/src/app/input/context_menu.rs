@@ -493,8 +493,6 @@ pub enum MenuCommand {
     BaseFilterPickProp(usize),
     /// `.base` 数据库筛选器选择比较操作符。
     BaseFilterPickOp(plinth_preview::base::FilterOp),
-    /// Folder color selection in writing mode (`None` = neutral gray, `Some(hue_id)`).
-    FolderColor(Option<u8>),
     /// Folder icon selection in writing mode (index into `FolderIcon::ALL`).
     FolderIconChoice(u8),
     /// Quick thought context menu actions.
@@ -847,7 +845,7 @@ impl MenuCommand {
             MenuCommand::BaseFilterPickProp(_) => "",
             MenuCommand::ZoomPercent(_) => "",
             MenuCommand::BaseFilterPickOp(op) => crate::app::preview::base::filter_op_label(op),
-            MenuCommand::FolderColor(_) | MenuCommand::FolderIconChoice(_) => "",
+            MenuCommand::FolderIconChoice(_) => "",
             MenuCommand::WritingThoughtEdit => "編輯",
             MenuCommand::WritingThoughtToDiary => "放進這天的日記",
             MenuCommand::WritingThoughtToTask => "變成待辦",

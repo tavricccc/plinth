@@ -139,19 +139,11 @@ fn new_demo_app(root: &Path, dark: bool) -> App {
 
     app.open_path(root);
     app.state
-        .set_folder_color(root, "日記", Some(Hue::Orange.id()));
-    app.state
         .set_folder_icon(root, "日記", Some(FolderIcon::Diary.id()));
-    app.state
-        .set_folder_color(root, "工作", Some(Hue::Blue.id()));
     app.state
         .set_folder_icon(root, "工作", Some(FolderIcon::Work.id()));
     app.state
-        .set_folder_color(root, "閱讀筆記", Some(Hue::Green.id()));
-    app.state
         .set_folder_icon(root, "閱讀筆記", Some(FolderIcon::Book.id()));
-    app.state
-        .set_folder_color(root, "生活靈感", Some(Hue::Purple.id()));
     app.state
         .set_folder_icon(root, "生活靈感", Some(FolderIcon::Idea.id()));
     app.refresh_writing_index();

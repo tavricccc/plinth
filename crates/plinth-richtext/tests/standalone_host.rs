@@ -71,6 +71,7 @@ impl Harness {
             task_strikethrough: true,
             mermaid_enabled: true,
             math_left_align: false,
+            link_cards: false,
             hide_front_matter: false,
             hide_syntax: false,
             base_embeds_rev: 0,

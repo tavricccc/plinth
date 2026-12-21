@@ -287,7 +287,7 @@ pub(crate) fn draw_time_label(
     time: &str,
     clip: Rect,
 ) {
-    frame.text(FontKind::Mono, 11.0, pos.0, pos.1, time, p.text_muted, clip);
+    frame.text(FontKind::Ui, 11.0, pos.0, pos.1, time, p.text_muted, clip);
 }
 
 /// Draw a 1-physical-pixel horizontal divider line.

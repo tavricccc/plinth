@@ -15,6 +15,9 @@ pub struct BlockLayoutOptions {
     pub mermaid_enabled: bool,
     /// 块级数学公式是否左对齐；为 `false` 时居中对齐。
     pub math_left_align: bool,
+    /// Whether a top-level paragraph that is one single note or web link gets the height of a
+    /// link card (the writing view draws the card over it).
+    pub link_cards: bool,
 }
 
 impl Default for BlockLayoutOptions {
@@ -25,6 +28,7 @@ impl Default for BlockLayoutOptions {
             task_strikethrough: true,
             mermaid_enabled: true,
             math_left_align: false,
+            link_cards: false,
         }
     }
 }
