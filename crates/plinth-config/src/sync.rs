@@ -10,6 +10,7 @@ pub mod engine;
 pub mod profiles;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod starter;
+pub mod trash;
 
 #[cfg(test)]
 mod tests;

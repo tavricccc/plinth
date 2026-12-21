@@ -353,11 +353,21 @@ pub fn sync_with_baseline(
     };
     // 远端一个文件都没有（新建的存储桶、重建的服务器）时不能当作「远端删光了」，否则会清空本地：
     // 丢开基线，把本地文件当作新增重新上传。
-    let baseline = if remote_manifest.files.is_empty() {
-        WorkspaceManifest::default()
-    } else {
-        load_baseline(baseline_path)
-    };
+    let mut baseline = load_baseline(baseline_path);
+    if remote_manifest.files.is_empty() {
+        // A last item purged from Recently Deleted must not be resurrected by another device.
+        baseline
+            .files
+            .retain(|name, _| name.starts_with(super::trash::PREFIX));
+    }
+    let trashed: HashMap<_, _> = remote_manifest
+        .files
+        .iter()
+        .filter_map(|(name, entry)| {
+            let (_, original) = name.strip_prefix(super::trash::PREFIX)?.split_once('/')?;
+            Some(((original, entry.blob_hash.as_str()), name))
+        })
+        .collect();
 
     let mut all_paths: BTreeSet<String> = BTreeSet::new();
     all_paths.extend(scanned.files.keys().cloned());
@@ -400,9 +410,13 @@ pub fn sync_with_baseline(
 
         // A pristine example has no user edits. A real note at the same path wins,
         // but the on-disk content must still match our scan before replacing it.
+        let original = rel
+            .strip_prefix(super::trash::PREFIX)
+            .and_then(|path| path.split_once('/'))
+            .map_or(rel.as_str(), |(_, original)| original);
         let example = base_entry.is_none()
             && local_hash.is_some()
-            && local_hash == starter.files.get(&rel).map(|e| e.blob_hash.as_str());
+            && local_hash == starter.files.get(original).map(|e| e.blob_hash.as_str());
         if example && remote_entry.is_none() {
             continue;
         }
@@ -428,8 +442,15 @@ pub fn sync_with_baseline(
                 summary.downloaded += 1;
             } else if let Some(local) = local_item {
                 ensure_local_unchanged(root, key, &rel, local_item)?;
-                discard(&local.abs_path)
-                    .map_err(|e| format!("Failed removing {}: {e}", local.abs_path.display()))?;
+                let archived = trashed
+                    .get(&(rel.as_str(), local.entry.blob_hash.as_str()))
+                    .is_some_and(|path| plinth_backend::fs::is_file(join_rel(root, path)));
+                if rel.starts_with(super::trash::PREFIX) || archived {
+                    plinth_backend::fs::remove_file(&local.abs_path)
+                } else {
+                    discard(&local.abs_path)
+                }
+                .map_err(|e| format!("Failed removing {}: {e}", local.abs_path.display()))?;
                 summary.deleted_local += 1;
             }
         } else {

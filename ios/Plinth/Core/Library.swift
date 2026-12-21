@@ -675,6 +675,13 @@ final class Library {
         for path in paths { move(path, to: target) }
     }
 
+    func purge(_ item: Trash.Item) {
+        attempt("無法刪除") {
+            try Vault.locked { try Trash.remove(item) }
+            changed()
+        }
+    }
+
     func restore(_ item: Trash.Item) {
         attempt("無法復原") {
             _ = try Vault.locked { try Trash.restore(item) }

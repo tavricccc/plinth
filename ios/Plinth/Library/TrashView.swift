@@ -60,9 +60,11 @@ struct TrashView: View {
                 presenting: removing
             ) { item in
                 Button("永久刪除", role: .destructive) {
-                    do { try Trash.remove(item) } catch { library.notice = .init(text: "無法刪除") }
+                    library.purge(item)
                     withAnimation(.glide) { items = Trash.items() }
                 }
+            } message: { _ in
+                Text("永久刪除後無法復原。雲端筆記的變更會同步到其他裝置。")
             }
         }
         .tint(theme.ink)

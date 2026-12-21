@@ -524,3 +524,60 @@ fn starter_notes_stay_local_until_edited_and_yield_to_real_notes() {
     );
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn synced_trash_restores_without_clobbering_and_propagates_last_purge() {
+    use super::trash;
+    let dir = temp_dir("shared-trash");
+    let remote = MemoryStore::default();
+    let a = dir.join("a");
+    let b = dir.join("b");
+    for vault in [&a, &b] {
+        std::fs::create_dir(vault).unwrap();
+    }
+    let sync = |root: &PathBuf| {
+        sync_workspace(root, &root.with_extension("state"), &remote, &options(None)).unwrap()
+    };
+    let name = "Note.md";
+    std::fs::write(a.join(name), "original").unwrap();
+    sync(&a);
+    sync(&b);
+    trash::add(&a, &a.join(name)).unwrap();
+    sync(&a);
+    sync(&b);
+    assert!(!b.join(name).exists());
+    let item = trash::items(&b).unwrap().pop().unwrap();
+    std::fs::write(b.join(name), "new").unwrap();
+    item.finish(&b, false).unwrap();
+    sync(&b);
+    sync(&a);
+    assert_eq!(std::fs::read_to_string(a.join(name)).unwrap(), "new");
+    assert_eq!(
+        std::fs::read_to_string(a.join("Note 2.md")).unwrap(),
+        "original"
+    );
+    assert!(trash::items(&a).unwrap().is_empty());
+    for path in [name, "Note 2.md"] {
+        trash::add(&a, &a.join(path)).unwrap();
+    }
+    sync(&a);
+    sync(&b);
+    for item in trash::items(&b).unwrap() {
+        item.finish(&b, true).unwrap();
+    }
+    sync(&b);
+    sync(&a);
+    assert!(trash::items(&a).unwrap().is_empty());
+    assert!(trash::items(&b).unwrap().is_empty());
+    std::fs::create_dir(a.join("Folder")).unwrap();
+    std::fs::write(a.join("Folder/n.md"), "text").unwrap();
+    trash::add(&a, &a.join("Folder")).unwrap();
+    sync(&a);
+    sync(&b);
+    trash::items(&b).unwrap()[0].finish(&b, false).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(b.join("Folder/n.md")).unwrap(),
+        "text"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
