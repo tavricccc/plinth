@@ -157,7 +157,7 @@ impl App {
             .scroll
             .min(grid.max_scroll(self.library.cards.len()));
         let is_folder = card.is_folder();
-        let origin = grid.card(index, scroll, is_folder);
+        let origin = grid.card(index, scroll);
         let origin_content = Rect::new(origin.x, origin.y + scroll, origin.w, origin.h);
         let grab = (
             ((at.0 - origin.x) / origin.w.max(1.0)).clamp(0.0, 1.0),
@@ -169,7 +169,7 @@ impl App {
             .iter()
             .enumerate()
             .map(|(i, c)| {
-                let r = grid.card(i, scroll, c.is_folder());
+                let r = grid.card(i, scroll);
                 SlotItem {
                     path: c.path.clone(),
                     rect: Rect::new(r.x, r.y + scroll, r.w, r.h),

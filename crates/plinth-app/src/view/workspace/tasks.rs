@@ -2,13 +2,14 @@
 //! (`docs/windows-redesign-plan.md` §4.4.3).
 
 use plinth_markdown::todos::sort_by_day;
-use plinth_render::{FontKind, Frame, Rect};
+use plinth_render::{Frame, Rect};
 
 use crate::app::workspace::writing::{TasksHits, local_today};
 use crate::app::{App, Focus};
 use crate::icons::{self, UiIcon};
 use crate::theme::{PAPER_MAX_WIDTH, R_TILE};
 use crate::view::workspace::calendar::draw_compact_todo_row;
+use crate::view::writing::bold_text;
 use crate::view::writing::tiles::{draw_chip, draw_empty_message, measure_chip};
 
 /// Draw the full Tasks page inside `app.layout.editor`.
@@ -34,15 +35,7 @@ pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
 
     // Header (height 56): "待辦" title + Search + optional "打開待辦筆記" button.
     let header_h = 56.0;
-    frame.text(
-        FontKind::Body,
-        20.0,
-        inner_x,
-        area.y + 34.0,
-        "待辦",
-        p.text,
-        area,
-    );
+    bold_text(frame, 20.0, inner_x, area.y + 34.0, "待辦", p.text, area);
     let mut rx = inner_x + inner_w - 28.0;
     if app.writing.index.has_inbox {
         let more_btn = Rect::new(rx, area.y + 14.0, 28.0, 28.0);

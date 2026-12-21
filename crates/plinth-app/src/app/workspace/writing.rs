@@ -462,7 +462,43 @@ pub(crate) fn active_diary_day(app: &App) -> Option<DateKey> {
     day_place(&rel).map(|(d, _)| d)
 }
 
+/// The date of a diary note `日記/YYYY-MM-DD.md`, judged by its folder and file name.
+pub(crate) fn diary_day_of(path: &Path) -> Option<DateKey> {
+    let folder = path.parent()?.file_name()?.to_str()?;
+    if folder != DayPart::Diary.folder() {
+        return None;
+    }
+    DateKey::parse(path.file_stem()?.to_str()?)
+}
+
 impl App {
+    /// Title of document `index` for its tab and breadcrumb: area pages take the area's name and
+    /// diary notes read as dates (`12月16日`) instead of their file stamps.
+    pub(crate) fn tab_title(&self, index: usize) -> std::borrow::Cow<'_, str> {
+        use std::borrow::Cow;
+        let Some(doc) = self.editor.documents.get(index) else {
+            return Cow::Borrowed("");
+        };
+        if self.editor.active == Some(index) {
+            if self.calendar_shown() {
+                return Cow::Borrowed("日曆");
+            }
+            if self.tasks_shown() {
+                return Cow::Borrowed("待辦");
+            }
+        }
+        if doc.reading == Some(plinth_editor::Reading::Library) {
+            return Cow::Borrowed(plinth_i18n::t!("workspace-library-home"));
+        }
+        if let Some(day) = doc.path.as_deref().and_then(diary_day_of) {
+            return Cow::Owned(day.name_zh_tw(local_today()));
+        }
+        match doc.name() {
+            Cow::Borrowed(name) => Cow::Borrowed(self.note_display_name(name)),
+            Cow::Owned(name) => Cow::Owned(self.note_display_name(&name).to_owned()),
+        }
+    }
+
     /// Whether the Calendar area page is currently visible in the main pane.
     pub(crate) fn calendar_shown(&self) -> bool {
         self.writing_workspace()

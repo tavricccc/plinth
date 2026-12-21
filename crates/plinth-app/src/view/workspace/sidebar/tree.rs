@@ -601,6 +601,9 @@ fn draw_tree_entry(
         };
         if notebook && entry.kind == EntryKind::File {
             let (stem, ext_badge) = split_notebook_file_badge(app.hide_markdown_ext(), &entry.name);
+            let diary_name = crate::app::workspace::writing::diary_day_of(&entry.path)
+                .map(|day| day.name_zh_tw(crate::app::workspace::writing::local_today()));
+            let stem = diary_name.as_deref().unwrap_or(stem);
             let badge_font = 9.0_f32;
             let badge_pad_x = 4.0_f32;
             let badge_metrics = ext_badge.as_ref().map(|ext| {

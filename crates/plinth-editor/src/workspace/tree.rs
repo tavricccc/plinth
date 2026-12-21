@@ -152,6 +152,8 @@ pub struct Workspace {
     compact: bool,
     /// Hide dot-prefixed entries in the notebook tree without changing the filesystem.
     hide_dot_entries: bool,
+    /// File names hidden directly under the root (files with their own place in the UI).
+    hidden_root_files: Vec<String>,
     supported_only: bool,
     excludes: Excludes,
     reverse_name_order: bool,
@@ -255,6 +257,13 @@ fn in_repository(dir: &Path) -> bool {
     })
 }
 
+/// Whether `entry` is a file directly under `root` whose name is in `names`.
+fn hidden_at_root(names: &[String], root: &Path, entry: &DirEntry) -> bool {
+    entry.kind == EntryKind::File
+        && names.contains(&entry.name)
+        && entry.path.parent() == Some(root)
+}
+
 /// 判断类型为 `kind` 的目录项 `path` 是否作为文件收录：普通文件，或指向普通文件的符号链接。
 ///
 /// 只有符号链接才多做一次 stat。指向目录的符号链接不收录、不进入，避免链接成环时无限遍历，
@@ -289,6 +298,7 @@ impl Workspace {
             segment: None,
             compact: true,
             hide_dot_entries: false,
+            hidden_root_files: Vec::new(),
             supported_only: false,
             excludes: Excludes::default(),
             reverse_name_order: false,
@@ -310,6 +320,20 @@ impl Workspace {
     pub fn set_hide_dot_entries(&mut self, hide: bool) {
         if self.hide_dot_entries != hide {
             self.hide_dot_entries = hide;
+            self.rebuild();
+        }
+    }
+
+    /// Hide these file names when they sit directly under the root, such as a notebook's task
+    /// inbox that has its own page.
+    pub fn set_hidden_root_files(&mut self, names: &[&str]) {
+        if self
+            .hidden_root_files
+            .iter()
+            .map(String::as_str)
+            .ne(names.iter().copied())
+        {
+            self.hidden_root_files = names.iter().map(|&name| name.to_owned()).collect();
             self.rebuild();
         }
     }
@@ -1022,14 +1046,15 @@ impl Workspace {
     }
 
     fn entry_visible(&self, entry: &DirEntry) -> bool {
-        super::visibility::visible_entry(
-            entry,
-            self.hide_dot_entries,
-            self.supported_only,
-            &self.excludes,
-            &self.root,
-            &self.extra,
-        )
+        !hidden_at_root(&self.hidden_root_files, &self.root, entry)
+            && super::visibility::visible_entry(
+                entry,
+                self.hide_dot_entries,
+                self.supported_only,
+                &self.excludes,
+                &self.root,
+                &self.extra,
+            )
     }
 
     /// 按展开状态重新拍平可见行。
@@ -1064,14 +1089,15 @@ impl Workspace {
                 manual: self.manual_sort.then_some(&self.manual_orders),
                 pinned: &self.pinned,
                 visible: &|entry| {
-                    super::visibility::visible_entry(
-                        entry,
-                        self.hide_dot_entries,
-                        self.supported_only,
-                        &self.excludes,
-                        &self.root,
-                        &self.extra,
-                    )
+                    !hidden_at_root(&self.hidden_root_files, &self.root, entry)
+                        && super::visibility::visible_entry(
+                            entry,
+                            self.hide_dot_entries,
+                            self.supported_only,
+                            &self.excludes,
+                            &self.root,
+                            &self.extra,
+                        )
                 },
             },
             top_dir,

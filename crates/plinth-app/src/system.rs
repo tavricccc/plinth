@@ -530,8 +530,45 @@ pub fn local_time() -> (i32, i32, i32, i32, i32, i32) {
     local_time_from_secs(secs)
 }
 
-/// 将 Unix 秒时间戳换算为日期时间：年、月、日、时、分、秒（`wasm32` / Windows 使用 UTC）。
-#[cfg(not(unix))]
+/// 将 Unix 秒时间戳换算为本地时间：年、月、日、时、分、秒。
+#[cfg(windows)]
+#[allow(unsafe_code)] // FileTimeToSystemTime / SystemTimeToTzSpecificLocalTime
+pub fn local_time_from_secs(secs: i64) -> (i32, i32, i32, i32, i32, i32) {
+    use windows_sys::Win32::Foundation::{FILETIME, SYSTEMTIME};
+    use windows_sys::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime};
+    // FILETIME counts 100 ns ticks since 1601-01-01 UTC.
+    let Some(ticks) = secs
+        .checked_add(11_644_473_600)
+        .and_then(|s| s.checked_mul(10_000_000))
+        .and_then(|t| u64::try_from(t).ok())
+    else {
+        return civil_from_unix_secs(secs);
+    };
+    let file = FILETIME {
+        dwLowDateTime: ticks as u32,
+        dwHighDateTime: (ticks >> 32) as u32,
+    };
+    let mut utc = std::mem::MaybeUninit::<SYSTEMTIME>::zeroed();
+    let mut local = std::mem::MaybeUninit::<SYSTEMTIME>::zeroed();
+    // SAFETY: both calls only read the input and write the output struct; they return 0 on
+    // failure, in which case the outputs are not read.
+    let ok = unsafe {
+        FileTimeToSystemTime(&file, utc.as_mut_ptr()) != 0
+            && SystemTimeToTzSpecificLocalTime(std::ptr::null(), utc.as_ptr(), local.as_mut_ptr())
+                != 0
+    };
+    if !ok {
+        return civil_from_unix_secs(secs);
+    }
+    // SAFETY: initialized by the successful calls above.
+    let t = unsafe { local.assume_init() };
+    let field = i32::from;
+    let (y, mo, d) = (field(t.wYear), field(t.wMonth), field(t.wDay));
+    (y, mo, d, field(t.wHour), field(t.wMinute), field(t.wSecond))
+}
+
+/// 将 Unix 秒时间戳换算为日期时间：年、月、日、时、分、秒（`wasm32` 使用 UTC）。
+#[cfg(target_arch = "wasm32")]
 pub fn local_time_from_secs(secs: i64) -> (i32, i32, i32, i32, i32, i32) {
     civil_from_unix_secs(secs)
 }

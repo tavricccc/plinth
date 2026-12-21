@@ -11,6 +11,7 @@ use crate::app::App;
 use crate::app::workspace::writing::{CalendarHits, local_today, to_simple_date};
 use crate::icons::{self, UiIcon};
 use crate::theme::{PAPER_MAX_WIDTH, R_CARD, R_DAYCARD, R_PILL};
+use crate::view::writing::bold_text;
 use crate::view::writing::day_picker::draw_day_picker;
 use crate::view::writing::paper::{draw_paper, draw_paper_with_blur};
 use crate::view::writing::tiles::{
@@ -187,7 +188,7 @@ pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
         let today_header_h = 46.0;
         if y + today_header_h >= body.y && y <= body.bottom() {
             let name = today.name_zh_tw(today);
-            frame.text(FontKind::Body, 18.0, inner_x, y + 18.0, &name, p.text, body);
+            bold_text(frame, 18.0, inner_x, y + 18.0, &name, p.text, body);
             let today_word = "今天";
             let tw = frame.measure(FontKind::Ui, 14.0, today_word);
             frame.text(
@@ -345,16 +346,8 @@ pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
             let dy = upcoming_start_y + offset as f32 * stride;
             let title_row = Rect::new(inner_x, dy, inner_w - 36.0, 26.0);
             let date_name = day.name_zh_tw(today);
-            let name_w = frame.measure(FontKind::Body, 14.0, &date_name);
-            frame.text(
-                FontKind::Body,
-                14.0,
-                inner_x,
-                dy + 18.0,
-                &date_name,
-                p.text,
-                body,
-            );
+            let name_w =
+                bold_text(frame, 14.0, inner_x, dy + 18.0, &date_name, p.text, body) - inner_x;
             let sub = if offset == 0 {
                 format!("  明天 · {}", day.weekday_zh_tw())
             } else {
@@ -457,15 +450,7 @@ fn draw_past_group(
     hits: &mut CalendarHits,
 ) {
     let p = &app.palette;
-    frame.text(
-        FontKind::Ui,
-        14.0,
-        inner_x,
-        top_y + 18.0,
-        title,
-        p.text,
-        clip,
-    );
+    bold_text(frame, 14.0, inner_x, top_y + 18.0, title, p.text, clip);
     draw_divider(frame, p, inner_x, top_y + 28.0, inner_w, clip);
 
     let grid_y = top_y + 42.0;

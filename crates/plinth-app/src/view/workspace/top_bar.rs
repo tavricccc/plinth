@@ -324,18 +324,17 @@ fn tab_labels(app: &App, frame: &mut Frame<'_>) -> Vec<TabLabel> {
     let docs = app.editor.tabs();
     // 只有同名的标签需要标注上级目录：先数出各名字的标签数，名字唯一的标签不再与其余全部标签
     // 逐一比较（每帧都要计算，标签多时是标签数的平方）。
-    let names: Vec<_> = docs.iter().map(|d| d.name()).collect();
+    let names: Vec<_> = (0..docs.len()).map(|index| app.tab_title(index)).collect();
     let mut counts: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
     for name in &names {
-        let display = app.note_display_name(name.as_ref());
-        *counts.entry(display).or_default() += 1;
+        *counts.entry(name.as_ref()).or_default() += 1;
     }
 
     let compact = app.writing_workspace();
     docs.iter()
         .enumerate()
         .map(|(index, doc)| {
-            let name: &str = app.note_display_name(&names[index]);
+            let name: &str = names[index].as_ref();
             let folder = (counts[name] > 1)
                 .then(|| tab_folder(docs, index))
                 .flatten();
@@ -1349,13 +1348,12 @@ fn draw_breadcrumb_bar(app: &mut App, frame: &mut Frame<'_>) {
 }
 
 pub(in crate::view) fn writing_breadcrumb_items(app: &App) -> Vec<NavCrumb> {
-    let Some(doc) = app.editor.active() else {
+    let (Some(doc), Some(index)) = (app.editor.active(), app.editor.active) else {
         return Vec::new();
     };
     let label = match doc.reading {
-        Some(plinth_editor::Reading::Library) => t!("workspace-library-home").to_owned(),
         Some(plinth_editor::Reading::NewTab) => doc.name().into_owned(),
-        _ => app.note_display_name(&doc.name()).to_owned(),
+        _ => app.tab_title(index).into_owned(),
     };
     vec![NavCrumb {
         label,

@@ -130,12 +130,19 @@ impl App {
 
     pub(crate) fn place_notebook_sidebar(&mut self) {
         let notebook = self.notebook_sidebar();
+        // The task inbox has its own 待辦 page, as on the Home grid (§4.3).
+        let hidden_root_files: &[&str] = if self.writing_workspace() {
+            &[plinth_markdown::todos::TODO_INBOX]
+        } else {
+            &[]
+        };
         let (supported_only, excludes) = {
             let (s, e) = self.effective_file_filters();
             (s, e.to_vec())
         };
         if let Some(ws) = &mut self.editor.workspace {
             ws.set_hide_dot_entries(notebook && !self.panels.sidebar.show_hidden_files);
+            ws.set_hidden_root_files(hidden_root_files);
             ws.set_reverse_name_order(notebook && self.panels.sidebar.reverse_name_order);
             ws.set_sort_by_modified(self.panels.sidebar.sort_by_modified);
             ws.set_sort_by_created(self.panels.sidebar.sort_by_created);

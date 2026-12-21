@@ -49,23 +49,28 @@ pub(crate) enum LibraryTarget {
     FolderMenu(usize),
 }
 
+/// Gap between a card and the name strip beneath it (`docs/windows-redesign-plan.md` §4.4.1).
+pub(crate) const CARD_LABEL_GAP: f32 = 9.0;
+/// Height of the two-line name strip beneath each card.
+pub(crate) const CARD_LABEL_H: f32 = 46.0;
+
 /// 响应式网格的几何；绘图和滚动共用同一组尺寸。
 pub(crate) struct Grid {
     pub(crate) body: Rect,
     pub(crate) cols: usize,
     width: f32,
-    paper: f32,
     height: f32,
     gap: f32,
+    row_gap: f32,
 }
 
 impl Grid {
-    pub(crate) fn new(area: Rect, cards: &[Card]) -> Self {
-        Self::for_cards(area, cards.iter().any(Card::is_folder))
+    pub(crate) fn new(area: Rect, _cards: &[Card]) -> Self {
+        Self::for_area(area)
     }
 
-    pub(crate) fn for_cards(area: Rect, has_folders: bool) -> Self {
-        // Quiet MD home.rs: 24px page margins, a 5:6 paper, and extra room around folders.
+    /// Columns between 160 and 220 wide, 16 apart; cards are 1.12:1 with the name strip below.
+    pub(crate) fn for_area(area: Rect) -> Self {
         let inset = (area.w * 0.25).min(24.0);
         let body = Rect::new(
             area.x + inset,
@@ -73,47 +78,61 @@ impl Grid {
             (area.w - 2.0 * inset).max(0.0),
             (area.h - GRID_TOP).max(0.0),
         );
-        let gap = if has_folders { 24.0 } else { 16.0 };
-        let capacity = |width: f32| ((body.w + gap) / (width + gap)).floor() as usize;
-        let cols = if capacity(200.0) >= 4 {
-            capacity(240.0).max(4)
-        } else {
-            capacity(160.0).clamp(1, 3)
-        };
-        let width = ((body.w - gap * (cols - 1) as f32) / cols as f32).floor();
-        let paper = (width * 1.2).max(1.0);
-        let height = if has_folders { paper / 0.94 } else { paper };
+        let gap = 16.0;
+        let width_for = |cols: usize| (body.w - gap * (cols - 1) as f32) / cols as f32;
+        let mut cols = ((body.w + gap) / (220.0 + gap)).ceil().max(1.0) as usize;
+        while cols > 1 && width_for(cols) < 160.0 {
+            cols -= 1;
+        }
+        let width = width_for(cols).floor().max(1.0);
         Self {
             body,
             cols,
             width,
-            paper,
-            height,
+            height: (width / 1.12).round().max(1.0),
             gap,
+            row_gap: 20.0,
         }
     }
 
-    pub(crate) fn card(&self, index: usize, scroll: f32, folder: bool) -> Rect {
-        let height = if folder { self.height } else { self.paper };
+    fn stride(&self) -> f32 {
+        self.height + CARD_LABEL_GAP + CARD_LABEL_H + self.row_gap
+    }
+
+    /// The card itself (its name strip sits below, see [`Grid::label`]).
+    pub(crate) fn card(&self, index: usize, scroll: f32) -> Rect {
         Rect::new(
             self.body.x + (index % self.cols) as f32 * (self.width + self.gap),
-            self.body.y + (index / self.cols) as f32 * (self.height + self.gap) + self.height
-                - height
-                - scroll,
+            self.body.y + (index / self.cols) as f32 * self.stride() - scroll,
             self.width,
-            height,
+            self.height,
+        )
+    }
+
+    /// The name strip under `card`.
+    pub(crate) fn label(card: Rect) -> Rect {
+        Rect::new(card.x, card.bottom() + CARD_LABEL_GAP, card.w, CARD_LABEL_H)
+    }
+
+    /// Card plus name strip: the area that reacts to the pointer.
+    pub(crate) fn tile(card: Rect) -> Rect {
+        Rect::new(
+            card.x,
+            card.y,
+            card.w,
+            card.h + CARD_LABEL_GAP + CARD_LABEL_H,
         )
     }
 
     pub(crate) fn visible(&self, count: usize, scroll: f32) -> std::ops::Range<usize> {
-        let stride = self.height + self.gap;
+        let stride = self.stride();
         let first = (scroll / stride).floor() as usize * self.cols;
         let end = ((scroll + self.body.h) / stride).ceil() as usize * self.cols;
         first.min(count)..end.min(count)
     }
 
     pub(crate) fn content_height(&self, count: usize) -> f32 {
-        count.div_ceil(self.cols) as f32 * (self.height + self.gap)
+        count.div_ceil(self.cols) as f32 * self.stride()
     }
 
     pub(crate) fn max_scroll(&self, count: usize) -> f32 {
@@ -131,6 +150,8 @@ pub(crate) struct Card {
     pub(crate) path: PathBuf,
     pub(crate) name: String,
     pub(crate) content: CardContent,
+    /// Last modification time in Unix seconds, shown under note cards.
+    pub(crate) modified: Option<i64>,
 }
 
 impl Card {
@@ -692,7 +713,7 @@ impl App {
                             c.is_folder() && (c.path == folder || folder.starts_with(&c.path))
                         })
                         .map(|(i, _)| {
-                            let r = grid.card(i, clamped, true);
+                            let r = grid.card(i, clamped);
                             (r.x + r.w * 0.5, r.y + r.h * 0.5)
                         });
                 }
@@ -999,12 +1020,14 @@ fn placeholder_card(entry: &DirEntry) -> Card {
             path: entry.path.clone(),
             name: entry.name.clone(),
             content: CardContent::Folder(None),
+            modified: None,
         }
     } else if !entry.symlink && is_markdown(&entry.path) {
         Card {
             path: entry.path.clone(),
             name: note_name(entry),
             content: CardContent::PendingNote,
+            modified: None,
         }
     } else if !entry.symlink
         && let Some(kind) = AttachmentKind::of(&entry.path)
@@ -1013,12 +1036,14 @@ fn placeholder_card(entry: &DirEntry) -> Card {
             path: entry.path.clone(),
             name: entry.name.clone(),
             content: CardContent::Attachment(kind),
+            modified: None,
         }
     } else {
         Card {
             path: entry.path.clone(),
             name: entry.name.clone(),
             content: CardContent::File,
+            modified: None,
         }
     }
 }
@@ -1040,6 +1065,7 @@ fn scan_entry(
             path: entry.path,
             name: entry.name,
             content: CardContent::Folder(preview),
+            modified: None,
         }
     } else {
         file_card(root, entry)
@@ -1066,6 +1092,7 @@ fn today_diary_card_if_needed(root: &Path, folder: &Path, existing: &[DirEntry])
         path: folder.join(&today_name),
         name: "今天".to_owned(),
         content: CardContent::TodayDiary(today),
+        modified: None,
     })
 }
 
@@ -1174,10 +1201,15 @@ fn file_card(root: &Path, entry: DirEntry) -> Card {
         };
         (entry.name, content)
     };
+    let modified = plinth_backend::fs::metadata(&entry.path)
+        .ok()
+        .and_then(|meta| meta.modified)
+        .map(|stamp| stamp.secs);
     Card {
         path: entry.path,
         name,
         content,
+        modified,
     }
 }
 

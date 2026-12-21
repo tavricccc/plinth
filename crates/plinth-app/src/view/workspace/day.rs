@@ -12,6 +12,7 @@ use crate::app::workspace::writing::{
 use crate::icons::{self, Direction, UiIcon};
 use crate::theme::{PAPER_MAX_WIDTH, R_SHEET};
 use crate::view::workspace::calendar::draw_compact_todo_row;
+use crate::view::writing::bold_text;
 use crate::view::writing::day_picker::draw_day_picker;
 use crate::view::writing::paper::draw_floating;
 use crate::view::writing::tiles::{
@@ -362,7 +363,7 @@ fn draw_day_header_block(
     hits: &mut DayViewHits,
 ) -> f32 {
     let title = day.name_zh_tw(today);
-    frame.text(FontKind::Body, 18.0, x, y + 18.0, &title, p.text, clip);
+    bold_text(frame, 18.0, x, y + 18.0, &title, p.text, clip);
     let plus_cx = x + w - 11.0;
     let plus_cy = y + 13.0;
     let plus_hit = Rect::new(plus_cx - 15.0, plus_cy - 15.0, 30.0, 30.0);

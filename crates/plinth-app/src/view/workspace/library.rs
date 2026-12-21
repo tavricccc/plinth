@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use plinth_i18n::t;
+use plinth_markdown::daily::DateKey;
 use plinth_render::{Faux, Stroke};
 
 use super::*;
@@ -11,6 +12,8 @@ use crate::app::workspace::library::{
     IncomingLayer, JsonExcerpt, LibraryTarget, NavDirection, OutgoingLayer, OutgoingLibrary,
     PreviewLine,
 };
+use crate::app::workspace::writing::{diary_day_of, local_today};
+use crate::view::writing::tiles::truncate_to_width;
 
 pub(super) fn draw_home_button(app: &App, frame: &mut Frame<'_>) {
     let r = app.library_home_button();
@@ -134,7 +137,7 @@ fn draw_transition(app: &mut App, frame: &mut Frame<'_>, area: Rect, root: Optio
                 && (c.path == from || from.starts_with(&c.path))
         })
     {
-        let r = grid.card(idx, scroll, true);
+        let r = grid.card(idx, scroll);
         let pad = 24.0;
         let cx = (r.x + r.w * 0.5).clamp(
             grid.body.x + pad,
@@ -149,8 +152,7 @@ fn draw_transition(app: &mut App, frame: &mut Frame<'_>, area: Rect, root: Optio
 
     // 4. 始终更新新目录的点击命中表，保证过渡途中即可立刻二次点击，不阻塞操作。
     for index in grid.visible(app.library.cards.len(), scroll) {
-        let is_folder = matches!(app.library.cards[index].content, CardContent::Folder(_));
-        let clip = grid.card(index, scroll, is_folder).intersect(grid.body);
+        let clip = Grid::tile(grid.card(index, scroll)).intersect(grid.body);
         if clip.w > 0.0 && clip.h > 0.0 {
             app.hits.library.push((clip, LibraryTarget::Card(index)));
         }
@@ -240,6 +242,7 @@ fn draw_live_grid(
     } else {
         0.0
     };
+    let today = local_today();
 
     frame.within(area, |frame| {
         draw_header(
@@ -279,7 +282,7 @@ fn draw_live_grid(
         for index in grid.visible(app.library.cards.len(), scroll) {
             let c = &app.library.cards[index];
             let is_folder = matches!(c.content, CardContent::Folder(_));
-            let base_rect = grid.card(index, scroll, is_folder);
+            let base_rect = grid.card(index, scroll);
             if app.library.card_dragging(&c.path) {
                 let slot = if is_folder {
                     Rect::new(
@@ -300,9 +303,11 @@ fn draw_live_grid(
             let [ox, oy] = app.library.card_offset(index);
             let rect = Rect::new(base_rect.x + ox, base_rect.y + oy, base_rect.w, base_rect.h);
             let clip = rect.intersect(grid.body);
-            if clip.w <= 0.0 || clip.h <= 0.0 {
+            let tile_clip = Grid::tile(rect).intersect(grid.body);
+            if tile_clip.w <= 0.0 || tile_clip.h <= 0.0 {
                 continue;
             }
+            draw_card_label(frame, p, c, Grid::label(rect), tile_clip, today);
             let target = LibraryTarget::Card(index);
             let hover = show_hover
                 && matches!(app.pointer.hover, Hover::Library(
@@ -367,7 +372,7 @@ fn draw_live_grid(
                 }
             }
             if record_hits {
-                app.hits.library.push((clip, target));
+                app.hits.library.push((tile_clip, target));
             }
         }
         if record_hits {
@@ -409,10 +414,74 @@ fn draw_header(
         p.text,
         title_rect,
     );
-    if is_root {
-        let subtitle = Rect::new(x, title_rect.bottom(), grid.body.w, 20.0).intersect(area);
-        let label = ellipsize(frame, &name, app.fonts.ui, subtitle.w);
-        ui_text(frame, app, x, subtitle, &label, p.text_muted, subtitle);
+}
+
+/// Two-line name strip under a card: bold name, muted detail (§4.4.1 `CardLabel`).
+fn draw_card_label(
+    frame: &mut Frame<'_>,
+    p: &Palette,
+    card: &Card,
+    rect: Rect,
+    clip: Rect,
+    today: DateKey,
+) {
+    let (name, detail) = card_label(card, today);
+    let x = rect.x + 4.0;
+    let w = (rect.w - 8.0).max(0.0);
+    let name = truncate_to_width(frame, FontKind::Ui, 13.0, &name, w);
+    crate::view::writing::bold_text(frame, 13.0, x, rect.y + 13.0, &name, p.text, clip);
+    if !detail.is_empty() {
+        let detail = truncate_to_width(frame, FontKind::Ui, 12.0, &detail, w);
+        frame.text(
+            FontKind::Ui,
+            12.0,
+            x,
+            rect.y + 31.0,
+            &detail,
+            p.text_muted,
+            clip,
+        );
+    }
+}
+
+fn card_label(card: &Card, today: DateKey) -> (String, String) {
+    match &card.content {
+        CardContent::Folder(info) => (
+            card.name.clone(),
+            info.as_ref().map_or_else(
+                || t!("workspace-library-folder").into(),
+                |i| t!("workspace-library-count", count = i.count),
+            ),
+        ),
+        CardContent::TodayDiary(day) => (day.name_zh_tw(today), card.name.clone()),
+        _ => {
+            if let Some(day) = diary_day_of(&card.path) {
+                return (day.name_zh_tw(today), day.relative_label_zh_tw(today));
+            }
+            let detail = card
+                .modified
+                .map(|secs| modified_label(secs, today))
+                .unwrap_or_default();
+            (card.name.clone(), detail)
+        }
+    }
+}
+
+/// Today → `14:20`; within a week → weekday; this year → `12/3`; earlier → `2025/12/3`.
+fn modified_label(secs: i64, today: DateKey) -> String {
+    let (y, mo, d, h, mi, _) = crate::system::local_time_from_secs(secs);
+    let Some(day) = u32::try_from(mo)
+        .ok()
+        .zip(u32::try_from(d).ok())
+        .and_then(|(mo, d)| DateKey::new(y, mo, d))
+    else {
+        return String::new();
+    };
+    match day.days_until(today) {
+        0 => format!("{h:02}:{mi:02}"),
+        1..=6 => day.weekday_zh_tw().to_owned(),
+        _ if day.year == today.year => format!("{mo}/{d}"),
+        _ => format!("{y}/{mo}/{d}"),
     }
 }
 
@@ -447,16 +516,11 @@ fn draw_card_content<'a>(
     match &card.content {
         CardContent::Note(lines) => {
             brush.sheet(frame, rect, brush.edge(), R_CARD);
-            brush.page(frame, rect, &card.name, lines, true);
+            brush.page(frame, rect, lines, true);
         }
         CardContent::PendingNote => {
             brush.sheet(frame, rect, brush.edge(), R_CARD);
-            brush.pending_page(
-                frame,
-                rect,
-                &card.name,
-                skeleton_wave(phase, index, animate),
-            );
+            brush.pending_page(frame, rect, skeleton_wave(phase, index, animate));
         }
         CardContent::TodayDiary(date) => {
             let accent = brush.p.accent;
@@ -465,7 +529,7 @@ fn draw_card_content<'a>(
                 PreviewLine::Heading(date.title_zh_tw(*date)),
                 PreviewLine::Text("寫今天的日記…".to_owned()),
             ];
-            brush.page(frame, rect, &card.name, &lines, true);
+            brush.page(frame, rect, &lines, true);
         }
         CardContent::File => {
             brush.sheet(frame, rect, brush.edge(), R_CARD);
@@ -483,15 +547,7 @@ fn draw_card_content<'a>(
             );
         }
         CardContent::Folder(info) => {
-            brush.folder(
-                frame,
-                rect,
-                &card.name,
-                info.as_ref(),
-                pose,
-                folder_style,
-                attachment,
-            );
+            brush.folder(frame, rect, info.as_ref(), pose, folder_style, attachment);
         }
     }
 }
@@ -518,15 +574,18 @@ fn draw_outgoing_snapshot(
         return;
     }
     let scroll = old.scroll.min(grid.max_scroll(old.cards.len()));
+    let today = local_today();
     let folder_clip = Rect::new(area.x, grid.body.y - 6.0, area.w, grid.body.h + 6.0);
     for index in grid.visible(old.cards.len(), scroll) {
         let c = &old.cards[index];
         let is_folder = matches!(c.content, CardContent::Folder(_));
-        let rect = grid.card(index, scroll, is_folder);
+        let rect = grid.card(index, scroll);
         let clip = rect.intersect(grid.body);
-        if clip.w <= 0.0 || clip.h <= 0.0 {
+        let tile_clip = Grid::tile(rect).intersect(grid.body);
+        if tile_clip.w <= 0.0 || tile_clip.h <= 0.0 {
             continue;
         }
+        draw_card_label(frame, p, c, Grid::label(rect), tile_clip, today);
         let paint_clip = if is_folder {
             rect.inset(-6.0, -6.0).intersect(folder_clip)
         } else {
@@ -626,7 +685,7 @@ fn draw_loading_status(app: &App, frame: &mut Frame<'_>, title_rect: Rect, anima
 
 /// 尚未收到目录条目时，按与真实纸张卡片一致的 5:6 网格绘制带柔和呼吸动效的骨架卡片。
 fn draw_skeleton_grid(frame: &mut Frame<'_>, p: &Palette, area: Rect, phase: f32, animate: bool) {
-    let grid = Grid::for_cards(area, false);
+    let grid = Grid::for_area(area);
     let count = (grid.cols * 2).clamp(4, 12);
     let ink = if p.dark {
         Color::hex(0xffffff)
@@ -634,7 +693,7 @@ fn draw_skeleton_grid(frame: &mut Frame<'_>, p: &Palette, area: Rect, phase: f32
         Color::hex(0)
     };
     for index in 0..count {
-        let rect = grid.card(index, 0.0, false);
+        let rect = grid.card(index, 0.0);
         let clip = rect.intersect(grid.body);
         if clip.w <= 0.0 || clip.h <= 0.0 {
             continue;
@@ -711,31 +770,14 @@ impl CardBrush<'_> {
         );
     }
 
-    fn pending_page(&self, frame: &mut Frame<'_>, rect: Rect, title: &str, wave: f32) {
-        let margin = (rect.w * 0.075).clamp(10.0, 22.0);
+    fn pending_page(&self, frame: &mut Frame<'_>, rect: Rect, wave: f32) {
+        let margin = 8.5 * rect.w / 100.0;
         let body = rect.inset(margin, margin);
         let clip = self.clip.intersect(body);
         if clip.w <= 0.0 || clip.h <= 0.0 {
             return;
         }
-        let title_size = (rect.w * 0.074).clamp(12.0, 20.0);
-        let title_lines = crate::layout::wrap_text(title, body.w, |s| {
-            frame.measure_faux(FontKind::Ui, BOLD, title_size, s)
-        });
-        let mut y = body.y + title_size;
-        for line in title_lines.iter().take(2) {
-            frame.text_faux(
-                FontKind::Ui,
-                BOLD,
-                title_size,
-                body.x,
-                y,
-                line,
-                self.p.text,
-                clip,
-            );
-            y += title_size * 1.18;
-        }
+        let y = body.y;
         let body_brush = CardBrush {
             p: self.p,
             clip,
@@ -783,11 +825,8 @@ impl CardBrush<'_> {
         let body = rect.inset(margin, margin);
         let clip = self.clip.intersect(body);
         let title_size = (rect.w * 0.065).clamp(12.0, 17.0);
-        let height = if inset {
-            body.h * 0.62
-        } else {
-            body.h - title_size - 12.0
-        };
+        // On the home grid the name sits under the card; only papers inside folders carry it.
+        let height = if inset { body.h * 0.62 } else { body.h };
         let panel = Rect::new(body.x, body.y, body.w, height.max(0.0));
         if panel.w > 0.0 && panel.h > 0.0 {
             let panel_clip = clip.intersect(panel);
@@ -819,6 +858,9 @@ impl CardBrush<'_> {
                 panel_clip,
             );
         }
+        if !inset {
+            return;
+        }
         let title = ellipsize(frame, name, title_size, (body.w - 3.0).max(0.0));
         let title_y = panel.bottom() + 9.0 + title_size;
         frame.text_faux(
@@ -849,19 +891,16 @@ impl CardBrush<'_> {
         let title = ellipsize(frame, name, title_size, (body.w - 3.0).max(0.0));
 
         // 卡片的文件类型在枚举目录时就已知，预览的到达只会填充这个区域。
+        // On the home grid the name sits under the card; only papers inside folders carry it.
         let title_y = if kind == AttachmentKind::Json {
-            let header = title_size + 10.0;
+            let header = if inset { title_size + 10.0 } else { 0.0 };
             let panel = Rect::new(body.x, body.y + header, body.w, (body.h - header).max(0.0));
             if let Some(AttachmentPreview::Json(excerpt)) = preview {
                 self.json_excerpt(frame, panel, excerpt);
             }
             body.y + title_size
         } else {
-            let height = if inset {
-                body.h * 0.62
-            } else {
-                body.h - title_size - 12.0
-            };
+            let height = if inset { body.h * 0.62 } else { body.h };
             let panel = Rect::new(body.x, body.y, body.w, height.max(0.0));
             if let Some(AttachmentPreview::Image(pixels)) = preview {
                 frame.rect_clipped(panel, self.p.hover, 8.0, clip);
@@ -882,6 +921,9 @@ impl CardBrush<'_> {
             }
             panel.bottom() + 9.0 + title_size
         };
+        if !inset {
+            return;
+        }
         frame.text_faux(
             FontKind::Ui,
             BOLD,
@@ -969,43 +1011,20 @@ impl CardBrush<'_> {
         }
     }
 
-    fn page(
-        &self,
-        frame: &mut Frame<'_>,
-        rect: Rect,
-        title: &str,
-        lines: &[PreviewLine],
-        show_blank: bool,
-    ) {
-        let margin = (rect.w * 0.075).clamp(10.0, 22.0);
-        let body = rect.inset(margin, margin);
+    fn page(&self, frame: &mut Frame<'_>, rect: Rect, lines: &[PreviewLine], show_blank: bool) {
+        // iOS `Miniature`: everything scales with u = card width / 100.
+        let u = rect.w / 100.0;
+        let body = rect.inset(8.5 * u, 8.5 * u);
         let clip = self.clip.intersect(body);
         if clip.w <= 0.0 || clip.h <= 0.0 {
             return;
         }
-        let title_size = (rect.w * 0.074).clamp(12.0, 20.0);
-        let title_lines = crate::layout::wrap_text(title, body.w, |s| {
-            frame.measure_faux(FontKind::Ui, BOLD, title_size, s)
-        });
-        let mut y = body.y + title_size;
-        for title in title_lines.iter().take(2) {
-            frame.text_faux(
-                FontKind::Ui,
-                BOLD,
-                title_size,
-                body.x,
-                y,
-                title,
-                self.p.text,
-                clip,
-            );
-            y += title_size * 1.18;
-        }
+        let normal = 5.9 * u;
+        let mut y = body.y + normal;
         if lines.is_empty() && show_blank {
-            let size = title_size * 0.62;
             frame.text(
                 FontKind::Ui,
-                size,
+                normal,
                 body.x,
                 y,
                 t!("workspace-library-blank"),
@@ -1013,15 +1032,16 @@ impl CardBrush<'_> {
                 clip,
             );
         }
-        let normal = (rect.w * 0.04).clamp(7.0, 10.8);
         for (i, line) in lines.iter().enumerate() {
             if y > clip.bottom() {
                 break;
             }
             let (text, size, kind, faux, indent) = match line {
                 PreviewLine::Text(s) => (s, normal, FontKind::Ui, Faux::default(), 0.0),
-                PreviewLine::Heading(s) if i == 0 && s == title => continue,
-                PreviewLine::Heading(s) => (s, normal * 1.3, FontKind::Ui, BOLD, 0.0),
+                PreviewLine::Heading(s) => {
+                    let scale = if i == 0 { 1.3 } else { 1.12 };
+                    (s, normal * scale, FontKind::Ui, BOLD, 0.0)
+                }
                 PreviewLine::List(s) => {
                     frame.text(FontKind::Ui, normal, body.x, y, "•", self.p.text, clip);
                     (s, normal, FontKind::Ui, Faux::default(), normal * 1.4)
@@ -1087,7 +1107,7 @@ impl CardBrush<'_> {
                     if faux.bold {
                         self.p.text
                     } else {
-                        self.p.text_muted
+                        self.p.text.alpha(0.72)
                     },
                     clip,
                 );
@@ -1097,13 +1117,11 @@ impl CardBrush<'_> {
         }
     }
 
-    /// 文件夹后板、逐张展开的叠纸、折下的前袋和底部名称（支援 10 種顏色與 20 種圖示）。
-    #[allow(clippy::too_many_arguments)]
+    /// 文件夹后板、逐张展开的叠纸和折下的前袋；名称画在卡片下方。
     fn folder<'a>(
         &self,
         frame: &mut Frame<'_>,
         rect: Rect,
-        title: &str,
         info: Option<&FolderPreview>,
         pose: FolderPose,
         icon: crate::app::workspace::writing::FolderIcon,
@@ -1147,7 +1165,7 @@ impl CardBrush<'_> {
                 self.tilted_sheet(frame, sheet, angle, info.seeds[i], i != 0 && note);
                 if i == 0 {
                     if let CardContent::Note(lines) = &card.content {
-                        self.page(frame, sheet, &card.name, lines, false);
+                        self.page(frame, sheet, lines, false);
                     } else if let CardContent::Attachment(kind) = card.content
                         && let Some(preview) = attachment(&card.path)
                     {
@@ -1248,36 +1266,6 @@ impl CardBrush<'_> {
                 self.clip,
             );
         }
-
-        let pad = (rect.w * 0.09).min(16.0);
-        let size = 14.0;
-        let tools = if rect.w > 160.0 { 72.0 } else { 0.0 };
-        let title = truncate_end(frame, title, size, (rect.w - 2.0 * pad - tools).max(0.0));
-        let label = info.map_or_else(
-            || t!("workspace-library-folder").into(),
-            |i| t!("workspace-library-count", count = i.count),
-        );
-        let title_fg = self.p.text;
-        let label_fg = self.p.text_muted;
-        frame.text_faux(
-            FontKind::Ui,
-            BOLD,
-            size,
-            rect.x + pad,
-            base.bottom() - 14.0 - 18.0 - 3.0,
-            &title,
-            title_fg,
-            self.clip,
-        );
-        frame.text(
-            FontKind::Ui,
-            12.0,
-            rect.x + pad,
-            base.bottom() - 14.0 - 3.0,
-            &label,
-            label_fg,
-            self.clip,
-        );
     }
 
     fn folder_button(

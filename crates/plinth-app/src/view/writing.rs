@@ -5,7 +5,29 @@ pub(crate) mod notice;
 pub(crate) mod paper;
 pub(crate) mod tiles;
 
-use plinth_render::{Color, Frame, Rect};
+use plinth_render::{Color, Faux, FontKind, Frame, Rect};
+
+/// Bold face of a font, real when the family has one and drawn heavier when it has not.
+pub(crate) const BOLD: Faux = Faux {
+    bold: true,
+    italic: false,
+    weight: None,
+};
+
+/// Draw a bold heading in the interface font (which is the note font in the writing workspace)
+/// with its baseline at `y`; returns the x where the text ends.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn bold_text(
+    frame: &mut Frame<'_>,
+    size: f32,
+    x: f32,
+    y: f32,
+    text: &str,
+    color: Color,
+    clip: Rect,
+) -> f32 {
+    frame.text_faux(FontKind::Ui, BOLD, size, x, y, text, color, clip)
+}
 
 /// Return the logical width of exactly 1 physical pixel at `scale` (e.g. `0.667` at 150%).
 pub(crate) fn hairline(scale: f32) -> f32 {
