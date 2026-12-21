@@ -55,8 +55,11 @@ fn library_browses_real_folders_and_returns_to_the_same_notes() {
 
     let folder_card = hit(&app, LibraryTarget::Card(0));
     let paper = hit(&app, LibraryTarget::Card(1));
-    assert!(folder_card.y < paper.y && (folder_card.bottom() - paper.bottom()).abs() < 1.0);
-    assert!((paper.h / paper.w - 1.2).abs() < 0.01);
+    // Folders and notes share one 1.12:1 card with the name strip beneath (§4.4.1).
+    assert!((folder_card.y - paper.y).abs() < 1.0 && (folder_card.h - paper.h).abs() < 1.0);
+    let label = crate::app::workspace::library::CARD_LABEL_GAP
+        + crate::app::workspace::library::CARD_LABEL_H;
+    assert!((paper.h - label - paper.w / 1.12).abs() < 1.0);
     press(&mut app, folder_card);
     assert_eq!(
         app.editor.root(),
