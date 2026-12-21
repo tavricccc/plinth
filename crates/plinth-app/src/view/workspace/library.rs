@@ -275,7 +275,7 @@ fn draw_live_grid(
                     body,
                 );
                 let size = app.fonts.ui;
-                let msg = t!("workspace-library-empty");
+                let msg = t!("cloud-empty");
                 let width = frame.measure(FontKind::Ui, size, msg);
                 ui_text(
                     frame,
@@ -288,7 +288,14 @@ fn draw_live_grid(
                 );
                 for (i, (label, target)) in [
                     (t!("cloud-new-note"), LibraryTarget::CreateNote),
-                    (t!("cloud-server"), LibraryTarget::ConnectServer),
+                    (
+                        if app.configured_cloud().is_some() {
+                            t!("cloud-library")
+                        } else {
+                            t!("cloud-server")
+                        },
+                        LibraryTarget::ConnectServer,
+                    ),
                     (t!("cloud-open-local"), LibraryTarget::OpenLocal),
                 ]
                 .into_iter()

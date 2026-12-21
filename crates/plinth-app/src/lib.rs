@@ -152,19 +152,13 @@ pub fn run() {
         && !bench.silent()
         && config.effective_startup_behavior() != plinth_config::StartupBehavior::NewFile
         && let Some(root) = cloud_root()
-        && root.is_dir()
+        && plinth_backend::fs::is_dir(&root)
         && state.session_for(&root).is_some()
         && plinth_config::sync::SyncProfiles::load()
             .for_folder(&root)
             .is_some_and(|p| p.enabled)
     {
-        state.others.retain(|path| path != &root);
-        if let Some(local) = state.last.replace(root.clone())
-            && local != root
-            && !state.others.contains(&local)
-        {
-            state.others.push(local);
-        }
+        prioritize_cloud(&mut state, root);
     }
     App::apply_preview_state(&mut editor, &state);
     let (problems, restored) =
@@ -261,7 +255,7 @@ pub fn run() {
         if app.store.state_path.is_some() {
             app.note_version();
         }
-        // 若用户首次启动且尚未打开或登记过任何工作区，则自动初始化默认托管「个人工作区」并打开示例 Welcome.md。
+        // Bootstrap the default library only on an untargeted launch.
         if args.targets.is_empty() {
             app.maybe_bootstrap_personal_workspace();
         }
@@ -306,8 +300,20 @@ pub fn run() {
     updates::after_exit();
 }
 
+pub(crate) fn prioritize_cloud(state: &mut State, root: std::path::PathBuf) {
+    state.others.retain(|path| path != &root);
+    if let Some(local) = state.last.replace(root.clone())
+        && local != root
+        && !state.others.contains(&local)
+    {
+        state.others.push(local);
+    }
+}
+
 pub(crate) fn cloud_root() -> Option<std::path::PathBuf> {
-    plinth_config::files::state_dir().map(|dir| dir.join("Cloud"))
+    static ROOT: std::sync::OnceLock<Option<std::path::PathBuf>> = std::sync::OnceLock::new();
+    ROOT.get_or_init(|| plinth_config::files::state_dir().map(|dir| dir.join("Cloud")))
+        .clone()
 }
 
 pub(crate) fn open_launch_targets(

@@ -25,8 +25,12 @@ npx cf deploy --secrets-file <檔案>    # 內容是 {"PLINTH_API_TOKEN": "<open
 | 用戶端 | 網址 |
 | --- | --- |
 | iPhone、iPad | `https://<worker>` 加金鑰 |
-| 桌面版 | 設定 › 同步 › 同步通道設定：通道選 WebDAV，填網址 `https://<worker>/v1/vaults/default` 和存取權杖 |
+| 桌面版 | 在側欄下方點「連接同步伺服器」，輸入主機名稱和金鑰，也可以從「設定 › 工作區」進入 |
 | AI 代理（MCP） | `https://<worker>/mcp` |
+
+桌面版只填主機名稱時，會和 iPhone 一樣使用 `https://<worker>/v1/vaults/default`。自訂路徑請填完整 HTTPS 網址。儲存後，雲端筆記會與伺服器雙向同步。第一次連線前在雲端筆記裡寫的內容也會上傳。
+
+按側欄下方的資料夾圖示可以另外開啟本機資料夾，這些檔案不會自動加入雲端筆記。按「雲端筆記」可以切回同步中的視窗。移除同步設定會保留電腦上的筆記。
 
 ```bash
 claude mcp add --transport http plinth https://<worker>/mcp --header "Authorization: Bearer <金鑰>"

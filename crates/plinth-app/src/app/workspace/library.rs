@@ -553,7 +553,7 @@ impl App {
             return;
         }
         match target {
-            LibraryTarget::ConnectServer => self.show_cloud_setup(),
+            LibraryTarget::ConnectServer => self.open_cloud_library(),
             LibraryTarget::OpenLocal => {
                 let _ = self.run_action(crate::keymap::Action::OpenFolder);
             }

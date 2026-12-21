@@ -65,11 +65,14 @@ pub(super) fn draw_workspace_header(app: &App, frame: &mut Frame<'_>) {
         if switching {
             frame.rect_clipped(switcher, p.accent.alpha(0.13), RADIUS_ROW, clip);
         }
-        let raw_name = app
-            .workspaces
-            .find_by_path(root)
-            .map(|w| w.name.clone())
-            .unwrap_or_else(|| plinth_editor::display_name(root).into_owned());
+        let raw_name = if crate::cloud_root().as_deref() == Some(root) {
+            t!("cloud-library").to_owned()
+        } else {
+            app.workspaces
+                .find_by_path(root)
+                .map(|w| w.name.clone())
+                .unwrap_or_else(|| plinth_editor::display_name(root).into_owned())
+        };
         let cy = center(switcher).1;
         let kind_icon = match app.workspace_menu_icon_kind(root) {
             crate::app::WorkspaceMenuIcon::Builtin => (icons::UiIcon::Bookmark, p.accent),
@@ -624,12 +627,7 @@ pub(super) fn draw_footer(app: &App, frame: &mut Frame<'_>) {
                 rect,
             );
             if rect == nav.cloud_server {
-                let configured = crate::cloud_root().is_some_and(|path| {
-                    app.sync_profiles
-                        .for_folder(&path)
-                        .is_some_and(|p| p.enabled)
-                });
-                let text = if configured {
+                let text = if app.configured_cloud().is_some() {
                     t!("cloud-library")
                 } else {
                     t!("cloud-server")

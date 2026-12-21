@@ -91,6 +91,28 @@ impl App {
         self.open_binding(Setting::SyncProfileForm, workspace_root);
     }
 
+    pub(crate) fn configured_cloud(&self) -> Option<PathBuf> {
+        let root = crate::cloud_root()?;
+        self.sync_profiles
+            .profiles
+            .iter()
+            .any(|profile| profile.enabled && profile.folder == root)
+            .then_some(root)
+    }
+
+    pub(crate) fn open_cloud_library(&mut self) {
+        if let Some(root) = self.configured_cloud()
+            && self.editor.root() != Some(root.as_path())
+            && plinth_backend::fs::is_dir(&root)
+        {
+            if !self.focus_window_with(&root) {
+                self.new_window(Some(root));
+            }
+        } else {
+            self.show_cloud_setup();
+        }
+    }
+
     pub(crate) fn show_cloud_setup(&mut self) {
         self.show_settings();
         self.settings_show_page(crate::layout::SettingsPage::Workspaces);
@@ -255,7 +277,7 @@ impl App {
                 self.notify(NoticeKind::Warning, t!("cloud-change-key").to_owned());
                 return;
             }
-            if let Err(error) = std::fs::create_dir_all(&root) {
+            if let Err(error) = plinth_backend::fs::create_dir_all(&root) {
                 self.notify(NoticeKind::Error, error.to_string());
                 return;
             }
@@ -302,7 +324,20 @@ impl App {
                 self.sync_profiles = previous;
                 return;
             }
+            if self.detail_subpage_setting() == Some(Setting::CloudServer) {
+                #[cfg(not(test))]
+                {
+                    let mut store = CredentialStore::load();
+                    if store.remove(&root)
+                        && let Err(error) = store.save()
+                    {
+                        self.notify(NoticeKind::Error, error.to_string());
+                        return;
+                    }
+                }
+            }
             if let Some(sub) = self.settings.sync_subpage_mut() {
+                sub.credentials = SyncCredentials::default();
                 sub.draft = default_draft(Some(&root));
             }
             self.flash_done(t!("settings-sync-form-removed"));
@@ -312,9 +347,15 @@ impl App {
 
     fn persist_sync_profiles(&mut self) -> bool {
         #[cfg(all(not(target_arch = "wasm32"), not(test)))]
-        if let Some(path) = plinth_config::sync::sync_profiles_path()
-            && let Err(error) = self.sync_profiles.save_to(&path)
-        {
+        let Some(path) = plinth_config::sync::sync_profiles_path() else {
+            self.notify(
+                NoticeKind::Error,
+                t!("sync-profiles-unavailable").to_owned(),
+            );
+            return false;
+        };
+        #[cfg(all(not(target_arch = "wasm32"), not(test)))]
+        if let Err(error) = self.sync_profiles.save_to(&path) {
             self.notify(
                 NoticeKind::Error,
                 t!("sync-failed", error = error.to_string()),
@@ -361,7 +402,7 @@ impl App {
                     .sync_subpage()
                     .and_then(|sub| non_empty(&sub.draft.remote_url)),
                 if self.detail_subpage_setting() == Some(Setting::CloudServer) {
-                    "plinth-sync.example.workers.dev"
+                    "notes.example.org"
                 } else {
                     t!("settings-sync-form-remote-url-placeholder")
                 },
@@ -440,5 +481,26 @@ impl App {
             }
             _ => false,
         }
+    }
+}
+
+#[test]
+fn server_addresses_match_mobile_vault_paths() {
+    assert_eq!(
+        vault_url(" https://notes.example.org/ ").as_deref(),
+        Some("https://notes.example.org/v1/vaults/default")
+    );
+    assert_eq!(
+        vault_url("notes.example.org:8443/custom/").as_deref(),
+        Some("https://notes.example.org:8443/custom")
+    );
+    for invalid in [
+        "",
+        "http://notes.example.org",
+        "bad host",
+        "https://",
+        "https://user@example.org",
+    ] {
+        assert!(vault_url(invalid).is_none());
     }
 }

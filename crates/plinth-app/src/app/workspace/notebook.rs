@@ -436,7 +436,7 @@ impl App {
                 .sync_profiles
                 .for_folder(&cloud)
                 .is_some_and(|p| p.enabled)
-            && cloud.is_dir()
+            && plinth_backend::fs::is_dir(&cloud)
         {
             roots.retain(|path| path != &cloud);
             roots.insert(0, cloud);
@@ -656,7 +656,7 @@ impl App {
             SidebarTarget::Area(area) => {
                 self.go_writing_area(area);
             }
-            SidebarTarget::CloudServer => self.show_cloud_setup(),
+            SidebarTarget::CloudServer => self.open_cloud_library(),
             SidebarTarget::LocalFolder => {
                 let _ = self.run_action(crate::keymap::Action::OpenFolder);
             }

@@ -749,7 +749,7 @@ impl App {
         self.save_workspaces();
     }
 
-    /// 首次冷启动（无命令行路径且无历史工作区记录）时，在应用配置根目录下建立默认托管工作区与示例文档。
+    /// Start Windows with an empty cloud library, preserving existing personal workspaces.
     pub fn maybe_bootstrap_personal_workspace(&mut self) {
         if cfg!(test)
             || self.frame.bench.silent()
@@ -767,7 +767,7 @@ impl App {
         #[cfg(windows)]
         if !plinth_backend::fs::exists(root.join("personal"))
             && let Some(cloud) = crate::cloud_root()
-            && std::fs::create_dir_all(&cloud).is_ok()
+            && plinth_backend::fs::create_dir_all(&cloud).is_ok()
         {
             self.open_folder_now_with(&cloud, false);
             return;

@@ -188,3 +188,16 @@ fn startup_behavior_controls_launch_targets_and_default_folder() {
 
     let _ = std::fs::remove_dir_all(&base);
 }
+
+#[test]
+fn cloud_launch_preserves_other_local_windows_without_duplicates() {
+    let cloud = PathBuf::from("Cloud");
+    let local = PathBuf::from("Local");
+    let mut state = plinth_config::State::default();
+    state.last = Some(local.clone());
+    state.others = vec![cloud.clone(), PathBuf::from("Work")];
+    crate::prioritize_cloud(&mut state, cloud.clone());
+    crate::prioritize_cloud(&mut state, cloud.clone());
+    assert_eq!(state.last, Some(cloud));
+    assert_eq!(state.others, vec![PathBuf::from("Work"), local]);
+}
