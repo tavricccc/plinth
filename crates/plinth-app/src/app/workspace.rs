@@ -135,6 +135,8 @@ pub(crate) struct DiskState {
     pub(in crate::app) loads: workspace::loading::Loads,
     pub(in crate::app) save_all: Option<workspace::files::SaveBatch>,
     pub(in crate::app) save_all_drafts: std::collections::VecDeque<DocumentId>,
+    /// The last note checked for a second version, and what was found.
+    pub(in crate::app) versions: Option<(PathBuf, Option<plinth_config::sync::versions::Versions>)>,
 }
 
 /// 已关闭标签中保存的正文或文件路径。

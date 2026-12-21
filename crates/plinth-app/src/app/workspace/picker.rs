@@ -1181,6 +1181,7 @@ impl App {
             && self.notice.text.is_none()
             && self.notice.leaving.is_none()
             && self.hits.conflict_card.is_none()
+            && self.hits.versions_card.is_none()
             && !self.dragging()
     }
 }

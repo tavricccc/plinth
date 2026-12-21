@@ -938,3 +938,4 @@ cloud-auth-error = 请检查密钥
 cloud-network-error = 无法连接
 cloud-server-error = 服务器错误
 cloud-local-error = 同步失败
+cloud-oversized = 文件过大，未同步：{ $names }。其他内容已同步

@@ -942,3 +942,4 @@ cloud-auth-error = Check key
 cloud-network-error = Offline
 cloud-server-error = Server error
 cloud-local-error = Sync failed
+cloud-oversized = Too large to sync: { $names }. Everything else is synced

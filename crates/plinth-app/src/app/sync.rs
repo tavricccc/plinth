@@ -34,6 +34,8 @@ pub(crate) struct AutoSync {
     last: Option<Instant>,
     /// 最近一次自动同步失败，已经提示过。
     failure: Option<String>,
+    /// Files that the user was already told are too large to sync.
+    oversized: Vec<String>,
 }
 
 /// 后台工作区同步完成后的结果。
@@ -307,6 +309,13 @@ impl App {
                 if !outcome.quiet || summary.conflicts > 0 {
                     self.report_sync_summary(&summary);
                 }
+                if !summary.oversized.is_empty()
+                    && (!outcome.quiet || self.tasks.auto_sync.oversized != summary.oversized)
+                {
+                    let names = summary.oversized.join(", ");
+                    self.notify(NoticeKind::Warning, t!("cloud-oversized", names = names));
+                }
+                self.tasks.auto_sync.oversized = summary.oversized;
                 if same_root && (!outcome.quiet || local_changes > 0) {
                     self.after_workspace_sync();
                 }
@@ -319,6 +328,7 @@ impl App {
     #[cfg(not(target_arch = "wasm32"))]
     fn after_workspace_sync(&mut self) {
         self.check_disk();
+        self.invalidate_flat_notes();
         if let Some(ws) = self.editor.workspace.as_mut() {
             ws.refresh();
         }

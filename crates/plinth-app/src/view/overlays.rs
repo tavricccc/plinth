@@ -9,7 +9,7 @@ use plinth_i18n::t;
 use super::*;
 use crate::app::{
     ConflictAction, DeletedAction, Focus, NoticeAction, NoticeGhost, NoticeKind, PICKER_ICON_X,
-    PICKER_ROW, PICKER_TEXT_X, PickerFilter, PickerPart, Recent, UnifiedHit,
+    PICKER_ROW, PICKER_TEXT_X, PickerFilter, PickerPart, Recent, UnifiedHit, VersionAction,
 };
 use crate::icons::Direction;
 use crate::layout::{PickerParts, SearchButton};
@@ -1069,78 +1069,9 @@ pub(super) fn draw_conflict(
     frame: &mut Frame<'_>,
 ) -> Option<(Rect, Vec<(Rect, ConflictAction)>)> {
     let name = app.active_conflict()?;
-    let p = &app.palette;
-    let area = app.overlay_area();
-    let font = app.fonts.ui;
-
-    let labels: Vec<f32> = ConflictAction::ALL
-        .iter()
-        .map(|a| frame.measure(FontKind::Ui, font, a.label()) + 16.0)
-        .collect();
-    let buttons_w: f32 = labels.iter().sum::<f32>() + BUTTON_GAP * (labels.len() - 1) as f32;
-    let fixed = frame.measure(
-        FontKind::Ui,
-        font,
-        &t!("workspace-conflict-modified", name = ""),
-    );
-    // 文字与按钮之间留 16，按钮右边留 8。
-    let room =
-        (area.w - 2.0 * NOTICE_MARGIN - 20.0 - NOTICE_TEXT_X - 16.0 - buttons_w - 8.0 - fixed)
-            .max(24.0);
-    let name = ellipsize(frame, &name, font, room).into_owned();
-    let message = t!("workspace-conflict-modified", name = name);
-    let text_w = frame.measure(FontKind::Ui, font, &message);
-    let width = NOTICE_TEXT_X + text_w + 16.0 + buttons_w + 8.0;
-    let top = app.overlay_top() + NOTICE_MARGIN;
-    let card = Rect::new(area.right() - NOTICE_MARGIN - width, top, width, 36.0);
-    let icon_cy = text_icon_center_y(app, card, font, &message);
-    let theme = p.cpui_theme();
-    let ctx = app.ui_ctx(&theme);
-    let basis = ctx.basis;
-
-    let button_nodes = ConflictAction::ALL.iter().map(|&action| {
-        use crate::ui::{ButtonVariants, Sizable, Widget};
-        crate::ui::widgets::Button::new(action.label(), action)
-            .ghost()
-            .small()
-            .px(8.0)
-            .radius(RADIUS_ROW)
-            .text_size(font)
-            .text_color(p.accent)
-            .build(ctx)
-    });
-
-    let tree = ui::hstack()
-        .w(card.w)
-        .h(card.h)
-        .pr(8.0)
-        .items_center()
-        .bg(p.popup_bg)
-        .rounded(RADIUS_BAR)
-        .card_frame(p.card_frame())
-        .occlude()
-        .child(ui::custom(
-            (NOTICE_TEXT_X, card.h),
-            move |frame, slot, clip| {
-                icons::warning(frame, (slot.x + NOTICE_ICON_X, icon_cy), p.warning, clip);
-            },
-        ))
-        .child(
-            ui::text(message)
-                .text_size(font)
-                .color(p.text)
-                .flex_shrink(0.0),
-        )
-        .child(ui::spacer())
-        .child(
-            ui::hstack()
-                .gap(BUTTON_GAP)
-                .items_center()
-                .flex_shrink(0.0)
-                .children(button_nodes),
-        );
-    let hits = ui::render_with_input(frame, basis, card, tree, app.shell_ui_input());
-    Some((card, hits.into_entries()))
+    let message = |name: &str| t!("workspace-conflict-modified", name = name);
+    let buttons = ConflictAction::ALL.map(|action| (action.label(), action));
+    Some(draw_note_card(app, frame, &name, message, &buttons))
 }
 
 /// 绘制当前文档「已从磁盘删除」的提示卡片：靠在右上角（无冲突卡片时显示），
@@ -1153,25 +1084,51 @@ pub(super) fn draw_deleted(
         return None;
     }
     let name = app.active_deleted()?;
+    let message = |name: &str| t!("workspace-deleted-banner", name = name);
+    let buttons = DeletedAction::ALL.map(|action| (action.label(), action));
+    Some(draw_note_card(app, frame, &name, message, &buttons))
+}
+
+/// Draws the card of a note that sync kept in two versions, unless another card needs an answer
+/// first.
+pub(super) fn draw_versions(
+    app: &App,
+    frame: &mut Frame<'_>,
+) -> Option<(Rect, Vec<(Rect, VersionAction)>)> {
+    if app.hits.conflict_card.is_some() || app.hits.deleted_card.is_some() || app.settings.open {
+        return None;
+    }
+    let name = plinth_editor::display_name(&app.active_versions()?.note).into_owned();
+    let message = |name: &str| t!("versions-banner", name = name);
+    let buttons = VersionAction::ALL.map(|action| (action.label(), action));
+    Some(draw_note_card(app, frame, &name, message, &buttons))
+}
+
+/// Draws a card about the note `name` in the top right corner: a warning, `message` and `buttons`.
+/// A long name is shortened in the middle. Returns the areas of the card and of its buttons.
+fn draw_note_card<A: Copy + PartialEq + 'static>(
+    app: &App,
+    frame: &mut Frame<'_>,
+    name: &str,
+    message: impl Fn(&str) -> String,
+    buttons: &[(&'static str, A)],
+) -> (Rect, Vec<(Rect, A)>) {
     let p = &app.palette;
     let area = app.overlay_area();
     let font = app.fonts.ui;
 
-    let labels: Vec<f32> = DeletedAction::ALL
+    let labels: Vec<f32> = buttons
         .iter()
-        .map(|a| frame.measure(FontKind::Ui, font, a.label()) + 16.0)
+        .map(|(label, _)| frame.measure(FontKind::Ui, font, label) + 16.0)
         .collect();
     let buttons_w: f32 = labels.iter().sum::<f32>() + BUTTON_GAP * (labels.len() - 1) as f32;
-    let fixed = frame.measure(
-        FontKind::Ui,
-        font,
-        &t!("workspace-deleted-banner", name = ""),
-    );
+    let fixed = frame.measure(FontKind::Ui, font, &message(""));
+    // 文字与按钮之间留 16，按钮右边留 8。
     let room =
         (area.w - 2.0 * NOTICE_MARGIN - 20.0 - NOTICE_TEXT_X - 16.0 - buttons_w - 8.0 - fixed)
             .max(24.0);
-    let name = ellipsize(frame, &name, font, room).into_owned();
-    let message = t!("workspace-deleted-banner", name = name);
+    let name = ellipsize(frame, name, font, room).into_owned();
+    let message = message(&name);
     let text_w = frame.measure(FontKind::Ui, font, &message);
     let width = NOTICE_TEXT_X + text_w + 16.0 + buttons_w + 8.0;
     let top = app.overlay_top() + NOTICE_MARGIN;
@@ -1181,9 +1138,9 @@ pub(super) fn draw_deleted(
     let ctx = app.ui_ctx(&theme);
     let basis = ctx.basis;
 
-    let button_nodes = DeletedAction::ALL.iter().map(|&action| {
+    let button_nodes = buttons.iter().map(|&(label, action)| {
         use crate::ui::{ButtonVariants, Sizable, Widget};
-        crate::ui::widgets::Button::new(action.label(), action)
+        crate::ui::widgets::Button::new(label, action)
             .ghost()
             .small()
             .px(8.0)
@@ -1223,7 +1180,7 @@ pub(super) fn draw_deleted(
                 .children(button_nodes),
         );
     let hits = ui::render_with_input(frame, basis, card, tree, app.shell_ui_input());
-    Some((card, hits.into_entries()))
+    (card, hits.into_entries())
 }
 
 /// 绘制到期后正在原地淡出的提示条。
@@ -1269,10 +1226,11 @@ fn draw_notice(
     let message = ellipsize(frame, message, app.fonts.ui, room);
     let width = frame.measure(FontKind::Ui, app.fonts.ui, &message) + pad + button_w;
     // 冲突卡片或已删除卡片打开时排在其下方。
-    let top = match (&app.hits.conflict_card, &app.hits.deleted_card) {
-        (Some((card, _)), _) | (_, Some((card, _))) => card.bottom(),
-        (None, None) => app.overlay_top(),
-    } + NOTICE_MARGIN;
+    let hits = &app.hits;
+    let card = (hits.conflict_card.as_ref().map(|(card, _)| card))
+        .or(hits.deleted_card.as_ref().map(|(card, _)| card))
+        .or(hits.versions_card.as_ref().map(|(card, _)| card));
+    let top = card.map_or_else(|| app.overlay_top(), |card| card.bottom()) + NOTICE_MARGIN;
     let x = area.right() - NOTICE_MARGIN - width;
     let rect = Rect::new(x, (top + dy).round(), width, 36.0);
 

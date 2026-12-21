@@ -5,6 +5,7 @@
 //! （算一次修改，`⌘Z` 可撤回）或「保留当前修改」；自动保存跳过冲突的文档，`⌘S` 保存时先确认。
 
 use crate::app::workspace::watch::DiskBack;
+use plinth_config::sync::versions::{self, Versions};
 use plinth_editor::DiskTaken;
 use plinth_editor::diff_view::{DiffSide, DiffView};
 use plinth_i18n::t;
@@ -66,6 +67,39 @@ impl DeletedAction {
     }
 }
 
+/// Buttons on the card of a note that sync kept in two versions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VersionAction {
+    /// Show both side by side.
+    Compare,
+    /// Keep the one on screen and move the other to Recently Deleted.
+    KeepThis,
+    /// Keep the other one.
+    UseOther,
+    /// Turn the second version into a note of its own.
+    KeepBoth,
+}
+
+impl VersionAction {
+    /// Buttons from left to right.
+    pub const ALL: [VersionAction; 4] = [
+        VersionAction::Compare,
+        VersionAction::KeepThis,
+        VersionAction::UseOther,
+        VersionAction::KeepBoth,
+    ];
+
+    /// Text of the button.
+    pub fn label(self) -> &'static str {
+        match self {
+            VersionAction::Compare => t!("editor-disk-conflict-compare"),
+            VersionAction::KeepThis => t!("versions-keep-this"),
+            VersionAction::UseOther => t!("versions-use-other"),
+            VersionAction::KeepBoth => t!("editor-disk-conflict-keep-both"),
+        }
+    }
+}
+
 /// `⌘S` 保存冲突的文档时，提示框上的选择。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OverwriteChoice {
@@ -92,6 +126,125 @@ impl App {
             .active()
             .filter(|doc| !doc.in_conflict() && doc.is_deleted_on_disk())
             .map(|doc| doc.name().into_owned())
+    }
+
+    /// The pair that the note on screen belongs to, if sync kept two versions of it.
+    pub(crate) fn active_versions(&self) -> Option<&Versions> {
+        let path = self.editor.active()?.path.as_deref()?;
+        let (checked, versions) = self.disk.versions.as_ref()?;
+        versions.as_ref().filter(|_| checked == path)
+    }
+
+    /// Looks for a second version of the note on screen, once per note and change of its folder.
+    pub(crate) fn find_active_versions(&mut self) {
+        let path = self
+            .editor
+            .active()
+            .filter(|doc| doc.shows_text() || doc.holds_file_text())
+            .and_then(|doc| doc.path.clone())
+            .filter(|path| self.note_in_library(path));
+        if self.disk.versions.as_ref().map(|(checked, _)| checked) != path.as_ref() {
+            self.disk.versions = path.map(|path| {
+                let versions = versions::find(&path);
+                (path, versions)
+            });
+        }
+    }
+
+    /// Carries out `action` on the two versions of the note on screen.
+    pub(in crate::app) fn resolve_versions(&mut self, action: VersionAction) {
+        let (Some(pair), Some(root), Some(active)) = (
+            self.active_versions().cloned(),
+            self.library_root().map(Path::to_path_buf),
+            self.editor.active().map(|doc| doc.id),
+        ) else {
+            return;
+        };
+        self.set_hover(Hover::None);
+        self.request_redraw();
+        let on_copy = (self.editor.document(active))
+            .is_some_and(|doc| doc.path.as_deref() == Some(pair.copy.as_path()));
+
+        // What was typed so far belongs to the version it was typed into.
+        let open_in = |app: &App, path: &Path| -> Vec<DocumentId> {
+            (app.editor.documents.iter())
+                .filter(|doc| doc.path.as_deref() == Some(path))
+                .map(|doc| doc.id)
+                .collect()
+        };
+        let mut open = open_in(self, &pair.note);
+        open.extend(open_in(self, &pair.copy));
+        for &id in &open {
+            if self.editor.document(id).is_some_and(|doc| doc.is_dirty()) {
+                self.save_by_id(id);
+            }
+        }
+        self.wait_for_saves();
+        if (open.iter()).any(|&id| self.editor.document(id).is_some_and(|doc| doc.is_dirty())) {
+            return;
+        }
+
+        let result = match action {
+            VersionAction::Compare => return self.compare_versions(&pair, on_copy),
+            VersionAction::KeepBoth => pair.keep_both(),
+            VersionAction::KeepThis if on_copy => pair.use_copy(&root).map(|()| pair.note.clone()),
+            VersionAction::UseOther if !on_copy => pair.use_copy(&root).map(|()| pair.note.clone()),
+            VersionAction::KeepThis | VersionAction::UseOther => {
+                pair.keep_note(&root).map(|()| pair.note.clone())
+            }
+        };
+        let shown = match result {
+            Ok(path) => path,
+            Err(error) => {
+                self.notify(NoticeKind::Error, error.to_string());
+                self.library_changed();
+                return;
+            }
+        };
+        for id in open_in(self, &pair.note) {
+            self.take_disk_version(id);
+        }
+        let copies = open_in(self, &pair.copy);
+        if on_copy {
+            self.open_path(&shown);
+        }
+        self.close_documents(&copies);
+        self.library_changed();
+        if action == VersionAction::KeepBoth {
+            let name = plinth_editor::display_name(&shown).into_owned();
+            self.flash(t!("versions-kept-both", name = name));
+        } else {
+            self.flash(t!("versions-kept-one"));
+        }
+    }
+
+    fn compare_versions(&mut self, pair: &Versions, on_copy: bool) {
+        let (this, other) = if on_copy {
+            (&pair.copy, &pair.note)
+        } else {
+            (&pair.note, &pair.copy)
+        };
+        let language = (self.editor.active()).map(|doc| doc.highlighter.language());
+        let (Some(language), Ok(this_text), Ok(other_text)) = (
+            language,
+            plinth_backend::fs::read_to_string(this),
+            plinth_backend::fs::read_to_string(other),
+        ) else {
+            return;
+        };
+        let side = |label, text: &str, path: &Path| {
+            DiffSide::new(label, text, Some(path.to_owned()), language)
+        };
+        let view = DiffView::new(
+            side(t!("versions-side-this"), &this_text, this),
+            side(t!("versions-side-other"), &other_text, other),
+        );
+        let name = plinth_editor::display_name(&pair.note).into_owned();
+        self.editor
+            .show_diff(&t!("editor-disk-conflict-compare-title", name = name), view);
+        self.focus = Focus::Editor;
+        self.relayout();
+        self.clamp_scroll();
     }
 
     /// 对当前已从磁盘删除的文档执行提示卡片上的操作 `action`。

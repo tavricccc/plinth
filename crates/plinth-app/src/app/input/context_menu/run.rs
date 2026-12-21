@@ -1172,6 +1172,11 @@ impl App {
             self.notify(NoticeKind::Error, error.to_string());
             return;
         }
+        self.library_changed();
+    }
+
+    /// Show and sync files that were just moved within the library.
+    pub(in crate::app) fn library_changed(&mut self) {
         if let Some(ws) = &mut self.editor.workspace {
             ws.refresh();
         }

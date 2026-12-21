@@ -411,3 +411,77 @@ fn recently_deleted_menu_restores_a_note_in_place() {
     assert_eq!(std::fs::read_to_string(&note).unwrap(), text);
     assert!(plinth_config::sync::trash::items(&root).unwrap().is_empty());
 }
+
+#[test]
+fn a_note_in_two_versions_asks_which_one_to_keep() {
+    use crate::app::VersionAction;
+    use plinth_config::sync::trash;
+
+    let press = |app: &mut App, action: VersionAction| {
+        paint(app);
+        let (_, buttons) = app.hits.versions_card.clone().expect("the card is shown");
+        let rect = buttons.iter().find(|(_, a)| *a == action).unwrap().0;
+        app.on_mouse_move(rect.x + 4.0, rect.y + 4.0);
+        app.on_mouse_down(MouseButton::Left);
+        app.on_mouse_up(MouseButton::Left);
+        while app
+            .editor
+            .documents
+            .iter()
+            .any(plinth_editor::Document::is_pending)
+        {
+            app.poll_loads();
+        }
+        paint(app);
+    };
+    let read = |path: &Path| std::fs::read_to_string(path).unwrap();
+    // Action, whether the second version is on screen, the note afterwards, and what is deleted.
+    let cases = [
+        (VersionAction::KeepThis, false, "mine", Some("theirs")),
+        (VersionAction::UseOther, false, "theirs", Some("mine")),
+        (VersionAction::KeepThis, true, "theirs", Some("mine")),
+        (VersionAction::UseOther, true, "mine", Some("theirs")),
+        (VersionAction::KeepBoth, false, "mine", None),
+        (VersionAction::KeepBoth, true, "mine", None),
+    ];
+    for (i, (action, on_copy, kept, deleted)) in cases.into_iter().enumerate() {
+        let root = build_demo_notebook(&format!("versions-{i}"));
+        let note = root.join("會議.md");
+        let copy = root.join("會議.sync-conflict-1700000000.md");
+        std::fs::write(&note, "mine").unwrap();
+        std::fs::write(&copy, "theirs").unwrap();
+        let mut app = new_demo_app(&root, false);
+        app.open_path(&root.join("會議記錄.md"));
+        paint(&mut app);
+        assert!(app.hits.versions_card.is_none(), "another note");
+
+        app.open_path(if on_copy { &copy } else { &note });
+        if i == 0 {
+            shoot(&mut app, "versions-card");
+            press(&mut app, VersionAction::Compare);
+            let diff = app.editor.active().unwrap().diff.as_deref().unwrap();
+            assert_eq!(diff.old.text.to_string(), "mine");
+            assert_eq!(diff.new.text.to_string(), "theirs");
+            app.open_path(&note);
+        }
+        press(&mut app, action);
+        assert!(app.hits.versions_card.is_none(), "case {i}");
+        assert_eq!(read(&note), kept, "case {i}");
+        assert!(!copy.exists());
+        let shown = app.editor.active().unwrap();
+        let text = shown.text_range(0, usize::MAX).unwrap();
+        match deleted {
+            Some(old) => {
+                assert_eq!((shown.path.as_deref(), text.as_str()), (Some(&*note), kept));
+                let items = trash::items(&root).unwrap();
+                assert_eq!(items.len(), 1);
+                items[0].finish(&root, false).unwrap();
+                assert_eq!(read(&root.join(&items[0].relative)), old);
+            }
+            None => {
+                assert_eq!(read(&root.join("會議 2.md")), "theirs");
+                assert_eq!(text, if on_copy { "theirs" } else { "mine" });
+            }
+        }
+    }
+}

@@ -62,7 +62,7 @@ pub(crate) use editor::{LineTokens, MinimapRows, RulerCache};
 use fields::*;
 use overlays::{
     draw_conflict, draw_deleted, draw_goto, draw_live_notice, draw_notice_ghost, draw_picker,
-    draw_search,
+    draw_search, draw_versions,
 };
 use status::draw_status;
 use workspace::sidebar::{
@@ -502,6 +502,8 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
 
     app.hits.conflict_card = draw_conflict(app, frame);
     app.hits.deleted_card = draw_deleted(app, frame);
+    app.find_active_versions();
+    app.hits.versions_card = draw_versions(app, frame);
     if !app.settings.open {
         draw_notices(app, frame);
     }

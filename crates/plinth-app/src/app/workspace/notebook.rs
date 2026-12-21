@@ -480,6 +480,7 @@ impl App {
 
     pub(in crate::app) fn invalidate_flat_notes(&mut self) {
         self.panels.sidebar.flat_notes.invalidate();
+        self.disk.versions = None;
     }
 
     pub(crate) fn flat_notes_max_scroll(&self) -> f32 {

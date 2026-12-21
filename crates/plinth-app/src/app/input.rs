@@ -287,6 +287,11 @@ impl App {
                 .deleted_card
                 .as_ref()
                 .is_some_and(|(card, _)| card.contains(x, y))
+            || self
+                .hits
+                .versions_card
+                .as_ref()
+                .is_some_and(|(card, _)| card.contains(x, y))
     }
 }
 

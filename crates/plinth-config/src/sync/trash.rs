@@ -8,7 +8,7 @@ use plinth_backend::fs;
 pub(super) const PREFIX: &str = ".plinth/trash/";
 const KEEP: u64 = 30 * 86400;
 
-fn now() -> u64 {
+pub(super) fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()

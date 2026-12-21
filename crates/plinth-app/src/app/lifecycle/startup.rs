@@ -233,6 +233,7 @@ impl App {
                 loads: Default::default(),
                 save_all: None,
                 save_all_drafts: Default::default(),
+                versions: None,
             },
             history: crate::app::workspace::History {
                 files: recent_files,

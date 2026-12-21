@@ -34,7 +34,7 @@ use animation::{
     TREE_ANIMATION,
 };
 pub(crate) use diff::{DIFF_TEXT_PAD, DiffParts, DiffTarget, HunkKind, diff_parts};
-pub use editor::conflict::{ConflictAction, DeletedAction, OverwriteChoice};
+pub use editor::conflict::{ConflictAction, DeletedAction, OverwriteChoice, VersionAction};
 pub use editor::editing::BraceKey;
 pub use editor::folding::FoldMotion;
 pub(crate) use editor::folding::fold_column;
@@ -546,6 +546,8 @@ pub enum Hover {
     ConflictButton(ConflictAction),
     /// 磁盘已删除提示卡片上的按钮。
     DeletedButton(DeletedAction),
+    /// Button on the card of a note with two versions.
+    VersionButton(VersionAction),
     /// 差异标签中的可点击目标。
     Diff(DiffTarget),
 }
