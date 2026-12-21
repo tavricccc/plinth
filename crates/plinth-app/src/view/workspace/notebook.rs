@@ -593,7 +593,18 @@ pub(super) fn draw_footer(app: &App, frame: &mut Frame<'_>) {
                     t!("cloud-server")
                 };
                 let label = ellipsize(frame, text, app.fonts.ui, (rect.w - 31.0).max(0.0));
-                ui_text(frame, app, rect.x + 28.0, rect, &label, color, rect);
+                if let Some(status) = app.cloud_sync_label() {
+                    let title = Rect::new(rect.x, footer.y + 3.0, rect.w, 20.0);
+                    ui_text(frame, app, rect.x + 28.0, title, &label, color, title);
+                    let line = nav.cloud_status;
+                    let retry = app.cloud_retry_available();
+                    let color = if retry { p.accent } else { p.text_muted };
+                    let fit =
+                        ellipsize(frame, &status, app.fonts.ui_small, (line.w - 31.0).max(0.0));
+                    ui_text_small(frame, app, line.x + 28.0, line, &fit, color, line);
+                } else {
+                    ui_text(frame, app, rect.x + 28.0, rect, &label, color, rect);
+                }
             }
         }
     });

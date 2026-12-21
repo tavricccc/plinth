@@ -53,6 +53,7 @@ pub(crate) enum SidebarTarget {
     Section(SidebarSection),
     Area(super::writing::WritingArea),
     CloudServer,
+    CloudRetry,
     LocalFolder,
 }
 
@@ -60,6 +61,7 @@ pub(crate) enum SidebarTarget {
 pub(crate) struct Navigation {
     pub(crate) areas: [(Rect, super::writing::WritingArea); 3],
     pub(crate) cloud_server: Rect,
+    pub(crate) cloud_status: Rect,
     pub(crate) local_folder: Rect,
     pub(crate) files_tab: Rect,
     pub(crate) search: Rect,
@@ -221,6 +223,8 @@ impl App {
                 nav.settings = Rect::new(row.right() - 30.0, row.y, 30.0, row.h);
                 nav.local_folder = Rect::new(row.right() - 62.0, row.y, 30.0, row.h);
                 nav.cloud_server = Rect::new(row.x, row.y, (row.w - 64.0).max(0.0), row.h);
+                nav.cloud_status =
+                    Rect::new(row.x, footer.bottom() - 20.0, nav.cloud_server.w, 19.0);
                 nav.sections.clear();
                 nav.pinned_items.clear();
                 if self.panels.sidebar.view == SidebarView::Files {
@@ -508,6 +512,9 @@ impl App {
     pub(in crate::app) fn notebook_sidebar_at(&self, x: f32, y: f32) -> Option<SidebarTarget> {
         let nav = &self.panels.sidebar.navigation;
         if self.sidebar_footer_present() {
+            if nav.cloud_status.contains(x, y) && self.cloud_retry_available() {
+                return Some(SidebarTarget::CloudRetry);
+            }
             if nav.cloud_server.contains(x, y) {
                 return Some(SidebarTarget::CloudServer);
             }
@@ -643,6 +650,7 @@ impl App {
                 self.go_writing_area(area);
             }
             SidebarTarget::CloudServer => self.open_cloud_library(),
+            SidebarTarget::CloudRetry => self.sync_active_workspace(),
             SidebarTarget::LocalFolder => {
                 let _ = self.run_action(crate::keymap::Action::OpenFolder);
             }

@@ -198,6 +198,9 @@ impl App {
         }
         profile.channel = SyncChannelKind::WebDav;
         profile.enabled = true;
+        if profile.remote_url != url {
+            profile.last_synced_unix = None;
+        }
         profile.remote_url = url;
         profile.prefix_or_branch.clear();
         if !self.persist_credentials(&root, credentials) {
@@ -208,6 +211,10 @@ impl App {
         if !self.persist_sync_profiles() {
             self.sync_profiles = previous;
             return;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            self.tasks.auto_sync = Default::default();
         }
         self.close_settings();
         if self.editor.root() == Some(root.as_path()) {

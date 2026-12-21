@@ -33,7 +33,7 @@ pub(crate) struct AutoSync {
     /// 上一次同步开始或结束的时刻。
     last: Option<Instant>,
     /// 最近一次自动同步失败，已经提示过。
-    failing: bool,
+    failure: Option<String>,
 }
 
 /// 后台工作区同步完成后的结果。
@@ -193,13 +193,16 @@ impl App {
             return;
         };
         self.tasks.auto_sync.last = Some(now);
-        if validate_sync_binding(&root).is_err() {
-            return;
-        }
-        let Ok(job) = self.remote_sync_job(root, profile) else {
-            return;
-        };
+        let job =
+            match validate_sync_binding(&root).and_then(|()| self.remote_sync_job(root, profile)) {
+                Ok(job) => job,
+                Err(error) => {
+                    self.report_sync_failure(&error, true);
+                    return;
+                }
+            };
         self.tasks.syncing = true;
+        self.request_redraw();
         plinth_editor::background::spawn_blocking(move || {
             let outcome = run_sync_job(job, true);
             let _ = proxy.send_event(UserEvent::SyncDone(Box::new(outcome)));
@@ -216,13 +219,61 @@ impl App {
         Some((root, profile))
     }
 
+    /// Show status only for the active cloud library, never for a local folder.
+    pub(crate) fn cloud_sync_label(&self) -> Option<String> {
+        let root = self.configured_cloud()?;
+        if self.editor.root() != Some(root.as_path()) {
+            return None;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            if self.tasks.syncing {
+                return Some(t!("cloud-syncing").to_owned());
+            }
+            if let Some(reason) = &self.tasks.auto_sync.failure {
+                return Some(t!("cloud-retry", reason = reason.as_str()));
+            }
+        }
+        let secs = self.sync_profiles.for_folder(&root)?.last_synced_unix?;
+        let (year, month, day, h, m, _) = crate::system::local_time_from_secs(secs as i64);
+        let (y, mo, d, ..) = crate::system::local_time();
+        let time = if (year, month, day) == (y, mo, d) {
+            format!("{h:02}:{m:02}")
+        } else {
+            format!("{year}/{month:02}/{day:02} {h:02}:{m:02}")
+        };
+        Some(t!("cloud-synced", time = time.as_str()))
+    }
+
+    pub(crate) fn cloud_retry_available(&self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        return !self.tasks.syncing
+            && self.tasks.auto_sync.failure.is_some()
+            && self
+                .editor
+                .root()
+                .is_some_and(|root| self.configured_cloud().as_deref() == Some(root));
+        #[cfg(target_arch = "wasm32")]
+        false
+    }
+
     /// 自动同步失败时只在第一次提示；传输期间本地又有保存属于正常情况，下一轮会重试。
     #[cfg(not(target_arch = "wasm32"))]
-    fn report_auto_sync_failure(&mut self, error: &str) {
+    fn report_sync_failure(&mut self, error: &str, quiet: bool) {
         if error.starts_with(LOCAL_CHANGED) {
             return;
         }
-        if !std::mem::replace(&mut self.tasks.auto_sync.failing, true) {
+        let reason = if error.contains("401") || error.contains("403") {
+            t!("cloud-auth-error")
+        } else if error.contains("curl:") {
+            t!("cloud-network-error")
+        } else if error.contains("HTTP") {
+            t!("cloud-server-error")
+        } else {
+            t!("cloud-local-error")
+        };
+        let previous = self.tasks.auto_sync.failure.replace(reason.to_owned());
+        if !quiet || previous.as_deref() != Some(reason) {
             self.notify(
                 NoticeKind::Warning,
                 t!("sync-failed", error = error.to_owned()),
@@ -246,7 +297,7 @@ impl App {
                     .duration_since(std::time::UNIX_EPOCH)
                     .ok()
                     .map(|d| d.as_secs());
-                self.tasks.auto_sync.failing = false;
+                self.tasks.auto_sync.failure = None;
                 self.sync_profiles.upsert(profile);
                 if let Some(path) = plinth_config::sync::sync_profiles_path() {
                     let _ = self.sync_profiles.save_to(&path);
@@ -260,13 +311,9 @@ impl App {
                     self.after_workspace_sync();
                 }
             }
-            Err(error) if outcome.quiet => {
-                self.report_auto_sync_failure(&error);
-            }
-            Err(error) => {
-                self.notify(NoticeKind::Error, t!("sync-failed", error = error));
-            }
+            Err(error) => self.report_sync_failure(&error, outcome.quiet),
         }
+        self.request_redraw();
     }
 
     #[cfg(not(target_arch = "wasm32"))]

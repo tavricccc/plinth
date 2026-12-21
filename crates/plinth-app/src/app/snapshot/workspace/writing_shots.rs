@@ -216,6 +216,22 @@ fn cloud_setup_is_separate_from_local_notes() {
     );
     assert!(app.sync_profiles.for_folder(&local).is_none());
     let mut legacy = profile.clone();
+    let mut active = profile.clone();
+    active.folder = crate::cloud_root().unwrap();
+    active.last_synced_unix = Some(1_800_000_000);
+    app.sync_profiles.upsert(active.clone());
+    assert!(app.cloud_sync_label().is_none());
+    let ws = app.editor.workspace.as_mut().unwrap();
+    let original = std::mem::replace(&mut ws.root, active.folder);
+    assert!(app.cloud_sync_label().unwrap().contains("2027"));
+    app.tasks.syncing = true;
+    assert_eq!(
+        app.cloud_sync_label().unwrap(),
+        plinth_i18n::t!("cloud-syncing")
+    );
+    assert!(!app.cloud_retry_available());
+    app.tasks.syncing = false;
+    app.editor.workspace.as_mut().unwrap().root = original;
     assert!(crate::is_cloud_profile(&legacy));
     legacy.folder = local.clone();
     for channel in plinth_config::sync::SyncChannelKind::ALL {
