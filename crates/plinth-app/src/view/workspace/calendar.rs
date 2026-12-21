@@ -332,18 +332,35 @@ pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
             }
             y += row_h;
         }
-        y += 38.0;
+        y += 24.0;
 
-        // 4. Upcoming days (virtualized: only draw visible rows).
+        // 4. Upcoming days: each as tall as its content, only visible ones drawn.
+        let mut todo_counts: BTreeMap<DateKey, usize> = BTreeMap::new();
+        for todo in &app.writing.index.todos {
+            if let Some(day) = todo.day
+                && !todo.done
+                && day > today
+            {
+                *todo_counts.entry(day).or_default() += 1;
+            }
+        }
+        let todo_row_h = 38.0;
         let upcoming_start_y = y;
-        let stride = 76.0;
-        let first_idx = ((body.y - upcoming_start_y) / stride).floor().max(0.0) as i64;
-        let last_idx = (((body.bottom() - upcoming_start_y) / stride).ceil() as i64 + 2)
-            .clamp(0, upcoming_count);
-
-        for offset in first_idx..last_idx {
+        let mut dy = upcoming_start_y;
+        for offset in 0..upcoming_count {
             let day = today.add_days(offset + 1);
-            let dy = upcoming_start_y + offset as f32 * stride;
+            let todo_count = todo_counts.get(&day).copied().unwrap_or(0);
+            let has_excerpt = app.writing.index.diary_excerpts.contains_key(&day);
+            let rows = todo_count.max(usize::from(has_excerpt));
+            let day_h = 34.0 + rows as f32 * todo_row_h + 14.0;
+            if dy > body.bottom() {
+                dy += day_h;
+                continue;
+            }
+            if dy + day_h < body.y {
+                dy += day_h;
+                continue;
+            }
             let title_row = Rect::new(inner_x, dy, inner_w - 36.0, 26.0);
             let date_name = day.name_zh_tw(today);
             let name_w =
@@ -378,23 +395,25 @@ pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
 
             draw_divider(frame, &p, inner_x, dy + 28.0, inner_w, body);
 
-            // Show up to 1 due todo or diary excerpt preview in the row's body.
-            let day_todos = due_on(&app.writing.index.todos, day, &empty_ticked, today);
-            if let Some(first_todo) = day_todos.first() {
-                let trow = Rect::new(inner_x, dy + 32.0, inner_w, 34.0);
-                draw_compact_todo_row(
-                    frame,
-                    &p,
-                    accent,
-                    trow,
-                    first_todo,
-                    Some(day),
-                    today,
-                    mouse,
-                    body,
-                    &mut hits.todo_boxes,
-                    &mut hits.todo_rows,
-                );
+            let mut row_y = dy + 34.0;
+            if todo_count > 0 {
+                for todo in due_on(&app.writing.index.todos, day, &empty_ticked, today) {
+                    let trow = Rect::new(inner_x, row_y, inner_w, todo_row_h);
+                    draw_compact_todo_row(
+                        frame,
+                        &p,
+                        accent,
+                        trow,
+                        &todo,
+                        Some(day),
+                        today,
+                        mouse,
+                        body,
+                        &mut hits.todo_boxes,
+                        &mut hits.todo_rows,
+                    );
+                    row_y += todo_row_h;
+                }
             } else if let Some(excerpt) = app.writing.index.diary_excerpts.get(&day) {
                 let first_line = excerpt.lines().next().unwrap_or_default();
                 let fit = truncate_to_width(frame, FontKind::Body, 13.0, first_line, inner_w);
@@ -402,16 +421,16 @@ pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
                     FontKind::Body,
                     13.0,
                     inner_x,
-                    dy + 48.0,
+                    row_y + 22.0,
                     &fit,
                     p.text_muted,
                     body,
                 );
             }
+            dy += day_h;
         }
 
-        let total_content =
-            (upcoming_start_y - (body.y - scroll)) + upcoming_count as f32 * stride + 60.0;
+        let total_content = (dy - (body.y - scroll)) + 60.0;
         app.writing.calendar.max_scroll = (total_content - body.h).max(0.0);
     });
 

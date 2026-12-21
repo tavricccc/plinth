@@ -113,9 +113,7 @@ impl LinkCard {
                 title: visible.to_owned(),
             });
         }
-        if parse_url_host(link).is_none() {
-            return None;
-        }
+        parse_url_host(link)?;
         Some(Self::Web {
             url: link.clone(),
             title: (visible != link).then(|| visible.to_owned()),

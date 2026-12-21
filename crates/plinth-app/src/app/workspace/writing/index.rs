@@ -140,10 +140,62 @@ impl WritingIndex {
 
 fn extract_excerpt(text: &str) -> String {
     text.lines()
-        .map(str::trim)
+        .map(plain_line)
         .filter(|l| !l.is_empty())
-        .map(|l| l.trim_start_matches('#').trim())
         .take(4)
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+/// One Markdown line as the reader sees it: no heading, list, quote or task markers, emphasis
+/// marks, or link syntax (`[[note|label]]` → `label`, `[text](url)` → `text`).
+fn plain_line(line: &str) -> String {
+    let mut s = line.trim().trim_start_matches('#').trim_start();
+    for marker in ["> ", "- [ ] ", "- [x] ", "- [X] ", "- ", "* ", "+ "] {
+        if let Some(rest) = s.strip_prefix(marker) {
+            s = rest.trim_start();
+        }
+    }
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(c) = rest.chars().next() {
+        if let Some(inner) = rest.strip_prefix("[[")
+            && let Some(end) = inner.find("]]")
+        {
+            let target = &inner[..end];
+            out.push_str(target.rsplit('|').next().unwrap_or(target));
+            rest = &inner[end + 2..];
+        } else if let Some(inner) = rest.strip_prefix('[')
+            && let Some(close) = inner.find("](")
+            && let Some(end) = inner[close..].find(')')
+        {
+            out.push_str(&inner[..close]);
+            rest = &inner[close + end + 1..];
+        } else if rest.starts_with("**") || rest.starts_with("__") || rest.starts_with("~~") {
+            rest = &rest[2..];
+        } else if c == '`' {
+            rest = &rest[1..];
+        } else {
+            out.push(c);
+            rest = &rest[c.len_utf8()..];
+        }
+    }
+    out.trim().to_owned()
+}
+
+#[cfg(test)]
+mod excerpt_tests {
+    use super::plain_line;
+
+    #[test]
+    fn strips_markdown_syntax_from_excerpt_lines() {
+        assert_eq!(plain_line("## 十二月的暖灰紙張"), "十二月的暖灰紙張");
+        assert_eq!(plain_line("[[產品設計草稿]]"), "產品設計草稿");
+        assert_eq!(
+            plain_line("見 [[notes/a|那篇]] 與 [網站](https://x.y)"),
+            "見 那篇 與 網站"
+        );
+        assert_eq!(plain_line("- [ ] **買** `咖啡`"), "買 咖啡");
+        assert_eq!(plain_line("> 引用"), "引用");
+    }
 }
