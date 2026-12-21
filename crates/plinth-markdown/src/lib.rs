@@ -28,12 +28,15 @@ pub fn options() -> Options {
 
 mod comment;
 pub mod convert;
+pub mod daily;
 mod delims;
 mod math_source;
 pub mod note_links;
 mod parse_options;
 pub use parse_options::ParseOptions;
+pub mod todos;
 mod types;
+pub mod web_link;
 use types::backlink;
 pub use types::{
     Alert, Align, Block, IMAGE_MARK, Image, Inline, Item, LeafRange, Length, ListItemMeta,
