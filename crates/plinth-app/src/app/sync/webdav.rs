@@ -1,6 +1,6 @@
 //! Object transport for the personal cloud vault.
 
-use plinth_config::sync::{FolderSyncProfile, RemoteStore, SyncCredentials};
+use plinth_config::sync::{FolderSyncProfile, RemoteStore, SyncCredentials, TOO_LARGE};
 
 use super::curl::http_request;
 
@@ -47,6 +47,10 @@ impl RemoteStore for WebDavStore {
         plinth_config::sync::cloud::DIRECT_UPLOAD_LIMIT
     }
 
+    fn upload_limit(&self) -> u64 {
+        plinth_config::sync::cloud::UPLOAD_LIMIT
+    }
+
     fn get_object(&self, key: &str) -> Result<Option<(Vec<u8>, Option<String>)>, String> {
         let url = self.url_for(key);
         plinth_config::sync::cloud::get(&self.base_url, key, |tag| {
@@ -82,6 +86,7 @@ impl RemoteStore for WebDavStore {
         match resp.status {
             200..=299 => Ok(resp.etag),
             412 => Err(format!("WebDAV conditional write conflict (412) on {key}")),
+            413 => Err(format!("{TOO_LARGE}: HTTP 413 on {key}")),
             code => Err(format!("WebDAV PUT {key} returned HTTP {code}")),
         }
     }

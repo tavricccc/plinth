@@ -9,7 +9,7 @@ use super::e2ee::{
     hex_encode, hmac_sha256, pbkdf2_hmac_sha256_vec, sha256_hex, sigv4_headers,
 };
 use super::engine::{
-    LOCAL_CHANGED, LocalDirStore, MemoryStore, RemoteStore, SyncOptions, sync_workspace,
+    LOCAL_CHANGED, LocalDirStore, MemoryStore, RemoteStore, SyncOptions, TOO_LARGE, sync_workspace,
 };
 use super::profiles::{FolderSyncProfile, SyncChannelKind, SyncProfiles};
 
@@ -580,4 +580,257 @@ fn synced_trash_restores_without_clobbering_and_propagates_last_purge() {
         "text"
     );
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// Two devices that share one server, for tests of whole rounds.
+struct Pair {
+    dir: PathBuf,
+    a: PathBuf,
+    b: PathBuf,
+    remote: SmallStore,
+}
+
+/// A server that refuses objects over 1000 bytes and counts how often it did.
+#[derive(Default)]
+struct SmallStore {
+    name: String,
+    inner: MemoryStore,
+    refused: std::cell::Cell<usize>,
+}
+
+impl RemoteStore for SmallStore {
+    fn identity(&self) -> String {
+        self.name.clone()
+    }
+
+    fn get_object(&self, key: &str) -> Result<Option<(Vec<u8>, Option<String>)>, String> {
+        self.inner.get_object(key)
+    }
+
+    fn put_object(
+        &self,
+        key: &str,
+        data: &[u8],
+        if_match: Option<&str>,
+    ) -> Result<Option<String>, String> {
+        if key.starts_with("objects/") && data.len() > 1000 {
+            self.refused.set(self.refused.get() + 1);
+            return Err(format!("{TOO_LARGE}: HTTP 413"));
+        }
+        self.inner.put_object(key, data, if_match)
+    }
+
+    fn delete_object(&self, key: &str) -> Result<(), String> {
+        self.inner.delete_object(key)
+    }
+}
+
+impl Pair {
+    fn new(name: &str) -> Self {
+        let dir = temp_dir(name);
+        let (a, b) = (dir.join("a"), dir.join("b"));
+        for vault in [&a, &b] {
+            std::fs::create_dir(vault).unwrap();
+        }
+        let remote = SmallStore {
+            name: dir.display().to_string(),
+            ..SmallStore::default()
+        };
+        Self { dir, a, b, remote }
+    }
+
+    fn sync(&self, root: &std::path::Path) -> super::SyncSummary {
+        let state = root.with_extension("state");
+        sync_workspace(root, &state, &self.remote, &options(None)).unwrap()
+    }
+
+    /// Syncs until both devices have seen everything, then checks that nothing keeps changing.
+    fn settle(&self) {
+        for root in [&self.a, &self.b, &self.a, &self.b] {
+            self.sync(root);
+        }
+        let before = self.remote.get_object("manifest.json").unwrap();
+        self.sync(&self.a);
+        self.sync(&self.b);
+        assert_eq!(self.remote.get_object("manifest.json").unwrap(), before);
+    }
+}
+
+impl Drop for Pair {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+#[test]
+fn a_file_the_server_refuses_does_not_hold_up_the_others() {
+    let pair = Pair::new("oversized");
+    std::fs::write(pair.a.join("grows.bin"), "small").unwrap();
+    pair.settle();
+
+    std::fs::write(pair.a.join("grows.bin"), vec![1; 2000]).unwrap();
+    std::fs::write(pair.a.join("huge.bin"), vec![2; 2000]).unwrap();
+    std::fs::write(pair.a.join("note.md"), "text").unwrap();
+    let summary = pair.sync(&pair.a);
+    assert_eq!(summary.oversized, ["grows.bin", "huge.bin"]);
+    assert_eq!(summary.uploaded, 1);
+    assert_eq!(pair.sync(&pair.a).oversized.len(), 2, "still reported");
+    assert_eq!(pair.remote.refused.get(), 2, "but not sent again");
+
+    pair.sync(&pair.b);
+    assert_eq!(std::fs::read(pair.b.join("grows.bin")).unwrap(), b"small");
+    assert!(pair.b.join("note.md").exists() && !pair.b.join("huge.bin").exists());
+    pair.settle();
+    assert_eq!(std::fs::read(pair.a.join("huge.bin")).unwrap().len(), 2000);
+
+    // Once it fits, it is an ordinary change.
+    std::fs::write(pair.a.join("grows.bin"), "fits").unwrap();
+    assert_eq!(pair.sync(&pair.a).oversized, ["huge.bin"]);
+    pair.sync(&pair.b);
+    assert_eq!(std::fs::read(pair.b.join("grows.bin")).unwrap(), b"fits");
+}
+
+#[test]
+fn a_merge_that_became_too_large_loses_nothing() {
+    let pair = Pair::new("oversized-merge");
+    let text = |first: &str, last: &str| format!("{first}\n\nmiddle\n\n{last}\n");
+    let read = |root: &PathBuf| std::fs::read_to_string(root.join("n.md")).unwrap();
+    std::fs::write(pair.a.join("n.md"), text("1", "2")).unwrap();
+    pair.settle();
+    let (first, last) = ("a".repeat(700), "b".repeat(700));
+    std::fs::write(pair.a.join("n.md"), text(&first, "2")).unwrap();
+    std::fs::write(pair.b.join("n.md"), text("1", &last)).unwrap();
+    pair.sync(&pair.a);
+    assert_eq!(pair.sync(&pair.b).oversized, ["n.md"]);
+    pair.settle();
+    assert_eq!(read(&pair.a), text(&first, "2"));
+    assert_eq!(read(&pair.b), text(&first, &last));
+}
+
+#[test]
+fn empty_folders_are_created_renamed_and_deleted_everywhere() {
+    let pair = Pair::new("folders");
+    // An empty server counts as a lost one, which deletes nothing.
+    std::fs::write(pair.a.join("keep.md"), "keep").unwrap();
+    let (a, b) = (&pair.a, &pair.b);
+    std::fs::create_dir_all(a.join("計畫/空的/更空")).unwrap();
+    std::fs::create_dir(a.join("one")).unwrap();
+    std::fs::write(a.join("one/n.md"), "n").unwrap();
+    std::fs::write(a.join("one/data.xyz"), [0, 159, 146]).unwrap();
+    pair.settle();
+    assert!(b.join("計畫/空的/更空").is_dir());
+    assert_eq!(
+        std::fs::read_dir(b.join("計畫/空的/更空")).unwrap().count(),
+        0
+    );
+    assert_eq!(
+        std::fs::read(b.join("one/data.xyz")).unwrap(),
+        [0, 159, 146]
+    );
+
+    // Renamed and moved while the other device was offline.
+    std::fs::rename(b.join("計畫"), b.join("one/plan")).unwrap();
+    pair.settle();
+    assert!(a.join("one/plan/空的/更空").is_dir() && !a.join("計畫").exists());
+
+    // The last note leaves, the folder stays.
+    std::fs::remove_file(a.join("one/n.md")).unwrap();
+    std::fs::remove_file(a.join("one/data.xyz")).unwrap();
+    std::fs::remove_dir_all(a.join("one/plan")).unwrap();
+    pair.settle();
+    assert!(b.join("one").is_dir());
+    assert_eq!(std::fs::read_dir(b.join("one")).unwrap().count(), 0);
+
+    // A folder deleted with its notes does not come back as an empty one.
+    std::fs::write(a.join("one/n.md"), "n").unwrap();
+    pair.settle();
+    std::fs::remove_dir_all(b.join("one")).unwrap();
+    pair.settle();
+    assert!(!a.join("one").exists() && !b.join("one").exists());
+}
+
+#[test]
+fn a_folder_someone_still_writes_in_survives_its_deletion() {
+    let pair = Pair::new("folder-race");
+    // An empty server counts as a lost one, which deletes nothing.
+    std::fs::write(pair.a.join("keep.md"), "keep").unwrap();
+    std::fs::create_dir(pair.a.join("f")).unwrap();
+    std::fs::write(pair.a.join("f/old.md"), "old").unwrap();
+    pair.settle();
+    std::fs::remove_dir_all(pair.a.join("f")).unwrap();
+    std::fs::write(pair.b.join("f/new.md"), "new").unwrap();
+    pair.settle();
+    for root in [&pair.a, &pair.b] {
+        assert_eq!(std::fs::read(root.join("f/new.md")).unwrap(), b"new");
+        assert!(!root.join("f/old.md").exists());
+    }
+}
+
+#[test]
+fn a_deleted_folder_keeps_its_empty_folders_until_it_is_purged() {
+    use super::trash;
+    let pair = Pair::new("folder-trash");
+    std::fs::create_dir_all(pair.a.join("f/empty")).unwrap();
+    std::fs::write(pair.a.join("f/n.md"), "n").unwrap();
+    pair.settle();
+    trash::add(&pair.a, &pair.a.join("f")).unwrap();
+    pair.settle();
+    assert!(!pair.b.join("f").exists());
+    trash::items(&pair.b).unwrap()[0]
+        .finish(&pair.b, false)
+        .unwrap();
+    pair.settle();
+    for root in [&pair.a, &pair.b] {
+        assert!(root.join("f/empty").is_dir() && root.join("f/n.md").exists());
+        assert!(trash::items(root).unwrap().is_empty());
+    }
+    trash::add(&pair.a, &pair.a.join("f")).unwrap();
+    pair.settle();
+    trash::items(&pair.b).unwrap()[0]
+        .finish(&pair.b, true)
+        .unwrap();
+    pair.settle();
+    for root in [&pair.a, &pair.b] {
+        assert!(trash::items(root).unwrap().is_empty() && !root.join("f").exists());
+    }
+}
+
+#[test]
+fn both_versions_of_a_conflict_reach_every_device() {
+    let pair = Pair::new("conflict-copy");
+    std::fs::write(pair.a.join("n.md"), "old").unwrap();
+    pair.settle();
+    std::fs::write(pair.a.join("n.md"), "from a").unwrap();
+    std::fs::write(pair.b.join("n.md"), "from b").unwrap();
+    pair.sync(&pair.a);
+    assert_eq!(pair.sync(&pair.b).conflicts, 1);
+    pair.sync(&pair.a);
+    for root in [&pair.a, &pair.b] {
+        let mut texts: Vec<_> = std::fs::read_dir(root)
+            .unwrap()
+            .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
+            .collect();
+        texts.sort();
+        assert_eq!(texts, ["from a", "from b"]);
+    }
+    pair.settle();
+}
+
+#[test]
+fn a_lost_file_list_does_not_empty_recently_deleted() {
+    use super::trash;
+    let pair = Pair::new("wiped");
+    std::fs::write(pair.a.join("n.md"), "n").unwrap();
+    std::fs::write(pair.a.join("gone.md"), "gone").unwrap();
+    trash::add(&pair.a, &pair.a.join("gone.md")).unwrap();
+    pair.settle();
+    let empty = br#"{"version":1,"files":{}}"#;
+    pair.remote
+        .put_object("manifest.json", empty, None)
+        .unwrap();
+    pair.settle();
+    for root in [&pair.a, &pair.b] {
+        assert!(root.join("n.md").exists());
+        assert_eq!(trash::items(root).unwrap().len(), 1);
+    }
 }

@@ -129,6 +129,8 @@ pub struct SyncSummary {
     pub skipped_placeholders: usize,
     /// 发现的跨平台仅大小写不同的重名路径数量。
     pub case_collisions: Vec<String>,
+    /// Files the server refused because of their size. Everything else was synced.
+    pub oversized: Vec<String>,
 }
 
 /// 远端对象读取结果（字节内容与可选 `ETag`）。
@@ -153,6 +155,11 @@ pub trait RemoteStore {
         0
     }
 
+    /// Largest object the server takes, if known. Larger files are not even read for an upload.
+    fn upload_limit(&self) -> u64 {
+        u64::MAX
+    }
+
     /// 键 `key` 是否已存在；默认读取整个对象判断，支持 `HEAD` 的后端应改写以省去下载。
     ///
     /// # Errors
@@ -161,6 +168,8 @@ pub trait RemoteStore {
         Ok(self.get_object(key)?.is_some())
     }
 
+    /// An error starting with [`TOO_LARGE`] skips the file instead of ending the sync.
+    ///
     /// 写入键 `key`；当 `if_match` 为 `Some(etag)` 且远端版本已变化时应拒绝并发覆盖。
     ///
     /// # Errors
@@ -329,6 +338,7 @@ pub fn sync_with_baseline(
         conflict_policy,
         discard,
     } = options;
+    summary.oversized.clear();
     let scanned = scan_local_workspace(root, key, summary)?;
     let starter = match plinth_backend::fs::read(baseline_path.with_file_name("starter.json")) {
         Ok(bytes) => WorkspaceManifest::from_json_bytes(&bytes)?,
@@ -355,10 +365,12 @@ pub fn sync_with_baseline(
     // 丢开基线，把本地文件当作新增重新上传。
     let mut baseline = load_baseline(baseline_path);
     if remote_manifest.files.is_empty() {
-        // A last item purged from Recently Deleted must not be resurrected by another device.
-        baseline
-            .files
-            .retain(|name, _| name.starts_with(super::trash::PREFIX));
+        // A last item purged from Recently Deleted must not be resurrected by another device. Had
+        // there been notes as well, the list was lost, and the deleted items are uploaded too.
+        let only_trash = (baseline.files.keys()).all(|name| name.starts_with(super::trash::PREFIX));
+        if !only_trash {
+            baseline.files.clear();
+        }
     }
     let trashed: HashMap<_, _> = remote_manifest
         .files
@@ -377,6 +389,8 @@ pub fn sync_with_baseline(
     let mut next_manifest = WorkspaceManifest::default();
     // 本轮没有处理的路径在基线里保持原样，等内容可读时再比较。
     let mut untouched = Vec::new();
+    // Folders that lost something to another device, and go too if nothing is left in them.
+    let mut emptied = BTreeSet::new();
     let mut uploaded_blobs: HashSet<_> = remote_manifest
         .files
         .values()
@@ -408,6 +422,27 @@ pub fn sync_with_baseline(
             continue;
         }
 
+        if let Some(folder) = marked_folder(&rel) {
+            if local_hash != base_hash {
+                if let Some(local) = local_item {
+                    let empty = || Ok(Vec::new());
+                    upload_blob_if_needed(remote, key, &local.entry, &mut uploaded_blobs, empty)?;
+                    next_manifest.files.insert(rel, local.entry.clone());
+                }
+            } else if let Some(entry) = remote_entry {
+                let path = join_rel(root, folder);
+                if !plinth_backend::fs::is_dir(&path) {
+                    plinth_backend::fs::create_dir_all(&path)
+                        .map_err(|e| format!("Failed creating {}: {e}", path.display()))?;
+                    summary.downloaded += 1;
+                }
+                next_manifest.files.insert(rel, entry.clone());
+            } else {
+                emptied.insert(folder.to_owned());
+            }
+            continue;
+        }
+
         // A pristine example has no user edits. A real note at the same path wins,
         // but the on-disk content must still match our scan before replacing it.
         let original = rel
@@ -426,9 +461,17 @@ pub fn sync_with_baseline(
         if local_changed && !remote_changed {
             // 仅本地新增或修改（包括删除）。
             if let Some(local) = local_item {
-                upload_local(remote, key, &rel, local, &mut uploaded_blobs)?;
-                next_manifest.files.insert(rel, local.entry.clone());
-                summary.uploaded += 1;
+                if upload_local(remote, key, &rel, local, &mut uploaded_blobs)? {
+                    next_manifest.files.insert(rel, local.entry.clone());
+                    summary.uploaded += 1;
+                } else {
+                    // The server keeps what it has, and this device still counts as changed.
+                    if let Some(entry) = remote_entry {
+                        next_manifest.files.insert(rel.clone(), entry.clone());
+                    }
+                    summary.oversized.push(rel.clone());
+                    untouched.push((rel, base_entry.cloned()));
+                }
             } else {
                 summary.deleted_remote += 1;
             }
@@ -451,6 +494,9 @@ pub fn sync_with_baseline(
                     discard(&local.abs_path)
                 }
                 .map_err(|e| format!("Failed removing {}: {e}", local.abs_path.display()))?;
+                if let Some((folder, _)) = rel.rsplit_once('/') {
+                    emptied.insert(folder.to_owned());
+                }
                 summary.deleted_local += 1;
             }
         } else {
@@ -473,25 +519,40 @@ pub fn sync_with_baseline(
                         ensure_local_unchanged(root, key, &rel, local_item)?;
                         write_local_synced_file(root, &rel, &merged_bytes)?;
                         let entry = build_local_entry(key, &merged_bytes, rem.modified_unix);
-                        upload_blob_if_needed(remote, key, &entry, &mut uploaded_blobs, || {
-                            Ok(merged_bytes)
-                        })?;
-                        next_manifest.files.insert(rel, entry);
+                        let read = || Ok(merged_bytes);
+                        if upload_blob_if_needed(remote, key, &entry, &mut uploaded_blobs, read)? {
+                            next_manifest.files.insert(rel, entry);
+                        } else {
+                            summary.oversized.push(rel.clone());
+                            next_manifest.files.insert(rel, rem.clone());
+                        }
                         summary.merged += 1;
                         continue;
                     }
                     // 存在不可无损合并的交叉冲突：本地另存冲突副本，工作路径写回远端最新版本以免丢任何一方。
                     ensure_local_unchanged(root, key, &rel, local_item)?;
-                    write_sync_conflict_copy(root, &rel, &local_bytes)?;
+                    let copy = write_sync_conflict_copy(root, &rel, &local_bytes)?;
                     write_local_synced_file(root, &rel, &remote_bytes)?;
                     next_manifest.files.insert(rel, rem.clone());
+                    // The other devices need the second version as well, to let the user choose.
+                    let entry = build_local_entry(key, &local_bytes, local.entry.modified_unix);
+                    let read = || Ok(local_bytes);
+                    if upload_blob_if_needed(remote, key, &entry, &mut uploaded_blobs, read)? {
+                        next_manifest.files.insert(copy, entry);
+                    } else {
+                        summary.oversized.push(copy);
+                    }
                     summary.conflicts += 1;
                 }
                 (Some(local), None) => {
                     // 远端删除但本地有未同步新改动：保留并重传本地版本，不静默删文件。
-                    upload_local(remote, key, &rel, local, &mut uploaded_blobs)?;
-                    next_manifest.files.insert(rel, local.entry.clone());
-                    summary.uploaded += 1;
+                    if upload_local(remote, key, &rel, local, &mut uploaded_blobs)? {
+                        next_manifest.files.insert(rel, local.entry.clone());
+                        summary.uploaded += 1;
+                    } else {
+                        summary.oversized.push(rel.clone());
+                        untouched.push((rel, base_entry.cloned()));
+                    }
                 }
                 (None, Some(rem)) => {
                     // 本地已删但远端有新改动：拉回远端新版本以免丢改动。
@@ -504,6 +565,10 @@ pub fn sync_with_baseline(
                 (None, None) => {}
             }
         }
+    }
+
+    for folder in &emptied {
+        remove_emptied_folder(root, folder, &next_manifest);
     }
 
     let manifest_changed = next_manifest != remote_manifest || remote_etag.is_none();
@@ -583,6 +648,58 @@ fn read_scanned(key: Option<&[u8; 32]>, rel: &str, item: &LocalScanned) -> Resul
 /// 同步期间本地文件又被修改时错误信息的开头；调用方据此立即重试。
 pub const LOCAL_CHANGED: &str = "Local file changed during sync";
 
+/// Start of the error with which a [`RemoteStore`] refuses a single file because of its size.
+pub const TOO_LARGE: &str = "Too large for the server";
+
+/// Stands for an empty folder in the manifest, which only lists files. It is never written to disk.
+const FOLDER_MARK: &str = ".plinth-folder";
+
+/// The folder that the manifest entry `rel` stands for.
+fn marked_folder(rel: &str) -> Option<&str> {
+    rel.strip_suffix(FOLDER_MARK)?.strip_suffix('/')
+}
+
+/// Whether an empty folder at `rel` is worth syncing: everything but Plinth's own folders. Those of
+/// a deleted folder count, or it would come back incomplete.
+fn keeps_empty_folder(rel: &str) -> bool {
+    match rel.strip_prefix(super::trash::PREFIX) {
+        Some(item) => item.contains('/'),
+        None => !rel.is_empty() && rel != ".plinth" && !rel.starts_with(".plinth/"),
+    }
+}
+
+/// Removes `folder` and the folders around it as long as they are empty and gone from the vault.
+fn remove_emptied_folder(root: &Path, folder: &str, manifest: &WorkspaceManifest) {
+    let mut folder = Some(folder);
+    while let Some(rel) = folder {
+        let inside = format!("{rel}/");
+        let next = manifest.files.range(inside.clone()..).next();
+        if next.is_some_and(|(name, _)| name.starts_with(&inside)) {
+            return;
+        }
+        let path = join_rel(root, rel);
+        let Ok(entries) = plinth_backend::fs::read_dir(&path) else {
+            return;
+        };
+        let names: Vec<_> = entries.flatten().map(|entry| entry.path()).collect();
+        let is_junk = |path: &PathBuf| {
+            let name = path.file_name().and_then(|name| name.to_str());
+            name.is_some_and(|name| matches!(name, ".DS_Store" | "Thumbs.db" | FOLDER_MARK))
+        };
+        if !names.iter().all(is_junk) {
+            return;
+        }
+        for junk in &names {
+            let _ = plinth_backend::fs::remove_file(junk);
+        }
+        // Fails if something was put there meanwhile, which then stays.
+        if std::fs::remove_dir(&path).is_err() {
+            return;
+        }
+        folder = rel.rsplit_once('/').map(|(parent, _)| parent);
+    }
+}
+
 fn join_rel(root: &Path, rel: &str) -> PathBuf {
     rel.split('/')
         .fold(root.to_path_buf(), |acc, part| acc.join(part))
@@ -630,6 +747,7 @@ fn walk_sync_dir(
 ) -> Result<(), String> {
     let rd = plinth_backend::fs::read_dir(dir)
         .map_err(|e| format!("Failed reading {}: {e}", dir.display()))?;
+    let mut empty = true;
     for entry in rd {
         // 读不到的文件不能当作不存在，否则会被当成本地删除而从远端移除。
         let entry = entry.map_err(|e| format!("Failed reading {}: {e}", dir.display()))?;
@@ -640,6 +758,7 @@ fn walk_sync_dir(
             Err(e) => return Err(format!("Failed reading {}: {e}", path.display())),
         };
         if meta.is_symlink() {
+            empty = false;
             continue;
         }
         let raw_name = path
@@ -649,6 +768,7 @@ fn walk_sync_dir(
         if should_ignore_entry(prefix, raw_name) {
             continue;
         }
+        empty = false;
         let name_nfc: String = raw_name.nfc().collect();
         let rel = if prefix.is_empty() {
             name_nfc
@@ -688,14 +808,20 @@ fn walk_sync_dir(
             );
         }
     }
+    if empty && keeps_empty_folder(prefix) {
+        let mark = LocalScanned {
+            abs_path: dir.join(FOLDER_MARK),
+            entry: build_local_entry(key, &[], 0),
+        };
+        out.files.insert(format!("{prefix}/{FOLDER_MARK}"), mark);
+    }
     Ok(())
 }
 
 fn should_ignore_entry(prefix: &str, name: &str) -> bool {
-    if matches!(name, ".git" | ".DS_Store" | "Thumbs.db")
+    if matches!(name, ".git" | ".DS_Store" | "Thumbs.db" | FOLDER_MARK)
         || name.ends_with(".tmp")
         || name.ends_with('~')
-        || name.contains(".sync-conflict-")
     {
         return true;
     }
@@ -767,40 +893,59 @@ fn object_key(blob_hash: &str, encrypted: bool) -> Result<String, String> {
     })
 }
 
+/// Uploads a scanned file. `false` means that it is too large for the server.
 fn upload_local(
     remote: &dyn RemoteStore,
     key: Option<&[u8; 32]>,
     rel: &str,
     local: &LocalScanned,
     uploaded: &mut HashSet<String>,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     upload_blob_if_needed(remote, key, &local.entry, uploaded, || {
         read_scanned(key, rel, local)
     })
 }
 
-/// 上传远端还没有的内容；只有需要上传时才调用 `read` 取得内容。
+/// 上传远端还没有的内容；只有需要上传时才调用 `read` 取得内容。`false` 表示服务器因大小拒绝。
 fn upload_blob_if_needed(
     remote: &dyn RemoteStore,
     key: Option<&[u8; 32]>,
     entry: &ManifestEntry,
     uploaded: &mut HashSet<String>,
     read: impl FnOnce() -> Result<Vec<u8>, String>,
-) -> Result<(), String> {
-    if !uploaded.insert(entry.blob_hash.clone()) {
-        return Ok(());
+) -> Result<bool, String> {
+    // Refused contents of this run of the app, so that they are not sent again every minute.
+    static REFUSED: Mutex<BTreeSet<(String, String)>> = Mutex::new(BTreeSet::new());
+    let refused = || REFUSED.lock().unwrap_or_else(|e| e.into_inner());
+
+    if uploaded.contains(&entry.blob_hash) {
+        return Ok(true);
+    }
+    let id = (remote.identity(), entry.blob_hash.clone());
+    if entry.size > remote.upload_limit() || refused().contains(&id) {
+        return Ok(false);
     }
     let obj_key = object_key(&entry.blob_hash, key.is_some())?;
     if entry.size >= remote.direct_upload_limit() && remote.has_object(&obj_key)? {
-        return Ok(());
+        uploaded.insert(entry.blob_hash.clone());
+        return Ok(true);
     }
     let bytes = read()?;
     let payload = match key {
         Some(k) => encrypt_blob(k, &bytes)?,
         None => bytes,
     };
-    remote.put_object(&obj_key, &payload, None)?;
-    Ok(())
+    match remote.put_object(&obj_key, &payload, None) {
+        Ok(_) => {
+            uploaded.insert(entry.blob_hash.clone());
+            Ok(true)
+        }
+        Err(error) if error.starts_with(TOO_LARGE) => {
+            refused().insert(id);
+            Ok(false)
+        }
+        Err(error) => Err(error),
+    }
 }
 
 fn fetch_remote_blob(
@@ -827,7 +972,8 @@ fn write_local_synced_file(root: &Path, rel: &str, bytes: &[u8]) -> Result<(), S
         .map_err(|e| format!("Failed writing {}: {e}", target.display()))
 }
 
-fn write_sync_conflict_copy(root: &Path, rel: &str, bytes: &[u8]) -> Result<(), String> {
+/// Writes `bytes` next to `rel` under a name of its own and returns that name.
+fn write_sync_conflict_copy(root: &Path, rel: &str, bytes: &[u8]) -> Result<String, String> {
     if !is_safe_sync_rel(rel) {
         return Err(format!("Refusing unsafe sync conflict path: {rel:?}"));
     }
@@ -865,7 +1011,8 @@ fn write_sync_conflict_copy(root: &Path, rel: &str, bytes: &[u8]) -> Result<(), 
             break;
         }
     }
-    write_local_synced_file(root, &candidate, bytes)
+    write_local_synced_file(root, &candidate, bytes)?;
+    Ok(candidate)
 }
 
 fn load_baseline(path: &Path) -> WorkspaceManifest {

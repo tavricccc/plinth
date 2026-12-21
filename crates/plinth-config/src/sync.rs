@@ -18,6 +18,6 @@ mod tests;
 pub use credentials::{CredentialStore, SyncCredentials, credentials_path};
 pub use engine::{
     LOCAL_CHANGED, LocalDirStore, ManifestEntry, MemoryStore, RemoteStore, SyncOptions,
-    SyncSummary, WorkspaceManifest, sync_with_baseline, sync_workspace,
+    SyncSummary, TOO_LARGE, WorkspaceManifest, sync_with_baseline, sync_workspace,
 };
 pub use profiles::{FolderSyncProfile, SyncChannelKind, SyncProfiles, sync_profiles_path};

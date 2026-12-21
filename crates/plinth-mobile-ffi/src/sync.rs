@@ -8,7 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use plinth_config::SyncConflictPolicy;
 use plinth_config::sync::e2ee::sha256_hex;
 use plinth_config::sync::{
-    LOCAL_CHANGED, RemoteStore, SyncOptions, SyncSummary, sync_with_baseline,
+    LOCAL_CHANGED, RemoteStore, SyncOptions, SyncSummary, TOO_LARGE, sync_with_baseline,
 };
 use plinth_core::diff::{Merge3Result, merge3};
 use serde::Serialize;
@@ -48,6 +48,8 @@ pub struct Outcome {
     pub local_changed: bool,
     /// Conflict copies written in this round.
     pub conflicts: usize,
+    /// Files that are too large for the server. The others were synced.
+    pub oversized: Vec<String>,
     /// `offline`, `unauthorized`, `busy`, `server` or `local`; absent on success.
     pub error: Option<&'static str>,
     /// Detail for `error`.
@@ -73,6 +75,7 @@ impl<F: Fn(Request<'_>) -> Reply> HttpStore<F> {
             304 if request.method == "GET" => Ok(reply),
             0 => Err(format!("{OFFLINE}{}", detail())),
             401 | 403 => Err(format!("{UNAUTHORIZED}HTTP {}", reply.status)),
+            413 => Err(format!("{TOO_LARGE}: {}", detail())),
             409 | 412 => Err(REMOTE_CHANGED.to_owned()),
             status => Err(format!("{SERVER}HTTP {status} {}", detail())),
         }
@@ -86,6 +89,10 @@ impl<F: Fn(Request<'_>) -> Reply> RemoteStore for HttpStore<F> {
 
     fn direct_upload_limit(&self) -> u64 {
         plinth_config::sync::cloud::DIRECT_UPLOAD_LIMIT
+    }
+
+    fn upload_limit(&self) -> u64 {
+        plinth_config::sync::cloud::UPLOAD_LIMIT
     }
 
     fn get_object(&self, key: &str) -> Result<Option<(Vec<u8>, Option<String>)>, String> {
@@ -197,6 +204,7 @@ pub fn sync(
             + summary.conflicts
             > 0,
         conflicts: summary.conflicts,
+        oversized: summary.oversized,
         error,
         message,
     }
@@ -208,6 +216,7 @@ fn classify(error: &str) -> (&'static str, String) {
         (OFFLINE, "offline"),
         (UNAUTHORIZED, "unauthorized"),
         (SERVER, "server"),
+        (TOO_LARGE, "server"),
     ]
     .into_iter()
     .find_map(|(prefix, kind)| Some((kind, error.strip_prefix(prefix)?)))

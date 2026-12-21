@@ -7,6 +7,9 @@ use super::engine::RemoteObject;
 /// Avoid an existence check for small idempotent uploads.
 pub const DIRECT_UPLOAD_LIMIT: u64 = 64 * 1024;
 
+/// Largest file the sync worker accepts, `R2_LIMIT` in `store.mjs`.
+pub const UPLOAD_LIMIT: u64 = 50_000_000;
+
 struct Snapshot {
     vault: String,
     tag: String,
