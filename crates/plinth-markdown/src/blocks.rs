@@ -297,6 +297,74 @@ pub fn plan_duplicate_units(
     finish_plan(source, &source[..front_end], next, caret)
 }
 
+/// Plan an atomic single-edit byte replacement substituting `ranges` with `replacement` (for
+/// example `[[New Note]]` when extracting blocks into a note).
+///
+/// When the first unit is a list item, its leading indent, bullet/number marker, and checkbox are
+/// preserved so the replacement stays inside the list. Returns
+/// `(replace_byte_range, replacement_text, inserted_range_in_result)`.
+pub fn plan_replace_units(
+    source: &str,
+    parsed: &Markdown,
+    ranges: &[Range<usize>],
+    replacement: &str,
+    crlf: bool,
+) -> Option<(Range<usize>, String, Range<usize>)> {
+    let norm = normalize_ranges(ranges);
+    let (first, rest) = norm.split_first()?;
+    let units = scan_units(source, parsed);
+    let in_list = units
+        .iter()
+        .any(|u| u.range.start == first.start && matches!(u.kind, BlockUnitKind::ListItem { .. }));
+    let line = source
+        .get(first.clone())?
+        .lines()
+        .next()
+        .unwrap_or_default();
+    let body = first.start + if in_list { list_item_prefix_len(line) } else { 0 };
+
+    let mut next = source.to_owned();
+    if !rest.is_empty() {
+        let (del_range, left, _) = plan_delete_units(source, parsed, rest, crlf)?;
+        next.replace_range(del_range, &left);
+    }
+    next.replace_range(body..first.end, replacement);
+
+    let head = common_prefix_bytes(source, &next).min(body);
+    let tail = common_suffix_bytes(&source[head..], &next[head..]);
+    let replace_range = head..source.len().saturating_sub(tail);
+    let inserted = next[head..next.len().saturating_sub(tail)].to_owned();
+    Some((replace_range, inserted, body..body + replacement.len()))
+}
+
+fn list_item_prefix_len(line: &str) -> usize {
+    let content = line.trim_start();
+    let marker = content.find(char::is_whitespace).unwrap_or(content.len());
+    let rest = content[marker..].trim_start();
+    let rest = ["[ ]", "[x]", "[X]"]
+        .iter()
+        .find_map(|check| rest.strip_prefix(check))
+        .map_or(rest, str::trim_start);
+    line.len() - rest.len()
+}
+
+fn common_prefix_bytes(a: &str, b: &str) -> usize {
+    a.chars()
+        .zip(b.chars())
+        .take_while(|(x, y)| x == y)
+        .map(|(c, _)| c.len_utf8())
+        .sum()
+}
+
+fn common_suffix_bytes(a: &str, b: &str) -> usize {
+    a.chars()
+        .rev()
+        .zip(b.chars().rev())
+        .take_while(|(x, y)| x == y)
+        .map(|(c, _)| c.len_utf8())
+        .sum()
+}
+
 fn body_ranges(source: &str, start: usize, ranges: &[Range<usize>]) -> Option<Vec<Range<usize>>> {
     ranges
         .iter()

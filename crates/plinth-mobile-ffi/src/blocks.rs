@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use plinth_markdown::blocks::{
     BlockUnit, BlockUnitKind, DropTarget, extract_units_markdown, normalize_ranges,
-    plan_delete_units, plan_duplicate_units, plan_move_units, scan_units,
+    plan_delete_units, plan_duplicate_units, plan_move_units, plan_replace_units, scan_units,
 };
 use plinth_markdown::{Markdown, parse};
 use serde::Serialize;
@@ -89,56 +89,19 @@ pub fn duplicate_units(text: &str, at: &[usize]) -> Option<Edit> {
 /// item like the first of them.
 pub fn replace_units(text: &str, at: &[usize], new: &str) -> Option<Edit> {
     let source = Source::new(text);
-    let ranges = normalize_ranges(&ranges(&source.find_all(at)?));
-    let (first, rest) = ranges.split_first()?;
-    let in_list =
-        (source.units.iter()).any(|unit| unit.range.start == first.start && is_item(unit));
-    let line = text[first.clone()].lines().next().unwrap_or_default();
-    let body = first.start + if in_list { item_prefix(line) } else { 0 };
-
+    let unit_ranges = ranges(&source.find_all(at)?);
+    let (replace_range, inserted, select_range) =
+        plan_replace_units(text, &source.doc, &unit_ranges, new, false)?;
     let mut next = text.to_owned();
-    if !rest.is_empty() {
-        // All of them come after the first, so it stays where it is.
-        let (range, left, _) = plan_delete_units(text, &source.doc, rest, false)?;
-        next.replace_range(range, &left);
-    }
-    next.replace_range(body..first.end, new);
-    let head = common_prefix(text, &next).min(body);
-    let tail = common_suffix(&text[head..], &next[head..]);
+    next.replace_range(replace_range.clone(), &inserted);
     let after = Utf16Index::new(&next);
     Some(Edit {
-        start: source.index.utf16(head),
-        end: source.index.utf16(text.len() - tail),
-        text: next[head..next.len() - tail].to_owned(),
-        select_start: after.utf16(body),
-        select_end: after.utf16(body + new.len()),
+        start: source.index.utf16(replace_range.start),
+        end: source.index.utf16(replace_range.end),
+        text: inserted,
+        select_start: after.utf16(select_range.start),
+        select_end: after.utf16(select_range.end),
     })
-}
-
-/// Length of the indent, the marker and the checkbox at the start of a list item.
-fn item_prefix(line: &str) -> usize {
-    let content = line.trim_start();
-    let marker = content.find(char::is_whitespace).unwrap_or(content.len());
-    let rest = content[marker..].trim_start();
-    let rest = ["[ ]", "[x]", "[X]"]
-        .iter()
-        .find_map(|check| rest.strip_prefix(check))
-        .map_or(rest, str::trim_start);
-    line.len() - rest.len()
-}
-
-fn common_prefix(a: &str, b: &str) -> usize {
-    let same = a.chars().zip(b.chars()).take_while(|(a, b)| a == b);
-    same.map(|(c, _)| c.len_utf8()).sum()
-}
-
-fn common_suffix(a: &str, b: &str) -> usize {
-    let same = a
-        .chars()
-        .rev()
-        .zip(b.chars().rev())
-        .take_while(|(a, b)| a == b);
-    same.map(|(c, _)| c.len_utf8()).sum()
 }
 
 /// Markdown of the units that start at `at`, for the pasteboard.
