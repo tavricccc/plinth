@@ -144,6 +144,25 @@ fn draw_pane(app: &mut App, frame: &mut Frame<'_>, front: bool) {
         editor::PaneView::Start => workspace::start::draw(app, frame),
         editor::PaneView::Diff(index) => diff::draw_diff(app, frame, index),
     }
+    // Only animate the front page. Keep tabs, window controls and sidebars fixed.
+    if front && let Some(clock) = app.writing.page_motion {
+        let area = app.layout.editor;
+        let remaining = 1.0 - clock.progress();
+        if area.w > 0.0 && area.h > 0.0 && remaining > 0.002 {
+            let page = frame.snapshot(area);
+            let pivot = (area.x + area.w * 0.5, area.y + area.h * 0.38);
+            frame.rect(area, app.palette.frame_bg);
+            frame.blend_snapshot_transformed(
+                &page,
+                pivot,
+                (0.0, 14.0 * remaining),
+                1.0 - 0.027 * remaining,
+                10.0 * remaining,
+                1.0 - 0.68 * remaining,
+                area,
+            );
+        }
+    }
     editor::draw_split(app, frame);
     if app.panes.card.is_some() {
         draw_pane_top_border(app, frame);
@@ -324,6 +343,7 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     }
 
     // 拆分后最后画前台窗格：浮层和各区域记下的位置都是它的。
+    app.track_writing_page();
     app.track_library_motion();
     app.draw_panes(|app, front| draw_pane(app, frame, front));
     draw_pane_dividers(app, frame);

@@ -318,6 +318,12 @@ pub(crate) struct DayViewHits {
     pub thoughts: Vec<(Rect, Thought)>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum WritingPage {
+    Area(WritingArea),
+    Note(plinth_editor::DocumentId, DayPartState),
+}
+
 /// Unified writing-mode state owned by [`App`].
 #[derive(Default)]
 pub(crate) struct WritingState {
@@ -333,6 +339,9 @@ pub(crate) struct WritingState {
     pub notice: Option<WritingNotice>,
     pub notice_undo: Option<WritingUndo>,
     pub notice_hit: NoticeHit,
+    page: Option<WritingPage>,
+    pub page_motion: Option<crate::app::Clock>,
+    pub capture_motion: Option<crate::app::Clock>,
     pub area_bar_hits: AreaBarHits,
     pub link_previews: crate::app::workspace::link_previews::LinkPreviewCache,
     pub link_card_hits: Vec<crate::view::preview::markdown::link_cards::LinkCardHit>,
@@ -527,6 +536,33 @@ impl App {
             && !self.writing.index.tags.contains(tag)
         {
             self.writing.tasks.tag_filter = None;
+        }
+    }
+
+    /// Start on the first rendered frame, after document loading and layout.
+    pub(crate) fn track_writing_page(&mut self) {
+        let page = if !self.writing_workspace() || self.library_root().is_none() {
+            None
+        } else if self.calendar_shown() || self.tasks_shown() {
+            Some(WritingPage::Area(self.writing.area))
+        } else if self.library_shown() {
+            Some(WritingPage::Area(WritingArea::Home))
+        } else {
+            self.editor
+                .active()
+                .map(|doc| WritingPage::Note(doc.id, self.writing.day.part))
+        };
+        if self.writing.page != page {
+            let previous = self.writing.page;
+            self.writing.page = page;
+            self.writing.page_motion = if previous.is_some()
+                && page.is_some()
+                && !(self.library_shown() && self.library.transition.is_some())
+            {
+                self.clock(std::time::Duration::from_millis(235))
+            } else {
+                None
+            };
         }
     }
 

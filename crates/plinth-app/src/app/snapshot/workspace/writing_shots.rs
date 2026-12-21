@@ -185,6 +185,8 @@ fn capture_redesign_screenshots() {
     // 3. Tasks (Light)
     app.go_writing_area(WritingArea::Tasks);
     paint(&mut app);
+    let plus = app.writing.area_bar_hits.plus;
+    assert!(plus.w > 0.0);
     shoot(&mut app, "03-tasks-light");
 
     // 4. Day View + Floating Quick Capture overlay
@@ -211,6 +213,14 @@ fn capture_redesign_screenshots() {
     paint(&mut app);
     shoot(&mut app, "06-note-paper-links");
 
+    for ms in [0, 40, 90, 150, 235] {
+        app.writing.page_motion = Some(crate::app::Clock::stopped(
+            std::time::Duration::from_millis(235),
+            std::time::Duration::from_millis(ms),
+        ));
+        shoot(&mut app, &format!("motion-{ms:03}"));
+    }
+    app.writing.page_motion = None;
     let doc = app.editor.active().unwrap();
     let source = doc.text().rope().unwrap().to_string();
     let parsed = app.preview.markdown.session.parsed.as_ref().unwrap();
@@ -269,4 +279,29 @@ fn cloud_setup_is_separate_from_local_notes() {
         "https://notes.example.org/v1/vaults/default"
     );
     assert!(app.sync_profiles.for_folder(&local).is_none());
+}
+
+#[test]
+fn writing_capture_button_tracks_the_active_area() {
+    let root = build_demo_notebook("capture-button");
+    let mut app = new_demo_app(&root, false);
+    for area in [WritingArea::Home, WritingArea::Calendar, WritingArea::Tasks] {
+        app.go_writing_area(area);
+        paint(&mut app);
+        let rect = app.writing.area_bar_hits.plus;
+        assert!(rect.w > 0.0 && rect.right() < app.layout.editor.right());
+        assert!(app.writing_mouse_down(
+            winit::event::MouseButton::Left,
+            rect.x + 24.0,
+            rect.y + 24.0
+        ));
+        assert!(app.writing.capture.open);
+        assert_eq!(
+            app.writing.capture.mode == CaptureMode::Task,
+            area == WritingArea::Tasks
+        );
+        paint(&mut app);
+        assert_eq!(app.writing.area_bar_hits.plus.w, 0.0);
+        app.close_capture();
+    }
 }

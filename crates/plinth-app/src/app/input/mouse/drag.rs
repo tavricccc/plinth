@@ -75,6 +75,14 @@ impl App {
         let prev_header_tools = self.closed_header_tools_present();
         let prev_terminal_hover = self.terminal_button_present();
         self.pointer.mouse = (x, y);
+        let plus = self.writing.area_bar_hits.plus;
+        if plus.contains(x, y) != prev_pointer.is_some_and(|(px, py)| plus.contains(px, py))
+            || (self.calendar_shown()
+                && (self.layout.editor.contains(x, y)
+                    || prev_pointer.is_some_and(|(px, py)| self.layout.editor.contains(px, py))))
+        {
+            self.request_redraw();
+        }
         if self.markdown_focus() && (y <= TOP_BAR_END + 12.0) != prev_top {
             self.request_redraw();
         }

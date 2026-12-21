@@ -33,7 +33,11 @@ pub(crate) fn draw_capture_overlay(app: &mut App, frame: &mut Frame<'_>) {
     let in_diary = app.capture_in_diary();
 
     // Scrim backdrop across the entire window.
-    frame.rect(window, p.paper_tokens().scrim);
+    let progress = app
+        .writing
+        .capture_motion
+        .map_or(1.0, |clock| clock.progress());
+    frame.with_opacity(progress, |frame| frame.rect(window, p.paper_tokens().scrim));
 
     let panel_w = 560.0_f32.min((content.w - 24.0).max(280.0));
     let mode = app.writing.capture.mode;
@@ -59,7 +63,7 @@ pub(crate) fn draw_capture_overlay(app: &mut App, frame: &mut Frame<'_>) {
     // Desktop: anchored in the upper part of the page like a command palette (the phone's
     // bottom sheet sits under the thumb, which a pointer does not need); options grow downward.
     let panel_x = content.x + (content.w - panel_w) * 0.5;
-    let panel_y = (content.y + content.h * 0.16)
+    let panel_y = (content.y + content.h * 0.16 + 18.0 * (1.0 - progress))
         .min(content.bottom() - 16.0 - panel_h)
         .max(content.y + 16.0)
         .round();

@@ -127,6 +127,13 @@ impl App {
         self.capture_target_folder() == DayPart::Diary.folder()
     }
 
+    fn reveal_capture(&mut self) {
+        if !self.writing.capture.open {
+            self.writing.capture_motion = self.clock(std::time::Duration::from_millis(190));
+        }
+        self.writing.capture.open = true;
+    }
+
     /// Open the quick capture panel with an optional explicit mode.
     pub(crate) fn open_capture(&mut self, mode: Option<CaptureMode>) {
         if !self.writing.capture.open {
@@ -143,7 +150,7 @@ impl App {
         } else {
             CaptureMode::Thoughts
         });
-        self.writing.capture.open = true;
+        self.reveal_capture();
         self.writing.capture.choosing = None;
         self.writing.capture.day_picker = None;
         self.writing.capture.new_tag_input = None;
@@ -170,7 +177,7 @@ impl App {
         self.writing.capture.editing_thought = Some(thought);
         self.writing.capture.editing_todo = None;
         self.writing.capture.mode = CaptureMode::Thoughts;
-        self.writing.capture.open = true;
+        self.reveal_capture();
         self.focus = Focus::Capture;
         self.request_redraw();
     }
@@ -184,13 +191,14 @@ impl App {
         self.writing.capture.editing_todo = Some(todo);
         self.writing.capture.editing_thought = None;
         self.writing.capture.mode = CaptureMode::Task;
-        self.writing.capture.open = true;
+        self.reveal_capture();
         self.focus = Focus::Capture;
         self.request_redraw();
     }
 
     /// Close the quick capture panel, preserving unsent draft text.
     pub(crate) fn close_capture(&mut self) {
+        self.writing.capture_motion = None;
         let was_changing = self.writing.capture.is_changing();
         if !was_changing {
             self.persist_capture_draft();

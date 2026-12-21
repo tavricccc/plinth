@@ -355,6 +355,8 @@ impl App {
         settle(&mut self.panels.outline.motion, |m| m.1);
         settle(&mut self.panels.outline.fold, |f| f.clock);
         self.preview.markdown.settle_animations();
+        settle(&mut self.writing.page_motion, |clock| *clock);
+        settle(&mut self.writing.capture_motion, |clock| *clock);
         self.library.settle_animations();
         settle(&mut self.panels.global.field_motion, |m| m.2);
         settle(&mut self.panels.global.motion, |m| m.clock);
@@ -478,6 +480,8 @@ impl App {
                     .iter()
                     .any(|(badge, status)| badge.w > 0.0 && badge.h > 0.0 && status.transferring())
                 && self.animations_on())
+            || self.writing.page_motion.is_some()
+            || self.writing.capture_motion.is_some()
             || self.library.animating()
             || (self.library_shown() && self.library.loading_visual() && self.animations_on())
             || self.panels.tree.labels.moving()
