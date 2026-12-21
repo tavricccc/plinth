@@ -158,8 +158,8 @@ impl Cx<'_, '_> {
                     allow_first_line_indent: false,
                     ..env
                 },
-                base * 0.75,
-                (base * 0.55).round(),
+                base,
+                (base * 0.8).round(),
             ),
             None => (
                 self.colors.elements.quote_bar.unwrap_or(self.colors.border),
@@ -209,13 +209,15 @@ impl Cx<'_, '_> {
                 }],
                 ..Inline::default()
             };
+            // Keep the small heading legible against the tinted paper.
+            let heading = bar_color.mix(self.colors.text, if self.dark { 0.82 } else { 0.68 });
             let para = Para {
                 bold: true,
                 strike: false,
-                color: bar_color,
+                color: heading,
                 ..para
             };
-            let icon_room = (base * 1.25).round();
+            let icon_room = (base * 1.55).round();
             let title_x = if rtl { inner } else { inner + icon_room };
             let flow = self.flow(
                 &inline,
@@ -233,7 +235,7 @@ impl Cx<'_, '_> {
                 inner + base * 0.42
             };
             out.items
-                .push(callout_icon(alert, cx, cy, base * 0.85, bar_color));
+                .push(callout_icon(alert, cx, cy, base * 1.1, heading));
             let title_w = self.frame.measure(FontKind::Body, base, title) + icon_room + 10.0;
             let rel_hint = first_block_source(blocks).unwrap_or(0);
             let link_w = title_w.min(room + 3.0);
@@ -247,7 +249,7 @@ impl Cx<'_, '_> {
                 url: format!("{CALLOUT}{rel_hint}").into(),
                 underline: None,
             });
-            top += flow.height + if blocks.is_empty() { 0.0 } else { base * 0.25 };
+            top += flow.height + if blocks.is_empty() { 0.0 } else { base * 0.35 };
         }
         let previous_blank_origin = self.raw.as_mut().map(|raw| {
             let previous = raw.blank_quote_x;
@@ -271,13 +273,15 @@ impl Cx<'_, '_> {
             out.items[idx] = Item::Fill {
                 rect: Rect::new(x, y, width, height),
                 color: background,
-                radius: 4.0,
+                radius: self.style.quote_radius,
             };
-            if has_bar {
+            // The icon and title carry the alert color. Keep the rule for ordinary quotations.
+            if has_bar && alert.is_none() {
+                let r = self.style.quote_radius.min(bar);
                 let radii = if rtl {
-                    [0.0, 4.0, 4.0, 0.0]
+                    [0.0, r, r, 0.0]
                 } else {
-                    [4.0, 0.0, 0.0, 4.0]
+                    [r, 0.0, 0.0, r]
                 };
                 out.items.push(Item::Corners {
                     rect: Rect::new(bar_x, y, bar, height),
@@ -289,7 +293,7 @@ impl Cx<'_, '_> {
             out.items.push(Item::Fill {
                 rect: Rect::new(bar_x, y, bar, height),
                 color: bar_color,
-                radius: 0.0,
+                radius: bar * 0.5,
             });
         }
         Flow {
@@ -1418,9 +1422,11 @@ fn callout_icon(alert: Alert, cx: f32, cy: f32, size: f32, color: Color) -> Item
             Stroke::Line(cx, cy - r * 0.05, cx, cy + r * 0.48),
         ],
         Alert::Tip => vec![
-            Stroke::Circle(cx, cy - r * 0.12, r * 0.62),
-            Stroke::Line(cx - r * 0.28, cy + r * 0.72, cx + r * 0.28, cy + r * 0.72),
-            Stroke::Line(cx - r * 0.2, cy + r * 0.96, cx + r * 0.2, cy + r * 0.96),
+            Stroke::Arc(cx, cy - r * 0.25, r * 0.69, 2.26, 7.16),
+            Stroke::Line(cx - r * 0.44, cy + r * 0.28, cx - r * 0.28, cy + r * 0.57),
+            Stroke::Line(cx + r * 0.44, cy + r * 0.28, cx + r * 0.28, cy + r * 0.57),
+            Stroke::Line(cx - r * 0.28, cy + r * 0.57, cx + r * 0.28, cy + r * 0.57),
+            Stroke::Line(cx - r * 0.18, cy + r * 0.96, cx + r * 0.18, cy + r * 0.96),
         ],
         Alert::Important => vec![
             Stroke::Circle(cx, cy, r),
@@ -1447,5 +1453,5 @@ fn callout_icon(alert: Alert, cx: f32, cy: f32, size: f32, color: Color) -> Item
             Stroke::Line(cx, cy + r * 0.44, cx, cy + r * 0.47),
         ],
     };
-    Item::path(strokes, (size * 0.1).max(1.2), color)
+    Item::path(strokes, (size * 0.085).max(1.2), color)
 }

@@ -633,9 +633,9 @@ pub struct Cx<'a, 'f> {
 /// Space kept above and below a link card inside its paragraph (logical pixels).
 pub const LINK_CARD_GAP: f32 = 4.0;
 
-/// Height of a note or web link card for body text of `base` pixels (iOS: `size × 3.1`).
+/// Reserve room for the icon tile and both lines of the web preview.
 pub fn link_card_height(base: f32) -> f32 {
-    (base * 3.1).round()
+    (base * 3.5).round().max(48.0)
 }
 
 /// 块里文字继承的样式：颜色和嵌套深度。

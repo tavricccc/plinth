@@ -183,6 +183,14 @@ impl App {
             self.set_cursor_icon(icon);
             return;
         }
+        if !self.settings.open
+            && self.popup().is_none()
+            && !self.has_active_drag()
+            && self.writing.area_bar_hits.plus.contains(x, y)
+        {
+            self.set_cursor_icon(CursorIcon::Pointer);
+            return;
+        }
         // 位于全屏查看的图片上时，工具栏按钮处显示手形指针，其余位置显示表示可拖动的抓手指针；
         // 正在拖动外部部件（如侧栏分隔条）跨越查看区域时保留原拖动光标。
         if let Some(view) = &self.preview.markdown.diagram

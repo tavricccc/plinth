@@ -91,7 +91,7 @@ fn build_demo_notebook(name: &str) -> PathBuf {
          1. 能點的按鈕維持黑白墨水色，不搶走閱讀焦點。\n\
          2. 強調色僅用於狀態標記：選中項目、打勾方塊與今天。\n\n\
          [[週末行程]]\n\n\
-         [Plinth 專案首頁](https://github.com/DEEIX-AI/plinth)\n",
+         [Plinth 專案首頁](https://github.com/DEEIX-AI/plinth)\n\n> [!TIP]\n> 選取一段文字，就能快速建立筆記連結。\n\n> 保留足夠的留白，讓內容更容易閱讀。\n\n```rust\nlet today = calendar.today();\n```\n",
     )
     .unwrap();
     std::fs::write(
@@ -119,9 +119,9 @@ fn build_demo_notebook(name: &str) -> PathBuf {
 }
 
 fn new_demo_app(root: &Path, dark: bool) -> App {
-    crate::set_locale(plinth_i18n::Locale::ZhTw);
     let mut app = blank_app(dark);
     app.panels.sidebar.legacy_chrome = false;
+    app.config.ui_animations = Some(false);
     app.config.ui_accent_hue = Some(Hue::Blue.id());
     app.select_theme(dark);
 
@@ -164,6 +164,7 @@ fn new_demo_app(root: &Path, dark: bool) -> App {
 #[test]
 #[ignore = "manual visual screenshot export"]
 fn capture_redesign_screenshots() {
+    crate::set_locale(plinth_i18n::Locale::ZhTw);
     let empty = sample_folder("cloud-empty").join("Cloud");
     std::fs::create_dir_all(&empty).unwrap();
     let mut cloud = new_demo_app(&empty, false);
@@ -213,12 +214,13 @@ fn capture_redesign_screenshots() {
     paint(&mut app);
     shoot(&mut app, "06-note-paper-links");
 
-    for ms in [0, 40, 90, 150, 235] {
+    for index in 0..=14 {
+        let ms = index * 235 / 14;
         app.writing.page_motion = Some(crate::app::Clock::stopped(
             std::time::Duration::from_millis(235),
             std::time::Duration::from_millis(ms),
         ));
-        shoot(&mut app, &format!("motion-{ms:03}"));
+        shoot(&mut app, &format!("page-{index:02}"));
     }
     app.writing.page_motion = None;
     let doc = app.editor.active().unwrap();
@@ -240,6 +242,12 @@ fn capture_redesign_screenshots() {
     // 6. Dark mode Home
     let mut dark_app = new_demo_app(&root, true);
     shoot(&mut dark_app, "08-home-dark");
+    let idx = dark_app.editor.open(&note_path);
+    dark_app.editor.active = Some(idx);
+    dark_app.writing.area_active = false;
+    dark_app.set_preview_mode(plinth_editor::PreviewMode::Preview);
+    dark_app.parse_markdown_inline();
+    shoot(&mut dark_app, "09-note-dark");
 }
 
 #[test]

@@ -12,7 +12,7 @@ use plinth_typeset::{LINK_CARD_GAP, link_card_height};
 
 use crate::app::App;
 use crate::icons::{self, UiIcon};
-use crate::theme::R_CHIP;
+use crate::theme::R_CARD;
 use crate::view::writing::stroke_hairline_outside;
 use crate::view::writing::tiles::truncate_to_width;
 
@@ -31,9 +31,9 @@ pub(crate) struct LinkCardHit {
 }
 
 const BOLD: Faux = Faux {
-    bold: true,
+    bold: false,
     italic: false,
-    weight: None,
+    weight: Some(600),
 };
 
 /// Draw standalone note-link cards and web-link cards over their paragraph bounds.
@@ -85,12 +85,7 @@ pub(super) fn draw_link_cards(
     }
 
     let p = app.palette;
-    let tokens = p.paper_tokens();
-    let card_bg = if app.is_sheet_theme() {
-        tokens.code_block
-    } else {
-        p.group_bg
-    };
+    let accent = app.active_accent();
     let mouse = app.mouse();
     let fetch_enabled = app.config.markdown_fetch_link_titles != Some(false);
     let mut hits = Vec::with_capacity(cards.len());
@@ -102,25 +97,42 @@ pub(super) fn draw_link_cards(
         }
         // The paragraph's own text is laid out underneath; the card replaces it.
         frame.rect_clipped(block, p.editor_bg, 0.0, clip);
-        frame.rect_clipped(rect, card_bg, R_CHIP, clip);
-        if rect.contains(mouse.0, mouse.1) {
-            frame.rect_clipped(rect, p.ink_wash(), R_CHIP, clip);
-        }
-        stroke_hairline_outside(frame, rect, R_CHIP, tokens.border);
+        let hovered = rect.contains(mouse.0, mouse.1);
         let cy = rect.y + rect.h * 0.5;
-        let text_right = rect.right() - 36.0;
+        let note = matches!(card, LinkCard::Note { .. });
+        let edge = if hovered {
+            accent.text.alpha(0.45)
+        } else {
+            p.text.alpha(if p.dark { 0.19 } else { 0.13 })
+        };
+        frame.within(clip, |frame| {
+            frame.rect_clipped(
+                rect,
+                if hovered {
+                    p.ink_wash()
+                } else {
+                    p.text.alpha(0.018)
+                },
+                R_CARD,
+                clip,
+            );
+            stroke_hairline_outside(frame, rect.inset(1.0, 1.0), R_CARD - 1.0, edge);
+        });
+        let d = (card_h - 16.0).clamp(24.0, 40.0);
+        let tile = Rect::new(rect.x + 10.0, cy - d * 0.5, d, d);
+        let (symbol, tint, ink) = if note {
+            (UiIcon::FileText, accent.soft, accent.text)
+        } else {
+            (UiIcon::Globe, p.ink_tile(), p.text_muted)
+        };
+        frame.rect_clipped(tile, tint, 10.0, clip);
+        icons::ui(frame, symbol, (tile.x + d * 0.5, cy), d * 0.5, ink, clip);
+        let x = tile.right() + 12.0;
+        let text_right = rect.right() - 40.0;
+        let arrow = if hovered { accent.text } else { p.text_muted };
 
         match card {
             LinkCard::Note { target, title } => {
-                icons::ui(
-                    frame,
-                    UiIcon::FileText,
-                    (rect.x + 23.0, cy),
-                    18.0,
-                    p.text,
-                    clip,
-                );
-                let x = rect.x + 46.0;
                 let size = (base * 0.94).round();
                 let shown =
                     truncate_to_width(frame, FontKind::Heading, size, &title, text_right - x);
@@ -136,10 +148,10 @@ pub(super) fn draw_link_cards(
                 );
                 icons::chevron(
                     frame,
-                    (rect.right() - 18.0, cy),
+                    (rect.right() - 21.0, cy),
                     6.0,
                     icons::Direction::Right,
-                    p.text_dim,
+                    arrow,
                     clip,
                 );
                 hits.push(LinkCardHit {
@@ -159,18 +171,6 @@ pub(super) fn draw_link_cards(
                 };
                 let title = title.or(fetched);
 
-                let icon_box = Rect::new(rect.x + 10.0, cy - 17.0, 34.0, 34.0);
-                frame.rect_clipped(icon_box, tokens.code_inline, 9.0, clip);
-                icons::ui(
-                    frame,
-                    UiIcon::Globe,
-                    (icon_box.x + 17.0, icon_box.y + 17.0),
-                    16.0,
-                    p.text_muted,
-                    clip,
-                );
-
-                let x = rect.x + 58.0;
                 let host_size = (base * 0.78).round();
                 if let Some(title) = title {
                     let size = (base * 0.94).round();
@@ -217,9 +217,9 @@ pub(super) fn draw_link_cards(
                 icons::ui(
                     frame,
                     UiIcon::ExternalLink,
-                    (rect.right() - 18.0, cy),
+                    (rect.right() - 21.0, cy),
                     13.0,
-                    p.text_dim,
+                    arrow,
                     clip,
                 );
                 hits.push(LinkCardHit {
