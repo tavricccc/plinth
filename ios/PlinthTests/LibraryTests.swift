@@ -74,7 +74,7 @@ final class LibraryTests: XCTestCase {
     private func read(_ path: String) -> String? { try? String(contentsOf: Vault.url(path), encoding: .utf8) }
     private var files: [String] {
         (FileManager.default.enumerator(atPath: Vault.root.path)?.compactMap { $0 as? String } ?? [])
-            .map(\.precomposedStringWithCanonicalMapping).filter { $0.contains(".") }.sorted()
+            .map(\.precomposedStringWithCanonicalMapping).filter { !$0.hasPrefix(".plinth") && $0.contains(".") }.sorted()
     }
 
     func testNewNotesAreNamedAfterTheirFirstLineAndEmptyOnesDisappear() throws {
@@ -424,6 +424,8 @@ final class LibraryTests: XCTestCase {
         try write("舊", "日記/a.md")
         library.delete("日記/a.md")
         XCTAssertEqual(files, [])
+        let item = try XCTUnwrap(Trash.items().first)
+        XCTAssertEqual(read(".plinth/trash/\(item.id)/日記/a.md"), "舊")
         try write("新", "日記/a.md")
         library.notice?.undo?()
         XCTAssertEqual(files, ["日記/a 2.md", "日記/a.md"])
