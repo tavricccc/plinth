@@ -485,3 +485,42 @@ fn skipped_files_are_not_deleted_from_the_remote() {
     let (manifest, _) = store.get_object("manifest.json").unwrap().unwrap();
     assert!(String::from_utf8(manifest).unwrap().contains("\"b.md\""));
 }
+
+#[test]
+fn starter_notes_stay_local_until_edited_and_yield_to_real_notes() {
+    use plinth_markdown::daily::DateKey;
+    let dir = temp_dir("starter");
+    let remote = MemoryStore::default();
+    let a = dir.join("a");
+    let b = dir.join("b");
+    let today = DateKey::new(2026, 12, 31).unwrap();
+    for root in [&a, &b] {
+        std::fs::create_dir_all(root).unwrap();
+        let state = root.with_extension("state");
+        assert!(super::starter::install(root, &state.join("sync-state"), today).unwrap());
+        let summary = sync_workspace(root, &state, &remote, &options(None)).unwrap();
+        assert_eq!(summary.uploaded, 0);
+        assert!(
+            std::fs::read_to_string(root.join("待辦.md"))
+                .unwrap()
+                .contains("@2027-01-01")
+        );
+        assert!(root.join("日記/隨手記/2026-12-31.md").is_file());
+    }
+    let pin = super::starter::PIN;
+    std::fs::write(a.join(pin), "edited").unwrap();
+    let sync = |root: &PathBuf| {
+        sync_workspace(root, &root.with_extension("state"), &remote, &options(None)).unwrap()
+    };
+    assert_eq!(sync(&a).uploaded, 1);
+    let received = sync(&b);
+    assert_eq!((received.downloaded, received.conflicts), (1, 0));
+    assert_eq!(std::fs::read_to_string(b.join(pin)).unwrap(), "edited");
+    assert!(!super::starter::install(&a, &dir.join("other"), today).unwrap());
+    std::fs::remove_dir_all(&a).unwrap();
+    std::fs::create_dir(&a).unwrap();
+    assert!(
+        !super::starter::install(&a, &a.with_extension("state").join("sync-state"), today).unwrap()
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}

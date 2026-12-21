@@ -12,6 +12,15 @@ struct PlinthApp: App {
         #if DEBUG
         DemoContent.installIfRequested()
         #endif
+        let defaults = UserDefaults.standard
+        if !defaults.bool(forKey: "starterChecked") {
+            defaults.set(true, forKey: "starterChecked")
+            if defaults.string(forKey: "syncServer") == nil,
+               !FileManager.default.fileExists(atPath: Vault.support.path),
+               !ProcessInfo.processInfo.arguments.contains("--demo") {
+                PlinthCore.installStarter()
+            }
+        }
         Self.setTitles()
         let library = Library()
         _library = State(initialValue: library)

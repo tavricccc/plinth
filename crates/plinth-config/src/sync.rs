@@ -8,6 +8,8 @@ pub mod credentials;
 pub mod e2ee;
 pub mod engine;
 pub mod profiles;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod starter;
 
 #[cfg(test)]
 mod tests;

@@ -6,3 +6,5 @@ crates/plinth-pty/shell/* text eol=lf
 crates/plinth-pty/tests/fixtures/* -text
 # 这个脚本会把其中一段原样传给 Mac 上的 bash：总以 LF 检出。
 scripts/ios-mac.sh text eol=lf
+
+crates/plinth-config/src/sync/starter/*.md text eol=lf

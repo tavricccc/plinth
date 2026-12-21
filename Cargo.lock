@@ -2146,6 +2146,7 @@ dependencies = [
  "plinth-backend",
  "plinth-core",
  "plinth-i18n",
+ "plinth-markdown",
  "plinth-syntax",
  "unicode-normalization",
 ]

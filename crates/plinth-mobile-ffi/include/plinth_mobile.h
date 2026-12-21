@@ -57,6 +57,9 @@ PlinthBuffer plinth_themes(void);
 /** Merged text, or no result when both sides changed the same lines. */
 PlinthBuffer plinth_merge(PlinthBytes base, PlinthBytes ours, PlinthBytes theirs);
 
+/** Returns the pinned path, no buffer if skipped, or ! followed by a filesystem error. */
+PlinthBuffer plinth_install_starter(PlinthBytes root, PlinthBytes support, PlinthBytes date);
+
 /** Blocks until one sync has finished; JSON: localChanged, conflicts, error, message. `support`
     gets the folders Sync, with the state of the sync, and Trash, with notes deleted elsewhere. */
 PlinthBuffer plinth_sync(PlinthBytes root,

@@ -11,7 +11,7 @@ use crate::sync::{Reply, Request};
 use crate::{blocks, edit, markdown, spans, sync, theme};
 
 /// Version of the interface in `plinth_mobile.h`.
-pub const ABI_VERSION: u32 = 5;
+pub const ABI_VERSION: u32 = 6;
 
 /// Bytes borrowed for the duration of a call. A null `ptr` means "absent".
 #[repr(C)]
@@ -314,6 +314,29 @@ pub unsafe extern "C" fn plinth_merge(
     sync::merge(&base, &ours, &theirs).map_or_else(PlinthBuffer::none, |text| {
         PlinthBuffer::new(text.into_bytes())
     })
+}
+
+/// Returns the pinned example path, no buffer when skipped, or an error prefixed by !.
+///
+/// # Safety
+/// The paths and local date must be readable UTF-8 for the duration of the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plinth_install_starter(
+    root: PlinthBytes,
+    support: PlinthBytes,
+    date: PlinthBytes,
+) -> PlinthBuffer {
+    use plinth_config::sync::starter;
+    // SAFETY: guaranteed by the caller.
+    let (root, support, date) = unsafe { (root.text(), support.text(), date.text()) };
+    let Some(today) = plinth_markdown::daily::DateKey::parse(&date) else {
+        return PlinthBuffer::none();
+    };
+    match starter::install(Path::new(&*root), &Path::new(&*support).join("Sync"), today) {
+        Ok(true) => PlinthBuffer::new(starter::PIN.as_bytes().to_vec()),
+        Ok(false) => PlinthBuffer::none(),
+        Err(e) => PlinthBuffer::new(format!("!{e}").into_bytes()),
+    }
 }
 
 /// Runs one sync of the folder `root`, blocking until it finishes. Returns an outcome as JSON.

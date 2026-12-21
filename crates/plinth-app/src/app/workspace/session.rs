@@ -749,7 +749,7 @@ impl App {
         self.save_workspaces();
     }
 
-    /// Start Windows with an empty cloud library, preserving existing personal workspaces.
+    /// Start Windows with a local-first cloud library, preserving existing personal workspaces.
     pub fn maybe_bootstrap_personal_workspace(&mut self) {
         if cfg!(test)
             || self.frame.bench.silent()
@@ -769,7 +769,28 @@ impl App {
             && let Some(cloud) = crate::cloud_root()
             && plinth_backend::fs::create_dir_all(&cloud).is_ok()
         {
+            let seeded = if self.configured_cloud().is_none()
+                && let Some(state) = plinth_config::files::state_dir()
+            {
+                match plinth_config::sync::starter::install(
+                    &cloud,
+                    &state.join("sync-state"),
+                    super::writing::local_today(),
+                ) {
+                    Ok(created) => created,
+                    Err(error) => {
+                        self.notify(NoticeKind::Warning, error.to_string());
+                        false
+                    }
+                }
+            } else {
+                false
+            };
             self.open_folder_now_with(&cloud, false);
+            if seeded && let Some(ws) = &mut self.editor.workspace {
+                ws.set_pinned_notes([cloud.join(plinth_config::sync::starter::PIN)]);
+                self.sync_workspace_pins();
+            }
             return;
         }
         let name = plinth_i18n::t!("workspace-personal-name").to_owned();

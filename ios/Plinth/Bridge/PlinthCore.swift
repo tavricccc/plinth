@@ -3,6 +3,20 @@ import Foundation
 /// Plinth's Rust core: the same parser, formatting commands, themes and sync engine as on the
 /// desktop. All offsets are UTF-16, like `NSRange`.
 enum PlinthCore {
+    static func installStarter() {
+        let result = withBytes(Vault.root.path) { root in
+            withBytes(Vault.support.path) { support in
+                withBytes(Day.stamp(of: .now)) { plinth_install_starter(root, support, $0).string() }
+            }
+        }
+        guard let result else { return }
+        if result.hasPrefix("!") {
+            NSLog("Plinth starter notes: %@", String(result.dropFirst()))
+            return
+        }
+        UserDefaults.standard.set([result], forKey: "pinned")
+    }
+
     static func spans(_ text: String) -> [Span] {
         let data = withBytes(text) { plinth_spans($0).take() } ?? Data()
         return data.withUnsafeBytes { raw in

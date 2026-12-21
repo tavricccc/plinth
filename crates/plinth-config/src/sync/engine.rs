@@ -47,7 +47,7 @@ impl Default for WorkspaceManifest {
 }
 
 impl WorkspaceManifest {
-    fn to_json_bytes(&self) -> Vec<u8> {
+    pub(super) fn to_json_bytes(&self) -> Vec<u8> {
         let entries = self.files.iter().map(|(rel, e)| {
             (
                 rel.clone(),
@@ -330,6 +330,11 @@ pub fn sync_with_baseline(
         discard,
     } = options;
     let scanned = scan_local_workspace(root, key, summary)?;
+    let starter = match plinth_backend::fs::read(baseline_path.with_file_name("starter.json")) {
+        Ok(bytes) => WorkspaceManifest::from_json_bytes(&bytes)?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => WorkspaceManifest::default(),
+        Err(e) => return Err(format!("Failed reading local starter notes: {e}")),
+    };
 
     let manifest_key = if key.is_some() {
         "manifest.enc"
@@ -393,7 +398,15 @@ pub fn sync_with_baseline(
             continue;
         }
 
-        let local_changed = local_hash != base_hash;
+        // A pristine example has no user edits. A real note at the same path wins,
+        // but the on-disk content must still match our scan before replacing it.
+        let example = base_entry.is_none()
+            && local_hash.is_some()
+            && local_hash == starter.files.get(&rel).map(|e| e.blob_hash.as_str());
+        if example && remote_entry.is_none() {
+            continue;
+        }
+        let local_changed = !example && local_hash != base_hash;
         let remote_changed = remote_hash != base_hash;
 
         if local_changed && !remote_changed {
