@@ -182,6 +182,13 @@ impl App {
             }
         }
         if let Some(sel) = self.active_block_selection() {
+            if alt && !cmd && !ctrl {
+                match live_key {
+                    Some(LiveKey::ArrowUp) => return self.move_block_selection_vertical(true),
+                    Some(LiveKey::ArrowDown) => return self.move_block_selection_vertical(false),
+                    _ => {}
+                }
+            }
             match route_block_selection_key(live_key, is_character, cmd, alt, ctrl) {
                 Some(BlockSelectionKeyAction::Dismiss) => {
                     self.clear_block_selection_overlay();

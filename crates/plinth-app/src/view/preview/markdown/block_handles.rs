@@ -326,6 +326,8 @@ pub(super) fn prepare(
     let _ = (live_caret, live_selection);
     let animate = app.animations_on();
     let palette = app.palette;
+    let accent = app.active_accent();
+    let is_sheet = app.is_sheet_theme();
     let sel = app.active_block_selection();
     let state = &mut app.preview.markdown.blocks;
     state.body_x = Some((body_left, body_left + body_w));
@@ -348,7 +350,11 @@ pub(super) fn prepare(
         .step_handle_reveals(active_handle.as_ref(), dragging_now, animate);
     // 1. 临时块选区柔和圆角底色（画在正文下方，不画外框和左竖条）。
     if let Some(sel) = &sel {
-        let tint = palette.accent.alpha(if palette.dark { 0.17 } else { 0.12 });
+        let tint = if is_sheet {
+            accent.soft
+        } else {
+            palette.accent.alpha(if palette.dark { 0.17 } else { 0.12 })
+        };
         for hit in &state.hits {
             let hidden_by_drag = dragging_now
                 && state
@@ -358,6 +364,16 @@ pub(super) fn prepare(
             if sel.contains(&hit.unit.range) && !hidden_by_drag {
                 let r = hit.rect.inset(-6.0, -sel_pad_y);
                 frame.rect_clipped(r, tint, 6.0, area);
+                let dot_x = (hit.rect.x - 20.0).max(area.x + 14.0);
+                let dot_y = hit.rect.y + hit.rect.h.min(28.0) * 0.5;
+                crate::view::writing::tiles::draw_selection_dot(
+                    frame,
+                    &palette,
+                    accent,
+                    (dot_x, dot_y),
+                    true,
+                    area,
+                );
             }
         }
     }

@@ -20,6 +20,7 @@ use crate::icons;
 use crate::layout::drawn_scroll;
 use crate::theme::Palette;
 
+mod block_bar;
 mod block_handles;
 mod caret;
 mod decorations;

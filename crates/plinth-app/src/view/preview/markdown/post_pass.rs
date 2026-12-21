@@ -150,6 +150,7 @@ pub(super) fn draw_post_overlays(
     draw_source_numbers(app, frame, area);
     draw_heading_badges(app, frame, area, left, origin_y, live_caret, live_selection);
     block_handles::draw_overlays(app, frame, area, left, origin_y);
+    super::block_bar::draw_block_bar(app, frame, area);
     draw_broken_links(app, frame, area);
     toolbar::draw_selection_toolbar(app, frame, area);
     math_preview::draw_inline_math_preview(app, frame, area, (left, origin_y, key.base));

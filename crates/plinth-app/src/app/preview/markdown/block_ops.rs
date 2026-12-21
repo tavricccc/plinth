@@ -1,6 +1,7 @@
 //! 实时 Markdown 左侧块级手柄、块级选区、原子拖拽重排与边缘框选交互。
 
 use std::ops::Range;
+use std::path::{Path, PathBuf};
 
 use plinth_core::{Change, EditKind, Selection, Transaction};
 use plinth_editor::DocumentId;
@@ -88,6 +89,111 @@ impl MarginMarquee {
     }
 }
 
+/// Floating block-selection action bar buttons (`docs/windows-redesign-plan.md` §4.4.4).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum BlockBarAction {
+    Style,
+    TurnIntoNote,
+    MoveTo,
+    More,
+    Delete,
+}
+
+/// Active popover opened from the floating block-selection action bar.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum BlockBarPopover {
+    Style,
+    MoveTo,
+    More,
+}
+
+/// Block style conversion targets offered by the Style popover.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum BlockStyleKind {
+    Paragraph,
+    Heading1,
+    Heading2,
+    Heading3,
+    BulletList,
+    OrderedList,
+    TaskList,
+    Quote,
+    CodeBlock,
+}
+
+impl BlockStyleKind {
+    pub(crate) const ALL: [Self; 9] = [
+        Self::Paragraph,
+        Self::Heading1,
+        Self::Heading2,
+        Self::Heading3,
+        Self::BulletList,
+        Self::OrderedList,
+        Self::TaskList,
+        Self::Quote,
+        Self::CodeBlock,
+    ];
+
+    pub(crate) const fn label_zh_tw(self) -> &'static str {
+        match self {
+            Self::Paragraph => "正文",
+            Self::Heading1 => "標題 1",
+            Self::Heading2 => "標題 2",
+            Self::Heading3 => "標題 3",
+            Self::BulletList => "項目符號",
+            Self::OrderedList => "編號清單",
+            Self::TaskList => "待辦清單",
+            Self::Quote => "引言",
+            Self::CodeBlock => "程式碼區塊",
+        }
+    }
+}
+
+/// Actions inside the block bar's "操作" (More) popover.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum BlockMoreAction {
+    Copy,
+    Cut,
+    Duplicate,
+}
+
+impl BlockMoreAction {
+    pub(crate) const ALL: [Self; 3] = [Self::Copy, Self::Cut, Self::Duplicate];
+
+    pub(crate) const fn label_zh_tw(self) -> &'static str {
+        match self {
+            Self::Copy => "拷貝",
+            Self::Cut => "剪下",
+            Self::Duplicate => "重複一份",
+        }
+    }
+}
+
+/// Interactive hitboxes and popover state for the floating block action bar.
+#[derive(Default)]
+pub(crate) struct BlockBarState {
+    pub(crate) rect: Rect,
+    pub(crate) tiles: Vec<(Rect, BlockBarAction)>,
+    pub(crate) done_btn: Rect,
+    pub(crate) popover: Option<BlockBarPopover>,
+    pub(crate) popover_rect: Rect,
+    pub(crate) style_items: Vec<(Rect, BlockStyleKind)>,
+    pub(crate) more_items: Vec<(Rect, BlockMoreAction)>,
+    pub(crate) move_targets: Vec<(Rect, PathBuf)>,
+}
+
+impl BlockBarState {
+    pub(crate) fn clear_hits(&mut self) {
+        self.rect = Rect::default();
+        self.tiles.clear();
+        self.done_btn = Rect::default();
+        self.popover_rect = Rect::default();
+        self.style_items.clear();
+        self.more_items.clear();
+        self.move_targets.clear();
+    }
+}
+
 /// 挂载在 [`super::MarkdownPreview`] 上的块交互状态。
 #[derive(Default)]
 pub(crate) struct BlockUiState {
@@ -101,6 +207,7 @@ pub(crate) struct BlockUiState {
     pub(crate) drag: Option<BlockDrag>,
     pub(crate) marquee: Option<MarginMarquee>,
     pub(crate) fx: super::block_drag_fx::BlockDragFx,
+    pub(crate) bar: BlockBarState,
 }
 
 impl BlockUiState {
@@ -115,10 +222,13 @@ impl BlockUiState {
         self.drag = None;
         self.marquee = None;
         self.fx.clear();
+        self.bar.popover = None;
+        self.bar.clear_hits();
     }
 
     pub(crate) fn clear_selection(&mut self) {
         self.selection = None;
+        self.bar.popover = None;
     }
 
     pub(crate) fn handle_hover_ready(&self) -> bool {
@@ -922,6 +1032,492 @@ impl App {
         }
         true
     }
+
+    /// Duplicate the currently selected blocks immediately after the last selected block.
+    pub(crate) fn duplicate_block_selection(&mut self) -> bool {
+        let Some(sel) = self.active_block_selection() else {
+            return false;
+        };
+        self.parse_markdown_inline();
+        let Some(doc) = self.editor.active() else {
+            return false;
+        };
+        let Some(rope) = doc.text().rope() else {
+            return false;
+        };
+        let Some(parsed) = self
+            .preview
+            .markdown
+            .session
+            .parsed
+            .as_ref()
+            .filter(|_| self.preview.markdown.doc == Some(doc.id))
+            .cloned()
+        else {
+            return false;
+        };
+        let crlf = doc.line_ending == plinth_core::LineEnding::CrLf;
+        let source = rope.to_string();
+        let Some((diff_bytes, replacement, caret_abs)) =
+            blocks::plan_duplicate_units(&source, &parsed, &sel.ranges, crlf)
+        else {
+            return false;
+        };
+        let plan = build_byte_diff_plan(rope, &diff_bytes, &replacement, caret_abs, false);
+        self.apply_native_block_plan(plan)
+    }
+
+    /// Extract selected blocks into a new note in the same folder and leave a `[[Note]]` link
+    /// behind. Writes the destination note FIRST before mutating the source document (crash-safe).
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "block extraction creates a local Markdown note in the active workspace"
+    )]
+    pub(crate) fn turn_block_selection_into_note(&mut self) -> Option<PathBuf> {
+        let sel = self.active_block_selection()?;
+        self.parse_markdown_inline();
+        let root = self.library_root()?.to_path_buf();
+        let doc = self.editor.active()?;
+        let rope = doc.text().rope()?;
+        let parsed = self
+            .preview
+            .markdown
+            .session
+            .parsed
+            .as_ref()
+            .filter(|_| self.preview.markdown.doc == Some(doc.id))
+            .cloned()?;
+        let crlf = doc.line_ending == plinth_core::LineEnding::CrLf;
+        let source = rope.to_string();
+        let extracted = blocks::extract_units_markdown(&source, &sel.ranges);
+        if extracted.trim().is_empty() {
+            return None;
+        }
+        let target_dir = doc
+            .path
+            .as_deref()
+            .and_then(Path::parent)
+            .unwrap_or(&root)
+            .to_path_buf();
+        let stem = pick_extracted_note_stem(&target_dir, &extracted);
+        let new_path = target_dir.join(format!("{stem}.md"));
+        let mut note_body = extracted;
+        if !note_body.ends_with('\n') {
+            note_body.push('\n');
+        }
+        if crlf {
+            note_body = note_body.replace('\n', "\r\n");
+        }
+        // Write destination FIRST so an interruption never loses the extracted text.
+        if let Some(parent) = new_path.parent() {
+            std::fs::create_dir_all(parent).ok()?;
+        }
+        std::fs::write(&new_path, note_body.as_bytes()).ok()?;
+
+        let link = format!("[[{stem}]]");
+        let (diff_bytes, replacement, inserted_range) =
+            blocks::plan_replace_units(&source, &parsed, &sel.ranges, &link, crlf)?;
+        let plan = build_byte_diff_plan(rope, &diff_bytes, &replacement, inserted_range.end, false);
+        if !self.apply_native_block_plan(plan) {
+            let _ = std::fs::remove_file(&new_path);
+            return None;
+        }
+        self.refresh_library();
+        self.refresh_writing_index();
+        self.writing
+            .show_notice(format!("已變成筆記「{stem}」"), None);
+        self.request_redraw();
+        Some(new_path)
+    }
+
+    /// Move selected blocks into another existing note (write destination FIRST, then delete from
+    /// source for crash safety).
+    pub(crate) fn move_block_selection_to_note(&mut self, dest_path: &Path) -> bool {
+        let Some(sel) = self.active_block_selection() else {
+            return false;
+        };
+        let Some(doc) = self.editor.active() else {
+            return false;
+        };
+        if doc.path.as_deref() == Some(dest_path) {
+            return false;
+        }
+        let Some(rope) = doc.text().rope() else {
+            return false;
+        };
+        let source = rope.to_string();
+        let extracted = blocks::extract_units_markdown(&source, &sel.ranges);
+        if extracted.trim().is_empty() {
+            return false;
+        }
+        let (fmt, existing) = crate::app::workspace::writing::read_formatted(dest_path);
+        let next = plinth_markdown::daily::append_blocks(&existing, &extracted);
+        let Ok(snap) =
+            crate::app::workspace::writing::write_with_undo(dest_path, &fmt.encode(&next))
+        else {
+            return false;
+        };
+        if !self.delete_block_selection() {
+            let _ = crate::app::workspace::writing::restore_undo(
+                &crate::app::workspace::writing::WritingUndo { files: vec![snap] },
+            );
+            return false;
+        }
+        self.reload_open_file_if_clean(dest_path);
+        self.refresh_writing_index();
+        let title = dest_path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("筆記");
+        self.writing.show_notice(
+            format!("已移到「{title}」"),
+            Some(crate::app::workspace::writing::WritingUndo { files: vec![snap] }),
+        );
+        self.request_redraw();
+        true
+    }
+
+    /// Convert all selected blocks into `style` in a single atomic transaction.
+    pub(crate) fn apply_block_style(&mut self, style: BlockStyleKind) -> bool {
+        let Some(sel) = self.active_block_selection() else {
+            return false;
+        };
+        let Some(doc) = self.editor.active() else {
+            return false;
+        };
+        let Some(rope) = doc.text().rope() else {
+            return false;
+        };
+        let crlf = doc.line_ending == plinth_core::LineEnding::CrLf;
+        let eol = if crlf { "\r\n" } else { "\n" };
+        let source = rope.to_string();
+        let norm = blocks::normalize_ranges(&sel.ranges);
+        if norm.is_empty() {
+            return false;
+        }
+        let mut rebuilt = String::with_capacity(source.len() + 32);
+        let mut cursor = 0usize;
+        let mut order_num = 1usize;
+        for r in &norm {
+            if r.start < cursor || r.end > source.len() {
+                continue;
+            }
+            rebuilt.push_str(&source[cursor..r.start]);
+            let chunk = &source[r.start..r.end];
+            let transformed = transform_block_chunk(chunk, style, eol, &mut order_num);
+            rebuilt.push_str(&transformed);
+            cursor = r.end;
+        }
+        rebuilt.push_str(&source[cursor..]);
+        if rebuilt == source {
+            return false;
+        }
+        let first_start = norm[0].start;
+        let plan = build_byte_diff_plan(rope, &(0..source.len()), &rebuilt, first_start, false);
+        self.apply_native_block_plan(plan)
+    }
+
+    /// Move the active block selection up or down by one top-level unit (`Alt+Up` / `Alt+Down`).
+    pub(crate) fn move_block_selection_vertical(&mut self, up: bool) -> bool {
+        let Some(sel) = self.active_block_selection() else {
+            return false;
+        };
+        self.parse_markdown_inline();
+        let Some(doc) = self.editor.active() else {
+            return false;
+        };
+        let Some(rope) = doc.text().rope() else {
+            return false;
+        };
+        let Some(parsed) = self
+            .preview
+            .markdown
+            .session
+            .parsed
+            .as_ref()
+            .filter(|_| self.preview.markdown.doc == Some(doc.id))
+            .cloned()
+        else {
+            return false;
+        };
+        let source = rope.to_string();
+        let units = blocks::scan_units(&source, &parsed);
+        let top_units: Vec<&BlockUnit> = units.iter().filter(|u| u.list_depth == 0).collect();
+        let norm = blocks::normalize_ranges(&sel.ranges);
+        let (Some(first), Some(last)) = (norm.first(), norm.last()) else {
+            return false;
+        };
+        let Some(first_idx) = top_units.iter().position(|u| u.range.start == first.start) else {
+            return false;
+        };
+        let Some(last_idx) = top_units.iter().position(|u| u.range.end == last.end) else {
+            return false;
+        };
+        let target = if up {
+            if first_idx == 0 {
+                return false;
+            }
+            DropTarget {
+                insert_at: top_units[first_idx - 1].range.start,
+                list_context: None,
+            }
+        } else {
+            if last_idx + 1 >= top_units.len() {
+                return false;
+            }
+            DropTarget {
+                insert_at: top_units[last_idx + 1].range.end,
+                list_context: None,
+            }
+        };
+        self.apply_block_move(&norm, &target, true).is_some()
+    }
+
+    /// Collect up to 16 candidate notes in the workspace for the "移到" popover.
+    pub(crate) fn block_move_note_candidates(&self) -> Vec<(String, PathBuf)> {
+        let Some(root) = self.library_root() else {
+            return Vec::new();
+        };
+        let active_path = self.editor.active().and_then(|d| d.path.as_deref());
+        let mut out = Vec::new();
+        for card in &self.library.cards {
+            if !card.is_folder()
+                && plinth_preview::markdown::is_markdown(&card.path)
+                && active_path != Some(card.path.as_path())
+            {
+                out.push((card.name.clone(), card.path.clone()));
+            }
+        }
+        // Always offer today's diary as a quick target if not currently editing it.
+        let today = crate::app::workspace::writing::local_today();
+        let diary_path = root.join(plinth_markdown::daily::day_path(
+            today,
+            plinth_markdown::daily::DayPart::Diary,
+        ));
+        if active_path != Some(diary_path.as_path())
+            && !out.iter().any(|(_, p)| p == &diary_path)
+        {
+            out.insert(0, ("今天的日記".to_owned(), diary_path));
+        }
+        out.truncate(12);
+        out
+    }
+
+    /// Handle left mouse clicks on the floating block-selection action bar or its popovers.
+    pub(in crate::app) fn click_block_bar(&mut self, x: f32, y: f32) -> bool {
+        if self.active_block_selection().is_none() {
+            return false;
+        }
+        let bar_rect = self.preview.markdown.blocks.bar.rect;
+        let pop_rect = self.preview.markdown.blocks.bar.popover_rect;
+        let has_pop = self.preview.markdown.blocks.bar.popover.is_some();
+
+        if has_pop && pop_rect.contains(x, y) {
+            let style_items = self.preview.markdown.blocks.bar.style_items.clone();
+            for (r, kind) in style_items {
+                if r.contains(x, y) {
+                    self.preview.markdown.blocks.bar.popover = None;
+                    let _ = self.apply_block_style(kind);
+                    return true;
+                }
+            }
+            let more_items = self.preview.markdown.blocks.bar.more_items.clone();
+            for (r, act) in more_items {
+                if r.contains(x, y) {
+                    self.preview.markdown.blocks.bar.popover = None;
+                    match act {
+                        BlockMoreAction::Copy => {
+                            let _ = self.copy_block_selection(false);
+                        }
+                        BlockMoreAction::Cut => {
+                            let _ = self.copy_block_selection(true);
+                        }
+                        BlockMoreAction::Duplicate => {
+                            let _ = self.duplicate_block_selection();
+                        }
+                    }
+                    return true;
+                }
+            }
+            let move_targets = self.preview.markdown.blocks.bar.move_targets.clone();
+            for (r, path) in move_targets {
+                if r.contains(x, y) {
+                    self.preview.markdown.blocks.bar.popover = None;
+                    let _ = self.move_block_selection_to_note(&path);
+                    return true;
+                }
+            }
+            return true;
+        }
+
+        if bar_rect.w > 0.0 && bar_rect.contains(x, y) {
+            if self.preview.markdown.blocks.bar.done_btn.contains(x, y) {
+                self.clear_block_selection_overlay();
+                self.request_redraw();
+                return true;
+            }
+            let tiles = self.preview.markdown.blocks.bar.tiles.clone();
+            for (r, action) in tiles {
+                if r.contains(x, y) {
+                    match action {
+                        BlockBarAction::Style => {
+                            let next = match self.preview.markdown.blocks.bar.popover {
+                                Some(BlockBarPopover::Style) => None,
+                                _ => Some(BlockBarPopover::Style),
+                            };
+                            self.preview.markdown.blocks.bar.popover = next;
+                            self.request_redraw();
+                        }
+                        BlockBarAction::TurnIntoNote => {
+                            self.preview.markdown.blocks.bar.popover = None;
+                            let _ = self.turn_block_selection_into_note();
+                        }
+                        BlockBarAction::MoveTo => {
+                            let next = match self.preview.markdown.blocks.bar.popover {
+                                Some(BlockBarPopover::MoveTo) => None,
+                                _ => Some(BlockBarPopover::MoveTo),
+                            };
+                            self.preview.markdown.blocks.bar.popover = next;
+                            self.request_redraw();
+                        }
+                        BlockBarAction::More => {
+                            let next = match self.preview.markdown.blocks.bar.popover {
+                                Some(BlockBarPopover::More) => None,
+                                _ => Some(BlockBarPopover::More),
+                            };
+                            self.preview.markdown.blocks.bar.popover = next;
+                            self.request_redraw();
+                        }
+                        BlockBarAction::Delete => {
+                            self.preview.markdown.blocks.bar.popover = None;
+                            let _ = self.delete_block_selection();
+                        }
+                    }
+                    return true;
+                }
+            }
+            return true;
+        }
+
+        if has_pop {
+            self.preview.markdown.blocks.bar.popover = None;
+            self.request_redraw();
+            return true;
+        }
+        false
+    }
+}
+
+fn pick_extracted_note_stem(dir: &Path, extracted: &str) -> String {
+    let raw = extracted
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or("新筆記");
+    let stripped = raw
+        .trim_start_matches('#')
+        .trim_start_matches(['-', '*', '>', ' '])
+        .trim_start_matches("[ ] ")
+        .trim_start_matches("[x] ")
+        .trim_start_matches("[X] ")
+        .trim();
+    let clean: String = stripped
+        .chars()
+        .filter(|&c| !matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') && !c.is_control())
+        .take(28)
+        .collect::<String>()
+        .trim()
+        .to_owned();
+    let base = if clean.is_empty() {
+        "新筆記".to_owned()
+    } else {
+        clean
+    };
+    let mut candidate = base.clone();
+    let mut n = 2usize;
+    while dir.join(format!("{candidate}.md")).exists() {
+        candidate = format!("{base} {n}");
+        n += 1;
+    }
+    candidate
+}
+
+fn strip_block_prefix(line: &str) -> &str {
+    let s = line.trim_start();
+    if let Some(rest) = s.strip_prefix("> ") {
+        return rest;
+    }
+    if let Some(rest) = s.strip_prefix('>') {
+        return rest.trim_start();
+    }
+    let hashes = s.bytes().take_while(|&b| b == b'#').count();
+    if (1..=6).contains(&hashes)
+        && s.as_bytes()
+            .get(hashes)
+            .is_some_and(|b| matches!(b, b' ' | b'\t'))
+    {
+        return s[hashes..].trim_start();
+    }
+    for prefix in ["- [ ] ", "- [x] ", "- [X] ", "* [ ] ", "* [x] ", "* [X] ", "- ", "* ", "+ "] {
+        if let Some(rest) = s.strip_prefix(prefix) {
+            return rest;
+        }
+    }
+    let digits = s.bytes().take_while(|b| b.is_ascii_digit()).count();
+    if digits > 0
+        && let Some(after) = s.get(digits..)
+        && (after.starts_with(". ") || after.starts_with(") "))
+    {
+        return &after[2..];
+    }
+    s
+}
+
+fn transform_block_chunk(
+    chunk: &str,
+    style: BlockStyleKind,
+    eol: &str,
+    order_num: &mut usize,
+) -> String {
+    if style == BlockStyleKind::CodeBlock {
+        if chunk.trim_start().starts_with("```") {
+            return chunk.to_owned();
+        }
+        return format!("```{eol}{chunk}{eol}```");
+    }
+    let inner = if chunk.trim_start().starts_with("```") {
+        let mut lines: Vec<&str> = chunk.lines().collect();
+        if lines.first().is_some_and(|l| l.trim_start().starts_with("```")) {
+            lines.remove(0);
+        }
+        if lines.last().is_some_and(|l| l.trim_start().starts_with("```")) {
+            lines.pop();
+        }
+        lines.join(eol)
+    } else {
+        chunk.to_owned()
+    };
+    let mut out_lines = Vec::new();
+    for line in inner.lines() {
+        let body = strip_block_prefix(line);
+        let formatted = match style {
+            BlockStyleKind::Paragraph => body.to_owned(),
+            BlockStyleKind::Heading1 => format!("# {body}"),
+            BlockStyleKind::Heading2 => format!("## {body}"),
+            BlockStyleKind::Heading3 => format!("### {body}"),
+            BlockStyleKind::BulletList => format!("- {body}"),
+            BlockStyleKind::OrderedList => {
+                let n = *order_num;
+                *order_num += 1;
+                format!("{n}. {body}")
+            }
+            BlockStyleKind::TaskList => format!("- [ ] {body}"),
+            BlockStyleKind::Quote => format!("> {body}"),
+            BlockStyleKind::CodeBlock => unreachable!(),
+        };
+        out_lines.push(formatted);
+    }
+    out_lines.join(eol)
 }
 
 fn block_unit_ranges_for(
@@ -1038,5 +1634,80 @@ fn is_noop_target(
         !gap.contains("\n\n") && !gap.contains("\r\n\r\n") && same_list()
     } else {
         target.list_context.is_none()
+    }
+}
+
+#[cfg(test)]
+mod stage9_tests {
+    use super::*;
+
+    fn select_units(app: &mut App, indices: &[usize]) {
+        app.parse_markdown_inline();
+        let doc = app.editor.active().unwrap();
+        let source = doc.text().rope().unwrap().to_string();
+        let parsed = app.preview.markdown.session.parsed.as_ref().unwrap();
+        let units = blocks::scan_units(&source, parsed);
+        let ranges: Vec<Range<usize>> = indices
+            .iter()
+            .map(|&i| units[i].range.clone())
+            .collect();
+        app.preview.markdown.blocks.selection = Some(BlockSelection {
+            doc: doc.id,
+            revision: doc.revision,
+            anchor: ranges[0].clone(),
+            ranges,
+        });
+    }
+
+    #[test]
+    fn turn_into_note_move_duplicate_and_style_preserve_emoji_and_crlf() {
+        let dir = std::env::temp_dir().join(format!("plinth-stage9-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let note = dir.join("Source.md");
+        let dest = dir.join("Target.md");
+        std::fs::write(
+            &note,
+            "Intro paragraph\r\n\r\n## Idea 💡\r\n\r\n- item one\r\n  - nested\r\n\r\nTail line\r\n",
+        )
+        .unwrap();
+        std::fs::write(&dest, "# Existing\r\n").unwrap();
+
+        let mut app = crate::app::snapshot::app_with(&dir, false);
+        app.panels.sidebar.legacy_chrome = false;
+        let idx = app.editor.open(&note);
+        app.editor.active = Some(idx);
+        app.set_preview_mode(plinth_editor::PreviewMode::Preview);
+        app.parse_markdown_inline();
+
+        // 1. Duplicate first block.
+        select_units(&mut app, &[0]);
+        assert!(app.duplicate_block_selection());
+        let text = app.editor.active().unwrap().text().rope().unwrap().to_string();
+        assert!(text.starts_with("Intro paragraph\r\n\r\nIntro paragraph\r\n"));
+
+        // 2. Apply Heading 2 style to the duplicated second block.
+        select_units(&mut app, &[1]);
+        assert!(app.apply_block_style(BlockStyleKind::Heading2));
+        let text = app.editor.active().unwrap().text().rope().unwrap().to_string();
+        assert!(text.contains("## Intro paragraph"));
+
+        // 3. Turn "## Idea 💡" into its own note -> leaves [[Idea 💡]] link.
+        select_units(&mut app, &[2]);
+        let created = app.turn_block_selection_into_note().expect("created note");
+        assert!(created.exists());
+        let created_text = std::fs::read_to_string(&created).unwrap();
+        assert!(created_text.contains("## Idea 💡"));
+        let source_text = app.editor.active().unwrap().text().rope().unwrap().to_string();
+        assert!(source_text.contains("[[Idea 💡]]"), "{source_text}");
+
+        // 4. Move the nested list item to Target.md.
+        select_units(&mut app, &[3]);
+        assert!(app.move_block_selection_to_note(&dest));
+        let dest_text = std::fs::read_to_string(&dest).unwrap();
+        assert!(dest_text.contains("- item one"), "{dest_text}");
+        assert!(dest_text.contains("nested"), "{dest_text}");
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

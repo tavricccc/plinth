@@ -36,6 +36,13 @@ impl App {
         {
             return;
         }
+        if button == MouseButton::Left
+            && !self.settings.open
+            && self.overlays.form_dialog.is_none()
+            && self.click_block_bar(x, y)
+        {
+            return;
+        }
         if self
             .overlays
             .context_menu
