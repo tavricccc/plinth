@@ -149,6 +149,7 @@ pub(super) fn draw_post_overlays(
     }
     draw_source_numbers(app, frame, area);
     draw_heading_badges(app, frame, area, left, origin_y, live_caret, live_selection);
+    super::link_cards::draw_link_cards(app, frame, area, left, origin_y, live_caret);
     block_handles::draw_overlays(app, frame, area, left, origin_y);
     super::block_bar::draw_block_bar(app, frame, area);
     draw_broken_links(app, frame, area);

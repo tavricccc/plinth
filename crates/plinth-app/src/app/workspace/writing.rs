@@ -331,6 +331,8 @@ pub(crate) struct WritingState {
     pub notice_undo: Option<WritingUndo>,
     pub notice_hit: NoticeHit,
     pub area_bar_hits: AreaBarHits,
+    pub link_previews: crate::app::workspace::link_previews::LinkPreviewCache,
+    pub link_card_hits: Vec<crate::view::preview::markdown::link_cards::LinkCardHit>,
 }
 
 impl WritingState {

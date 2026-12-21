@@ -21,6 +21,7 @@ pub(super) mod folders;
 pub(super) mod global;
 pub(super) mod history;
 pub(crate) mod library;
+pub(crate) mod link_previews;
 pub(in crate::app) mod link_rewrite;
 pub(super) mod loading;
 pub(crate) mod local_history;

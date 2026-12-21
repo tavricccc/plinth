@@ -79,7 +79,49 @@ impl App {
             && self.layout.editor.contains(x, y)
             && button == MouseButton::Left
         {
-            return self.click_day_chrome(x, y);
+            if self.click_day_chrome(x, y) {
+                return true;
+            }
+        }
+
+        // 7. Standalone note/web link cards inside Markdown preview.
+        if button == MouseButton::Left
+            && !self.library_shown()
+            && !self.calendar_shown()
+            && !self.tasks_shown()
+            && self.layout.editor.contains(x, y)
+        {
+            let cards = self.writing.link_card_hits.clone();
+            for hit in cards {
+                if hit.rect.contains(x, y) {
+                    use crate::view::preview::markdown::link_cards::LinkCardKind;
+                    match hit.kind {
+                        LinkCardKind::Note(target) => {
+                            if let Some(root) = self.library_root().map(std::path::Path::to_path_buf)
+                            {
+                                let direct = root.join(format!("{target}.md"));
+                                if direct.exists() {
+                                    self.open_path(&direct);
+                                } else if let Some(found) =
+                                    find_note_by_stem(&root, &target)
+                                {
+                                    self.open_path(&found);
+                                } else {
+                                    let _ = std::fs::write(&direct, b"");
+                                    self.refresh_library();
+                                    self.open_path(&direct);
+                                }
+                            }
+                        }
+                        LinkCardKind::Web(url) => {
+                            if let Err(err) = crate::system::open_url(&url) {
+                                self.flash(err.to_string());
+                            }
+                        }
+                    }
+                    return true;
+                }
+            }
         }
 
         false
@@ -589,4 +631,30 @@ impl App {
             false
         }
     }
+}
+
+fn find_note_by_stem(root: &std::path::Path, target: &str) -> Option<std::path::PathBuf> {
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = plinth_backend::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let name = entry.name.to_str().unwrap_or_default();
+            if name.starts_with('.') {
+                continue;
+            }
+            let path = entry.path();
+            if entry.kind == plinth_backend::fs::Kind::Dir {
+                stack.push(path);
+            } else if path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .is_some_and(|stem| stem == target)
+            {
+                return Some(path);
+            }
+        }
+    }
+    None
 }

@@ -26,6 +26,7 @@ mod caret;
 mod decorations;
 mod items;
 mod layout_pass;
+pub(crate) mod link_cards;
 mod line_numbers;
 mod math_preview;
 mod post_pass;
@@ -53,7 +54,19 @@ const TABLE_FADE: f32 = 24.0;
 /// 排版结果和光标位置写回 `app.preview.markdown`，可点击范围记入 `app.hits`；需要读取的图片记进请求，下一帧再画。
 pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
     let p = &{ app.palette };
-    frame.rect(area, p.editor_bg);
+    let paper_sheet = app.is_sheet_theme()
+        && app.writing_workspace()
+        && area == app.layout.editor
+        && area.w >= crate::theme::PAPER_FULL_BLEED_WIDTH;
+    if paper_sheet {
+        frame.rect(area, p.frame_bg);
+        let sheet_w = (crate::theme::PAPER_MAX_WIDTH + 64.0).min((area.w - 32.0).max(320.0));
+        let sheet_x = (area.x + (area.w - sheet_w) * 0.5).round();
+        let sheet = Rect::new(sheet_x, area.y + 8.0, sheet_w, (area.h - 8.0).max(0.0));
+        crate::view::writing::paper::draw_paper(frame, p, sheet, crate::theme::R_SHEET, p.editor_bg);
+    } else {
+        frame.rect(area, p.editor_bg);
+    }
     let md = &mut app.preview.markdown;
     md.area = area;
     let prev_scroll = md.scroll().min(md.max_scroll());

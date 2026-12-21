@@ -78,6 +78,7 @@ pub(in crate::view) fn draw_outline(app: &mut App, frame: &mut Frame<'_>) {
                         draw_empty_state(app, frame, (content_list, content_list), message, None);
                     } else {
                         draw_note_headings(app, frame, content_list, &mut hits);
+                        draw_backlinks_footer_strip(app, frame, content_list, clip, &mut hits);
                     }
                 });
             });
@@ -845,4 +846,42 @@ fn symbol_look(p: &Palette, kind: SymbolKind) -> (SymbolGlyph, Color) {
         SymbolKind::Heading => (SymbolGlyph::Text, p.text_muted),
         SymbolKind::Section => (SymbolGlyph::Brackets, p.text_muted),
     }
+}
+
+/// Compact clickable footer bar inside the Outline tab showing incoming backlinks count.
+fn draw_backlinks_footer_strip(
+    app: &App,
+    frame: &mut Frame<'_>,
+    list: Rect,
+    clip: Rect,
+    hits: &mut Vec<(Rect, OutlineTarget)>,
+) {
+    if !app.outline_shows_backlinks_tabs() || list.h < 64.0 {
+        return;
+    }
+    let Some(count) = app.active_backlink_count().filter(|&n| n > 0) else {
+        return;
+    };
+    let p = &app.palette;
+    let strip_h = 32.0;
+    let strip = Rect::new(list.x + 8.0, list.bottom() - strip_h - 4.0, (list.w - 16.0).max(0.0), strip_h);
+    let visible = strip.intersect(clip);
+    if visible.w <= 0.0 || visible.h <= 0.0 {
+        return;
+    }
+    let accent = app.active_accent();
+    let hovered = app.shell_hovered(strip, clip);
+    frame.rect_clipped(strip, if hovered { accent.soft } else { p.ink_wash() }, crate::theme::R_CHIP, visible);
+    let text = format!("連到這裡的筆記 ({count})");
+    let size = app.fonts.ui_small;
+    label(
+        frame,
+        app,
+        size,
+        (strip.x + 10.0, strip),
+        &text,
+        if hovered { accent.text } else { p.text_muted },
+        visible,
+    );
+    hits.push((visible, OutlineTarget::Tab(OutlineMode::Backlinks)));
 }
