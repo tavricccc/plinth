@@ -570,46 +570,6 @@ pub(super) fn draw_footer(app: &App, frame: &mut Frame<'_>) {
         frame.rect_clipped(footer, side_bg, 0.0, clip);
     }
     frame.with_opacity(opacity, |frame| {
-        // Bottom monochrome ink Quick Capture pill (`＋ 記一下`, height 36, radius 18, §4.3).
-        let cap = nav.quick_capture;
-        if cap.w > 0.0 && cap.h > 0.0 {
-            let hovered = app.shell_hovered(cap, clip);
-            let bg = if hovered { p.text.alpha(0.88) } else { p.text };
-            frame.rect_clipped(cap, bg, 18.0, clip);
-            let cy = center(cap).1;
-            let on_ink = p.on_ink();
-            crate::view::writing::tiles::draw_plus_glyph(
-                frame,
-                (cap.x + 18.0, cy),
-                10.0,
-                1.6,
-                on_ink,
-                cap,
-            );
-            let base = super::super::text::ui_baseline(app, cap, app.fonts.ui);
-            frame.text(
-                FontKind::Ui,
-                app.fonts.ui,
-                cap.x + 30.0,
-                base,
-                "記一下",
-                on_ink,
-                cap,
-            );
-            let hint = "Ctrl+Shift+Space";
-            let hw = frame.measure(FontKind::Ui, 10.5, hint);
-            if cap.w > 160.0 {
-                frame.text(
-                    FontKind::Ui,
-                    10.5,
-                    cap.right() - 12.0 - hw,
-                    base,
-                    hint,
-                    on_ink.alpha(0.60),
-                    cap,
-                );
-            }
-        }
         for (rect, icon) in [
             (nav.cloud_server, icons::UiIcon::Cloud),
             (nav.local_folder, icons::UiIcon::FolderOpen),

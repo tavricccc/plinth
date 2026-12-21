@@ -981,6 +981,5 @@ cloud-library = Cloud notes
 cloud-server = Connect sync server
 cloud-invalid = Enter an HTTPS server address and a key
 cloud-new-note = New note
-cloud-open-local = Open local folder
 cloud-change-key = Use a new key when changing servers.
 cloud-empty = No notes yet

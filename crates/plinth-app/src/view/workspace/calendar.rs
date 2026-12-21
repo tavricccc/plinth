@@ -384,14 +384,16 @@ pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
             let plus_cx = inner_x + inner_w - 11.0;
             let plus_cy = dy + 13.0;
             let plus_hit = Rect::new(plus_cx - 15.0, plus_cy - 15.0, 30.0, 30.0);
-            draw_add_task_button(
-                frame,
-                &p,
-                (plus_cx, plus_cy),
-                plus_hit.contains(mouse.0, mouse.1),
-                body,
-            );
-            hits.add_task_days.push((plus_hit, day));
+            if Rect::new(inner_x, dy - 4.0, inner_w + 5.0, 34.0).contains(mouse.0, mouse.1) {
+                draw_add_task_button(
+                    frame,
+                    &p,
+                    (plus_cx, plus_cy),
+                    plus_hit.contains(mouse.0, mouse.1),
+                    body,
+                );
+                hits.add_task_days.push((plus_hit, day));
+            }
 
             draw_divider(frame, &p, inner_x, dy + 28.0, inner_w, body);
 

@@ -49,7 +49,7 @@ pub(super) fn draw_tree(app: &mut App, frame: &mut Frame<'_>) {
     // 目录为空时居中显示一句提示，说明新建文件的方式，与搜索、提交视图的空列表相同；
     // 双击空白处即在根目录新建文件（见 `click_tree`）。正在输入新建的名称时不显示提示。
     let creating = app.panels.name_input.is_some();
-    if rows.is_empty() && !creating {
+    if rows.is_empty() && !creating && !app.library_shown() {
         let span = (tree, sidebar_span(app));
         let (title, hint) = (t!("workspace-tree-empty"), t!("workspace-tree-empty-hint"));
         draw_empty_state(app, frame, span, title, Some(hint));

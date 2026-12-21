@@ -595,7 +595,6 @@ impl Hover {
                         | workspace::notebook::SidebarTarget::Area(_)
                         | workspace::notebook::SidebarTarget::CloudServer
                         | workspace::notebook::SidebarTarget::LocalFolder
-                        | workspace::notebook::SidebarTarget::QuickCapture
                 )
                 | Hover::Outline(OutlineTarget::FoldAll | OutlineTarget::Close)
                 | Hover::MarkdownLink(_)

@@ -241,13 +241,14 @@ fn cloud_setup_is_separate_from_local_notes() {
     let cloud = base.join("Cloud");
     std::fs::create_dir_all(&local).unwrap();
     let mut app = new_demo_app(&local, false);
-    assert!(
-        app.hits
-            .library
-            .iter()
-            .any(|(_, target)| *target == LibraryTarget::ConnectServer)
-    );
-    app.press_library(LibraryTarget::ConnectServer);
+    assert_eq!(app.hits.library.len(), 1);
+    assert_eq!(app.hits.library[0].1, LibraryTarget::CreateNote);
+    assert_eq!(app.writing.area_bar_hits.plus.w, 0.0);
+    let server = app.panels.sidebar.navigation.cloud_server;
+    let target = app
+        .notebook_sidebar_at(server.x + 10.0, server.y + 12.0)
+        .unwrap();
+    app.press_notebook_sidebar(target);
     assert_eq!(app.detail_subpage_setting(), Some(Setting::CloudServer));
     let sub = app.settings.sync_subpage_mut().unwrap();
     assert_ne!(sub.workspace_root.as_deref(), Some(local.as_path()));

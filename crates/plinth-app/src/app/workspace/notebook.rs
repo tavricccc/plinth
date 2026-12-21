@@ -4,7 +4,7 @@ use super::*;
 use std::path::{Path, PathBuf};
 
 const ROW: f32 = 30.0;
-pub(crate) const FOOTER: f32 = 82.0;
+pub(crate) const FOOTER: f32 = 44.0;
 pub(crate) const AREA_ROW_H: f32 = 32.0;
 pub(crate) const EXPLORER_BAR_H: f32 = 26.0;
 const RECENT_LIMIT: usize = 2;
@@ -54,7 +54,6 @@ pub(crate) enum SidebarTarget {
     Area(super::writing::WritingArea),
     CloudServer,
     LocalFolder,
-    QuickCapture,
 }
 
 #[derive(Default)]
@@ -62,7 +61,6 @@ pub(crate) struct Navigation {
     pub(crate) areas: [(Rect, super::writing::WritingArea); 3],
     pub(crate) cloud_server: Rect,
     pub(crate) local_folder: Rect,
-    pub(crate) quick_capture: Rect,
     pub(crate) files_tab: Rect,
     pub(crate) search: Rect,
     pub(crate) outline: Rect,
@@ -209,11 +207,6 @@ impl App {
                 )
                 .intersect(side);
                 nav.footer = footer;
-                let capture_w = (footer.w - 24.0).max(0.0);
-                let capture_h = 36.0_f32.min(footer.h);
-                nav.quick_capture =
-                    Rect::new(footer.x + 12.0, footer.y + 6.0, capture_w, capture_h)
-                        .intersect(side);
                 let settings_w = (footer.w - 12.0).max(0.0);
                 let settings_h = 28.0_f32.min(footer.h);
                 nav.settings = Rect::new(
@@ -519,9 +512,6 @@ impl App {
     pub(in crate::app) fn notebook_sidebar_at(&self, x: f32, y: f32) -> Option<SidebarTarget> {
         let nav = &self.panels.sidebar.navigation;
         if self.sidebar_footer_present() {
-            if nav.quick_capture.contains(x, y) {
-                return Some(SidebarTarget::QuickCapture);
-            }
             if nav.cloud_server.contains(x, y) {
                 return Some(SidebarTarget::CloudServer);
             }
@@ -659,9 +649,6 @@ impl App {
             SidebarTarget::CloudServer => self.open_cloud_library(),
             SidebarTarget::LocalFolder => {
                 let _ = self.run_action(crate::keymap::Action::OpenFolder);
-            }
-            SidebarTarget::QuickCapture => {
-                self.open_capture(None);
             }
             SidebarTarget::FooterBg => {}
             SidebarTarget::FlatRow(index) => {

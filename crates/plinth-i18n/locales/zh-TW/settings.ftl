@@ -977,6 +977,5 @@ cloud-library = 雲端筆記
 cloud-server = 連接同步伺服器
 cloud-invalid = 請輸入 HTTPS 伺服器網址和金鑰
 cloud-new-note = 新增筆記
-cloud-open-local = 開啟本機資料夾
 cloud-change-key = 更換伺服器時，請改用新伺服器的金鑰。
 cloud-empty = 還沒有筆記

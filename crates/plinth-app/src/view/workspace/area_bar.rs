@@ -1,5 +1,4 @@
-//! Narrow-window (< 720px) floating bottom area bar mirroring iOS `TabBar`
-//! (`docs/windows-redesign-plan.md` §4.3).
+//! Writing navigation and the shared quick capture button.
 
 use plinth_render::{Frame, Rect};
 
@@ -13,11 +12,7 @@ use crate::view::writing::tiles::draw_plus_button;
 /// Draw the narrow-window floating bottom area bar (`主頁 / 日曆 / 待辦` + `+`).
 pub(crate) fn draw_area_bar(app: &mut App, frame: &mut Frame<'_>) {
     app.writing.area_bar_hits = AreaBarHits::default();
-    if !app.writing_workspace()
-        || app.library_root().is_none()
-        || app.layout.window.w >= SIDEBAR_AUTO_HIDE_WIDTH
-        || app.writing.capture.open
-    {
+    if !app.writing_workspace() || app.library_root().is_none() || app.writing.capture.open {
         return;
     }
 
@@ -29,6 +24,29 @@ pub(crate) fn draw_area_bar(app: &mut App, frame: &mut Frame<'_>) {
     let p = &app.palette;
     let accent = app.active_accent();
     let mouse = app.mouse();
+
+    if app.layout.window.w >= SIDEBAR_AUTO_HIDE_WIDTH {
+        // Keep the writing surface clear in the editor and when Home already has a primary action.
+        if !(app.calendar_shown()
+            || app.tasks_shown()
+            || (app.library_shown() && !app.library.cards.is_empty()))
+            || content.w < 128.0
+            || content.h < 140.0
+        {
+            return;
+        }
+        let rect = Rect::new(content.right() - 72.0, content.bottom() - 72.0, 48.0, 48.0);
+        draw_plus_button(
+            frame,
+            p,
+            (rect.x + 24.0, rect.y + 24.0),
+            rect.contains(mouse.0, mouse.1),
+            content,
+        );
+        app.writing.area_bar_hits.plus = rect;
+        app.writing.area_bar_hits.bar = rect;
+        return;
+    }
 
     let bar_w = 520.0_f32.min((content.w - 24.0).max(240.0));
     let bar_x = content.x + (content.w - bar_w) * 0.5;

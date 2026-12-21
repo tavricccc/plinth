@@ -977,6 +977,5 @@ cloud-library = 云端笔记
 cloud-server = 连接同步服务器
 cloud-invalid = 请输入 HTTPS 服务器网址和密钥
 cloud-new-note = 新建笔记
-cloud-open-local = 打开本地文件夹
 cloud-change-key = 更换服务器时，请使用新服务器的密钥。
 cloud-empty = 还没有笔记

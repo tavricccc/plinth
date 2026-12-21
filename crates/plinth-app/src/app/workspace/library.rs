@@ -43,9 +43,7 @@ const PREVIEW_TABLE_COLUMNS: usize = 6;
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq)]
 pub(crate) enum LibraryTarget {
-    ConnectServer,
     CreateNote,
-    OpenLocal,
     Root,
     Card(usize),
     NewInFolder(usize),
@@ -553,10 +551,6 @@ impl App {
             return;
         }
         match target {
-            LibraryTarget::ConnectServer => self.open_cloud_library(),
-            LibraryTarget::OpenLocal => {
-                let _ = self.run_action(crate::keymap::Action::OpenFolder);
-            }
             LibraryTarget::CreateNote => {
                 if let Some(folder) = self.library.folder.clone() {
                     self.create_folder_note(folder);

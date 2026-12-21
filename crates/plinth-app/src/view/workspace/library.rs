@@ -263,13 +263,13 @@ fn draw_live_grid(
                 draw_skeleton_grid(frame, p, area, phase, animate);
                 return;
             }
-            if app.library.error.is_none() && grid.body.h >= 208.0 {
+            if app.library.error.is_none() && grid.body.h >= 144.0 {
                 let body = grid.body;
                 let (cx, cy) = center(body);
                 icons::ui(
                     frame,
                     icons::UiIcon::Pencil,
-                    (cx, cy - 88.0),
+                    (cx, cy - 52.0),
                     24.0,
                     p.text_muted,
                     body,
@@ -281,64 +281,25 @@ fn draw_live_grid(
                     frame,
                     app,
                     cx - width / 2.0,
-                    Rect::new(body.x, cy - 75.0, body.w, 30.0),
+                    Rect::new(body.x, cy - 36.0, body.w, 30.0),
                     msg,
                     p.text_muted,
                     body,
                 );
-                for (i, (label, target)) in [
-                    (t!("cloud-new-note"), LibraryTarget::CreateNote),
-                    (
-                        if app.configured_cloud().is_some() {
-                            t!("cloud-library")
-                        } else {
-                            t!("cloud-server")
-                        },
-                        LibraryTarget::ConnectServer,
-                    ),
-                    (t!("cloud-open-local"), LibraryTarget::OpenLocal),
-                ]
-                .into_iter()
-                .enumerate()
-                {
-                    let width = frame.measure(FontKind::Ui, size, label);
-                    let rect = Rect::new(
-                        cx - width / 2.0 - 20.0,
-                        cy - 34.0 + i as f32 * 44.0,
-                        width + 40.0,
-                        36.0,
-                    );
-                    let hover = show_hover && app.pointer.hover == Hover::Library(target);
-                    if i == 0 || hover {
-                        frame.rect_clipped(
-                            rect,
-                            if i == 0 {
-                                p.text.alpha(if hover { 0.86 } else { 1.0 })
-                            } else {
-                                p.hover
-                            },
-                            18.0,
-                            body,
-                        );
-                    }
-                    ui_text(
-                        frame,
-                        app,
-                        cx - width / 2.0,
-                        rect,
-                        label,
-                        if i == 0 {
-                            p.on_ink()
-                        } else if i == 1 {
-                            p.text
-                        } else {
-                            p.text_muted
-                        },
-                        body,
-                    );
-                    if record_hits {
-                        app.hits.library.push((rect.intersect(body), target));
-                    }
+                let target = LibraryTarget::CreateNote;
+                let label = t!("cloud-new-note");
+                let width = frame.measure(FontKind::Ui, size, label);
+                let rect = Rect::new(cx - width * 0.5 - 22.0, cy + 10.0, width + 44.0, 40.0);
+                let hover = show_hover && app.pointer.hover == Hover::Library(target);
+                frame.rect_clipped(
+                    rect,
+                    if hover { p.text.alpha(0.86) } else { p.text },
+                    20.0,
+                    body,
+                );
+                ui_text(frame, app, cx - width * 0.5, rect, label, p.on_ink(), body);
+                if record_hits {
+                    app.hits.library.push((rect.intersect(body), target));
                 }
                 return;
             }
