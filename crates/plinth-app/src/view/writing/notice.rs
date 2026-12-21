@@ -1,4 +1,4 @@
-//! Bottom undo toast pill (`Notice`) for writing actions (`docs/windows-redesign-plan.md` §4.4.5).
+//! Bottom undo toast pill (`Notice`) for writing actions.
 
 use std::time::{Duration, Instant};
 

@@ -1,4 +1,4 @@
-//! Shared writing-mode UI primitives aligned with `docs/windows-redesign-plan.md` §4.
+//! Shared writing-mode UI primitives.
 
 pub(crate) mod day_picker;
 pub(crate) mod notice;

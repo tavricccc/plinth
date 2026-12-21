@@ -540,7 +540,7 @@ pub const CARD_MARGIN: f32 = 8.0;
 /// 文本选区的圆角半径。
 pub const RADIUS_SELECTION: f32 = 4.0;
 
-// Writing redesign geometry tokens (docs/windows-redesign-plan.md §4.1).
+// Writing redesign geometry tokens.
 /// Paper sheet & week strip corner radius.
 pub const R_SHEET: f32 = 16.0;
 /// Note card, folder card, and today hero card corner radius.

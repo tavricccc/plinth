@@ -50,7 +50,7 @@ pub(crate) enum LibraryTarget {
     FolderMenu(usize),
 }
 
-/// Gap between a card and the name strip beneath it (`docs/windows-redesign-plan.md` §4.4.1).
+/// Gap between a card and the name strip beneath it.
 pub(crate) const CARD_LABEL_GAP: f32 = 9.0;
 /// Height of the two-line name strip beneath each card.
 pub(crate) const CARD_LABEL_H: f32 = 46.0;

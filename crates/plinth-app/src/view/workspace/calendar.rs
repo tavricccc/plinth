@@ -1,5 +1,4 @@
-//! Calendar timeline view: past month `DayCard` grids, Today hero section, and upcoming days
-//! (`docs/windows-redesign-plan.md` §4.4.2).
+//! Calendar timeline view: past month `DayCard` grids, Today hero section, and upcoming days.
 
 use std::collections::{BTreeMap, HashSet};
 

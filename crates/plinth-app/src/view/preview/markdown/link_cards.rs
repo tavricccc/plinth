@@ -1,5 +1,4 @@
-//! Standalone `[[Note]]` link cards and web link cards inside the Markdown preview
-//! (`docs/windows-redesign-plan.md` §4.2 & §4.4.4).
+//! Standalone `[[Note]]` link cards and web link cards inside the Markdown preview.
 //!
 //! The layout (`plinth_typeset`, `link_cards` option) already gives such a paragraph the height of
 //! a card; this pass paints the card over it. A paragraph that holds the caret is left alone, so

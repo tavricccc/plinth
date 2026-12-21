@@ -7,7 +7,6 @@ use crate::theme::Palette;
 
 /// Draw the two-layer paper shadow behind `rect` without painting `rect`'s interior.
 ///
-/// Mirrors `docs/windows-redesign-plan.md` §4.1:
 /// - Tight contact layer: black 6% light / 50% dark, blur 1.5, offset y +1
 /// - Ambient layer: black 8% light / 45% dark, blur `ambient_blur` (14 for paper/cards, 10 for small day cards), offset y +7
 pub(crate) fn draw_paper_shadow(
@@ -64,7 +63,7 @@ pub(crate) fn draw_paper_with_blur(
 
 /// Draw a floating surface (96% `popup_bg` + 1-physical-pixel `border` + `floating` shadow).
 ///
-/// Desktop replacement for iOS Liquid Glass (`docs/windows-redesign-plan.md` §4.1 & §6.2).
+/// Desktop replacement for iOS Liquid Glass.
 pub(crate) fn draw_floating(frame: &mut Frame<'_>, p: &Palette, rect: Rect, radius: f32) {
     let scale = frame.scale();
     let snapped = snap_rect(rect, scale);

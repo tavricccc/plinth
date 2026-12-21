@@ -1,5 +1,4 @@
-//! Non-blocking background page title fetcher for standalone web link cards
-//! (`docs/windows-redesign-plan.md` §4.4.4 & §5.4).
+//! Non-blocking background page title fetcher for standalone web link cards.
 //!
 //! Uses Plinth's existing system `curl` helper (`crate::web::curl`) with a 12-second timeout and
 //! 256 KiB cap so no extra TLS/HTTP dependencies are introduced and system proxies are respected.

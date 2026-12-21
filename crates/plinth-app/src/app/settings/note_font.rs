@@ -1,5 +1,5 @@
 //! Note typeface resolution for bundled Swei Inter, platform system font, and per-device font
-//! files (`docs/windows-redesign-plan.md` §4.2, mirroring `ios/Plinth/Core/Typeface.swift`).
+//! files (mirroring `ios/Plinth/Core/Typeface.swift`).
 
 #![allow(
     clippy::disallowed_methods,

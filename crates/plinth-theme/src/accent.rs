@@ -205,7 +205,7 @@ mod tests {
 
     #[test]
     fn derived_accent_table_matches_ios_hue_swift() {
-        // Exact values calculated from ios/Plinth/Core/Hue.swift (docs/windows-redesign-plan.md §4.1).
+        // Exact values calculated from ios/Plinth/Core/Hue.swift.
         let expected: [(Hue, [&str; 4], [&str; 4]); 10] = [
             (
                 Hue::Blue,

@@ -1,4 +1,4 @@
-//! Floating Quick Capture panel (`docs/windows-redesign-plan.md` §4.4.5).
+//! Floating Quick Capture panel.
 
 use plinth_markdown::daily::DateKey;
 use plinth_render::{FontKind, Frame, Rect};

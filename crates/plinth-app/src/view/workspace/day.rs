@@ -1,5 +1,5 @@
 //! Daily page chrome: floating `WeekStrip`, `DayHeader` (date + cross-note todos + Diary/Thoughts
-//! segmented switcher), and `ThoughtsView` card stream (`docs/windows-redesign-plan.md` §4.4.4).
+//! segmented switcher), and `ThoughtsView` card stream.
 
 use plinth_markdown::daily::{DayPart, day_path};
 use plinth_markdown::todos::due_on;

@@ -1,5 +1,4 @@
-//! Tasks view: date-sorted open tasks with horizontal tag filter chips and inline desktop editing
-//! (`docs/windows-redesign-plan.md` §4.4.3).
+//! Tasks view: date-sorted open tasks with horizontal tag filter chips and inline desktop editing.
 
 use plinth_markdown::todos::sort_by_day;
 use plinth_render::{Frame, Rect};

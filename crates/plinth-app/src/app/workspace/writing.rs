@@ -1,5 +1,5 @@
 //! Writing-mode areas (Home / Calendar / Tasks), quick capture, daily page state,
-//! and workspace-wide todo/thought indexing (`docs/windows-redesign-plan.md` §4–§5).
+//! and workspace-wide todo/thought indexing.
 
 #![allow(
     clippy::disallowed_methods,
@@ -54,7 +54,7 @@ impl WritingArea {
     }
 }
 
-/// The 20 selectable folder icons (`docs/windows-redesign-plan.md` §4.4.1, matching `FolderIcon.swift`).
+/// The 20 selectable folder icons (matching `FolderIcon.swift`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub(crate) enum FolderIcon {
     #[default]

@@ -89,7 +89,7 @@ impl MarginMarquee {
     }
 }
 
-/// Floating block-selection action bar buttons (`docs/windows-redesign-plan.md` §4.4.4).
+/// Floating block-selection action bar buttons.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum BlockBarAction {
     Style,

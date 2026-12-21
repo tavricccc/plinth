@@ -1,4 +1,4 @@
-//! Floating bottom block-selection action bar (`docs/windows-redesign-plan.md` §4.4.4).
+//! Floating bottom block-selection action bar.
 //!
 //! Appears at the bottom center of the paper sheet whenever 1 or more Markdown blocks are selected:
 //! - 5 action tiles: 樣式 (Style), 變成筆記 (Turn into note), 移到 (Move to), 操作 (Copy/Cut/Duplicate), 刪除 (Delete)
