@@ -405,6 +405,40 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(Vault.displayName(of: copy), "a 衝突副本")
     }
 
+    func testOneOfTwoVersionsIsKept() async throws {
+        let copy = "一/a.sync-conflict-1700000000.md"
+        for (opened, keepsCopy) in [("一/a.md", false), ("一/a.md", true), (copy, false), (copy, true)] {
+            try write("這台", "一/a.md")
+            try write("那台", copy)
+            await library.refresh()
+            XCTAssertNil(library.versions(of: "一/b.md"))
+            library.open(opened)
+            let versions = try XCTUnwrap(library.versions(of: opened))
+            XCTAssertEqual(versions, .init(note: "一/a.md", copy: copy))
+            library.keep(keepsCopy ? copy : "一/a.md", of: versions)
+            XCTAssertEqual(files, ["一/a.md"])
+            XCTAssertEqual(read("一/a.md"), keepsCopy ? "那台" : "這台")
+            XCTAssertEqual(library.document?.path, "一/a.md")
+            XCTAssertEqual(library.document?.editor.text, keepsCopy ? "那台" : "這台")
+            let item = try XCTUnwrap(Trash.items().first)
+            XCTAssertEqual(Trash.items().count, 1)
+            XCTAssertEqual(read(".plinth/trash/\(item.id)/\(item.path)"), keepsCopy ? "這台" : "那台")
+            library.purge(item)
+            library.open(nil)
+        }
+    }
+
+    func testBothVersionsAreKept() async throws {
+        try write("這台", "a.md")
+        try write("那台", "a.sync-conflict-1700000000.md")
+        await library.refresh()
+        library.keepBoth(try XCTUnwrap(library.versions(of: "a.md")))
+        XCTAssertEqual(files, ["a 2.md", "a.md"])
+        XCTAssertEqual(read("a 2.md"), "那台")
+        await library.refresh()
+        XCTAssertNil(library.versions(of: "a.md"))
+    }
+
     func testANoteDeletedElsewhereClosesUnlessItHasUnsavedText() async throws {
         try write("a", "a.md")
         library.open("a.md")

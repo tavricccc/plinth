@@ -22,6 +22,8 @@ final class SyncService {
     @ObservationIgnored private var isRunning = false
     @ObservationIgnored private var runAgain = false
     @ObservationIgnored private var scheduled: Task<Void, Never>?
+    /// Files that are too large for the server; everything else is synced.
+    private(set) var oversized: [String] = []
 
     init(library: Library) {
         self.library = library
@@ -108,7 +110,13 @@ final class SyncService {
 
     private func finish(_ outcome: SyncOutcome) {
         if outcome.conflicts > 0 {
-            library.notice = .init(text: "有 \(outcome.conflicts) 則筆記兩邊都改過，已另存衝突副本")
+            library.notice = .init(text: "有 \(outcome.conflicts) 則筆記有兩個版本，打開筆記就能選擇")
+        }
+        if outcome.error == nil {
+            if !Set(outcome.oversized).isSubset(of: oversized) {
+                library.notice = .init(text: "檔案太大，未同步：\(outcome.oversized.joined(separator: "、"))")
+            }
+            oversized = outcome.oversized
         }
         guard let error = outcome.error else {
             state = .idle(.now)

@@ -54,12 +54,39 @@ enum Vault {
         stem(of: path).wholeMatch(of: /未命名( \d+)?/) != nil
     }
 
-    /// Where the other version of a note goes when both were changed in the same place. Sync
-    /// ignores files with this name.
+    /// Where the other version of a note goes when both were changed in the same place.
     static func conflictPath(for path: String) -> String {
-        let name = "\(stem(of: path))\(conflictMark)\(Int(Date.now.timeIntervalSince1970)).md"
-        // Only the opened file itself may be touched outside of the vault, not its folder.
-        return join(isLocal(path) ? "" : folder(of: path), name)
+        let ext = (path as NSString).pathExtension
+        // Only the opened file itself may be touched outside of the vault, not its folder. The name
+        // must not make it a version of a note that happens to be called the same.
+        if isLocal(path) { return freePath("\(stem(of: path)) 衝突副本", extension: ext, in: "") }
+        let seconds = Int(Date.now.timeIntervalSince1970)
+        let names = (seconds...).lazy.map { "\(stem(of: path))\(conflictMark)\($0).\(ext)" }
+        return join(folder(of: path), names.first { !exists(join(folder(of: path), $0)) }!)
+    }
+
+    private static func exists(_ path: String) -> Bool {
+        FileManager.default.fileExists(atPath: url(path).path)
+    }
+
+    /// A note and the version of it that sync could not merge.
+    struct Versions: Hashable, Identifiable {
+        var id: Self { self }
+        var note: String
+        var copy: String
+    }
+
+    /// The pair that `path` belongs to, whichever of the two it is; the oldest copy comes first.
+    static func versions(of path: String, in paths: [String]) -> Versions? {
+        func original(_ path: String) -> String? {
+            let stem = stem(of: path)
+            guard let mark = stem.range(of: conflictMark) else { return nil }
+            return join(folder(of: path), "\(stem[..<mark.lowerBound]).\((path as NSString).pathExtension)")
+        }
+        if let note = original(path) {
+            return paths.contains(note) ? Versions(note: note, copy: path) : nil
+        }
+        return paths.filter { original($0) == path }.min().map { Versions(note: path, copy: $0) }
     }
 
     /// Makes `raw` a file name that every device accepts, or `nil` if nothing is left of it.

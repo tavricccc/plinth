@@ -99,6 +99,12 @@ struct SettingsView: View {
                 Text("上次同步：\(date.formatted(date: .abbreviated, time: .shortened))")
                     .font(.footnote)
                     .foregroundStyle(theme.textMuted.color)
+                if !sync.oversized.isEmpty {
+                    Text("檔案太大，未同步：\(sync.oversized.joined(separator: "、"))")
+                        .font(.footnote)
+                        .foregroundStyle(theme.error.color)
+                        .multilineTextAlignment(.leading)
+                }
             case .failed(let reason):
                 Text(reason)
                     .font(.footnote)

@@ -30,6 +30,10 @@ enum DemoContent {
             let text = "# 格式總覽\n\n![月亮](assets/night.png)\n\n第一段\n\n第二段\n\n> [!TIP]\n> 按住一段就能拖曳。\n"
             try? Vault.write(Data(text.utf8), to: "格式總覽.md")
         }
+        if arguments.contains("--versions") {
+            try? Vault.write(Data("# 會議\n\n改到星期三下午。\n".utf8), to: "會議.md")
+            try? Vault.write(Data("# 會議\n\n改到星期五上午。\n".utf8), to: "會議.sync-conflict-1700000000.md")
+        }
         // Stands for a file that was opened from the Files app.
         let downloads = URL.temporaryDirectory.appending(path: "下載項目")
         let draft = downloads.appending(path: "採訪逐字稿.md")

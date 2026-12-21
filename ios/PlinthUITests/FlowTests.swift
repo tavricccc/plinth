@@ -165,6 +165,23 @@ final class FlowTests: XCTestCase {
         capture("24-trash-empty")
     }
 
+    func testChoosingBetweenTwoVersions() {
+        launch("--versions")
+        XCTAssertTrue(app.buttons["會議"].waitForExistence(timeout: 20))
+        openNote("會議")
+        capture("60-two-versions")
+        app.buttons["選擇"].tap()
+        XCTAssertTrue(app.buttons["保留這個版本"].waitForExistence(timeout: 5))
+        app.buttons["另一個版本"].tap()
+        settle()
+        capture("61-other-version")
+        app.buttons["保留這個版本"].tap()
+        settle()
+        XCTAssertFalse(app.buttons["選擇"].exists)
+        XCTAssertTrue((app.textViews["editor"].value as? String ?? "").contains("星期五"))
+        capture("62-version-kept")
+    }
+
     func testFilesOutsideOfTheLibrary() {
         launch()
         XCTAssertTrue(app.buttons["採訪逐字稿"].waitForExistence(timeout: 20))

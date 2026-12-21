@@ -675,6 +675,53 @@ final class Library {
         for path in paths { move(path, to: target) }
     }
 
+    /// The two versions that `path` is one of, if sync could not merge them.
+    func versions(of path: String) -> Vault.Versions? { Vault.versions(of: path, in: notes.map(\.id)) }
+
+    /// Keeps one version under the name of the note. The other one goes to Recently Deleted, always
+    /// as the copy, so that the history of the note stays with the note.
+    func keep(_ kept: String, of versions: Vault.Versions) {
+        settle(versions, "已保留這個版本，另一個移到「最近刪除」") {
+            if kept == versions.note {
+                _ = try Trash.add(versions.copy)
+            } else {
+                let old = Vault.conflictPath(for: versions.note)
+                try Vault.put(Vault.read(versions.note), at: old)
+                try Vault.put(Vault.read(versions.copy), at: versions.note)
+                try Vault.put(nil, at: versions.copy)
+                _ = try Trash.add(old)
+            }
+        }
+    }
+
+    /// Makes the second version a note of its own.
+    func keepBoth(_ versions: Vault.Versions) {
+        let path = Vault.freePath(
+            Vault.stem(of: versions.note), extension: (versions.note as NSString).pathExtension,
+            in: Vault.folder(of: versions.note))
+        settle(versions, "另一個版本已另存為「\(Vault.displayName(of: path))」") {
+            try Vault.move(versions.copy, to: path)
+        }
+    }
+
+    /// Changes the files of `versions`, and leaves the note open if one of the two was.
+    private func settle(_ versions: Vault.Versions, _ done: String, _ change: () throws -> Void) {
+        attempt("無法處理這兩個版本") {
+            let isOpen = document.map { [versions.note, versions.copy].contains($0.path) } ?? false
+            guard !isOpen || document?.save() == true else { throw CocoaError(.fileWriteUnknown) }
+            defer { changed() }
+            try Vault.locked(change)
+            if document?.path == versions.copy {
+                document = nil
+                open(versions.note)
+            } else if isOpen {
+                document?.reload()
+            }
+            notes.removeAll { $0.id == versions.copy }
+            notice = Notice(text: done)
+        }
+    }
+
     func purge(_ item: Trash.Item) {
         attempt("無法刪除") {
             try Vault.locked { try Trash.remove(item) }

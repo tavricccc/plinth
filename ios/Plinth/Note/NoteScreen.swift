@@ -22,6 +22,8 @@ struct NoteScreen: View {
     @State private var isPickingPhotos = false
     @State private var photos: [PhotosPickerItem] = []
     @State private var target: Int?
+    /// The versions of this note to choose from.
+    @State private var versions: Vault.Versions?
     /// Picture on the whole screen.
     @State private var picture: URL?
     /// The formatting panel above the bar of the chosen blocks.
@@ -92,6 +94,23 @@ struct NoteScreen: View {
                     .background(theme.error.color, in: .rect(cornerRadius: 14))
                     .padding(.horizontal, 12)
                     .padding(.bottom, 6)
+            } else if let found = library.versions(of: document.path), !state.isEditing {
+                HStack {
+                    Label("這則筆記有兩個版本", systemImage: "doc.on.doc")
+                        .foregroundStyle(theme.text.color)
+                    Spacer()
+                    Button("選擇") {
+                        if document.save() { versions = found }
+                    }
+                    .fontWeight(.semibold)
+                    .foregroundStyle(theme.ink)
+                    .frame(minWidth: 44, minHeight: 44)
+                }
+                .font(.subheadline)
+                .padding(.horizontal, 16)
+                .background(theme.popupBg.color, in: .rect(cornerRadius: 14))
+                .padding(.horizontal, 12)
+                .padding(.bottom, 6)
             }
         }
         .navigationTitle(document.name)
@@ -112,6 +131,7 @@ struct NoteScreen: View {
         .sheet(isPresented: $isSending) {
             NotePicker(title: "移到哪則筆記", excluded: document.path, pick: send)
         }
+        .sheet(item: $versions) { VersionsView(versions: $0, shown: document.path) }
         .sheet(isPresented: $isMoving) { MoveSheet(items: [document.path]) }
         .alert("重新命名", isPresented: $isRenaming) {
             RenameFields(name: Vault.stem(of: document.path)) { library.rename(document.path, to: $0) }
