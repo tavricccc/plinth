@@ -196,6 +196,7 @@ impl App {
             .into_iter()
             .any(hit)
                 || h.week_days.iter().any(|(r, _)| hit(r))
+                || h.todo_rows.iter().chain(&h.todo_boxes).any(|(r, _)| hit(r))
         } else if day.part == crate::app::workspace::writing::DayPartState::Thoughts {
             h.todo_rows.iter().chain(&h.todo_boxes).any(|(r, _)| hit(r))
                 || h.thoughts.iter().any(|(r, _)| hit(r))

@@ -43,7 +43,6 @@ struct NoteScreen: View {
 
     /// Set for the notes of the diary.
     private var day: Date? { Day.date(of: document.path) }
-    private var showsWeek: Bool { day != nil && isIdle }
     /// What was jotted down is on screen instead of the diary.
     private var showsThoughts: Bool { day != nil && library.dayPart == .thoughts }
     /// The text view is not part of the hierarchy, so what it needs comes along.
@@ -55,7 +54,7 @@ struct NoteScreen: View {
         ZStack {
             EditorView(
                 editor: editor, theme: theme, textSize: appearance.textSize,
-                topInset: showsWeek ? WeekStrip.height + WeekStrip.gap : 0, header: header
+                topInset: day != nil ? WeekStrip.height + WeekStrip.gap : 0, header: header
             )
             .ignoresSafeArea()
             .opacity(reading == nil && !showsThoughts ? 1 : 0)
@@ -79,7 +78,7 @@ struct NoteScreen: View {
         .overlay(alignment: .bottom) { bar }
         .overlay(alignment: .bottom) { selectionBar }
         .safeAreaInset(edge: .top, spacing: 0) {
-            if let day, showsWeek {
+            if let day {
                 WeekStrip(day: day).transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
             }
         }

@@ -460,9 +460,6 @@ impl App {
             self.open_capture_thought_for(day);
             return true;
         }
-        if self.layout.day_header.contains(x, y) {
-            return true;
-        }
         for (r, todo) in hits.todo_boxes {
             if r.contains(x, y) {
                 if todo.done {
@@ -477,6 +474,17 @@ impl App {
         for (r, todo) in hits.todo_rows {
             if r.contains(x, y) {
                 self.open_capture_edit_todo(todo);
+                return true;
+            }
+        }
+        if self.layout.day_header.contains(x, y) {
+            return true;
+        }
+        for (r, url) in hits.links {
+            if r.contains(x, y) {
+                if let Err(error) = crate::system::open_url(&url) {
+                    self.flash(error.to_string());
+                }
                 return true;
             }
         }
@@ -597,6 +605,12 @@ impl App {
 
     /// Handle vertical scroll wheel inside Calendar, Tasks, or Day Thoughts views.
     pub(crate) fn writing_scroll(&mut self, x: f32, y: f32, dy: f32) -> bool {
+        let day = &mut self.writing.day;
+        if self.layout.day_header.contains(x, y) && day.hits.todo_clip.contains(x, y) {
+            day.todo_scroll = (day.todo_scroll - dy).clamp(0.0, day.hits.todo_max_scroll);
+            self.request_redraw();
+            return true;
+        }
         if !self.layout.editor.contains(x, y) {
             return false;
         }

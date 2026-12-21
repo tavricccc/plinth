@@ -270,6 +270,7 @@ pub(crate) const DAY_HEADER_H: f32 = 124.0;
 pub(crate) struct DayViewState {
     pub part: DayPartState,
     pub week_offset: i64,
+    pub todo_scroll: f32,
     pub thoughts_scroll: f32,
     pub thoughts_max_scroll: f32,
     pub ticked: HashSet<String>,
@@ -318,6 +319,9 @@ pub(crate) struct DayViewHits {
     pub todo_boxes: Vec<(Rect, Todo)>,
     pub todo_rows: Vec<(Rect, Todo)>,
     pub thoughts: Vec<(Rect, Thought)>,
+    pub links: Vec<(Rect, String)>,
+    pub todo_clip: Rect,
+    pub todo_max_scroll: f32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -528,6 +532,18 @@ impl App {
             && self.writing.area == WritingArea::Tasks
     }
 
+    pub(crate) fn day_header_todos(&self, day: DateKey, today: DateKey) -> Vec<Todo> {
+        let diary = day_path(day, DayPart::Diary);
+        let mut tasks = plinth_markdown::todos::due_on(
+            &self.writing.index.todos,
+            day,
+            &self.writing.day.ticked,
+            today,
+        );
+        tasks.retain(|task| task.note != diary);
+        tasks
+    }
+
     /// Refresh the workspace-wide todos/thoughts/diary index synchronously from disk.
     pub(crate) fn refresh_writing_index(&mut self) {
         let Some(root) = self.library_root().map(Path::to_path_buf) else {
@@ -631,6 +647,7 @@ impl App {
         self.writing.day.part = part.into();
         self.writing.day.week_offset = 0;
         self.writing.day.thoughts_scroll = 0.0;
+        self.writing.day.todo_scroll = 0.0;
         self.writing.day.day_picker = None;
         self.writing.day.ticked.clear();
 

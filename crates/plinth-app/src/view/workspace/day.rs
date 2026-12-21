@@ -1,8 +1,7 @@
 //! Daily page chrome: floating `WeekStrip`, `DayHeader` (date + cross-note todos + Diary/Thoughts
 //! segmented switcher), and `ThoughtsView` card stream.
 
-use plinth_markdown::daily::{DayPart, day_path};
-use plinth_markdown::todos::due_on;
+use plinth_markdown::web_link::WebLink;
 use plinth_render::{FontKind, Frame, Rect};
 
 use crate::app::App;
@@ -16,8 +15,8 @@ use crate::view::writing::bold_text;
 use crate::view::writing::day_picker::draw_day_picker;
 use crate::view::writing::paper::draw_paper_with_blur;
 use crate::view::writing::tiles::{
-    draw_add_task_button, draw_divider, draw_empty_message, draw_segment_button, draw_time_label,
-    measure_segment_button, truncate_to_width,
+    draw_add_task_button, draw_empty_message, draw_segment_button, draw_time_label,
+    measure_segment_button,
 };
 
 /// Height of the floating `WeekStrip` above a daily page.
@@ -269,26 +268,28 @@ pub(crate) fn draw_day_chrome(app: &mut App, frame: &mut Frame<'_>) {
         );
     }
     hits.day_picker_btn = picker_btn;
-    if app.writing.day.part == DayPartState::Thoughts {
-        let diary_rel = day_path(day, DayPart::Diary);
-        let todos = due_on(
-            &app.writing.index.todos,
-            day,
-            &app.writing.day.ticked,
-            today,
-        )
-        .into_iter()
-        .filter(|t| t.note != diary_rel)
-        .collect::<Vec<_>>();
-        let col_w = PAPER_MAX_WIDTH.min((body.w - 32.0).max(280.0));
-        let col_x = body.x + (body.w - col_w) * 0.5 + 24.0;
-        let col_inner_w = (col_w - 48.0).max(160.0);
-        let scroll = app.writing.day.thoughts_scroll.max(0.0);
-        let mut y = body.y + 18.0 - scroll;
-
-        frame.within(body, |frame| {
-            for todo in &todos {
-                let row = Rect::new(col_x - 10.0, y, col_inner_w + 10.0, 36.0);
+    let col_w = PAPER_MAX_WIDTH.min((body.w - 32.0).max(80.0));
+    let col_x = body.x + (body.w - col_w) * 0.5 + 24.0;
+    let col_inner_w = (col_w - 48.0).max(32.0);
+    let todos = app.day_header_todos(day, today);
+    let top = area.y + crate::app::workspace::writing::DAY_HEADER_H;
+    let list = Rect::new(
+        col_x - 10.0,
+        top,
+        col_inner_w + 10.0,
+        (area.bottom() - top).max(0.0),
+    );
+    hits.todo_clip = list;
+    hits.todo_max_scroll = (todos.len() as f32 * 36.0 - list.h).max(0.0);
+    app.writing.day.todo_scroll = app.writing.day.todo_scroll.min(hits.todo_max_scroll);
+    if list.h > 0.0 {
+        frame.within(list, |frame| {
+            for (index, todo) in todos.iter().enumerate() {
+                let y = top + index as f32 * 36.0 - app.writing.day.todo_scroll;
+                if y + 36.0 <= top || y >= list.bottom() {
+                    continue;
+                }
+                let row = Rect::new(list.x, y, list.w, 36.0);
                 draw_compact_todo_row(
                     frame,
                     &p,
@@ -298,16 +299,30 @@ pub(crate) fn draw_day_chrome(app: &mut App, frame: &mut Frame<'_>) {
                     Some(day),
                     today,
                     mouse,
-                    body,
+                    list,
                     &mut hits.todo_boxes,
                     &mut hits.todo_rows,
                 );
-                y += 36.0;
             }
-            if !todos.is_empty() {
-                draw_divider(frame, &p, col_x, y + 6.0, col_inner_w, body);
-                y += 14.0;
-            }
+        });
+        for (rect, _) in hits.todo_boxes.iter_mut().chain(&mut hits.todo_rows) {
+            *rect = rect.intersect(list);
+        }
+        if hits.todo_max_scroll > 0.0 {
+            let h = (list.h * list.h / (list.h + hits.todo_max_scroll)).max(4.0);
+            let y = top + (list.h - h) * app.writing.day.todo_scroll / hits.todo_max_scroll;
+            frame.rect_clipped(
+                Rect::new(list.right() - 3.0, y, 3.0, h),
+                p.text_muted,
+                1.5,
+                list,
+            );
+        }
+    }
+    if !diary_on {
+        let scroll = app.writing.day.thoughts_scroll.max(0.0);
+        let mut y = body.y + 18.0 - scroll;
+        frame.within(body, |frame| {
             if thoughts.is_empty() {
                 draw_empty_message(
                     frame,
@@ -319,25 +334,42 @@ pub(crate) fn draw_day_chrome(app: &mut App, frame: &mut Frame<'_>) {
                 app.writing.day.thoughts_max_scroll = (y + scroll + 200.0 - body.bottom()).max(0.0);
             } else {
                 for thought in thoughts.iter().rev() {
-                    let line_count = thought.text.lines().count().clamp(1, 6);
+                    let mut lines = Vec::new();
+                    for line in thought.text.lines() {
+                        let link = WebLink::parse(line);
+                        let label = link
+                            .as_ref()
+                            .filter(|l| l.titled)
+                            .map_or(line, |l| &line[l.title_range.clone()]);
+                        for part in crate::layout::wrap_text(label, col_inner_w, |s| {
+                            frame.measure(FontKind::Body, 15.0, s)
+                        }) {
+                            lines.push((part, link.as_ref().map(|l| l.url.clone())));
+                        }
+                    }
+                    let line_count = lines.len().max(1);
                     let row_h = line_count as f32 * 22.0 + 22.0;
                     let card = Rect::new(col_x - 8.0, y - 4.0, col_inner_w + 16.0, row_h + 8.0);
                     if card.bottom() >= body.y && card.y <= body.bottom() {
                         if card.contains(mouse.0, mouse.1) {
                             frame.rect_clipped(card, p.ink_wash(), 12.0, body);
                         }
-                        for (li, line) in thought.text.lines().take(6).enumerate() {
-                            let fit =
-                                truncate_to_width(frame, FontKind::Body, 15.0, line, col_inner_w);
-                            frame.text(
-                                FontKind::Body,
-                                15.0,
-                                col_x,
-                                y + 16.0 + li as f32 * 22.0,
-                                &fit,
-                                p.text,
-                                body,
-                            );
+                        for (li, (line, url)) in lines.into_iter().enumerate() {
+                            let top = y + li as f32 * 22.0;
+                            if top + 22.0 < body.y || top > body.bottom() {
+                                continue;
+                            }
+                            let color = if let Some(url) = url {
+                                let width = frame.measure(FontKind::Body, 15.0, line);
+                                hits.links.push((
+                                    Rect::new(col_x, top, width, 22.0).intersect(body),
+                                    url,
+                                ));
+                                p.accent
+                            } else {
+                                p.text
+                            };
+                            frame.text(FontKind::Body, 15.0, col_x, top + 16.0, line, color, body);
                         }
                         if let Some(time) = &thought.time {
                             draw_time_label(
@@ -348,7 +380,7 @@ pub(crate) fn draw_day_chrome(app: &mut App, frame: &mut Frame<'_>) {
                                 body,
                             );
                         }
-                        hits.thoughts.push((card, thought.clone()));
+                        hits.thoughts.push((card.intersect(body), thought.clone()));
                     }
                     y += row_h + 18.0;
                 }
@@ -358,6 +390,11 @@ pub(crate) fn draw_day_chrome(app: &mut App, frame: &mut Frame<'_>) {
         });
     }
 
+    app.writing.day.thoughts_scroll = app
+        .writing
+        .day
+        .thoughts_scroll
+        .min(app.writing.day.thoughts_max_scroll);
     // Optional DayPicker popover anchored below the WeekStrip calendar icon.
     if let Some((year, month)) = app.writing.day.day_picker {
         let ox = (picker_btn.right() - 320.0).max(area.x + 12.0);

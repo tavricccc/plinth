@@ -344,3 +344,46 @@ fn day_controls_stay_outside_the_editor_and_take_pointer_input() {
     click(&mut app, diary);
     assert_eq!(app.day_cursor(header.x + 5.0, header.bottom() + 12.0), None);
 }
+
+#[test]
+fn day_shares_tasks_and_wraps_long_thoughts_without_truncation() {
+    use winit::event::MouseButton;
+    let root = build_demo_notebook("day-shared-tasks");
+    let today = local_today();
+    let diary = day_path(today, DayPart::Diary);
+    std::fs::write(root.join(&diary), "- [ ] 只在內文出現\n").unwrap();
+    let thought = format!(
+        "12:00 {}\n{}[連結](https://example.com)\n",
+        "長文".repeat(90),
+        "另一行\n".repeat(8)
+    );
+    std::fs::write(root.join(day_path(today, DayPart::Thoughts)), thought).unwrap();
+    let mut app = new_demo_app(&root, false);
+    app.open_day(today, DayPart::Diary, false);
+    paint(&mut app);
+    let header = app.layout.day_header;
+    let hits = &app.writing.day.hits;
+    assert!(!hits.todo_rows.is_empty());
+    assert!(hits.todo_rows.iter().all(|(_, todo)| todo.note != diary));
+    let (rect, todo) = hits.todo_boxes[0].clone();
+    assert!(app.writing_mouse_down(MouseButton::Left, rect.x + 14.0, rect.y + 14.0));
+    paint(&mut app);
+    let switch = app.writing.day.hits.part_thoughts;
+    assert!(app.writing_mouse_down(MouseButton::Left, switch.x + 4.0, switch.y + 4.0));
+    paint(&mut app);
+    assert_eq!(app.layout.day_header, header);
+    let hits = &app.writing.day.hits;
+    assert!(
+        hits.todo_rows
+            .iter()
+            .any(|(_, t)| t.note == todo.note && t.text == todo.text && t.done != todo.done)
+    );
+    assert!(hits.thoughts[0].0.h > 10.0 * 22.0);
+    assert_eq!(hits.links[0].1, "https://example.com");
+    app.open_day(today.add_days(10), DayPart::Diary, false);
+    paint(&mut app);
+    assert_eq!(
+        app.layout.day_header.h,
+        crate::app::workspace::writing::DAY_HEADER_H
+    );
+}
