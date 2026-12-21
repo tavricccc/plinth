@@ -12,7 +12,7 @@ const DAY = 86_400;
 const HISTORY_DAYS = 90;
 const UNUSED_BLOB_DAYS = 7;
 
-const NOTES = `b.storage = 'text' AND (f.path LIKE '%.md' OR f.path LIKE '%.markdown' OR f.path LIKE '%.txt')`;
+const NOTES = `b.storage = 'text' AND f.path NOT LIKE '.plinth/trash/%' AND (f.path LIKE '%.md' OR f.path LIKE '%.markdown' OR f.path LIKE '%.txt')`;
 const FROM = "FROM files f JOIN blobs b ON b.sha256 = f.sha256";
 const NOTE_COLUMNS = "f.path, f.sha256, f.modified_at AS modified, b.title, b.size";
 
@@ -91,13 +91,15 @@ export class Store {
 
   /**
    * Applies `changes` (`{ path, sha256, modified }`, with `sha256: null` to delete) on top of
-   * `base`, completely or not at all, and returns the new version.
+   * `base`, completely or not at all, and returns the new version. `purged` lists the items that
+   * left Recently Deleted for good (`{ path, original }`); their history goes with them.
    */
-  async commit(vault, base, author, changes) {
+  async commit(vault, base, author, changes, purged = []) {
     const version = base + 1;
     const rows = JSON.stringify(changes);
+    let results;
     try {
-      await this.db.batch([
+      results = await this.db.batch([
         this.db
           .prepare("INSERT INTO commits (vault, version, author, created_at) VALUES (?, ?, ?, ?)")
           .bind(vault, version, author, now()),
@@ -122,13 +124,76 @@ export class Store {
              SELECT ?1, value ->> 'path', ?3, value ->> 'sha256' FROM json_each(?2)`,
           )
           .bind(vault, rows, version),
+        ...(purged.length ? [this.#forget(vault, purged)] : []),
       ]);
     } catch (error) {
       if (/UNIQUE constraint failed: commits/.test(error.message)) throw new VersionConflict();
       if (/FOREIGN KEY constraint failed/.test(error.message)) throw new MissingBlob();
       throw error;
     }
+    if (purged.length) {
+      const hashes = results.at(-1).results.map((row) => row.sha256).filter(Boolean);
+      await this.#dropBlobs(
+        "sha256 IN (SELECT value FROM json_each(?))",
+        JSON.stringify([...new Set(hashes)]),
+      );
+    }
     return version;
+  }
+
+  /**
+   * Deletes the revisions of purged items: those in the trash, those at the original path up to the
+   * deletion, and those under earlier names. A rename shows as the same content leaving one path and
+   * arriving at another in one version. A newer note at the same path keeps its own history.
+   */
+  #forget(vault, purged) {
+    return this.db
+      .prepare(
+        `WITH RECURSIVE
+         trashed (path, original, version) AS (
+           SELECT value ->> 'path', value ->> 'original',
+             (SELECT min(version) FROM revisions WHERE vault = ?1 AND path = value ->> 'path')
+           FROM json_each(?2)
+         ),
+         doomed (path, version) AS (
+           SELECT original, version FROM trashed
+           UNION
+           SELECT gone.path, gone.version
+           FROM doomed d
+           JOIN revisions r ON r.vault = ?1 AND r.path = d.path AND r.version < d.version
+           JOIN blobs b ON b.sha256 = r.sha256 AND b.size > 0
+           JOIN revisions old ON old.sha256 = r.sha256 AND old.vault = ?1
+             AND old.version < r.version AND old.path <> r.path
+           JOIN revisions gone ON gone.vault = ?1 AND gone.path = old.path
+             AND gone.version = r.version AND gone.sha256 IS NULL
+         )
+         DELETE FROM revisions WHERE vault = ?1 AND (
+           path IN (SELECT path FROM trashed)
+           OR (path, version) IN (
+             SELECT r.path, r.version FROM doomed d
+             JOIN revisions r ON r.vault = ?1 AND r.path = d.path
+               AND (r.version < d.version OR (r.version = d.version AND r.sha256 IS NULL))
+           )
+         ) RETURNING sha256`,
+      )
+      .bind(vault, JSON.stringify(purged));
+  }
+
+  /** Deletes the contents that match `condition` and that no file or revision refers to. */
+  async #dropBlobs(condition, value) {
+    const { results } = await this.db
+      .prepare(
+        `DELETE FROM blobs WHERE ${condition}
+           AND NOT EXISTS (SELECT 1 FROM files f WHERE f.sha256 = blobs.sha256)
+           AND NOT EXISTS (SELECT 1 FROM revisions r WHERE r.sha256 = blobs.sha256)
+         RETURNING storage, body`,
+      )
+      .bind(value)
+      .all();
+    const keys = results.filter((row) => row.storage === "r2").map((row) => row.body);
+    for (let i = 0; i < keys.length; i += 1000) {
+      await this.bucket?.delete(keys.slice(i, i + 1000));
+    }
   }
 
   /** Whether `sha256` is stored. Keeps it for another week, since it is about to be used. */
@@ -278,7 +343,7 @@ export class Store {
   /** Drops history older than 90 days and contents nothing refers to any more. */
   async collectGarbage(time = now()) {
     const cutoff = time - HISTORY_DAYS * DAY;
-    const [, , removed] = await this.db.batch([
+    await this.db.batch([
       this.db
         .prepare(
           `DELETE FROM revisions WHERE (vault, version) IN
@@ -292,18 +357,7 @@ export class Store {
              (SELECT max(version) FROM commits newer WHERE newer.vault = commits.vault)`,
         )
         .bind(cutoff),
-      this.db
-        .prepare(
-          `DELETE FROM blobs WHERE touched_at < ?
-             AND NOT EXISTS (SELECT 1 FROM files f WHERE f.sha256 = blobs.sha256)
-             AND NOT EXISTS (SELECT 1 FROM revisions r WHERE r.sha256 = blobs.sha256)
-           RETURNING storage, body`,
-        )
-        .bind(time - UNUSED_BLOB_DAYS * DAY),
     ]);
-    const keys = removed.results.filter((row) => row.storage === "r2").map((row) => row.body);
-    for (let i = 0; i < keys.length; i += 1000) {
-      await this.bucket?.delete(keys.slice(i, i + 1000));
-    }
+    await this.#dropBlobs("touched_at < ?", time - UNUSED_BLOB_DAYS * DAY);
   }
 }

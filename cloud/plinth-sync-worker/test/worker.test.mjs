@@ -288,6 +288,49 @@ test("cleanup removes old history but never current notes", async () => {
   assert.equal((await push("gc", { "a.md": "gc newer" })).headers.get("etag"), '"3"');
 });
 
+test("purging a deleted note clears its history, restoring it does not", async () => {
+  const env = await server.getWorker().getEnv();
+  const store = new Store(env);
+  const exists = async (data) => (await store.blob(sha(data))) !== null;
+  const versions = async (path) => (await store.history("purge", path, 50)).length;
+  const picture = Buffer.from([9, 0, 9]);
+  const trash = ".plinth/trash/1-a";
+  const keep = { "keep.md": "purge keep" };
+
+  await push("purge", { ...keep, "draft.md": "purge first" });
+  await push("purge", { ...keep, "draft.md": "purge second" });
+  await push("purge", { ...keep, "note.md": "purge second", "p.png": picture });
+  await push("purge", { ...keep, "note.md": "purge third", "p.png": picture });
+  const { client, tool } = await agent("purge");
+  // Edited and deleted between two syncs.
+  await push("purge", { ...keep, [`${trash}/note.md`]: "purge last", [`${trash}/p.png`]: picture });
+  assert.equal((await tool("search_notes", { query: "purge last" })).notes.length, 0);
+  assert.equal((await tool("list_notes")).notes.length, 1);
+  await client.close();
+
+  // Restored under another name because the old one is taken.
+  await push("purge", { ...keep, "note.md": "purge new", "note 2.md": "purge last", "p.png": picture });
+  assert.ok(await exists("purge third"));
+  assert.ok((await versions("draft.md")) > 0);
+
+  await push("purge", { ...keep, "note.md": "purge new", ".plinth/trash/2-b/note 2.md": "purge last" });
+  await push("purge", { ...keep, "note.md": "purge new" });
+  assert.equal(await exists("purge last"), false);
+  assert.ok(await exists("purge new"));
+
+  await push("purge", { ...keep, ".plinth/trash/3-c/note.md": "purge new", ".plinth/trash/3-c/p.png": picture });
+  await push("purge", { ...keep, "note.md": "purge again", ".plinth/trash/3-c/note.md": "purge new", ".plinth/trash/3-c/p.png": picture });
+  await push("purge", { ...keep, "note.md": "purge again" });
+  for (const text of ["purge first", "purge second", "purge third", "purge new", picture]) {
+    assert.equal(await exists(text), false, String(text));
+  }
+  assert.deepEqual((await env.BLOBS.list({ prefix: sha(picture) })).objects, []);
+  assert.equal(await versions("draft.md"), 0);
+  assert.equal(await versions("note.md"), 1, "the newer note keeps its history");
+  assert.equal(await versions("keep.md"), 1);
+  assert.ok(await exists("purge again"));
+});
+
 test("a manifest that is not complete never deletes anything", async () => {
   await push("whole", { "a.md": "whole" });
   const whole = JSON.stringify(await pull("whole"));

@@ -74,6 +74,29 @@ function parseManifest(text) {
   return new Map(Object.entries(files));
 }
 
+const TRASHED = /^(\.plinth\/trash\/[^/]+)\/(.+)$/;
+/** Restored items get a number when their old name is taken. */
+const unnumbered = (path) => path.replace(/ \d+(?=(\.[^./]*)?(\/|$))/g, "");
+
+/**
+ * Items that `changes` remove from Recently Deleted without putting them back. If any file of an
+ * item returns, by content or by name, the item was restored and its history stays.
+ */
+function purgedItems(changes) {
+  const added = changes.filter(({ path, sha256 }) => sha256 !== null && !TRASHED.test(path));
+  const hashes = new Set(added.map(({ sha256 }) => sha256));
+  const paths = new Set(added.map(({ path }) => unnumbered(path)));
+  const buckets = new Map();
+  const restored = new Set();
+  for (const { path, sha256, size, previous } of changes) {
+    const [, bucket, original] = path.match(TRASHED) ?? [];
+    if (!bucket || sha256 !== null) continue;
+    buckets.set(bucket, [...(buckets.get(bucket) ?? []), { path, original }]);
+    if ((size > 0 && hashes.has(previous)) || paths.has(unnumbered(original))) restored.add(bucket);
+  }
+  return [...buckets].flatMap(([bucket, items]) => (restored.has(bucket) ? [] : items));
+}
+
 async function putManifest(request, store, vault) {
   // Proxies may turn the tag into a weak one, and not every client takes that apart.
   const base = request.headers.get("If-Match")?.match(/(\d+)"*$/)?.[1];
@@ -88,10 +111,10 @@ async function putManifest(request, store, vault) {
   if (current.version !== Number(base)) throw new VersionConflict();
 
   const changes = [];
-  for (const { path, sha256 } of current.files) {
+  for (const { path, sha256, size } of current.files) {
     const next = files.get(path);
     if (next === undefined) {
-      changes.push({ path, sha256: null });
+      changes.push({ path, sha256: null, previous: sha256, size });
     } else if (next.blobHash === sha256) {
       files.delete(path);
     }
@@ -100,7 +123,7 @@ async function putManifest(request, store, vault) {
     changes.push({ path, sha256: blobHash, modified: Math.floor(Number(modifiedUnix)) || 0 });
   }
   const version = changes.length
-    ? await store.commit(vault, current.version, "sync", changes)
+    ? await store.commit(vault, current.version, "sync", changes, purgedItems(changes))
     : current.version;
   return reply(204, null, { ETag: `"${version}"` });
 }
