@@ -62,14 +62,23 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
         frame.rect(area, p.frame_bg);
         let sheet_w = (crate::theme::PAPER_MAX_WIDTH + 64.0).min((area.w - 32.0).max(320.0));
         let sheet_x = (area.x + (area.w - sheet_w) * 0.5).round();
-        let sheet = Rect::new(sheet_x, area.y + 8.0, sheet_w, (area.h - 8.0).max(0.0));
-        crate::view::writing::paper::draw_paper(
-            frame,
-            p,
-            sheet,
-            crate::theme::R_SHEET,
-            p.editor_bg,
+        // Extend below the viewport bottom so the paper continues uninterrupted past the bottom
+        // edge (§4.4.4) and stays vertically uniform for fast scroll blitting.
+        let sheet = Rect::new(
+            sheet_x,
+            area.y + 8.0,
+            sheet_w,
+            area.h + crate::theme::R_SHEET + 24.0,
         );
+        frame.within(area, |frame| {
+            crate::view::writing::paper::draw_paper(
+                frame,
+                p,
+                sheet,
+                crate::theme::R_SHEET,
+                p.editor_bg,
+            );
+        });
     } else {
         frame.rect(area, p.editor_bg);
     }

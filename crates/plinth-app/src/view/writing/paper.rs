@@ -42,7 +42,7 @@ pub(crate) fn draw_paper(frame: &mut Frame<'_>, p: &Palette, rect: Rect, radius:
     draw_paper_with_blur(frame, p, rect, radius, fill, 14.0);
 }
 
-/// Draw a paper card with a custom ambient shadow blur (e.g. `10.0` for compact calendar DayCards).
+/// Draw a paper card with a custom ambient shadow blur (e.g. `10.0` for compact calendar `DayCards`).
 pub(crate) fn draw_paper_with_blur(
     frame: &mut Frame<'_>,
     p: &Palette,

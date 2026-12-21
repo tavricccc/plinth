@@ -78,10 +78,9 @@ impl App {
             && !self.library_shown()
             && self.layout.editor.contains(x, y)
             && button == MouseButton::Left
+            && self.click_day_chrome(x, y)
         {
-            if self.click_day_chrome(x, y) {
-                return true;
-            }
+            return true;
         }
 
         // 7. Standalone note/web link cards inside Markdown preview.

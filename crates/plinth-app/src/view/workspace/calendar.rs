@@ -1,4 +1,4 @@
-//! Calendar timeline view: past month DayCard grids, Today hero section, and upcoming days
+//! Calendar timeline view: past month `DayCard` grids, Today hero section, and upcoming days
 //! (`docs/windows-redesign-plan.md` §4.4.2).
 
 use std::collections::{BTreeMap, HashSet};
@@ -518,7 +518,7 @@ fn draw_past_group(
     }
 }
 
-/// Draw a reusable `TodoRow` (used by Calendar, Tasks, and DayHeader).
+/// Draw a reusable `TodoRow` (used by Calendar, Tasks, and `DayHeader`).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_compact_todo_row(
     frame: &mut Frame<'_>,

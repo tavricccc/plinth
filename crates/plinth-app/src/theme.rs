@@ -547,9 +547,9 @@ pub const R_SHEET: f32 = 16.0;
 pub const R_CARD: f32 = 14.0;
 /// Floating bars and capture panel corner radius.
 pub const R_FLOATING: f32 = 20.0;
-/// Action tile and ThemePicker swatch corner radius.
+/// Action tile and `ThemePicker` swatch corner radius.
 pub const R_TILE: f32 = 10.0;
-/// Chip, SegmentButton, and link card corner radius.
+/// Chip, `SegmentButton`, and link card corner radius.
 pub const R_CHIP: f32 = 10.0;
 /// Calendar past day card corner radius.
 pub const R_DAYCARD: f32 = 10.0;

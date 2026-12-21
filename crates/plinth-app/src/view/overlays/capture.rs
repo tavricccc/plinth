@@ -449,7 +449,7 @@ fn draw_capture_field(
     caret_rect
 }
 
-/// Format a relative date label for display inside CapturePanel chips.
+/// Format a relative date label for display inside `CapturePanel` chips.
 #[allow(dead_code)]
 pub(crate) fn format_capture_day(day: DateKey) -> String {
     day.label_zh_tw(local_today())

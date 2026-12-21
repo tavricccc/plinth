@@ -234,6 +234,14 @@ impl App {
                 if corner_r > 0.0 {
                     safe_top_raw = safe_top_raw.max(self.layout.card.y + corner_r);
                 }
+                if self.is_sheet_theme()
+                    && self.writing_workspace()
+                    && cur.area == self.layout.editor
+                    && cur.area.w >= crate::theme::PAPER_FULL_BLEED_WIDTH
+                {
+                    safe_top_raw =
+                        safe_top_raw.max(cur.area.y + 8.0 + crate::theme::R_SHEET + 24.0);
+                }
                 if self.in_document_outline() && self.layout.doc_outline_toggle.w > 0.0 {
                     safe_top_raw = safe_top_raw.max(self.layout.doc_outline_toggle.bottom() + 1.0);
                 }

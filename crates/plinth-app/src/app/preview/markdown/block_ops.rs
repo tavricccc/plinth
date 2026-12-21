@@ -1435,7 +1435,7 @@ fn pick_extracted_note_stem(dir: &Path, extracted: &str) -> String {
     };
     let mut candidate = base.clone();
     let mut n = 2usize;
-    while dir.join(format!("{candidate}.md")).exists() {
+    while plinth_backend::fs::exists(dir.join(format!("{candidate}.md"))) {
         candidate = format!("{base} {n}");
         n += 1;
     }

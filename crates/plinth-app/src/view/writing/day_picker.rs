@@ -78,6 +78,7 @@ pub(crate) struct DayPickerHits {
 const WEEKDAYS_ZH: [&str; 7] = ["日", "一", "二", "三", "四", "五", "六"];
 
 /// Draw a 320px wide graphical month popover anchored at `origin` (`(x, y)`).
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_day_picker(
     frame: &mut Frame<'_>,
     p: &Palette,

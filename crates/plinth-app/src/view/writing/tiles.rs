@@ -19,6 +19,7 @@ pub(crate) struct TileState {
 }
 
 /// Draw an `ActionTile` (floating bar button: 52px tall, icon 18 on top, 11px label below).
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_action_tile(
     frame: &mut Frame<'_>,
     p: &Palette,
@@ -76,6 +77,7 @@ pub(crate) fn measure_segment_button(
 }
 
 /// Draw a `SegmentButton` (height 32, min width 36, `R_CHIP`).
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_segment_button(
     frame: &mut Frame<'_>,
     p: &Palette,
@@ -122,6 +124,7 @@ pub(crate) fn measure_chip(frame: &mut Frame<'_>, title: &str, has_icon: bool) -
 }
 
 /// Draw a selectable `Chip` (tag filter, date choice, capture option).
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_chip(
     frame: &mut Frame<'_>,
     p: &Palette,
