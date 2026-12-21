@@ -53,6 +53,12 @@ pub struct State {
     pub home_tab_order: Vec<String>,
     /// Notebook property definitions by root; note values remain in the Markdown files.
     pub note_property_schema: BTreeMap<String, Json>,
+    /// Unsent quick-capture draft persisted across restarts.
+    pub capture_draft: String,
+    /// Per-workspace folder hue ids (`workspace_root -> relative_folder -> hue_id 0..=9`).
+    pub folder_colors: BTreeMap<String, BTreeMap<String, u8>>,
+    /// Per-workspace folder icon ids (`workspace_root -> relative_folder -> icon_id`).
+    pub folder_icons: BTreeMap<String, BTreeMap<String, String>>,
     /// Independently switchable local folders, most recently opened first.
     pub notebook_workspaces: Vec<PathBuf>,
     /// 用户在「常用文件夹与同步」中置顶的目录，按置顶顺序排列，不重复。
@@ -610,6 +616,50 @@ impl State {
                 .and_then(Json::as_object)
                 .cloned()
                 .unwrap_or_default(),
+            capture_draft: root
+                .get("captureDraft")
+                .and_then(Json::as_str)
+                .unwrap_or_default()
+                .to_owned(),
+            folder_colors: root
+                .get("folderColors")
+                .and_then(Json::as_object)
+                .map(|ws| {
+                    ws.iter()
+                        .filter_map(|(root_key, map)| {
+                            let entries: BTreeMap<String, u8> = map
+                                .as_object()?
+                                .iter()
+                                .filter_map(|(folder, v)| {
+                                    let n = v.as_number()?;
+                                    (n.fract() == 0.0 && (0.0..=9.0).contains(&n))
+                                        .then_some((folder.clone(), n as u8))
+                                })
+                                .collect();
+                            (!entries.is_empty()).then_some((root_key.clone(), entries))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default(),
+            folder_icons: root
+                .get("folderIcons")
+                .and_then(Json::as_object)
+                .map(|ws| {
+                    ws.iter()
+                        .filter_map(|(root_key, map)| {
+                            let entries: BTreeMap<String, String> = map
+                                .as_object()?
+                                .iter()
+                                .filter_map(|(folder, v)| {
+                                    let icon = v.as_str().filter(|s| !s.is_empty())?;
+                                    Some((folder.clone(), icon.to_owned()))
+                                })
+                                .collect();
+                            (!entries.is_empty()).then_some((root_key.clone(), entries))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default(),
             badges,
             tool_choices,
             trusted_repos,
@@ -795,6 +845,96 @@ impl State {
         self.notebook_workspaces.retain(|p| p != path);
     }
 
+    /// Look up the stored hue id for `rel_folder` inside `workspace_root`.
+    pub fn folder_color(&self, workspace_root: &Path, rel_folder: &str) -> Option<u8> {
+        let key = workspace_root.to_string_lossy();
+        self.folder_colors
+            .get(key.as_ref())
+            .and_then(|m| m.get(rel_folder).copied())
+    }
+
+    /// Set or clear (`None`) the stored hue id for `rel_folder` inside `workspace_root`.
+    pub fn set_folder_color(&mut self, workspace_root: &Path, rel_folder: &str, hue: Option<u8>) {
+        let key = workspace_root.to_string_lossy().into_owned();
+        if let Some(h) = hue.filter(|&h| h <= 9) {
+            self.folder_colors
+                .entry(key)
+                .or_default()
+                .insert(rel_folder.to_owned(), h);
+        } else if let Some(map) = self.folder_colors.get_mut(&key) {
+            map.remove(rel_folder);
+            if map.is_empty() {
+                self.folder_colors.remove(&key);
+            }
+        }
+    }
+
+    /// Look up the stored icon id for `rel_folder` inside `workspace_root`.
+    pub fn folder_icon(&self, workspace_root: &Path, rel_folder: &str) -> Option<&str> {
+        let key = workspace_root.to_string_lossy();
+        self.folder_icons
+            .get(key.as_ref())
+            .and_then(|m| m.get(rel_folder).map(String::as_str))
+    }
+
+    /// Set or clear (`None`) the stored icon id for `rel_folder` inside `workspace_root`.
+    pub fn set_folder_icon(
+        &mut self,
+        workspace_root: &Path,
+        rel_folder: &str,
+        icon: Option<&str>,
+    ) {
+        let key = workspace_root.to_string_lossy().into_owned();
+        if let Some(id) = icon.filter(|s| !s.is_empty()) {
+            self.folder_icons
+                .entry(key)
+                .or_default()
+                .insert(rel_folder.to_owned(), id.to_owned());
+        } else if let Some(map) = self.folder_icons.get_mut(&key) {
+            map.remove(rel_folder);
+            if map.is_empty() {
+                self.folder_icons.remove(&key);
+            }
+        }
+    }
+
+    /// Relocate stored folder colors and icons when `old_rel` (and its descendants) moves to `new_rel`.
+    pub fn relocate_folder_meta(&mut self, workspace_root: &Path, old_rel: &str, new_rel: &str) {
+        if old_rel == new_rel {
+            return;
+        }
+        let key = workspace_root.to_string_lossy().into_owned();
+        let prefix = format!("{old_rel}/");
+        let rewrite = |path: &str| -> Option<String> {
+            if path == old_rel {
+                Some(new_rel.to_owned())
+            } else {
+                path.strip_prefix(&prefix)
+                    .map(|rest| format!("{new_rel}/{rest}"))
+            }
+        };
+        if let Some(map) = self.folder_colors.get_mut(&key) {
+            let moved: Vec<(String, String, u8)> = map
+                .iter()
+                .filter_map(|(k, &v)| Some((k.clone(), rewrite(k)?, v)))
+                .collect();
+            for (old_k, new_k, v) in moved {
+                map.remove(&old_k);
+                map.insert(new_k, v);
+            }
+        }
+        if let Some(map) = self.folder_icons.get_mut(&key) {
+            let moved: Vec<(String, String, String)> = map
+                .iter()
+                .filter_map(|(k, v)| Some((k.clone(), rewrite(k)?, v.clone())))
+                .collect();
+            for (old_k, new_k, v) in moved {
+                map.remove(&old_k);
+                map.insert(new_k, v);
+            }
+        }
+    }
+
     /// 记录一个目录的现场并移到最前面。
     ///
     /// 同目录的旧记录被替换，超出 [`MAX_SESSIONS`] 的从末尾移除。
@@ -862,6 +1002,37 @@ impl State {
                 "notePropertySchema",
                 Json::Object(self.note_property_schema.clone()),
             ));
+        }
+        if !self.capture_draft.is_empty() {
+            fields.push(("captureDraft", Json::String(self.capture_draft.clone())));
+        }
+        if !self.folder_colors.is_empty() {
+            let ws = self
+                .folder_colors
+                .iter()
+                .map(|(root_key, entries)| {
+                    let inner = entries
+                        .iter()
+                        .map(|(folder, &hue)| (folder.clone(), Json::Number(f64::from(hue))))
+                        .collect();
+                    (root_key.clone(), Json::Object(inner))
+                })
+                .collect();
+            fields.push(("folderColors", Json::Object(ws)));
+        }
+        if !self.folder_icons.is_empty() {
+            let ws = self
+                .folder_icons
+                .iter()
+                .map(|(root_key, entries)| {
+                    let inner = entries
+                        .iter()
+                        .map(|(folder, icon)| (folder.clone(), Json::String(icon.clone())))
+                        .collect();
+                    (root_key.clone(), Json::Object(inner))
+                })
+                .collect();
+            fields.push(("folderIcons", Json::Object(ws)));
         }
         if let Some(last) = &self.last {
             fields.push(("last", path(last)));

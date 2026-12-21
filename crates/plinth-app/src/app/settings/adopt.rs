@@ -19,6 +19,7 @@ impl App {
             || old.ui_font != new.ui_font
             || old.ui_size != new.ui_size
             || old.markdown_body_font != new.markdown_body_font
+            || old.markdown_note_font != new.markdown_note_font
             || old.markdown_heading_font != new.markdown_heading_font
             || old.editor_size != new.editor_size
             || old.markdown_custom_font_size != new.markdown_custom_font_size
@@ -27,7 +28,8 @@ impl App {
             || old.terminal_size != new.terminal_size;
         let theme = (old.theme != new.theme || old.dark_theme != new.dark_theme)
             || old.light_theme != new.light_theme
-            || old.ui_accent_color != new.ui_accent_color;
+            || old.ui_accent_color != new.ui_accent_color
+            || old.ui_accent_hue != new.ui_accent_hue;
         let tab_width = (old.tab_width != new.tab_width)
             .then_some(new.tab_width)
             .flatten();

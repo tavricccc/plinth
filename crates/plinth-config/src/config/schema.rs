@@ -371,6 +371,20 @@ impl Config {
                     .map(|s| Json::String(s.to_owned()))
             },
         },
+        Field {
+            key: "accentHue",
+            read: |config, value, name, problems| match value.as_number() {
+                Some(n) if n.fract() == 0.0 && (0.0..=9.0).contains(&n) => {
+                    config.ui_accent_hue = Some(n as u8);
+                }
+                _ => {
+                    config.ui_accent_hue = None;
+                    problems.push(t!("config-accent-color-invalid", name = name));
+                }
+            },
+            write: |config| config.ui_accent_hue.map(|h| number(f32::from(h))),
+        },
+        bool_field!("globalCaptureShortcut", ui_global_capture_shortcut),
         enum_field!(
             "wordCountUnit",
             ui_word_count_unit,
@@ -444,6 +458,15 @@ impl Config {
     /// `markdown` 一节。
     const MARKDOWN: &[Field<Self>] = &[
         string_field!("bodyFont", markdown_body_font),
+        Field {
+            key: "noteFont",
+            read: |config, value, name, problems| match value.as_str() {
+                Some(s) => config.markdown_note_font = Some(s.to_owned()),
+                None => problems.push(t!("config-not-string", name = name)),
+            },
+            write: |config| config.markdown_note_font.clone().map(Json::String),
+        },
+        bool_field!("fetchLinkTitles", markdown_fetch_link_titles),
         string_field!("headingFont", markdown_heading_font),
         bool_field!("customFontSize", markdown_custom_font_size),
         Field {

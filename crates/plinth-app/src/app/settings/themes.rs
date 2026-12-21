@@ -65,6 +65,15 @@ impl App {
         self.request_redraw();
     }
 
+    /// Select one of the 10 Plinth Sheet accent hues (`0..=9`) and clear any legacy hex override.
+    pub(crate) fn set_accent_hue(&mut self, hue: plinth_theme::Hue) {
+        self.config.ui_accent_hue = Some(hue.id());
+        self.config.ui_accent_color = None;
+        self.select_theme(self.palette.dark);
+        self.save_config();
+        self.request_redraw();
+    }
+
     /// 返回「浅色主题 / 深色主题」下拉框当前展示的名称。
     pub(crate) fn theme_dropdown_label(&self, dark: bool) -> String {
         if let Some(recipe) = &self.settings.theme_mixer.recipe

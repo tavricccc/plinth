@@ -67,6 +67,10 @@ pub struct Config {
     pub ui_tree_menu_style: Option<TreeMenuStyle>,
     /// 自定义界面强调色（十六进制 `#RRGGBB`）；未设置时跟随当前主题强调色。
     pub ui_accent_color: Option<String>,
+    /// User-selected accent hue id (`0..=9`, matching iOS `Hue.rawValue`) for the Plinth Sheet theme.
+    pub ui_accent_hue: Option<u8>,
+    /// Whether the system-wide quick capture hotkey is enabled (defaults to `false`).
+    pub ui_global_capture_shortcut: Option<bool>,
     /// 侧栏收起时鼠标贴近窗口左缘是否自动滑出预览，默认为是。
     pub ui_sidebar_auto_peek: Option<bool>,
     /// 侧栏与大纲行距密度（紧凑 / 舒适），默认为舒适。
@@ -176,6 +180,10 @@ pub struct Config {
     pub markdown_text_width: Option<TextWidth>,
     /// Markdown 正文字体；未设置时跟随主题默认字体。
     pub markdown_body_font: Option<String>,
+    /// Note typeface selector (`""` = bundled Swei Inter, `"system"` = system font, or family name).
+    pub markdown_note_font: Option<String>,
+    /// Whether to fetch web link titles and icons when pasting standalone URLs (defaults to `true`).
+    pub markdown_fetch_link_titles: Option<bool>,
     /// Markdown 标题字体；未设置时跟随主题或正文字体。
     pub markdown_heading_font: Option<String>,
     /// Markdown 编辑区是否启用自定义字体大小，默认为否（跟随主题默认字号）。

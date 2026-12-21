@@ -363,8 +363,9 @@ pub fn accent_color_menu() -> Vec<MenuEntry> {
     std::iter::once(MenuEntry::Item(MenuCommand::AccentColorDefault, true))
         .chain(std::iter::once(MenuEntry::Separator))
         .chain(
-            (0..crate::app::settings::themes::ACCENT_PRESETS.len())
-                .map(|i| MenuEntry::Item(MenuCommand::AccentColorPreset(i), true)),
+            plinth_theme::Hue::ALL
+                .iter()
+                .map(|h| MenuEntry::Item(MenuCommand::AccentHue(h.id()), true)),
         )
         .chain([
             MenuEntry::Separator,

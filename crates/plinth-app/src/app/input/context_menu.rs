@@ -270,6 +270,8 @@ pub enum MenuCommand {
     AccentColorDefault,
     /// 设置外观页中「强调色」菜单的一项预置颜色（下标指向 `ACCENT_PRESETS`）。
     AccentColorPreset(usize),
+    /// Select one of the 10 Plinth Sheet accent hues (`Hue::id()`).
+    AccentHue(u8),
     /// 设置外观页中「强调色」菜单的「自定义…」，进入输入框。
     AccentColorCustom,
     /// 设置外观页中「字数统计单位」菜单的一项，参数为
@@ -687,6 +689,7 @@ impl MenuCommand {
             | MenuCommand::ContentWidthCustom
             | MenuCommand::ParagraphSpacingCustom => t!("settings-custom-value"),
             MenuCommand::AccentColorPreset(_)
+            | MenuCommand::AccentHue(_)
             | MenuCommand::WordCountUnit(_)
             | MenuCommand::StatusInfo(_)
             | MenuCommand::StatusJumpHeading(_)

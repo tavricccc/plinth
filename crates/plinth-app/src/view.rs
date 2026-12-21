@@ -47,6 +47,7 @@ mod text;
 mod tooltip;
 mod word_highlight;
 mod workspace;
+pub(crate) mod writing;
 
 pub(in crate::view) use primitives::*;
 pub(in crate::view) use text::*;
@@ -632,8 +633,36 @@ fn draw_card_finish(app: &App, frame: &mut Frame<'_>) {
     } else {
         None
     };
-    let shadows = floating_card_shadows(app.palette.dark, share);
-    let border = if joined_tabs {
+    let shadows = if app.is_sheet_theme() {
+        let black = Color::hex(0x000000);
+        let (tight_a, ambient_a) = if app.palette.dark {
+            (0.50, 0.45)
+        } else {
+            (0.06, 0.08)
+        };
+        [
+            plinth_render::ShadowLayer {
+                blur: 1.5,
+                offset_y: 1.0,
+                color: black.alpha(tight_a * share),
+            },
+            plinth_render::ShadowLayer {
+                blur: 14.0,
+                offset_y: 7.0,
+                color: black.alpha(ambient_a * share),
+            },
+        ]
+    } else {
+        floating_card_shadows(app.palette.dark, share)
+    };
+    let border = if app.is_sheet_theme() {
+        let base = app.palette.paper_tokens().border;
+        if joined_tabs {
+            base
+        } else {
+            base.alpha(base.a * share)
+        }
+    } else if joined_tabs {
         app.palette.floating_card_border()
     } else {
         let base = app.palette.floating_card_border();

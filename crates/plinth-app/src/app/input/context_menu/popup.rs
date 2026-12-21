@@ -1257,7 +1257,14 @@ impl App {
                         .custom_by_index(index)
                         .is_some_and(|theme| theme.meta.id == active_id)
             }
-            MenuCommand::AccentColorDefault => self.config.ui_accent_color.is_none(),
+            MenuCommand::AccentColorDefault => {
+                self.config.ui_accent_color.is_none() && self.config.ui_accent_hue.is_none()
+            }
+            MenuCommand::AccentHue(id) => {
+                self.config.ui_accent_color.is_none()
+                    && self.configured_accent_hue().id() == id
+                    && (self.config.ui_accent_hue.is_some() || self.is_sheet_theme())
+            }
             MenuCommand::AccentColorPreset(i) => self
                 .config
                 .ui_accent_color

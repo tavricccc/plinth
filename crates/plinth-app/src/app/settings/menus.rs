@@ -125,6 +125,9 @@ impl App {
                         return Cow::Owned(plinth_theme::format_hex_rgb(color));
                     }
                 }
+                None if self.is_sheet_theme() || self.config.ui_accent_hue.is_some() => {
+                    self.configured_accent_hue().name_zh_tw()
+                }
                 None => t!("settings-follow-theme"),
             },
             Setting::Language => {

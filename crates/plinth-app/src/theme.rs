@@ -270,6 +270,31 @@ impl Palette {
         };
         ink.alpha(if self.dark { 0.50 } else { 0.46 })
     }
+
+    /// Warm-gray paper tokens matching iOS (`PaperTokens`).
+    pub(crate) fn paper_tokens(&self) -> &'static plinth_theme::PaperTokens {
+        plinth_theme::PaperTokens::for_dark(self.dark)
+    }
+
+    /// Subtle ink wash for small `+` buttons, tag pills, and subtle hover states.
+    pub(crate) fn ink_wash(&self) -> Color {
+        self.text.alpha(if self.dark { 0.10 } else { 0.055 })
+    }
+
+    /// Tile fill for action bar buttons and search fields.
+    pub(crate) fn ink_tile(&self) -> Color {
+        self.text.alpha(if self.dark { 0.11 } else { 0.06 })
+    }
+
+    /// Foreground drawn on monochrome ink buttons (`= editor_bg`).
+    pub(crate) fn on_ink(&self) -> Color {
+        self.editor_bg
+    }
+
+    /// Overdue date foreground color.
+    pub(crate) fn late_color(&self) -> Color {
+        self.paper_tokens().late
+    }
 }
 
 /// 徽章文字最多占用的显示列数（显示列）。
@@ -514,6 +539,28 @@ pub const RADIUS_ISLAND: f32 = 10.0;
 pub const CARD_MARGIN: f32 = 8.0;
 /// 文本选区的圆角半径。
 pub const RADIUS_SELECTION: f32 = 4.0;
+
+// Writing redesign geometry tokens (docs/windows-redesign-plan.md §4.1).
+/// Paper sheet & week strip corner radius.
+pub const R_SHEET: f32 = 16.0;
+/// Note card, folder card, and today hero card corner radius.
+pub const R_CARD: f32 = 14.0;
+/// Floating bars and capture panel corner radius.
+pub const R_FLOATING: f32 = 20.0;
+/// Action tile and ThemePicker swatch corner radius.
+pub const R_TILE: f32 = 10.0;
+/// Chip, SegmentButton, and link card corner radius.
+pub const R_CHIP: f32 = 10.0;
+/// Calendar past day card corner radius.
+pub const R_DAYCARD: f32 = 10.0;
+/// Todo checkbox corner radius.
+pub const R_BOX: f32 = 5.0;
+/// Trailing tag pill corner radius.
+pub const R_PILL: f32 = 6.0;
+/// Maximum logical width of the floating note paper sheet.
+pub const PAPER_MAX_WIDTH: f32 = 760.0;
+/// Content-area width below which the paper sheet becomes full-bleed.
+pub const PAPER_FULL_BLEED_WIDTH: f32 = 900.0;
 
 // 编辑区内部
 /// 行号栏左右两侧的留白（逻辑像素）。

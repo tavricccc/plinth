@@ -444,7 +444,15 @@ impl App {
                 }
             }
             MenuTarget::AccentColor => match command {
-                MenuCommand::AccentColorDefault => self.set_accent_color(None),
+                MenuCommand::AccentColorDefault => {
+                    self.config.ui_accent_hue = None;
+                    self.set_accent_color(None);
+                }
+                MenuCommand::AccentHue(id) => {
+                    if let Some(hue) = plinth_theme::Hue::from_id(id) {
+                        self.set_accent_hue(hue);
+                    }
+                }
                 MenuCommand::AccentColorPreset(i) => {
                     if let Some(&(_, hex)) = crate::app::settings::themes::ACCENT_PRESETS.get(i) {
                         self.set_accent_color(Some(hex.to_owned()));

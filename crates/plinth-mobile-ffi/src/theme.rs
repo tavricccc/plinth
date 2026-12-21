@@ -1,10 +1,9 @@
 //! Colors of the mobile app.
 //!
-//! The surfaces are grays with a trace of warmth and the controls black or white; color is left to
-//! what means something by it (callouts, highlights, errors). The accent is the choice of the user
-//! and is added by the app.
+//! Derived directly from [`plinth_theme::PaperTokens`] so iOS and desktop
+//! always share the exact same warm-gray surfaces and semantic colors.
 
-use plinth_theme::Rgba;
+use plinth_theme::{PaperTokens, Rgba};
 use serde::Serialize;
 
 /// Colors of one appearance as `#RRGGBBAA`.
@@ -69,87 +68,38 @@ fn hex(c: Rgba) -> String {
     )
 }
 
-/// What differs between light and dark.
-struct Base {
-    id: &'static str,
-    name_zh_tw: &'static str,
-    dark: bool,
-    frame: u32,
-    page: u32,
-    popup: u32,
-    quiet: u32,
-    text: u32,
-    muted: u32,
-    dim: u32,
-    late: u32,
-    highlight: Rgba,
-    alerts: [u32; 5],
-}
-
-fn theme(base: Base) -> MobileTheme {
-    let solid = |c: u32| hex(Rgba::hex(c));
-    let ink = |dark: f32, light: f32| {
-        hex(Rgba::hex(base.text).alpha(if base.dark { dark } else { light }))
-    };
+fn from_tokens(t: &PaperTokens) -> MobileTheme {
     MobileTheme {
-        id: base.id,
-        name_zh_tw: base.name_zh_tw,
-        dark: base.dark,
-        frame_bg: solid(base.frame),
-        editor_bg: solid(base.page),
-        popup_bg: solid(base.popup),
-        card_bg: solid(base.quiet),
-        text: solid(base.text),
-        text_muted: solid(base.muted),
-        text_dim: solid(base.dim),
-        on_text: solid(base.page),
-        border: ink(0.12, 0.08),
-        error: solid(base.alerts[4]),
-        late: solid(base.late),
-        code_inline: ink(0.14, 0.07),
-        code_block: ink(0.07, 0.04),
-        table_head: ink(0.08, 0.04),
-        table_frame: ink(0.18, 0.14),
-        table_line: ink(0.12, 0.08),
-        quote_bar: ink(0.28, 0.2),
-        highlight: hex(base.highlight),
-        alerts: base.alerts.map(solid).to_vec(),
+        id: t.id,
+        name_zh_tw: t.name_zh_tw,
+        dark: t.dark,
+        frame_bg: hex(t.frame_bg),
+        editor_bg: hex(t.editor_bg),
+        popup_bg: hex(t.popup_bg),
+        card_bg: hex(t.card_bg),
+        text: hex(t.text),
+        text_muted: hex(t.text_muted),
+        text_dim: hex(t.text_dim),
+        on_text: hex(t.on_text),
+        border: hex(t.border),
+        error: hex(t.error),
+        late: hex(t.late),
+        code_inline: hex(t.code_inline),
+        code_block: hex(t.code_block),
+        table_head: hex(t.table_head),
+        table_frame: hex(t.table_frame),
+        table_line: hex(t.table_line),
+        quote_bar: hex(t.quote_bar),
+        highlight: hex(t.highlight),
+        alerts: t.alerts.map(hex).to_vec(),
     }
 }
 
 /// The light and the dark appearance.
 pub fn mobile_themes() -> Vec<MobileTheme> {
     vec![
-        theme(Base {
-            id: "day",
-            name_zh_tw: "淺色",
-            dark: false,
-            frame: 0xf8f7f6,
-            page: 0xffffff,
-            popup: 0xffffff,
-            quiet: 0xf1f0ef,
-            text: 0x1a1b1d,
-            muted: 0x6c6b69,
-            dim: 0xaaa8a5,
-            late: 0xbd4b00,
-            highlight: Rgba::hex(0xffe600).alpha(0.65),
-            alerts: [0x007aff, 0x00a838, 0xaf52de, 0xff7a00, 0xff3b30],
-        }),
-        theme(Base {
-            id: "night",
-            name_zh_tw: "深色",
-            dark: true,
-            frame: 0x171717,
-            page: 0x242424,
-            popup: 0x2b2b2b,
-            quiet: 0x333332,
-            text: 0xf5f4f3,
-            muted: 0xa3a3a3,
-            dim: 0x6e6e6e,
-            late: 0xff9a52,
-            highlight: Rgba::hex(0xffd60a).alpha(0.42),
-            alerts: [0x0a84ff, 0x30d158, 0xbf5af2, 0xff9f0a, 0xff453a],
-        }),
+        from_tokens(PaperTokens::for_dark(false)),
+        from_tokens(PaperTokens::for_dark(true)),
     ]
 }
 

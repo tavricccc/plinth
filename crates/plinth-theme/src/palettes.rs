@@ -30,8 +30,8 @@ const fn entry(
     }
 }
 
-/// 可选的浅色主题，第一个是默认的：晴昼、宣纸、晨雾、宣松、若竹、素麻、罗盘、铅字、晴云。
-pub static LIGHT_THEMES: [ThemeEntry; 9] = [
+/// 可选的浅色主题，第一个是默认的：晴昼、宣纸、晨雾、宣松、若竹、素麻、罗盘、铅字、晴云、纸（浅色）。
+pub static LIGHT_THEMES: [ThemeEntry; 10] = [
     entry("plinth-day", "plinth.day", "Plinth Day", &PLINTH_DAY),
     entry(
         "plinth-paper",
@@ -61,10 +61,16 @@ pub static LIGHT_THEMES: [ThemeEntry; 9] = [
         "Plinth Cloud",
         &PLINTH_CLOUD,
     ),
+    entry(
+        "plinth-sheet-day",
+        "plinth.sheet-day",
+        "Plinth Sheet Light",
+        &PLINTH_SHEET_DAY,
+    ),
 ];
 
-/// 可选的深色主题，第一个是默认的：夜航、远山、墨砚、深海、苔夜、暮紫、书房。
-pub static DARK_THEMES: [ThemeEntry; 7] = [
+/// 可选的深色主题，第一个是默认的：夜航、远山、墨砚、深海、苔夜、暮紫、书房、纸（深色）。
+pub static DARK_THEMES: [ThemeEntry; 8] = [
     entry(
         "plinth-night",
         "plinth.night",
@@ -91,6 +97,12 @@ pub static DARK_THEMES: [ThemeEntry; 7] = [
         "plinth.study",
         "Plinth Study",
         &PLINTH_STUDY,
+    ),
+    entry(
+        "plinth-sheet-night",
+        "plinth.sheet-night",
+        "Plinth Sheet Dark",
+        &PLINTH_SHEET_NIGHT,
     ),
 ];
 

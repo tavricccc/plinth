@@ -410,19 +410,47 @@ impl App {
         id.filter(|id| *id != "same-as-light")
     }
 
+    /// Return the configured user accent hue (defaulting to Blue).
+    pub(crate) fn configured_accent_hue(&self) -> plinth_theme::Hue {
+        self.config
+            .ui_accent_hue
+            .and_then(plinth_theme::Hue::from_id)
+            .unwrap_or_default()
+    }
+
+    /// Derived WCAG accent colors for the active appearance (`fill`, `on_fill`, `soft`, `text`).
+    pub(crate) fn active_accent(&self) -> plinth_theme::Accent {
+        plinth_theme::Accent::of(self.configured_accent_hue(), self.palette.dark)
+    }
+
+    /// Whether the active theme is the warm-gray "Plinth 紙" writing theme.
+    pub(crate) fn is_sheet_theme(&self) -> bool {
+        plinth_theme::is_sheet_theme_id(&self.active_theme.meta.id)
+    }
+
     /// 选择对应外观的配色和排版数据；若存在匹配的临时随机预览主题则优先应用。
     pub(in crate::app) fn select_theme(&mut self, dark: bool) {
+        let configured = self.configured_theme(dark).or_else(|| {
+            self.writing_workspace().then_some(if dark {
+                "plinth-sheet-night"
+            } else {
+                "plinth-sheet-day"
+            })
+        });
         let chosen = self
             .theme_preview
             .as_ref()
             .filter(|preview| preview.variant(dark).is_some())
             .cloned()
-            .unwrap_or_else(|| self.themes.select(self.configured_theme(dark), dark));
+            .unwrap_or_else(|| self.themes.select(configured, dark));
         let Some(variant) = chosen.variant(dark) else {
             return;
         };
         let effective = match self.configured_accent_color() {
             Some(accent) => variant.palette.with_accent(accent),
+            None if plinth_theme::is_sheet_theme_id(&chosen.meta.id) => {
+                variant.palette.with_hue(self.configured_accent_hue())
+            }
             None => variant.palette,
         };
         if self.palette.dark != dark
