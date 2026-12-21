@@ -119,7 +119,7 @@ pub fn run() {
     // 最近打开的目录和上次的现场。测量时不读也不写：测量对象只能是命令行给出的样本文件，
     // 且样本目录不能进入用户的最近列表。
     let state_path = (!bench.silent()).then(plinth_config::state_path).flatten();
-    let state = state_path
+    let mut state = state_path
         .as_deref()
         .map(State::load_from)
         .unwrap_or_default();
@@ -147,6 +147,25 @@ pub fn run() {
         std::process::exit(i32::from(failed));
     }
 
+    if args.targets.is_empty()
+        && !args.one_off()
+        && !bench.silent()
+        && config.effective_startup_behavior() != plinth_config::StartupBehavior::NewFile
+        && let Some(root) = cloud_root()
+        && root.is_dir()
+        && state.session_for(&root).is_some()
+        && plinth_config::sync::SyncProfiles::load()
+            .for_folder(&root)
+            .is_some_and(|p| p.enabled)
+    {
+        state.others.retain(|path| path != &root);
+        if let Some(local) = state.last.replace(root.clone())
+            && local != root
+            && !state.others.contains(&local)
+        {
+            state.others.push(local);
+        }
+    }
     App::apply_preview_state(&mut editor, &state);
     let (problems, restored) =
         open_launch_targets(&mut editor, &args, &config, &state, backup_root.as_deref());
@@ -285,6 +304,10 @@ pub fn run() {
     }
     #[cfg(all(not(target_os = "macos"), not(target_arch = "wasm32")))]
     updates::after_exit();
+}
+
+pub(crate) fn cloud_root() -> Option<std::path::PathBuf> {
+    plinth_config::files::state_dir().map(|dir| dir.join("Cloud"))
 }
 
 pub(crate) fn open_launch_targets(

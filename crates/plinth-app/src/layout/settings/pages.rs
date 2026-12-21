@@ -510,6 +510,7 @@ impl SettingsPage {
                 }
                 channel_items.push(Setting::SyncProfileForm);
                 vec![
+                    group(t!("cloud-library"), vec![Setting::CloudServer]),
                     group(t!("settings-section-sync-folders"), folder_items),
                     group(
                         t!("settings-section-sync-policy"),
@@ -703,6 +704,15 @@ pub(crate) fn subpage_sections(entry: Setting) -> Vec<Section> {
                 ],
             ),
         ],
+        Setting::CloudServer => vec![group(
+            t!("cloud-library"),
+            vec![
+                Setting::SyncFormRemoteUrl,
+                Setting::SyncFormToken,
+                Setting::SyncFormSave,
+                Setting::SyncFormRemove,
+            ],
+        )],
         Setting::SyncProfileForm => vec![
             group(
                 t!("settings-section-sync-form-channel"),

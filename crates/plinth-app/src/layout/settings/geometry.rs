@@ -414,7 +414,8 @@ impl SettingsLayout {
         .flatten()
         .filter(|s| {
             (*s == Setting::ExportPresetsManager && page == SettingsPage::ImportExport)
-                || (*s == Setting::SyncProfileForm && page == SettingsPage::Workspaces)
+                || (matches!(*s, Setting::SyncProfileForm | Setting::CloudServer)
+                    && page == SettingsPage::Workspaces)
         });
         let subpage_title = if active_font_subpage.is_some() {
             font_subpage_title.map(str::to_owned)

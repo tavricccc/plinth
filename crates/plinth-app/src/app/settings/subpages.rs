@@ -27,11 +27,7 @@ impl ActiveSubpage {
                 sub.return_selected,
                 Setting::ExportPresetsManager,
             ),
-            Self::Sync(sub) => (
-                sub.return_scroll,
-                sub.return_selected,
-                Setting::SyncProfileForm,
-            ),
+            Self::Sync(sub) => (sub.return_scroll, sub.return_selected, sub.entry),
         }
     }
 }
@@ -117,7 +113,7 @@ impl App {
     pub(crate) fn detail_subpage_setting(&self) -> Option<Setting> {
         match &self.settings.subpage {
             Some(ActiveSubpage::Export(_)) => Some(Setting::ExportPresetsManager),
-            Some(ActiveSubpage::Sync(_)) => Some(Setting::SyncProfileForm),
+            Some(ActiveSubpage::Sync(sub)) => Some(sub.entry),
             Some(ActiveSubpage::Font(_)) | Some(ActiveSubpage::ThemeStudio(_)) | None => None,
         }
     }

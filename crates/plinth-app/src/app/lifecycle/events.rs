@@ -424,6 +424,10 @@ impl ApplicationHandler<UserEvent> for App {
                 }
 
                 if focused {
+                    #[cfg(not(test))]
+                    {
+                        self.sync_profiles = plinth_config::sync::SyncProfiles::load();
+                    }
                     self.check_disk();
                     self.reset_blink();
                     self.terminal_window_focused();

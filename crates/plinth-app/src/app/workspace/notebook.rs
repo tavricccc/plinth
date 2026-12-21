@@ -52,12 +52,16 @@ pub(crate) enum SidebarTarget {
     PinnedItem(usize),
     Section(SidebarSection),
     Area(super::writing::WritingArea),
+    CloudServer,
+    LocalFolder,
     QuickCapture,
 }
 
 #[derive(Default)]
 pub(crate) struct Navigation {
     pub(crate) areas: [(Rect, super::writing::WritingArea); 3],
+    pub(crate) cloud_server: Rect,
+    pub(crate) local_folder: Rect,
     pub(crate) quick_capture: Rect,
     pub(crate) files_tab: Rect,
     pub(crate) search: Rect,
@@ -220,6 +224,10 @@ impl App {
                 )
                 .intersect(side);
 
+                let row = nav.settings;
+                nav.settings = Rect::new(row.right() - 30.0, row.y, 30.0, row.h);
+                nav.local_folder = Rect::new(row.right() - 62.0, row.y, 30.0, row.h);
+                nav.cloud_server = Rect::new(row.x, row.y, (row.w - 64.0).max(0.0), row.h);
                 nav.sections.clear();
                 nav.pinned_items.clear();
                 if self.panels.sidebar.view == SidebarView::Files {
@@ -423,6 +431,16 @@ impl App {
                 roots.push(path);
             }
         }
+        if let Some(cloud) = crate::cloud_root()
+            && self
+                .sync_profiles
+                .for_folder(&cloud)
+                .is_some_and(|p| p.enabled)
+            && cloud.is_dir()
+        {
+            roots.retain(|path| path != &cloud);
+            roots.insert(0, cloud);
+        }
         self.open_context_menu(MenuTarget::NotebookWorkspaces { roots }, at);
     }
 
@@ -503,6 +521,12 @@ impl App {
         if self.sidebar_footer_present() {
             if nav.quick_capture.contains(x, y) {
                 return Some(SidebarTarget::QuickCapture);
+            }
+            if nav.cloud_server.contains(x, y) {
+                return Some(SidebarTarget::CloudServer);
+            }
+            if nav.local_folder.contains(x, y) {
+                return Some(SidebarTarget::LocalFolder);
             }
             if nav.settings.contains(x, y) {
                 return Some(SidebarTarget::Settings);
@@ -631,6 +655,10 @@ impl App {
             }
             SidebarTarget::Area(area) => {
                 self.go_writing_area(area);
+            }
+            SidebarTarget::CloudServer => self.show_cloud_setup(),
+            SidebarTarget::LocalFolder => {
+                let _ = self.run_action(crate::keymap::Action::OpenFolder);
             }
             SidebarTarget::QuickCapture => {
                 self.open_capture(None);

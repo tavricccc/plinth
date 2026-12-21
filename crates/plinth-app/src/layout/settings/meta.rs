@@ -205,6 +205,7 @@ impl Setting {
             Setting::ImageEscapeUrl => t!("settings-image-escape-url"),
             Setting::ImageLocalizeRemote => t!("settings-image-localize-remote"),
             Setting::CleanUnusedImages => t!("settings-clean-unused-images"),
+            Setting::CloudServer => t!("cloud-server"),
             Setting::SyncProfileForm => t!("settings-sync-profile-form"),
             Setting::SyncStatusOverview => t!("settings-sync-status-overview"),
             Setting::ExportAfterAction => t!("settings-export-after-action"),
@@ -711,6 +712,7 @@ impl Setting {
             | Setting::ExportSubpageApply
             | Setting::ExportSubpageDuplicate
             | Setting::ExportSubpageDelete
+            | Setting::CloudServer
             | Setting::SyncProfileForm
             | Setting::SyncFormSave
             | Setting::SyncFormRemove

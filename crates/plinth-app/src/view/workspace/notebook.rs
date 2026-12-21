@@ -607,34 +607,36 @@ pub(super) fn draw_footer(app: &App, frame: &mut Frame<'_>) {
                 );
             }
         }
-        let settings = nav.settings;
-        if settings.w > 0.0 && settings.h > 0.0 {
-            let hovered = app.shell_hovered(settings, clip);
-            draw_button(frame, p, settings, clip, hovered, false);
+        for (rect, icon) in [
+            (nav.cloud_server, icons::UiIcon::Cloud),
+            (nav.local_folder, icons::UiIcon::FolderOpen),
+            (nav.settings, icons::UiIcon::Settings),
+        ] {
+            let hovered = app.shell_hovered(rect, clip);
+            draw_button(frame, p, rect, clip, hovered, false);
             let color = if hovered { p.text } else { p.text_muted };
-            icons::with_emphasized(app.settings.open, || {
-                icons::ui(
-                    frame,
-                    icons::UiIcon::Settings,
-                    (settings.x + 12.0, center(settings).1),
-                    14.5,
-                    color,
-                    settings,
-                );
-            });
-            let text_x = settings.x + 24.0;
-            let text_w = (settings.right() - 8.0 - text_x).max(0.0);
-            let label = ellipsize(frame, t!("settings-title"), app.fonts.ui, text_w);
-            let base = super::super::text::ui_baseline(app, settings, app.fonts.ui);
-            frame.text(
-                FontKind::Ui,
-                app.fonts.ui,
-                text_x,
-                base,
-                &label,
+            icons::ui(
+                frame,
+                icon,
+                (rect.x + 15.0, center(rect).1),
+                15.0,
                 color,
-                settings,
+                rect,
             );
+            if rect == nav.cloud_server {
+                let configured = crate::cloud_root().is_some_and(|path| {
+                    app.sync_profiles
+                        .for_folder(&path)
+                        .is_some_and(|p| p.enabled)
+                });
+                let text = if configured {
+                    t!("cloud-library")
+                } else {
+                    t!("cloud-server")
+                };
+                let label = ellipsize(frame, text, app.fonts.ui, (rect.w - 31.0).max(0.0));
+                ui_text(frame, app, rect.x + 28.0, rect, &label, color, rect);
+            }
         }
     });
 }

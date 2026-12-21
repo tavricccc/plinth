@@ -317,6 +317,10 @@ impl TextField {
     }
 
     /// 是否遮盖文字。
+    pub fn set_masked(&mut self, masked: bool) {
+        self.masked = masked;
+    }
+
     pub fn is_masked(&self) -> bool {
         self.masked
     }

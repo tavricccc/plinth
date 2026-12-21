@@ -764,6 +764,14 @@ impl App {
         let Some(root) = plinth_config::managed_workspaces_root() else {
             return;
         };
+        #[cfg(windows)]
+        if !plinth_backend::fs::exists(root.join("personal"))
+            && let Some(cloud) = crate::cloud_root()
+            && std::fs::create_dir_all(&cloud).is_ok()
+        {
+            self.open_folder_now_with(&cloud, false);
+            return;
+        }
         let name = plinth_i18n::t!("workspace-personal-name").to_owned();
         let legacy_personal = root.join("personal");
         let dir = if plinth_backend::fs::exists(&legacy_personal) {

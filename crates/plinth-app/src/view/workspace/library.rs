@@ -263,6 +263,78 @@ fn draw_live_grid(
                 draw_skeleton_grid(frame, p, area, phase, animate);
                 return;
             }
+            if app.library.error.is_none() && grid.body.h >= 208.0 {
+                let body = grid.body;
+                let (cx, cy) = center(body);
+                icons::ui(
+                    frame,
+                    icons::UiIcon::Pencil,
+                    (cx, cy - 88.0),
+                    24.0,
+                    p.text_muted,
+                    body,
+                );
+                let size = app.fonts.ui;
+                let msg = t!("workspace-library-empty");
+                let width = frame.measure(FontKind::Ui, size, msg);
+                ui_text(
+                    frame,
+                    app,
+                    cx - width / 2.0,
+                    Rect::new(body.x, cy - 75.0, body.w, 30.0),
+                    msg,
+                    p.text_muted,
+                    body,
+                );
+                for (i, (label, target)) in [
+                    (t!("cloud-new-note"), LibraryTarget::CreateNote),
+                    (t!("cloud-server"), LibraryTarget::ConnectServer),
+                    (t!("cloud-open-local"), LibraryTarget::OpenLocal),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    let width = frame.measure(FontKind::Ui, size, label);
+                    let rect = Rect::new(
+                        cx - width / 2.0 - 20.0,
+                        cy - 34.0 + i as f32 * 44.0,
+                        width + 40.0,
+                        36.0,
+                    );
+                    let hover = show_hover && app.pointer.hover == Hover::Library(target);
+                    if i == 0 || hover {
+                        frame.rect_clipped(
+                            rect,
+                            if i == 0 {
+                                p.text.alpha(if hover { 0.86 } else { 1.0 })
+                            } else {
+                                p.hover
+                            },
+                            18.0,
+                            body,
+                        );
+                    }
+                    ui_text(
+                        frame,
+                        app,
+                        cx - width / 2.0,
+                        rect,
+                        label,
+                        if i == 0 {
+                            p.on_ink()
+                        } else if i == 1 {
+                            p.text
+                        } else {
+                            p.text_muted
+                        },
+                        body,
+                    );
+                    if record_hits {
+                        app.hits.library.push((rect.intersect(body), target));
+                    }
+                }
+                return;
+            }
             let msg = if let Some(error) = &app.library.error {
                 t!("workspace-library-failed", error = error.as_str())
             } else {

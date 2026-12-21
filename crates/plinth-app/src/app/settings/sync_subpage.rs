@@ -14,6 +14,7 @@ use crate::layout::Setting;
 /// 「同步通道配置」二级页面状态（面向当前打开工作区）。
 #[derive(Debug, Clone, PartialEq)]
 pub struct SyncSubpageState {
+    pub entry: Setting,
     /// 返回入口页时恢复的滚动位置。
     pub return_scroll: f32,
     /// 返回入口页时恢复选中的设置项。
@@ -58,17 +59,52 @@ fn load_credentials(root: &Path) -> SyncCredentials {
         .unwrap_or_default()
 }
 
+fn vault_url(input: &str) -> Option<String> {
+    let input = input.trim().trim_end_matches('/');
+    let server = input.strip_prefix("https://").unwrap_or(input);
+    let host = server.split('/').next()?;
+    if host.is_empty()
+        || host.ends_with(':')
+        || server.contains(['?', '#', '@', '\\'])
+        || server.chars().any(|c| c.is_whitespace() || c.is_control())
+        || server.contains("://")
+    {
+        return None;
+    }
+    let suffix = if server.contains('/') {
+        ""
+    } else {
+        "/v1/vaults/default"
+    };
+    Some(format!("https://{server}{suffix}"))
+}
+
 impl App {
     /// 打开「同步 › 同步通道配置」二级页面。
     pub(crate) fn open_sync_subpage(&mut self) {
         self.overlays.context_menu = None;
         self.settings_leave_field();
-        let return_scroll = self.settings.scroll;
-        let return_selected = Some(self.settings.selected);
         let workspace_root = self
             .workspace_config_root()
             .or_else(|| self.editor.root())
             .map(Path::to_path_buf);
+        self.open_binding(Setting::SyncProfileForm, workspace_root);
+    }
+
+    pub(crate) fn show_cloud_setup(&mut self) {
+        self.show_settings();
+        self.settings_show_page(crate::layout::SettingsPage::Workspaces);
+        self.open_cloud_server();
+    }
+
+    pub(super) fn open_cloud_server(&mut self) {
+        self.settings_leave_field();
+        self.open_binding(Setting::CloudServer, crate::cloud_root());
+    }
+
+    fn open_binding(&mut self, entry: Setting, workspace_root: Option<PathBuf>) {
+        let return_scroll = self.settings.scroll;
+        let return_selected = Some(self.settings.selected);
         let cloud_blocked_reason = workspace_root
             .as_deref()
             .and_then(|root| crate::app::sync::validate_sync_binding(root).err());
@@ -83,6 +119,7 @@ impl App {
             .unwrap_or_default();
 
         let subpage = ActiveSubpage::Sync(SyncSubpageState {
+            entry,
             return_scroll,
             return_selected,
             workspace_root,
@@ -90,7 +127,14 @@ impl App {
             draft,
             credentials,
         });
-        self.enter_settings_subpage(subpage, Setting::SyncFormEnabled);
+        self.enter_settings_subpage(
+            subpage,
+            if entry == Setting::CloudServer {
+                Setting::SyncFormRemoteUrl
+            } else {
+                Setting::SyncFormEnabled
+            },
+        );
     }
 
     /// 当前「同步通道配置」表单是否允许修改并保存（需打开本地工作区且未被系统云盘托管）。
@@ -191,9 +235,54 @@ impl App {
         let mut profile = sub.draft.clone();
         profile.folder = root.to_path_buf();
         let (root, credentials) = (root.to_path_buf(), sub.credentials.clone());
+        let cloud = sub.entry == Setting::CloudServer;
+        if cloud {
+            let Some(url) = vault_url(&profile.remote_url).filter(|_| {
+                credentials
+                    .token
+                    .as_deref()
+                    .is_some_and(|t| !t.trim().is_empty())
+            }) else {
+                self.notify(NoticeKind::Warning, t!("cloud-invalid").to_owned());
+                return;
+            };
+            if self
+                .sync_profiles
+                .for_folder(&root)
+                .is_some_and(|old| old.remote_url != url)
+                && load_credentials(&root).token == credentials.token
+            {
+                self.notify(NoticeKind::Warning, t!("cloud-change-key").to_owned());
+                return;
+            }
+            if let Err(error) = std::fs::create_dir_all(&root) {
+                self.notify(NoticeKind::Error, error.to_string());
+                return;
+            }
+            profile.channel = SyncChannelKind::WebDav;
+            profile.enabled = true;
+            profile.remote_url = url;
+            profile.prefix_or_branch.clear();
+        }
+        if !self.persist_credentials(&root, credentials) {
+            return;
+        }
+        let previous = self.sync_profiles.clone();
         self.sync_profiles.upsert(profile);
-        self.persist_sync_profiles();
-        self.persist_credentials(&root, credentials);
+        if !self.persist_sync_profiles() {
+            self.sync_profiles = previous;
+            return;
+        }
+        if cloud {
+            self.close_settings();
+            if self.editor.root() == Some(root.as_path()) {
+                #[cfg(not(target_arch = "wasm32"))]
+                self.sync_active_workspace();
+            } else if !self.focus_window_with(&root) {
+                self.new_window(Some(root));
+            }
+            return;
+        }
         self.flash_done(t!("settings-sync-form-saved"));
         self.request_redraw();
     }
@@ -207,17 +296,21 @@ impl App {
         else {
             return;
         };
+        let previous = self.sync_profiles.clone();
         if self.sync_profiles.remove(&root) {
+            if !self.persist_sync_profiles() {
+                self.sync_profiles = previous;
+                return;
+            }
             if let Some(sub) = self.settings.sync_subpage_mut() {
                 sub.draft = default_draft(Some(&root));
             }
-            self.persist_sync_profiles();
             self.flash_done(t!("settings-sync-form-removed"));
             self.request_redraw();
         }
     }
 
-    fn persist_sync_profiles(&mut self) {
+    fn persist_sync_profiles(&mut self) -> bool {
         #[cfg(all(not(target_arch = "wasm32"), not(test)))]
         if let Some(path) = plinth_config::sync::sync_profiles_path()
             && let Err(error) = self.sync_profiles.save_to(&path)
@@ -226,16 +319,18 @@ impl App {
                 NoticeKind::Error,
                 t!("sync-failed", error = error.to_string()),
             );
+            return false;
         }
+        true
     }
 
     /// 凭据有变化时写入凭据文件。
-    fn persist_credentials(&mut self, root: &Path, credentials: SyncCredentials) {
+    fn persist_credentials(&mut self, root: &Path, credentials: SyncCredentials) -> bool {
         #[cfg(all(not(target_arch = "wasm32"), not(test)))]
         {
             let mut store = CredentialStore::load();
             if store.get(root).cloned().unwrap_or_default() == credentials {
-                return;
+                return true;
             }
             store.set(root, credentials);
             if let Err(error) = store.save() {
@@ -243,10 +338,12 @@ impl App {
                     NoticeKind::Error,
                     t!("sync-failed", error = error.to_string()),
                 );
+                return false;
             }
         }
         #[cfg(any(target_arch = "wasm32", test))]
         let _ = (root, credentials);
+        true
     }
 
     /// 返回「同步通道配置」二级页文本框的当前存储值和占位符。
@@ -263,7 +360,11 @@ impl App {
                 self.settings
                     .sync_subpage()
                     .and_then(|sub| non_empty(&sub.draft.remote_url)),
-                t!("settings-sync-form-remote-url-placeholder"),
+                if self.detail_subpage_setting() == Some(Setting::CloudServer) {
+                    "plinth-sync.example.workers.dev"
+                } else {
+                    t!("settings-sync-form-remote-url-placeholder")
+                },
             ),
             Setting::SyncFormBucketOrRepo => (
                 self.settings
@@ -283,7 +384,7 @@ impl App {
                     .and_then(|sub| non_empty(&sub.draft.region)),
                 t!("settings-sync-form-region-placeholder"),
             ),
-            // 已保存的令牌只显示圆点，开始编辑后才能看到内容。
+            // Keep the saved token masked even outside the editor.
             Setting::SyncFormToken => (
                 self.settings
                     .sync_subpage()

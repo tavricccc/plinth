@@ -164,6 +164,13 @@ fn new_demo_app(root: &Path, dark: bool) -> App {
 #[test]
 #[ignore = "manual visual screenshot export"]
 fn capture_redesign_screenshots() {
+    let empty = sample_folder("cloud-empty").join("Cloud");
+    std::fs::create_dir_all(&empty).unwrap();
+    let mut cloud = new_demo_app(&empty, false);
+    shoot(&mut cloud, "00-empty");
+    cloud.show_cloud_setup();
+    paint(&mut cloud);
+    shoot(&mut cloud, "00-server");
     let root = build_demo_notebook("redesign-shots");
 
     // 1. Home (Light)
@@ -223,4 +230,42 @@ fn capture_redesign_screenshots() {
     // 6. Dark mode Home
     let mut dark_app = new_demo_app(&root, true);
     shoot(&mut dark_app, "08-home-dark");
+}
+
+#[test]
+fn cloud_setup_is_separate_from_local_notes() {
+    use crate::app::workspace::library::LibraryTarget;
+    use crate::layout::Setting;
+    let base = sample_folder("cloud-flow");
+    let local = base.join("Local");
+    let cloud = base.join("Cloud");
+    std::fs::create_dir_all(&local).unwrap();
+    let mut app = new_demo_app(&local, false);
+    assert!(
+        app.hits
+            .library
+            .iter()
+            .any(|(_, target)| *target == LibraryTarget::ConnectServer)
+    );
+    app.press_library(LibraryTarget::ConnectServer);
+    assert_eq!(app.detail_subpage_setting(), Some(Setting::CloudServer));
+    let sub = app.settings.sync_subpage_mut().unwrap();
+    assert_ne!(sub.workspace_root.as_deref(), Some(local.as_path()));
+    sub.workspace_root = Some(cloud.clone());
+    sub.draft.remote_url = "notes.example.org".into();
+    app.sync_form_save();
+    assert!(!cloud.exists());
+    app.settings_start_editing(Setting::SyncFormToken);
+    let field = &mut app.settings.editing.as_mut().unwrap().1;
+    assert!(field.is_masked());
+    field.set_text("test-key");
+    app.settings_commit_field();
+    app.sync_form_save();
+    let profile = app.sync_profiles.for_folder(&cloud).unwrap();
+    assert!(profile.enabled && profile.prefix_or_branch.is_empty());
+    assert_eq!(
+        profile.remote_url,
+        "https://notes.example.org/v1/vaults/default"
+    );
+    assert!(app.sync_profiles.for_folder(&local).is_none());
 }

@@ -132,6 +132,7 @@ impl App {
                 enabled: self.export_subpage_can_delete(),
                 role: ButtonKind::Destructive,
             }),
+            Setting::CloudServer => normal(t!("settings-sync-profile-form-btn"), true),
             Setting::SyncProfileForm => normal(t!("settings-sync-profile-form-btn"), true),
             Setting::SyncFormSave => {
                 normal(t!("settings-sync-form-save-btn"), self.sync_form_can_edit())
@@ -328,6 +329,10 @@ impl App {
             }
             Setting::ExportSubpageDelete => {
                 self.export_subpage_delete();
+                return;
+            }
+            Setting::CloudServer => {
+                self.open_cloud_server();
                 return;
             }
             Setting::SyncProfileForm => {

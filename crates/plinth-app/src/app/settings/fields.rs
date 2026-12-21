@@ -85,6 +85,7 @@ impl App {
             _ => self.font_setting(setting).clone(),
         };
         let mut field = TextField::default();
+        field.set_masked(setting == Setting::SyncFormToken);
         field.set_text(current.as_deref().unwrap_or(""));
         field.select_all();
 
