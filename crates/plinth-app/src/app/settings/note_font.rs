@@ -54,6 +54,9 @@ pub(crate) fn bundled_swei_inter_paths() -> Vec<PathBuf> {
 }
 
 /// Resolve `config.markdown_note_font` into renderer `FontSpec`s for body & heading text.
+///
+/// Passing the Regular face (`SweiInter-Regular.ttf`) lets `plinth-render`'s `Face::open_bold`
+/// automatically resolve the sibling `SweiInter-Bold.ttf` with zero faux double-bolding.
 pub(crate) fn resolve_note_font_specs(configured: Option<&str>) -> Vec<FontSpec> {
     let id = configured.unwrap_or(BUILTIN_NOTE_FONT_ID).trim();
     if id == SYSTEM_NOTE_FONT_ID {

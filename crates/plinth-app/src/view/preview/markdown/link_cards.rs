@@ -176,13 +176,13 @@ pub(super) fn draw_link_cards(
                 let title_clip = Rect::new(rect.x + 40.0, rect.y, (rect.w - 72.0).max(0.0), rect.h)
                     .intersect(clip);
                 frame.text_faux(
-                    FontKind::Ui,
+                    FontKind::Heading,
                     plinth_render::Faux {
                         bold: true,
                         italic: false,
-                        weight: Some(600),
+                        weight: None,
                     },
-                    14.0,
+                    14.5,
                     rect.x + 40.0,
                     cy + 5.0,
                     &display,
@@ -247,13 +247,13 @@ pub(super) fn draw_link_cards(
                 let text_clip = Rect::new(tx, rect.y, (rect.right() - tx - 34.0).max(0.0), rect.h)
                     .intersect(clip);
                 frame.text_faux(
-                    FontKind::Ui,
+                    FontKind::Heading,
                     plinth_render::Faux {
                         bold: true,
                         italic: false,
-                        weight: Some(600),
+                        weight: None,
                     },
-                    13.5,
+                    14.0,
                     tx,
                     cy - 2.0,
                     title,

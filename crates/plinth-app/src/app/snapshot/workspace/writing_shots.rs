@@ -57,7 +57,7 @@ fn build_demo_notebook(name: &str) -> PathBuf {
 
     std::fs::write(
         root.join(day_path(today, DayPart::Thoughts)),
-        "09:15\n\n窗外起霧了，開機先寫一段今日待辦。\n\n---\n\n\
+        "09:15\n\n窗外起霧了，開機先寫一段今日待辦。\n\n\
          14:20\n\n剛才想到：資料夾封面加上柔光和細微彩影，辨識度提升很多。\n",
     )
     .unwrap();
@@ -133,6 +133,8 @@ fn new_demo_app(root: &Path, dark: bool) -> App {
         shared_default_glyphs(),
     );
     app.frame.renderer = Some(renderer);
+    app.apply_fonts()
+        .expect("bundled Swei Inter fonts should load");
     app.measure_fonts();
 
     app.open_path(root);

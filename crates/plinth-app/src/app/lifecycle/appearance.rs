@@ -118,12 +118,10 @@ impl App {
             } else if self.config.markdown_note_font.is_some()
                 || plinth_theme::is_sheet_theme_id(&theme.meta.id)
             {
-                (
-                    crate::app::settings::note_font::resolve_note_font_specs(
-                        self.config.markdown_note_font.as_deref(),
-                    ),
-                    Vec::new(),
-                )
+                let specs = crate::app::settings::note_font::resolve_note_font_specs(
+                    self.config.markdown_note_font.as_deref(),
+                );
+                (specs.clone(), specs)
             } else {
                 (themed(&fonts.body, false), themed(&fonts.body_cjk, false))
             };
@@ -141,12 +139,10 @@ impl App {
             } else if self.config.markdown_note_font.is_some()
                 || plinth_theme::is_sheet_theme_id(&theme.meta.id)
             {
-                (
-                    crate::app::settings::note_font::resolve_note_font_specs(
-                        self.config.markdown_note_font.as_deref(),
-                    ),
-                    Vec::new(),
-                )
+                let specs = crate::app::settings::note_font::resolve_note_font_specs(
+                    self.config.markdown_note_font.as_deref(),
+                );
+                (specs.clone(), specs)
             } else {
                 (
                     themed(&fonts.heading, false),
@@ -538,7 +534,7 @@ impl App {
     pub(in crate::app) fn set_theme(&mut self, theme: Theme) {
         let previous = std::sync::Arc::clone(&self.active_theme);
         self.select_theme(theme == Theme::Dark);
-        if previous.fonts != self.active_theme.fonts
+        if self.font_specs_for_theme(&previous) != self.font_specs()
             && let Err(error) = self.apply_fonts()
         {
             self.flash(error);
