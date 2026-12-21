@@ -16,7 +16,7 @@ use crate::view::writing::tiles::{
     draw_checkmark, draw_chip, draw_segment_button, measure_chip, measure_segment_button,
 };
 
-/// Draw the floating Quick Capture overlay (scrim + bottom-centered 560px card).
+/// Draw the floating Quick Capture overlay (scrim + 560px card in the upper part of the page).
 pub(crate) fn draw_capture_overlay(app: &mut App, frame: &mut Frame<'_>) {
     if !app.writing.capture.open {
         return;
@@ -56,8 +56,13 @@ pub(crate) fn draw_capture_overlay(app: &mut App, frame: &mut Frame<'_>) {
     let bottom_h = 38.0;
     let panel_h = 18.0 + field_h + options_gap + options_h + 12.0 + bottom_h + 12.0;
 
+    // Desktop: anchored in the upper part of the page like a command palette (the phone's
+    // bottom sheet sits under the thumb, which a pointer does not need); options grow downward.
     let panel_x = content.x + (content.w - panel_w) * 0.5;
-    let panel_y = (content.bottom() - 24.0 - panel_h).max(content.y + 16.0);
+    let panel_y = (content.y + content.h * 0.16)
+        .min(content.bottom() - 16.0 - panel_h)
+        .max(content.y + 16.0)
+        .round();
     let panel = Rect::new(panel_x, panel_y, panel_w, panel_h);
 
     draw_floating(frame, &p, panel, R_FLOATING);
@@ -258,7 +263,7 @@ pub(crate) fn draw_capture_overlay(app: &mut App, frame: &mut Frame<'_>) {
         for (i, m) in CaptureMode::ALL.iter().copied().enumerate() {
             let title = m.title_zh_tw(in_diary);
             let selected = mode == m;
-            let w = measure_segment_button(frame, title, 0, selected);
+            let w = measure_segment_button(frame, title, 0);
             let r = Rect::new(mx, bar_y + 3.0, w, 32.0);
             let icon = match m {
                 CaptureMode::Thoughts => UiIcon::Pencil,

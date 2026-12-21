@@ -7,7 +7,7 @@ use plinth_theme::Accent;
 
 use super::{hairline, snap_rect, stroke_hairline_outside};
 use crate::icons::{self, UiIcon};
-use crate::theme::{Palette, R_BOX, R_CHIP, R_TILE};
+use crate::theme::{Palette, R_BOX, R_CHIP};
 
 /// Visual state for interactive tiles, chips, and buttons.
 #[derive(Debug, Clone, Copy, Default)]
@@ -18,7 +18,12 @@ pub(crate) struct TileState {
     pub disabled: bool,
 }
 
-/// Draw an `ActionTile` (floating bar button: 52px tall, icon 18 on top, 11px label below).
+/// Width of a desktop toolbar `ActionTile`: icon and label side by side.
+pub(crate) fn measure_action_tile(frame: &mut Frame<'_>, label: &str) -> f32 {
+    (10.0 + 15.0 + 6.0 + frame.measure(FontKind::Ui, 13.0, label) + 12.0).round()
+}
+
+/// Draw an `ActionTile` (toolbar button: icon 15 then a 13px label, washed on hover).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_action_tile(
     frame: &mut Frame<'_>,
@@ -32,14 +37,10 @@ pub(crate) fn draw_action_tile(
 ) {
     let opacity = if state.disabled { 0.35 } else { 1.0 };
     frame.with_opacity(opacity, |frame| {
-        let bg = if state.active {
-            accent.soft
-        } else {
-            p.ink_tile()
-        };
-        frame.rect_clipped(rect, bg, R_TILE, clip);
-        if state.hovered && !state.disabled {
-            frame.rect_clipped(rect, p.ink_wash(), R_TILE, clip);
+        if state.active {
+            frame.rect_clipped(rect, accent.soft, R_CHIP, clip);
+        } else if state.hovered && !state.disabled {
+            frame.rect_clipped(rect, p.ink_wash(), R_CHIP, clip);
         }
         let fg = if state.active {
             accent.text
@@ -48,25 +49,16 @@ pub(crate) fn draw_action_tile(
         } else {
             p.text
         };
-        let cx = rect.x + rect.w * 0.5;
-        let icon_y = rect.y + 18.0;
-        icons::ui(frame, icon, (cx, icon_y), 18.0, fg, clip);
-        let text_w = frame.measure(FontKind::Ui, 11.0, label);
-        let text_x = (cx - text_w * 0.5).max(rect.x + 4.0);
-        let text_y = rect.y + 42.0;
-        frame.text(FontKind::Ui, 11.0, text_x, text_y, label, fg, clip);
+        let cy = rect.y + rect.h * 0.5;
+        icons::ui(frame, icon, (rect.x + 17.5, cy), 15.0, fg, clip);
+        frame.text(FontKind::Ui, 13.0, rect.x + 31.0, cy + 4.5, label, fg, clip);
     });
 }
 
 /// Measure the width of a `SegmentButton` (min 36px, shows label only when selected).
-pub(crate) fn measure_segment_button(
-    frame: &mut Frame<'_>,
-    title: &str,
-    count: usize,
-    selected: bool,
-) -> f32 {
+pub(crate) fn measure_segment_button(frame: &mut Frame<'_>, title: &str, count: usize) -> f32 {
     let mut w = 10.0 + 15.0 + 10.0;
-    if selected && !title.is_empty() {
+    if !title.is_empty() {
         w += 6.0 + frame.measure(FontKind::Ui, 13.0, title);
     }
     if count > 0 {
@@ -98,13 +90,13 @@ pub(crate) fn draw_segment_button(
     let fg = if selected { accent.text } else { p.text_muted };
     let cy = rect.y + rect.h * 0.5;
     let mut x = rect.x + 10.0;
-    let total_w = measure_segment_button(frame, title, count, selected);
+    let total_w = measure_segment_button(frame, title, count);
     if total_w < rect.w {
         x = rect.x + (rect.w - (total_w - 20.0)) * 0.5;
     }
     icons::ui(frame, icon, (x + 7.5, cy), 15.0, fg, clip);
     x += 15.0;
-    if selected && !title.is_empty() {
+    if !title.is_empty() {
         x += 6.0;
         frame.text(FontKind::Ui, 13.0, x, cy + 4.5, title, fg, clip);
         x += frame.measure(FontKind::Ui, 13.0, title);

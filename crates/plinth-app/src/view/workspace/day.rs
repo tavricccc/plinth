@@ -10,14 +10,14 @@ use crate::app::workspace::writing::{
     DayPartState, DayViewHits, active_diary_day, local_today, to_simple_date,
 };
 use crate::icons::{self, Direction, UiIcon};
-use crate::theme::{PAPER_MAX_WIDTH, R_SHEET};
+use crate::theme::{PAPER_MAX_WIDTH, R_CHIP, R_SHEET};
 use crate::view::workspace::calendar::draw_compact_todo_row;
 use crate::view::writing::bold_text;
 use crate::view::writing::day_picker::draw_day_picker;
 use crate::view::writing::paper::draw_floating;
 use crate::view::writing::tiles::{
-    draw_add_task_button, draw_divider, draw_empty_message, draw_plus_button, draw_segment_button,
-    draw_time_label, measure_segment_button, truncate_to_width,
+    draw_add_task_button, draw_divider, draw_empty_message, draw_segment_button, draw_time_label,
+    measure_segment_button, truncate_to_width,
 };
 
 /// Height of the floating `WeekStrip` above a daily page.
@@ -268,24 +268,11 @@ pub(crate) fn draw_day_chrome(app: &mut App, frame: &mut Frame<'_>) {
                 app.writing.day.thoughts_max_scroll = (total - body.h).max(0.0);
             }
         });
-
-        // Bottom-right `+` button to add a quick thought for this day.
-        let plus_cx = (col_x + col_inner_w - 24.0).min(area.right() - 36.0);
-        let plus_cy = area.bottom() - 40.0;
-        let plus_hit = Rect::new(plus_cx - 24.0, plus_cy - 24.0, 48.0, 48.0);
-        draw_plus_button(
-            frame,
-            &p,
-            (plus_cx, plus_cy),
-            plus_hit.contains(mouse.0, mouse.1),
-            area,
-        );
-        hits.add_thought_btn = plus_hit;
     } else {
         // Compact segmented Diary / Thoughts toggle strip tucked cleanly below WeekStrip.
         let bar_x = strip_rect.x + 8.0;
         let bar_y = header_y + 2.0;
-        let dw = measure_segment_button(frame, "日記", 0, true);
+        let dw = measure_segment_button(frame, "日記", 0);
         let diary_btn = Rect::new(bar_x, bar_y, dw, 32.0);
         draw_segment_button(
             frame,
@@ -299,7 +286,7 @@ pub(crate) fn draw_day_chrome(app: &mut App, frame: &mut Frame<'_>) {
             diary_btn.contains(mouse.0, mouse.1),
             area,
         );
-        let tw = measure_segment_button(frame, "隨手記", thoughts.len(), false);
+        let tw = measure_segment_button(frame, "隨手記", thoughts.len());
         let thoughts_btn = Rect::new(diary_btn.right() + 4.0, bar_y, tw, 32.0);
         draw_segment_button(
             frame,
@@ -400,7 +387,7 @@ fn draw_day_header_block(
     }
 
     let diary_on = active_part == DayPartState::Diary;
-    let dw = measure_segment_button(frame, "日記", 0, diary_on);
+    let dw = measure_segment_button(frame, "日記", 0);
     let diary_btn = Rect::new(x, y + 4.0, dw, 32.0);
     draw_segment_button(
         frame,
@@ -414,7 +401,7 @@ fn draw_day_header_block(
         diary_btn.contains(mouse.0, mouse.1),
         clip,
     );
-    let tw = measure_segment_button(frame, "隨手記", thoughts_count, !diary_on);
+    let tw = measure_segment_button(frame, "隨手記", thoughts_count);
     let thoughts_btn = Rect::new(diary_btn.right() + 4.0, y + 4.0, tw, 32.0);
     draw_segment_button(
         frame,
@@ -430,5 +417,27 @@ fn draw_day_header_block(
     );
     hits.part_diary = diary_btn;
     hits.part_thoughts = thoughts_btn;
+
+    // Desktop keeps "add a thought" inline with the switcher instead of a floating phone button.
+    if !diary_on {
+        let label = "新增隨手記";
+        let lw = frame.measure(FontKind::Ui, 13.0, label);
+        let btn = Rect::new(x + w - lw - 38.0, y + 4.0, lw + 38.0, 32.0);
+        let cy = btn.y + btn.h * 0.5;
+        if btn.contains(mouse.0, mouse.1) {
+            frame.rect_clipped(btn, p.ink_wash(), R_CHIP, clip);
+        }
+        icons::plus(frame, (btn.x + 17.0, cy), 9.0, p.text_muted, clip);
+        frame.text(
+            FontKind::Ui,
+            13.0,
+            btn.x + 29.0,
+            cy + 4.5,
+            label,
+            p.text_muted,
+            clip,
+        );
+        hits.add_thought_btn = btn;
+    }
     y + 52.0
 }

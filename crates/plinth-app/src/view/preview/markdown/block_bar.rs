@@ -14,13 +14,15 @@ use crate::app::preview::markdown::block_ops::{
 use crate::icons::UiIcon;
 use crate::theme::{R_CHIP, R_FLOATING};
 use crate::view::writing::paper::draw_floating;
-use crate::view::writing::tiles::{TileState, draw_action_tile, draw_done_button};
+use crate::view::writing::tiles::{
+    TileState, draw_action_tile, draw_done_button, measure_action_tile,
+};
 
-const TILE_W: f32 = 66.0;
-const TILE_H: f32 = 52.0;
-const TILE_GAP: f32 = 6.0;
-const BAR_PAD_X: f32 = 10.0;
-const BAR_PAD_Y: f32 = 8.0;
+const TILE_H: f32 = 32.0;
+const TILE_GAP: f32 = 2.0;
+const BAR_PAD_X: f32 = 6.0;
+const BAR_PAD_Y: f32 = 6.0;
+const DIVIDER_GAP: f32 = 7.0;
 
 pub(super) fn draw_block_bar(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
     let Some(sel) = app.active_block_selection() else {
@@ -72,9 +74,18 @@ pub(super) fn draw_block_bar(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
         (BlockBarAction::Delete, UiIcon::Trash2, "刪除", true, false),
     ];
 
-    let done_room = 36.0;
+    // Desktop toolbar: "已選 N 段" │ inline icon+label buttons │ done.
+    let count_label = format!("已選 {count} 段");
+    let count_w = frame.measure(FontKind::Ui, 12.0, &count_label);
+    let widths: Vec<f32> = actions
+        .iter()
+        .map(|&(_, _, label, _, _)| measure_action_tile(frame, label))
+        .collect();
+    let lead = 6.0 + count_w + 12.0 + DIVIDER_GAP;
+    let done_room = 8.0 + 28.0;
     let bar_w = (BAR_PAD_X * 2.0
-        + actions.len() as f32 * TILE_W
+        + lead
+        + widths.iter().sum::<f32>()
         + (actions.len().saturating_sub(1)) as f32 * TILE_GAP
         + done_room)
         .min((area.w - 24.0).max(260.0));
@@ -94,11 +105,28 @@ pub(super) fn draw_block_bar(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
 
     let active_popover = app.preview.markdown.blocks.bar.popover;
     let mut tiles = Vec::with_capacity(actions.len());
-    let mut x = bar_rect.x + BAR_PAD_X;
+    let mid = bar_rect.y + bar_rect.h * 0.5;
+    frame.text(
+        FontKind::Ui,
+        12.0,
+        bar_rect.x + BAR_PAD_X + 6.0,
+        mid + 4.0,
+        &count_label,
+        accent.text,
+        bar_rect,
+    );
+    let divider_x = bar_rect.x + BAR_PAD_X + 6.0 + count_w + 12.0;
+    frame.rect_clipped(
+        Rect::new(divider_x, mid - 9.0, 1.0, 18.0),
+        p.separator,
+        0.0,
+        bar_rect,
+    );
+    let mut x = divider_x + DIVIDER_GAP;
     let tile_y = bar_rect.y + BAR_PAD_Y;
 
-    for (action, icon, label, destructive, disabled) in actions {
-        let r = Rect::new(x, tile_y, TILE_W, TILE_H);
+    for ((action, icon, label, destructive, disabled), tile_w) in actions.into_iter().zip(widths) {
+        let r = Rect::new(x, tile_y, tile_w, TILE_H);
         let active = matches!(
             (action, active_popover),
             (BlockBarAction::Style, Some(BlockBarPopover::Style))
@@ -123,7 +151,7 @@ pub(super) fn draw_block_bar(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
         if !disabled {
             tiles.push((r, action));
         }
-        x += TILE_W + TILE_GAP;
+        x += tile_w + TILE_GAP;
     }
 
     let done_cx = bar_rect.right() - BAR_PAD_X - 14.0;
@@ -136,26 +164,6 @@ pub(super) fn draw_block_bar(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
         done_rect.contains(mouse.0, mouse.1),
         bar_rect,
     );
-
-    // Selection count badge perched subtly at top-left of the bar when > 1 block selected.
-    if count > 1 {
-        let badge = format!("已選 {count} 段");
-        let bw = frame.measure(FontKind::Ui, 11.0, &badge) + 14.0;
-        let bh = 20.0;
-        let br = Rect::new(bar_rect.x + 8.0, bar_rect.y - bh - 6.0, bw, bh);
-        if br.y >= area.y + 4.0 && active_popover.is_none() {
-            frame.rect_clipped(br, accent.soft, R_CHIP, area);
-            frame.text(
-                FontKind::Ui,
-                11.0,
-                br.x + 7.0,
-                br.y + 14.0,
-                &badge,
-                accent.text,
-                br,
-            );
-        }
-    }
 
     let mut popover_rect = Rect::default();
     let mut style_items = Vec::new();

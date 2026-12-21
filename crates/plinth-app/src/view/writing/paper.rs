@@ -79,7 +79,8 @@ pub(crate) fn draw_floating(frame: &mut Frame<'_>, p: &Palette, rect: Rect, radi
         Color::hex(0x000000).alpha(shadow_a),
         Some(covered),
     );
-    let fill = p.popup_bg.alpha(0.96);
+    // Opaque: without a backdrop blur, see-through panels just show garbled text underneath.
+    let fill = p.popup_bg.alpha(1.0);
     let edge = snapped.inset(-px, -px);
     frame.rect_except(edge, p.paper_tokens().border, radius + px, covered);
     frame.rounded(snapped, fill, radius);
