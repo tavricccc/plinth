@@ -1146,6 +1146,10 @@ fn visible_entries(folder: &Path, show_hidden: bool) -> io::Result<Vec<DirEntry>
     if !show_hidden {
         entries.retain(|entry| !entry.name.starts_with('.'));
     }
+    // `待辦.md` has its own Tasks area and does not appear as a Home card (§4.3 & §5.1).
+    entries.retain(|entry| {
+        !(entry.kind == EntryKind::File && entry.name == plinth_markdown::todos::TODO_INBOX)
+    });
     Ok(entries)
 }
 

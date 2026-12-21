@@ -262,6 +262,14 @@ impl App {
             {
                 if is_folder {
                     self.release_library_folder(index, &path);
+                } else if let Some(root) = self.library_root()
+                    && let Ok(rel) = path.strip_prefix(root)
+                    && let Some((date, part)) = plinth_markdown::daily::day_place(
+                        &rel.to_string_lossy().replace('\\', "/"),
+                    )
+                    && part == plinth_markdown::daily::DayPart::Thoughts
+                {
+                    self.open_day(date, part, false);
                 } else {
                     self.open_path(&path);
                 }

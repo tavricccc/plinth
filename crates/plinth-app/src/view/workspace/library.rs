@@ -326,6 +326,7 @@ fn draw_live_grid(
             } else {
                 FolderPose::default()
             };
+            let folder_style = folder_style_for(app, root, &c.path);
             draw_card_content(
                 frame,
                 &brush,
@@ -335,6 +336,7 @@ fn draw_live_grid(
                 phase,
                 animate,
                 pose,
+                folder_style,
                 |path| app.library.attachment_preview(path),
             );
             if is_folder && show_hover {
@@ -414,6 +416,32 @@ fn draw_header(
     }
 }
 
+fn folder_style_for(
+    app: &App,
+    root: Option<&Path>,
+    path: &Path,
+) -> (plinth_theme::Hue, crate::app::workspace::writing::FolderIcon) {
+    use crate::app::workspace::writing::FolderIcon;
+    let Some(root) = root else {
+        return (plinth_theme::Hue::Gray, FolderIcon::Folder);
+    };
+    let Ok(rel) = path.strip_prefix(root) else {
+        return (plinth_theme::Hue::Gray, FolderIcon::Folder);
+    };
+    let rel_str = rel.to_string_lossy().replace('\\', "/");
+    let hue = app
+        .state
+        .folder_color(root, &rel_str)
+        .and_then(plinth_theme::Hue::from_id)
+        .unwrap_or(plinth_theme::Hue::Gray);
+    let icon = app
+        .state
+        .folder_icon(root, &rel_str)
+        .and_then(FolderIcon::from_id)
+        .unwrap_or_else(|| FolderIcon::default_for_path(&rel_str));
+    (hue, icon)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn draw_card_content<'a>(
     frame: &mut Frame<'_>,
@@ -424,15 +452,16 @@ fn draw_card_content<'a>(
     phase: f32,
     animate: bool,
     pose: FolderPose,
+    folder_style: (plinth_theme::Hue, crate::app::workspace::writing::FolderIcon),
     attachment: impl Fn(&Path) -> Option<&'a AttachmentPreview>,
 ) {
     match &card.content {
         CardContent::Note(lines) => {
-            brush.sheet(frame, rect, brush.edge(), 16.0);
+            brush.sheet(frame, rect, brush.edge(), R_CARD);
             brush.page(frame, rect, &card.name, lines, true);
         }
         CardContent::PendingNote => {
-            brush.sheet(frame, rect, brush.edge(), 16.0);
+            brush.sheet(frame, rect, brush.edge(), R_CARD);
             brush.pending_page(
                 frame,
                 rect,
@@ -441,11 +470,11 @@ fn draw_card_content<'a>(
             );
         }
         CardContent::File => {
-            brush.sheet(frame, rect, brush.edge(), 16.0);
+            brush.sheet(frame, rect, brush.edge(), R_CARD);
             brush.file(frame, rect, &card.name, false);
         }
         CardContent::Attachment(kind) => {
-            brush.sheet(frame, rect, brush.edge(), 16.0);
+            brush.sheet(frame, rect, brush.edge(), R_CARD);
             brush.attachment(
                 frame,
                 rect,
@@ -456,7 +485,15 @@ fn draw_card_content<'a>(
             );
         }
         CardContent::Folder(info) => {
-            brush.folder(frame, rect, &card.name, info.as_ref(), pose, attachment);
+            brush.folder(
+                frame,
+                rect,
+                &card.name,
+                info.as_ref(),
+                pose,
+                folder_style,
+                attachment,
+            );
         }
     }
 }
@@ -504,9 +541,19 @@ fn draw_outgoing_snapshot(
             hot: false,
         };
         let pose = old.poses.get(index).copied().unwrap_or_default();
-        draw_card_content(frame, &brush, rect, c, index, 0.0, false, pose, |path| {
-            old.attachments.get(path).map(std::sync::Arc::as_ref)
-        });
+        let folder_style = folder_style_for(app, root, &c.path);
+        draw_card_content(
+            frame,
+            &brush,
+            rect,
+            c,
+            index,
+            0.0,
+            false,
+            pose,
+            folder_style,
+            |path| old.attachments.get(path).map(std::sync::Arc::as_ref),
+        );
     }
 }
 
@@ -653,11 +700,15 @@ impl CardBrush<'_> {
     }
 
     fn sheet(&self, frame: &mut Frame<'_>, rect: Rect, edge: Color, radius: f32) {
+        let px = crate::view::writing::hairline(frame.scale());
+        frame.within(self.shadow_clip, |frame| {
+            crate::view::writing::paper::draw_paper_shadow(frame, self.p, rect, radius, 10.0);
+        });
         frame.rect_clipped(rect, edge, radius, self.clip);
         frame.rect_clipped(
-            rect.inset(1.0, 1.0),
-            self.p.popup_bg,
-            (radius - 1.0).max(0.0),
+            rect.inset(px, px),
+            self.p.editor_bg,
+            (radius - px).max(0.0),
             self.clip,
         );
     }
@@ -1048,7 +1099,8 @@ impl CardBrush<'_> {
         }
     }
 
-    /// 文件夹后板、逐张展开的叠纸、折下的前袋和底部名称。
+    /// 文件夹后板、逐张展开的叠纸、折下的前袋和底部名称（支援 10 種顏色與 20 種圖示）。
+    #[allow(clippy::too_many_arguments)]
     fn folder<'a>(
         &self,
         frame: &mut Frame<'_>,
@@ -1056,8 +1108,15 @@ impl CardBrush<'_> {
         title: &str,
         info: Option<&FolderPreview>,
         pose: FolderPose,
+        (hue, icon): (plinth_theme::Hue, crate::app::workspace::writing::FolderIcon),
         attachment: impl Fn(&Path) -> Option<&'a AttachmentPreview>,
     ) {
+        let colored = hue != plinth_theme::Hue::Gray;
+        let base_color = hue.folder_color(self.p.dark);
+        let back_color = base_color.mix(
+            Color::hex(0x000000),
+            if colored { 0.10 } else { 0.13 },
+        );
         // 背板和前袋轮廓来自 Quiet MD home_folder.rs；MIT 署名见 NOTICE。
         let base = Rect::new(rect.x, rect.y + pose.lift(), rect.w, rect.h);
         let back = folder_outline(
@@ -1073,12 +1132,21 @@ impl CardBrush<'_> {
         } else {
             Color::hex(0)
         };
-        frame.polygon_gradient(
-            &back,
-            (base.y, ink.alpha(0.11)),
-            (base.bottom(), ink.alpha(0.07)),
-            self.clip,
-        );
+        if colored {
+            frame.polygon_gradient(
+                &back,
+                (base.y, back_color),
+                (base.bottom(), back_color),
+                self.clip,
+            );
+        } else {
+            frame.polygon_gradient(
+                &back,
+                (base.y, ink.alpha(0.11)),
+                (base.bottom(), ink.alpha(0.07)),
+                self.clip,
+            );
+        }
 
         if let Some(info) = info
             && let Some(card) = &info.front
@@ -1132,48 +1200,70 @@ impl CardBrush<'_> {
             (base.bottom() - shadow_y).max(0.0),
         );
         if shadow.w > 0.0 && shadow.h > 0.0 {
+            let shadow_color = if colored {
+                base_color.alpha(if self.p.dark { 0.22 } else { 0.32 })
+            } else {
+                Color::hex(0).alpha(if self.p.dark {
+                    0.40
+                } else {
+                    0.10 + 0.04 * lift
+                })
+            };
             frame.within(self.shadow_clip, |frame| {
                 frame.shadow(
                     shadow,
-                    18.0,
-                    22.0 + 10.0 * lift,
-                    8.0 + 6.0 * lift,
-                    Color::hex(0).alpha(if self.p.dark {
-                        0.35
-                    } else {
-                        0.06 + 0.04 * lift
-                    }),
+                    14.0,
+                    14.0 + 10.0 * lift,
+                    8.0 + 4.0 * lift,
+                    shadow_color,
                     None,
                 )
             });
         }
         let top = base.y + left;
-        frame.polygon_gradient(
-            &front,
-            (top, self.p.popup_bg.alpha(0.78)),
-            (
-                top + (base.bottom() - top) * 0.42,
-                self.p.popup_bg.alpha(0.97),
-            ),
-            self.clip,
-        );
-        frame.polygon_gradient(
-            &front,
-            (top, ink.alpha(0.012)),
-            (base.bottom(), ink.alpha(0.035)),
-            self.clip,
-        );
+        if colored {
+            frame.polygon_gradient(
+                &front,
+                (top, base_color),
+                (base.bottom(), base_color),
+                self.clip,
+            );
+            frame.polygon_gradient(
+                &front,
+                (top, Color::hex(0xffffff).alpha(0.26)),
+                (
+                    top + (base.bottom() - top) * 0.55,
+                    Color::hex(0xffffff).alpha(0.0),
+                ),
+                self.clip,
+            );
+        } else {
+            frame.polygon_gradient(
+                &front,
+                (top, base_color.alpha(0.84)),
+                (top + (base.bottom() - top) * 0.42, base_color.alpha(0.98)),
+                self.clip,
+            );
+            frame.polygon_gradient(
+                &front,
+                (top, ink.alpha(0.012)),
+                (base.bottom(), ink.alpha(0.035)),
+                self.clip,
+            );
+        }
         let line = |(a, b): (&(f32, f32), &(f32, f32))| Stroke::Line(a.0, a.1, b.0, b.1);
         let hair: Vec<_> = front
             .iter()
             .zip(front.iter().cycle().skip(1))
             .map(line)
             .collect();
-        frame.stroke(&hair, 1.0, ink.alpha(0.07), self.clip);
+        frame.stroke(&hair, 1.0, self.p.paper_tokens().border, self.clip);
         frame.stroke(
             &hair[..26],
-            1.5,
-            Color::hex(0xffffff).alpha(if self.p.dark {
+            1.2,
+            Color::hex(0xffffff).alpha(if colored {
+                0.65
+            } else if self.p.dark {
                 0.18
             } else {
                 0.85 + 0.15 * pose.flap.clamp(0.0, 1.0)
@@ -1181,14 +1271,46 @@ impl CardBrush<'_> {
             self.clip,
         );
 
+        // Optional non-default folder icon on the front flap (§4.4.1).
+        if icon != crate::app::workspace::writing::FolderIcon::Folder {
+            let icon_size = (rect.w * 0.12).clamp(14.0, 24.0);
+            let icon_inset = rect.w * 0.085;
+            let icon_fg = if colored {
+                Color::hex(0xffffff).alpha(0.92)
+            } else {
+                self.p.text_muted
+            };
+            icons::ui(
+                frame,
+                icon.ui_icon(),
+                (
+                    rect.x + icon_inset + icon_size * 0.5,
+                    top + icon_inset + icon_size * 0.5,
+                ),
+                icon_size,
+                icon_fg,
+                self.clip,
+            );
+        }
+
         let pad = (rect.w * 0.09).min(16.0);
-        let size = 15.0;
+        let size = 14.0;
         let tools = if rect.w > 160.0 { 72.0 } else { 0.0 };
         let title = truncate_end(frame, title, size, (rect.w - 2.0 * pad - tools).max(0.0));
         let label = info.map_or_else(
             || t!("workspace-library-folder").into(),
             |i| t!("workspace-library-count", count = i.count),
         );
+        let title_fg = if colored {
+            Color::hex(0xffffff)
+        } else {
+            self.p.text
+        };
+        let label_fg = if colored {
+            Color::hex(0xffffff).alpha(0.80)
+        } else {
+            self.p.text_muted
+        };
         frame.text_faux(
             FontKind::Ui,
             BOLD,
@@ -1196,7 +1318,7 @@ impl CardBrush<'_> {
             rect.x + pad,
             base.bottom() - 14.0 - 18.0 - 3.0,
             &title,
-            self.p.text,
+            title_fg,
             self.clip,
         );
         frame.text(
@@ -1205,7 +1327,7 @@ impl CardBrush<'_> {
             rect.x + pad,
             base.bottom() - 14.0 - 3.0,
             &label,
-            self.p.text_muted,
+            label_fg,
             self.clip,
         );
     }

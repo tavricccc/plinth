@@ -54,6 +54,120 @@ impl WritingArea {
     }
 }
 
+/// The 20 selectable folder icons (`docs/windows-redesign-plan.md` §4.4.1, matching `FolderIcon.swift`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub(crate) enum FolderIcon {
+    #[default]
+    Folder,
+    Diary,
+    Thoughts,
+    Book,
+    School,
+    Work,
+    Idea,
+    Heart,
+    Star,
+    Home,
+    Travel,
+    Camera,
+    Music,
+    Art,
+    Game,
+    Food,
+    Shopping,
+    Sport,
+    Nature,
+    Money,
+}
+
+impl FolderIcon {
+    pub(crate) const ALL: [Self; 20] = [
+        Self::Folder,
+        Self::Diary,
+        Self::Thoughts,
+        Self::Book,
+        Self::School,
+        Self::Work,
+        Self::Idea,
+        Self::Heart,
+        Self::Star,
+        Self::Home,
+        Self::Travel,
+        Self::Camera,
+        Self::Music,
+        Self::Art,
+        Self::Game,
+        Self::Food,
+        Self::Shopping,
+        Self::Sport,
+        Self::Nature,
+        Self::Money,
+    ];
+
+    /// Stored string identifier matching iOS `FolderIcon.rawValue`.
+    pub(crate) const fn id(self) -> &'static str {
+        match self {
+            Self::Folder => "folder",
+            Self::Diary => "book.closed",
+            Self::Thoughts => "scribble.variable",
+            Self::Book => "book",
+            Self::School => "graduationcap",
+            Self::Work => "briefcase",
+            Self::Idea => "lightbulb",
+            Self::Heart => "heart",
+            Self::Star => "star",
+            Self::Home => "house",
+            Self::Travel => "airplane",
+            Self::Camera => "camera",
+            Self::Music => "music.note",
+            Self::Art => "paintpalette",
+            Self::Game => "gamecontroller",
+            Self::Food => "fork.knife",
+            Self::Shopping => "cart",
+            Self::Sport => "dumbbell",
+            Self::Nature => "leaf",
+            Self::Money => "creditcard",
+        }
+    }
+
+    pub(crate) fn from_id(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|icon| icon.id() == id)
+    }
+
+    /// Default icon for a folder relative path (`日記` -> Diary, `日記/隨手記` -> Thoughts).
+    pub(crate) fn default_for_path(rel_folder: &str) -> Self {
+        match rel_folder {
+            "日記" => Self::Diary,
+            "日記/隨手記" => Self::Thoughts,
+            _ => Self::Folder,
+        }
+    }
+
+    /// Map to the closest bundled [`crate::icons::UiIcon`].
+    pub(crate) const fn ui_icon(self) -> crate::icons::UiIcon {
+        use crate::icons::UiIcon;
+        match self {
+            Self::Folder => UiIcon::Folder,
+            Self::Diary | Self::Book => UiIcon::Bookmark,
+            Self::Thoughts => UiIcon::Pencil,
+            Self::School => UiIcon::Certificate,
+            Self::Work => UiIcon::Package,
+            Self::Idea => UiIcon::Info,
+            Self::Heart | Self::Star => UiIcon::Pin,
+            Self::Home => UiIcon::Home,
+            Self::Travel => UiIcon::Globe,
+            Self::Camera => UiIcon::Image,
+            Self::Music => UiIcon::FileMusic,
+            Self::Art => UiIcon::Highlighter,
+            Self::Game => UiIcon::Puzzle,
+            Self::Food => UiIcon::Teacup,
+            Self::Shopping | Self::Money => UiIcon::Box,
+            Self::Sport => UiIcon::Crosshair,
+            Self::Nature => UiIcon::Cloud,
+        }
+    }
+}
+
 /// Snapshot of one or more workspace files before a writing mutation, enabling 1-click Undo.
 #[derive(Debug, Clone)]
 pub(crate) struct FileSnapshot {
