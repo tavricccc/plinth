@@ -1084,7 +1084,8 @@ fn scan_library_progressive(
     if entries.is_empty() && today_card.is_none() {
         return Ok(false);
     }
-    let mut listing: Vec<Card> = Vec::with_capacity(entries.len() + usize::from(today_card.is_some()));
+    let mut listing: Vec<Card> =
+        Vec::with_capacity(entries.len() + usize::from(today_card.is_some()));
     let offset = usize::from(today_card.is_some());
     if let Some(card) = today_card {
         listing.push(card);

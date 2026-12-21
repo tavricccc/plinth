@@ -144,7 +144,10 @@ mod tests {
         let bare = WebLink::parse("https://www.example.com/post").unwrap();
         assert!(!bare.titled);
         assert_eq!(bare.host, "example.com");
-        assert_eq!(&"https://www.example.com/post"[bare.title_range], "example.com");
+        assert_eq!(
+            &"https://www.example.com/post"[bare.title_range],
+            "example.com"
+        );
 
         let titled = WebLink::parse("[Plinth Docs](https://example.com/docs)").unwrap();
         assert!(titled.titled);
@@ -162,14 +165,21 @@ mod tests {
     #[test]
     fn separates_standalone_links_and_formats_titles() {
         let input = "想法\nhttps://example.com/a\n後續";
-        assert_eq!(with_links_apart(input), "想法\n\nhttps://example.com/a\n\n後續");
+        assert_eq!(
+            with_links_apart(input),
+            "想法\n\nhttps://example.com/a\n\n後續"
+        );
         assert_eq!(lone_addresses(input), ["https://example.com/a"]);
         assert_eq!(
             WebLink::markdown("Hello  [World]\n!", "https://example.com"),
             "[Hello (World) !](https://example.com)"
         );
         assert_eq!(
-            replace_lone_url("hi\nhttps://example.com/a\n", "https://example.com/a", "範例"),
+            replace_lone_url(
+                "hi\nhttps://example.com/a\n",
+                "https://example.com/a",
+                "範例"
+            ),
             "hi\n[範例](https://example.com/a)\n"
         );
     }

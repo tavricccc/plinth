@@ -76,3 +76,34 @@ fn plinth_links_open_files_at_a_line() {
     assert_eq!(parsed.targets, [at(&format!("{dir}/a.rs"), Some(1), None)]);
     assert!(args(&[&format!("{url}/%zz")]).is_err());
 }
+
+#[test]
+fn parses_quick_capture_and_diary_flags_and_roundtrips_sentinels() {
+    assert_eq!(
+        args(&["--capture", "thought"]).unwrap().quick,
+        Some(QuickLaunch::CaptureThought)
+    );
+    assert_eq!(
+        args(&["--capture=task"]).unwrap().quick,
+        Some(QuickLaunch::CaptureTask)
+    );
+    assert_eq!(
+        args(&["--capture", "note"]).unwrap().quick,
+        Some(QuickLaunch::CaptureNote)
+    );
+    assert_eq!(
+        args(&["--diary"]).unwrap().quick,
+        Some(QuickLaunch::TodayDiary)
+    );
+    assert!(args(&["--capture=unknown"]).is_err());
+
+    for quick in [
+        QuickLaunch::CaptureThought,
+        QuickLaunch::CaptureTask,
+        QuickLaunch::CaptureNote,
+        QuickLaunch::TodayDiary,
+    ] {
+        let sentinel = quick.sentinel_path();
+        assert_eq!(QuickLaunch::from_sentinel_path(&sentinel), Some(quick));
+    }
+}

@@ -138,6 +138,14 @@ fn write(recent: &[PathBuf], files: &[PathBuf]) -> Result<Vec<PathBuf>> {
 
         let tasks: IObjectCollection =
             CoCreateInstance(&EnumerableObjectCollection, None, CLSCTX_INPROC_SERVER)?;
+        for (args, title) in [
+            ("--capture thought", "隨手記"),
+            ("--capture task", "新增待辦"),
+            ("--diary", "寫日記"),
+            ("--capture note", "開始寫"),
+        ] {
+            tasks.AddObject(&link(&exe, args, title, title)?)?;
+        }
         let new_window = plinth_i18n::t!("cmd-new-window");
         tasks.AddObject(&link(&exe, "", new_window, new_window)?)?;
         list.AddUserTasks(&tasks)?;

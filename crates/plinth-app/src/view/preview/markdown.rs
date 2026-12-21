@@ -26,8 +26,8 @@ mod caret;
 mod decorations;
 mod items;
 mod layout_pass;
-pub(crate) mod link_cards;
 mod line_numbers;
+pub(crate) mod link_cards;
 mod math_preview;
 mod post_pass;
 mod resize;
@@ -63,7 +63,13 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
         let sheet_w = (crate::theme::PAPER_MAX_WIDTH + 64.0).min((area.w - 32.0).max(320.0));
         let sheet_x = (area.x + (area.w - sheet_w) * 0.5).round();
         let sheet = Rect::new(sheet_x, area.y + 8.0, sheet_w, (area.h - 8.0).max(0.0));
-        crate::view::writing::paper::draw_paper(frame, p, sheet, crate::theme::R_SHEET, p.editor_bg);
+        crate::view::writing::paper::draw_paper(
+            frame,
+            p,
+            sheet,
+            crate::theme::R_SHEET,
+            p.editor_bg,
+        );
     } else {
         frame.rect(area, p.editor_bg);
     }

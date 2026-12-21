@@ -97,14 +97,13 @@ impl App {
                     use crate::view::preview::markdown::link_cards::LinkCardKind;
                     match hit.kind {
                         LinkCardKind::Note(target) => {
-                            if let Some(root) = self.library_root().map(std::path::Path::to_path_buf)
+                            if let Some(root) =
+                                self.library_root().map(std::path::Path::to_path_buf)
                             {
                                 let direct = root.join(format!("{target}.md"));
                                 if direct.exists() {
                                     self.open_path(&direct);
-                                } else if let Some(found) =
-                                    find_note_by_stem(&root, &target)
-                                {
+                                } else if let Some(found) = find_note_by_stem(&root, &target) {
                                     self.open_path(&found);
                                 } else {
                                     let _ = std::fs::write(&direct, b"");
@@ -244,7 +243,8 @@ impl App {
             if rect.contains(x, y) {
                 match action {
                     TagChipAction::Toggle(tag) => {
-                        if let Some(pos) = self.writing.capture.tags.iter().position(|t| t == &tag) {
+                        if let Some(pos) = self.writing.capture.tags.iter().position(|t| t == &tag)
+                        {
                             self.writing.capture.tags.remove(pos);
                         } else {
                             self.writing.capture.tags.push(tag);
@@ -541,7 +541,8 @@ impl App {
                 self.close_capture();
             }
             Key::Named(NamedKey::Enter) => {
-                if self.pointer.modifiers.shift_key() && self.writing.capture.mode != CaptureMode::Task
+                if self.pointer.modifiers.shift_key()
+                    && self.writing.capture.mode != CaptureMode::Task
                 {
                     self.edit_field(|field| {
                         field.insert("\n");

@@ -165,7 +165,14 @@ pub(super) fn draw_link_cards(
                 stroke_hairline_inside(frame, rect, R_CHIP, card_bg, tokens.border);
 
                 let cy = rect.y + rect.h * 0.5;
-                icons::ui(frame, UiIcon::FileText, (rect.x + 22.0, cy), 16.0, p.text_muted, clip);
+                icons::ui(
+                    frame,
+                    UiIcon::FileText,
+                    (rect.x + 22.0, cy),
+                    16.0,
+                    p.text_muted,
+                    clip,
+                );
                 let title_clip = Rect::new(rect.x + 40.0, rect.y, (rect.w - 72.0).max(0.0), rect.h)
                     .intersect(clip);
                 frame.text_faux(

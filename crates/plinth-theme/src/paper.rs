@@ -283,10 +283,7 @@ pub static PLINTH_SHEET_NIGHT: Palette = {
 pub fn is_sheet_theme_id(id: &str) -> bool {
     matches!(
         id,
-        "plinth-sheet-day"
-            | "plinth.sheet-day"
-            | "plinth-sheet-night"
-            | "plinth.sheet-night"
+        "plinth-sheet-day" | "plinth.sheet-day" | "plinth-sheet-night" | "plinth.sheet-night"
     )
 }
 

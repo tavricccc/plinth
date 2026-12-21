@@ -208,7 +208,8 @@ pub fn due_on(todos: &[Todo], day: DateKey, ticked: &HashSet<String>, today: Dat
             let Some(due) = todo.day else {
                 return false;
             };
-            due == day || (is_today && todo.is_late(today) && (!todo.done || ticked.contains(&todo.id)))
+            due == day
+                || (is_today && todo.is_late(today) && (!todo.done || ticked.contains(&todo.id)))
         })
         .cloned()
         .collect();
@@ -230,7 +231,12 @@ pub fn collect_tags(todos: &[Todo]) -> Vec<String> {
 }
 
 /// Append one or more task lines (from quick capture) to `待辦.md`.
-pub fn append_tasks(existing: &str, raw: &str, tags: &[String], day: Option<DateKey>) -> Option<String> {
+pub fn append_tasks(
+    existing: &str,
+    raw: &str,
+    tags: &[String],
+    day: Option<DateKey>,
+) -> Option<String> {
     let mut lines = Vec::new();
     for line in raw.lines() {
         let trimmed = line.trim();
@@ -257,7 +263,10 @@ pub fn toggle_todo(content: &str, todo: &Todo) -> Option<String> {
         .find('\n')
         .map_or(content.len(), |n| current.line_start + n);
     let line = &content[current.line_start..line_end];
-    let bracket_rel = line.find("[ ]").or_else(|| line.find("[x]")).or_else(|| line.find("[X]"))?;
+    let bracket_rel = line
+        .find("[ ]")
+        .or_else(|| line.find("[x]"))
+        .or_else(|| line.find("[X]"))?;
     let mark_idx = current.line_start + bracket_rel + 1;
     let mut out = String::with_capacity(content.len());
     out.push_str(&content[..mark_idx]);
@@ -281,7 +290,10 @@ pub fn update_todo(
         .find('\n')
         .map_or(content.len(), |n| current.line_start + n);
     let line = &content[current.line_start..line_end];
-    let bracket_rel = line.find("[ ]").or_else(|| line.find("[x]")).or_else(|| line.find("[X]"))?;
+    let bracket_rel = line
+        .find("[ ]")
+        .or_else(|| line.find("[x]"))
+        .or_else(|| line.find("[X]"))?;
     let prefix = &line[..bracket_rel + 3];
     let note_day = diary_date(&todo.note);
     let formatted = Todo::format_source(new_body.trim(), new_tags, new_day, note_day);
@@ -393,10 +405,16 @@ mod tests {
         // Deleting a task removes indented nested children too.
         let nested = "- [ ] 父項目\n  - 子項目\n- [ ] 下一件\n";
         let nested_todos = Todo::parse_all(nested, TODO_INBOX);
-        assert_eq!(delete_todo(nested, &nested_todos[0]).unwrap(), "- [ ] 下一件\n");
+        assert_eq!(
+            delete_todo(nested, &nested_todos[0]).unwrap(),
+            "- [ ] 下一件\n"
+        );
 
         // Tag normalization matches iOS.
-        assert_eq!(Todo::normalize_tag(" #新 專案 ").as_deref(), Some("新-專案"));
+        assert_eq!(
+            Todo::normalize_tag(" #新 專案 ").as_deref(),
+            Some("新-專案")
+        );
         assert_eq!(Todo::normalize_tag("#12"), None);
     }
 

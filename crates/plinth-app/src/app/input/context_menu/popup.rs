@@ -1265,17 +1265,6 @@ impl App {
                     && self.configured_accent_hue().id() == id
                     && (self.config.ui_accent_hue.is_some() || self.is_sheet_theme())
             }
-            MenuCommand::AccentColorPreset(i) => self
-                .config
-                .ui_accent_color
-                .as_deref()
-                .and_then(plinth_theme::parse_hex_rgb)
-                .is_some_and(|current| {
-                    crate::app::settings::themes::ACCENT_PRESETS
-                        .get(i)
-                        .and_then(|&(_, hex)| plinth_theme::parse_hex_rgb(hex))
-                        == Some(current)
-                }),
             MenuCommand::AccentColorCustom => self
                 .config
                 .ui_accent_color

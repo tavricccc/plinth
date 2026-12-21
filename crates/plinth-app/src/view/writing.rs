@@ -58,18 +58,3 @@ pub(crate) fn stroke_hairline_inside(
         frame.rounded(inner, fill, (radius - px).max(0.0));
     }
 }
-
-/// Draw a solid stroke ring of `width` logical pixels around `rect` (e.g. 2px focus/selection ring).
-pub(crate) fn stroke_ring(
-    frame: &mut Frame<'_>,
-    rect: Rect,
-    radius: f32,
-    width: f32,
-    color: Color,
-) {
-    let scale = frame.scale();
-    let snapped = snap_rect(rect, scale);
-    let w = snap(width, scale).max(hairline(scale));
-    let covered = frame.covered(snapped, radius);
-    frame.rect_except(snapped.inset(-w, -w), color, radius + w, covered);
-}

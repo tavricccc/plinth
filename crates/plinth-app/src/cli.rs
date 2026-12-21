@@ -21,11 +21,63 @@ pub struct Target {
     pub col: Option<usize>,
 }
 
+/// Quick-launch writing action requested via CLI flags or the Windows taskbar Jump List.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QuickLaunch {
+    /// `--capture thought`
+    CaptureThought,
+    /// `--capture task`
+    CaptureTask,
+    /// `--capture note`
+    CaptureNote,
+    /// `--diary`
+    TodayDiary,
+}
+
+impl QuickLaunch {
+    const SENTINEL_PREFIX: &'static str = "plinth-quick://";
+
+    /// Encode into a sentinel path carried over the existing single-instance IPC protocol.
+    pub fn sentinel_path(self) -> PathBuf {
+        let slug = match self {
+            Self::CaptureThought => "capture-thought",
+            Self::CaptureTask => "capture-task",
+            Self::CaptureNote => "capture-note",
+            Self::TodayDiary => "diary",
+        };
+        PathBuf::from(format!("{}{slug}", Self::SENTINEL_PREFIX))
+    }
+
+    /// Decode a sentinel path produced by [`Self::sentinel_path`].
+    pub fn from_sentinel_path(path: &Path) -> Option<Self> {
+        let raw = path.to_str()?;
+        let slug = raw.strip_prefix(Self::SENTINEL_PREFIX)?;
+        match slug {
+            "capture-thought" => Some(Self::CaptureThought),
+            "capture-task" => Some(Self::CaptureTask),
+            "capture-note" => Some(Self::CaptureNote),
+            "diary" => Some(Self::TodayDiary),
+            _ => None,
+        }
+    }
+
+    fn from_capture_mode(mode: &str) -> Option<Self> {
+        match mode.trim().to_ascii_lowercase().as_str() {
+            "thought" | "thoughts" => Some(Self::CaptureThought),
+            "task" | "todo" => Some(Self::CaptureTask),
+            "note" => Some(Self::CaptureNote),
+            _ => None,
+        }
+    }
+}
+
 /// 解析后的命令行参数。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Args {
     /// 要打开的目录和文件，顺序与命令行一致。
     pub targets: Vec<Target>,
+    /// Quick-capture or today-diary launch request (`--capture ...`, `--diary`).
+    pub quick: Option<QuickLaunch>,
     /// `-w`、`--wait`：所有给出的文件的标签关闭后才退出。
     pub wait: bool,
     /// 是否读取标准输入（`-`）。
@@ -62,11 +114,37 @@ impl Args {
 pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Args, String> {
     let mut parsed = Args::default();
     let mut options = true;
-    for arg in args {
+    let mut iter = args.into_iter();
+    while let Some(arg) = iter.next() {
         if options {
             match arg.to_str() {
                 Some("--") => {
                     options = false;
+                    continue;
+                }
+                Some("--diary") => {
+                    parsed.quick = Some(QuickLaunch::TodayDiary);
+                    continue;
+                }
+                Some("--capture") => {
+                    let mode = iter
+                        .next()
+                        .and_then(|v| v.into_string().ok())
+                        .unwrap_or_else(|| "thought".to_owned());
+                    let Some(quick) = QuickLaunch::from_capture_mode(&mode) else {
+                        let message = t!("cmd-cli-unknown-option", flag = mode.as_str());
+                        return Err(format!("{message}\n\n{}", usage()));
+                    };
+                    parsed.quick = Some(quick);
+                    continue;
+                }
+                Some(flag) if flag.starts_with("--capture=") => {
+                    let mode = &flag["--capture=".len()..];
+                    let Some(quick) = QuickLaunch::from_capture_mode(mode) else {
+                        let message = t!("cmd-cli-unknown-option", flag = flag);
+                        return Err(format!("{message}\n\n{}", usage()));
+                    };
+                    parsed.quick = Some(quick);
                     continue;
                 }
                 Some("-w" | "--wait") => {

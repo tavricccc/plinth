@@ -63,7 +63,12 @@ pub fn default_bindings(os: Os) -> Vec<Binding> {
 /// Plinth 默认写作快捷键。
 pub(super) const DEFAULT: &[PresetRow] = &[
     // 写作与格式
-    row(QuickCapture, Global, &["shift+cmd+space"], &["ctrl+shift+space"]),
+    row(
+        QuickCapture,
+        Global,
+        &["shift+cmd+space"],
+        &["ctrl+shift+space"],
+    ),
     row(OpenHome, Global, &["alt+1"], &["alt+1"]),
     row(OpenCalendar, Global, &["alt+2"], &["alt+2"]),
     row(OpenTasks, Global, &["alt+3"], &["alt+3"]),

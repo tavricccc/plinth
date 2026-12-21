@@ -167,10 +167,7 @@ fn normalize_html_text(raw: &str) -> String {
         .replace("&#39;", "'")
         .replace("&apos;", "'")
         .replace("&nbsp;", " ");
-    let collapsed = decoded
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
+    let collapsed = decoded.split_whitespace().collect::<Vec<_>>().join(" ");
     collapsed.chars().take(120).collect()
 }
 
@@ -180,7 +177,8 @@ mod tests {
 
     #[test]
     fn extracts_title_and_decodes_entities() {
-        let html = "<html><head><title>\n  Rust &amp; Plinth &#39;Notes&#39; \n</title></head></html>";
+        let html =
+            "<html><head><title>\n  Rust &amp; Plinth &#39;Notes&#39; \n</title></head></html>";
         assert_eq!(
             extract_html_title(html).as_deref(),
             Some("Rust & Plinth 'Notes'")

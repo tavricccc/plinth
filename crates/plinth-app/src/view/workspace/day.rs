@@ -56,7 +56,12 @@ pub(crate) fn draw_day_chrome(app: &mut App, frame: &mut Frame<'_>) {
     draw_floating(frame, &p, strip_rect, R_SHEET);
 
     let prev_btn = Rect::new(strip_rect.x + 8.0, strip_rect.y + 14.0, 28.0, 28.0);
-    let picker_btn = Rect::new(strip_rect.right() - 8.0 - 28.0, strip_rect.y + 14.0, 28.0, 28.0);
+    let picker_btn = Rect::new(
+        strip_rect.right() - 8.0 - 28.0,
+        strip_rect.y + 14.0,
+        28.0,
+        28.0,
+    );
     let next_btn = Rect::new(picker_btn.x - 4.0 - 28.0, strip_rect.y + 14.0, 28.0, 28.0);
 
     for (btn, dir) in [(prev_btn, Direction::Left), (next_btn, Direction::Right)] {
@@ -93,7 +98,12 @@ pub(crate) fn draw_day_chrome(app: &mut App, frame: &mut Frame<'_>) {
     let week = day.week(app.writing.day.week_offset);
 
     for (i, d) in week.into_iter().enumerate() {
-        let cell = Rect::new(days_x + i as f32 * cell_w, strip_rect.y + 4.0, cell_w, WEEK_STRIP_H - 8.0);
+        let cell = Rect::new(
+            days_x + i as f32 * cell_w,
+            strip_rect.y + 4.0,
+            cell_w,
+            WEEK_STRIP_H - 8.0,
+        );
         let cx = cell.x + cell.w * 0.5;
         let is_open = d == day;
         let is_today = d == today;
@@ -121,7 +131,11 @@ pub(crate) fn draw_day_chrome(app: &mut App, frame: &mut Frame<'_>) {
 
         let num = d.day.to_string();
         let nw = frame.measure(FontKind::Ui, 14.0, &num);
-        let fg = if is_open || is_today { accent.text } else { p.text };
+        let fg = if is_open || is_today {
+            accent.text
+        } else {
+            p.text
+        };
         frame.text(
             FontKind::Ui,
             14.0,
@@ -133,7 +147,12 @@ pub(crate) fn draw_day_chrome(app: &mut App, frame: &mut Frame<'_>) {
         );
 
         if has_content && !is_open {
-            frame.rect_clipped(Rect::new(cx - 2.0, cell.bottom() - 4.0, 4.0, 4.0), p.text_dim, 2.0, strip_rect);
+            frame.rect_clipped(
+                Rect::new(cx - 2.0, cell.bottom() - 4.0, 4.0, 4.0),
+                p.text_dim,
+                2.0,
+                strip_rect,
+            );
         }
         hits.week_days.push((cell, d));
     }
@@ -142,14 +161,24 @@ pub(crate) fn draw_day_chrome(app: &mut App, frame: &mut Frame<'_>) {
     let header_y = strip_rect.bottom() + WEEK_STRIP_GAP;
     let thoughts = app.writing.index.thoughts_on(day).to_vec();
     let diary_rel = day_path(day, DayPart::Diary);
-    let cross_todos: Vec<_> = due_on(&app.writing.index.todos, day, &app.writing.day.ticked, today)
-        .into_iter()
-        .filter(|t| t.note != diary_rel)
-        .collect();
+    let cross_todos: Vec<_> = due_on(
+        &app.writing.index.todos,
+        day,
+        &app.writing.day.ticked,
+        today,
+    )
+    .into_iter()
+    .filter(|t| t.note != diary_rel)
+    .collect();
 
     if app.writing.day.part == DayPartState::Thoughts {
         // Full paper surface for DayHeader + ThoughtsView stream.
-        let body = Rect::new(area.x, header_y, area.w, (area.bottom() - header_y).max(0.0));
+        let body = Rect::new(
+            area.x,
+            header_y,
+            area.w,
+            (area.bottom() - header_y).max(0.0),
+        );
         frame.rect_clipped(body, p.editor_bg, 0.0, area);
 
         let col_w = PAPER_MAX_WIDTH.min((body.w - 32.0).max(280.0));
@@ -193,13 +222,8 @@ pub(crate) fn draw_day_chrome(app: &mut App, frame: &mut Frame<'_>) {
                             frame.rect_clipped(card, p.ink_wash(), 12.0, body);
                         }
                         for (li, line) in thought.text.lines().take(6).enumerate() {
-                            let fit = truncate_to_width(
-                                frame,
-                                FontKind::Body,
-                                15.0,
-                                line,
-                                col_inner_w,
-                            );
+                            let fit =
+                                truncate_to_width(frame, FontKind::Body, 15.0, line, col_inner_w);
                             frame.text(
                                 FontKind::Body,
                                 15.0,

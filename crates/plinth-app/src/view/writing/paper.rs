@@ -38,13 +38,7 @@ pub(crate) fn draw_paper_shadow(
 }
 
 /// Draw a paper card/sheet: two-layer paper shadow, opaque fill, and 1-physical-pixel border.
-pub(crate) fn draw_paper(
-    frame: &mut Frame<'_>,
-    p: &Palette,
-    rect: Rect,
-    radius: f32,
-    fill: Color,
-) {
+pub(crate) fn draw_paper(frame: &mut Frame<'_>, p: &Palette, rect: Rect, radius: f32, fill: Color) {
     draw_paper_with_blur(frame, p, rect, radius, fill, 14.0);
 }
 

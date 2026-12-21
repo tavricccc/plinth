@@ -268,8 +268,6 @@ pub enum MenuCommand {
     ThemeCustom(usize),
     /// 设置外观页中「强调色」菜单的「自动（跟随主题）」。
     AccentColorDefault,
-    /// 设置外观页中「强调色」菜单的一项预置颜色（下标指向 `ACCENT_PRESETS`）。
-    AccentColorPreset(usize),
     /// Select one of the 10 Plinth Sheet accent hues (`Hue::id()`).
     AccentHue(u8),
     /// 设置外观页中「强调色」菜单的「自定义…」，进入输入框。
@@ -702,8 +700,7 @@ impl MenuCommand {
             | MenuCommand::LetterSpacingCustom
             | MenuCommand::ContentWidthCustom
             | MenuCommand::ParagraphSpacingCustom => t!("settings-custom-value"),
-            MenuCommand::AccentColorPreset(_)
-            | MenuCommand::AccentHue(_)
+            MenuCommand::AccentHue(_)
             | MenuCommand::WordCountUnit(_)
             | MenuCommand::StatusInfo(_)
             | MenuCommand::StatusJumpHeading(_)
@@ -1100,7 +1097,10 @@ pub enum MenuTarget {
     /// Obsidian Bases (`.base`) 列标题或分组菜单。
     Base(crate::app::preview::base::BaseMenu),
     /// Right-click menu on a quick thought entry in Day view.
-    WritingThought(plinth_markdown::daily::Thought, plinth_markdown::daily::DateKey),
+    WritingThought(
+        plinth_markdown::daily::Thought,
+        plinth_markdown::daily::DateKey,
+    ),
     /// Right-click menu on a task row in Tasks, Calendar, or Day view.
     WritingTodo(plinth_markdown::todos::Todo),
 }

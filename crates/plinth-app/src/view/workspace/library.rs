@@ -420,7 +420,10 @@ fn folder_style_for(
     app: &App,
     root: Option<&Path>,
     path: &Path,
-) -> (plinth_theme::Hue, crate::app::workspace::writing::FolderIcon) {
+) -> (
+    plinth_theme::Hue,
+    crate::app::workspace::writing::FolderIcon,
+) {
     use crate::app::workspace::writing::FolderIcon;
     let Some(root) = root else {
         return (plinth_theme::Hue::Gray, FolderIcon::Folder);
@@ -452,7 +455,10 @@ fn draw_card_content<'a>(
     phase: f32,
     animate: bool,
     pose: FolderPose,
-    folder_style: (plinth_theme::Hue, crate::app::workspace::writing::FolderIcon),
+    folder_style: (
+        plinth_theme::Hue,
+        crate::app::workspace::writing::FolderIcon,
+    ),
     attachment: impl Fn(&Path) -> Option<&'a AttachmentPreview>,
 ) {
     match &card.content {
@@ -1117,15 +1123,15 @@ impl CardBrush<'_> {
         title: &str,
         info: Option<&FolderPreview>,
         pose: FolderPose,
-        (hue, icon): (plinth_theme::Hue, crate::app::workspace::writing::FolderIcon),
+        (hue, icon): (
+            plinth_theme::Hue,
+            crate::app::workspace::writing::FolderIcon,
+        ),
         attachment: impl Fn(&Path) -> Option<&'a AttachmentPreview>,
     ) {
         let colored = hue != plinth_theme::Hue::Gray;
         let base_color = hue.folder_color(self.p.dark);
-        let back_color = base_color.mix(
-            Color::hex(0x000000),
-            if colored { 0.10 } else { 0.13 },
-        );
+        let back_color = base_color.mix(Color::hex(0x000000), if colored { 0.10 } else { 0.13 });
         // 背板和前袋轮廓来自 Quiet MD home_folder.rs；MIT 署名见 NOTICE。
         let base = Rect::new(rect.x, rect.y + pose.lift(), rect.w, rect.h);
         let back = folder_outline(

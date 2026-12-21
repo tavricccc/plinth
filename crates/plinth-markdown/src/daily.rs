@@ -309,7 +309,10 @@ impl Thought {
             if body.is_empty() {
                 return;
             }
-            let count = *seen.entry(source.to_owned()).and_modify(|c| *c += 1).or_insert(0);
+            let count = *seen
+                .entry(source.to_owned())
+                .and_modify(|c| *c += 1)
+                .or_insert(0);
             thoughts.push(Self {
                 id: format!("{note}#{source}#{count}"),
                 note: note.to_owned(),
@@ -375,7 +378,12 @@ pub fn leading_time(line: &str) -> Option<(&str, usize)> {
 /// Replace the thought identified by `thought_id` with `new_body` (preserving its `HH:MM` prefix).
 ///
 /// Returns `None` if the thought no longer matches (e.g. modified concurrently by sync).
-pub fn replace_thought(content: &str, note: &str, thought_id: &str, new_body: &str) -> Option<String> {
+pub fn replace_thought(
+    content: &str,
+    note: &str,
+    thought_id: &str,
+    new_body: &str,
+) -> Option<String> {
     let found = Thought::parse_all(content, note)
         .into_iter()
         .find(|t| t.id == thought_id)?;
@@ -485,7 +493,10 @@ mod tests {
             .into_iter()
             .map(|d| monday.add_days(d).label_zh_tw(monday))
             .collect();
-        assert_eq!(labels, ["12月19日", "昨天", "今天", "明天", "星期四", "12月28日"]);
+        assert_eq!(
+            labels,
+            ["12月19日", "昨天", "今天", "明天", "星期四", "12月28日"]
+        );
 
         for (offset, next) in [(-1, 0), (0, 7), (1, 7), (5, 7)] {
             assert_eq!(monday.add_days(offset).next_monday(), monday.add_days(next));
@@ -524,7 +535,10 @@ mod tests {
         let text = "沒有時間的\n\n09:05 第一則\n10:00 還是第一則\n\n第二段\n\n14:20 https://example.com/a\n";
         let thoughts = Thought::parse_all(text, "a.md");
         assert_eq!(
-            thoughts.iter().map(|t| t.time.as_deref()).collect::<Vec<_>>(),
+            thoughts
+                .iter()
+                .map(|t| t.time.as_deref())
+                .collect::<Vec<_>>(),
             [None, Some("09:05"), Some("14:20")]
         );
         assert_eq!(
@@ -535,7 +549,10 @@ mod tests {
                 "https://example.com/a"
             ]
         );
-        assert_eq!(&text[thoughts[2].range.clone()], "14:20 https://example.com/a");
+        assert_eq!(
+            &text[thoughts[2].range.clone()],
+            "14:20 https://example.com/a"
+        );
         assert!(Thought::parse_all("\n09:05 \n", "a.md").is_empty());
 
         let edited = replace_thought(text, "a.md", &thoughts[2].id, "腳步聲").unwrap();
@@ -551,6 +568,9 @@ mod tests {
         let (fmt, lf) = TextFormat::decode(raw);
         assert!(fmt.bom);
         assert!(fmt.crlf);
-        assert_eq!(fmt.encode(&lf.replace("[ ]", "[x]")), "\u{FEFF}# 題🐈\r\n\r\n- [x] 買貓砂\r\n");
+        assert_eq!(
+            fmt.encode(&lf.replace("[ ]", "[x]")),
+            "\u{FEFF}# 題🐈\r\n\r\n- [x] 買貓砂\r\n"
+        );
     }
 }

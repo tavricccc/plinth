@@ -47,7 +47,13 @@ pub(super) fn draw_block_bar(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
     let has_workspace = app.library_root().is_some();
 
     let actions = [
-        (BlockBarAction::Style, UiIcon::Highlighter, "樣式", false, false),
+        (
+            BlockBarAction::Style,
+            UiIcon::Highlighter,
+            "樣式",
+            false,
+            false,
+        ),
         (
             BlockBarAction::TurnIntoNote,
             UiIcon::FileText,
@@ -164,7 +170,9 @@ pub(super) fn draw_block_bar(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
                 let pop_w = 188.0;
                 let pop_h = items.len() as f32 * row_h + 12.0;
                 popover_rect = Rect::new(
-                    bar_rect.x.clamp(area.x + 8.0, (area.right() - pop_w - 8.0).max(area.x + 8.0)),
+                    bar_rect
+                        .x
+                        .clamp(area.x + 8.0, (area.right() - pop_w - 8.0).max(area.x + 8.0)),
                     (bar_rect.y - pop_h - 8.0).max(area.y + 8.0),
                     pop_w,
                     pop_h,

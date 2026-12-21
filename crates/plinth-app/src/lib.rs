@@ -249,6 +249,9 @@ pub fn run() {
         // 从命令行打开的目录同样记入「最近打开」。
         app.remember_workspace();
         app.ensure_default_home_tab();
+        if let Some(quick) = args.quick {
+            app.handle_quick_launch(quick);
+        }
     }
     let standalone_cold_launch = !args.one_off()
         && args.targets.len() == 1
@@ -404,7 +407,7 @@ pub(crate) fn open_targets(editor: &mut Editor, args: &cli::Args) -> Vec<String>
 /// 是否已将要打开的目录和文件交给正在运行的 plinth，由该进程切到打开该目录的窗口、新建窗口或
 /// 切到前台。
 fn hand_over(args: &cli::Args) -> bool {
-    let targets: Vec<cli::Target> = args
+    let mut targets: Vec<cli::Target> = args
         .targets
         .iter()
         .map(|t| cli::Target {
@@ -412,6 +415,13 @@ fn hand_over(args: &cli::Args) -> bool {
             ..t.clone()
         })
         .collect();
+    if let Some(quick) = args.quick {
+        targets.push(cli::Target {
+            path: quick.sentinel_path(),
+            line: None,
+            col: None,
+        });
+    }
     instance::forward_to_app(&targets, instance::launch_token().as_deref())
 }
 

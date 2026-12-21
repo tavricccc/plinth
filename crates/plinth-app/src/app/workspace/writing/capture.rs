@@ -131,7 +131,8 @@ impl App {
     pub(crate) fn open_capture(&mut self, mode: Option<CaptureMode>) {
         if !self.writing.capture.open {
             self.writing.capture.prev_focus = Some(self.focus);
-            if !self.writing.capture.is_changing() && self.writing.capture.input.text().is_empty()
+            if !self.writing.capture.is_changing()
+                && self.writing.capture.input.text().is_empty()
                 && !self.state.capture_draft.is_empty()
             {
                 self.writing.capture.input = TextField::with_text(&self.state.capture_draft, true);
@@ -206,7 +207,12 @@ impl App {
             self.writing.capture.tags.clear();
             self.writing.capture.input = TextField::with_text(&self.state.capture_draft, true);
         }
-        self.focus = self.writing.capture.prev_focus.take().unwrap_or(Focus::Editor);
+        self.focus = self
+            .writing
+            .capture
+            .prev_focus
+            .take()
+            .unwrap_or(Focus::Editor);
         self.request_redraw();
     }
 
@@ -269,7 +275,8 @@ impl App {
             CaptureMode::Task => self.tasks_shown(),
             CaptureMode::Thoughts => {
                 self.writing.day.part == super::DayPartState::Thoughts
-                    && super::active_diary_day(self) == Some(thought_day.unwrap_or_else(local_today))
+                    && super::active_diary_day(self)
+                        == Some(thought_day.unwrap_or_else(local_today))
             }
             CaptureMode::Note => in_diary && super::active_diary_day(self) == Some(local_today()),
         };

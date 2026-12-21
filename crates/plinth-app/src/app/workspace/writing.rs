@@ -376,7 +376,13 @@ pub(crate) fn from_simple_date(d: SimpleDate) -> Option<DateKey> {
 
 fn local_ymd_hm() -> (i32, u32, u32, u32, u32) {
     let (y, m, d, h, min, _) = crate::system::local_time();
-    (y, m.max(1) as u32, d.max(1) as u32, h.max(0) as u32, min.max(0) as u32)
+    (
+        y,
+        m.max(1) as u32,
+        d.max(1) as u32,
+        h.max(0) as u32,
+        min.max(0) as u32,
+    )
 }
 
 /// Safely write UTF-8 text to `path`, creating parent folders and returning a snapshot for Undo.
@@ -634,8 +640,7 @@ impl App {
         let abs = root.join(&todo.note);
         let (fmt, existing) = read_formatted(&abs);
         let Some(next) = toggle_todo(&existing, todo) else {
-            self.writing
-                .show_notice("這個待辦剛剛改過了", None);
+            self.writing.show_notice("這個待辦剛剛改過了", None);
             self.refresh_writing_index();
             self.request_redraw();
             return false;
@@ -664,8 +669,7 @@ impl App {
         let abs = root.join(&todo.note);
         let (fmt, existing) = read_formatted(&abs);
         let Some(next) = update_todo(&existing, todo, new_body, new_tags, new_day) else {
-            self.writing
-                .show_notice("這個待辦剛剛改過了", None);
+            self.writing.show_notice("這個待辦剛剛改過了", None);
             self.refresh_writing_index();
             self.request_redraw();
             return false;
@@ -690,8 +694,7 @@ impl App {
         let abs = root.join(&todo.note);
         let (fmt, existing) = read_formatted(&abs);
         let Some(next) = delete_todo(&existing, todo) else {
-            self.writing
-                .show_notice("這個待辦剛剛改過了", None);
+            self.writing.show_notice("這個待辦剛剛改過了", None);
             self.refresh_writing_index();
             self.request_redraw();
             return false;
@@ -848,6 +851,18 @@ impl App {
         true
     }
 
+    /// Execute a CLI or Windows Jump List quick-launch action (`--capture ...`, `--diary`).
+    pub(crate) fn handle_quick_launch(&mut self, quick: crate::cli::QuickLaunch) {
+        use crate::app::workspace::writing::capture::CaptureMode;
+        use crate::cli::QuickLaunch;
+        match quick {
+            QuickLaunch::CaptureThought => self.open_capture(Some(CaptureMode::Thoughts)),
+            QuickLaunch::CaptureTask => self.open_capture(Some(CaptureMode::Task)),
+            QuickLaunch::CaptureNote => self.open_capture(Some(CaptureMode::Note)),
+            QuickLaunch::TodayDiary => self.open_day(local_today(), DayPart::Diary, true),
+        }
+    }
+
     /// Execute the active notice's Undo snapshot if present.
     pub(crate) fn undo_writing_notice(&mut self) {
         let Some(undo) = self.writing.notice_undo.take() else {
@@ -937,7 +952,10 @@ mod tests {
         let thought = app.writing.index.thoughts_on(today)[0].clone();
         assert!(app.move_thought_to_diary(&thought, today));
         let diary_path = dir.join(day_path(today, DayPart::Diary));
-        assert_eq!(std::fs::read_to_string(&diary_path).unwrap(), "窗外下雨了\n");
+        assert_eq!(
+            std::fs::read_to_string(&diary_path).unwrap(),
+            "窗外下雨了\n"
+        );
         assert!(!thought_path.exists());
         app.undo_writing_notice();
         assert!(!diary_path.exists());

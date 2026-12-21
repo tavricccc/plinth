@@ -321,7 +321,12 @@ pub fn plan_replace_units(
         .lines()
         .next()
         .unwrap_or_default();
-    let body = first.start + if in_list { list_item_prefix_len(line) } else { 0 };
+    let body = first.start
+        + if in_list {
+            list_item_prefix_len(line)
+        } else {
+            0
+        };
 
     let mut next = source.to_owned();
     if !rest.is_empty() {

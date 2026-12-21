@@ -46,7 +46,11 @@ pub(crate) fn draw_capture_overlay(app: &mut App, frame: &mut Frame<'_>) {
             || !app.writing.capture.tags.is_empty()
             || app.writing.capture.new_tag_input.is_some());
 
-    let field_h = if mode == CaptureMode::Task { 42.0 } else { 84.0 };
+    let field_h = if mode == CaptureMode::Task {
+        42.0
+    } else {
+        84.0
+    };
     let options_h = if has_options { 36.0 } else { 0.0 };
     let options_gap = if has_options { 10.0 } else { 0.0 };
     let bottom_h = 38.0;
@@ -419,7 +423,15 @@ fn draw_capture_field(
     for raw_line in text.split('\n') {
         let baseline = y + 16.0;
         if y + line_h >= rect.y && y <= rect.bottom() {
-            frame.text(FontKind::Body, size, rect.x, baseline, raw_line, p.text, rect);
+            frame.text(
+                FontKind::Body,
+                size,
+                rect.x,
+                baseline,
+                raw_line,
+                p.text,
+                rect,
+            );
         }
         let line_end = offset + raw_line.len();
         if focused && caret_byte >= offset && caret_byte <= line_end {

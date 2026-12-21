@@ -192,15 +192,6 @@ impl App {
                     tooltip: None,
                 }
             }
-            MenuCommand::AccentColorPreset(i) => {
-                match crate::app::settings::themes::ACCENT_PRESETS.get(i) {
-                    Some(&(id, hex)) => MenuLabel::with_detail(
-                        crate::app::settings::themes::accent_preset_label(id),
-                        hex.to_owned(),
-                    ),
-                    None => MenuLabel::plain(""),
-                }
-            }
             MenuCommand::AccentHue(id) => match plinth_theme::Hue::from_id(id) {
                 Some(hue) => MenuLabel::with_detail(
                     hue.name_zh_tw(),

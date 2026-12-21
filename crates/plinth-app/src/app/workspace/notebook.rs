@@ -200,13 +200,9 @@ impl App {
                 nav.footer = footer;
                 let capture_w = (footer.w - 24.0).max(0.0);
                 let capture_h = 36.0_f32.min(footer.h);
-                nav.quick_capture = Rect::new(
-                    footer.x + 12.0,
-                    footer.y + 6.0,
-                    capture_w,
-                    capture_h,
-                )
-                .intersect(side);
+                nav.quick_capture =
+                    Rect::new(footer.x + 12.0, footer.y + 6.0, capture_w, capture_h)
+                        .intersect(side);
                 let settings_w = (footer.w - 12.0).max(0.0);
                 let settings_h = 28.0_f32.min(footer.h);
                 nav.settings = Rect::new(
@@ -224,7 +220,8 @@ impl App {
                     let row_w = (side.w - 16.0).max(0.0);
                     let mut y = nav.search.bottom() + 8.0;
                     for (i, area) in super::writing::WritingArea::ALL.iter().copied().enumerate() {
-                        nav.areas[i] = (Rect::new(row_x, y, row_w, AREA_ROW_H).intersect(side), area);
+                        nav.areas[i] =
+                            (Rect::new(row_x, y, row_w, AREA_ROW_H).intersect(side), area);
                         y += AREA_ROW_H + 2.0;
                     }
                     y += 12.0;

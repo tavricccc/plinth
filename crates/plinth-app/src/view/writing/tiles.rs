@@ -253,31 +253,6 @@ pub(crate) fn draw_done_button(
     draw_checkmark(frame, center, 11.0, 1.8, p.on_ink(), clip);
 }
 
-/// Draw the two-line `CardLabel` placed beneath a NoteCard, FolderCard, or TodayCard.
-pub(crate) fn draw_card_label(
-    frame: &mut Frame<'_>,
-    p: &Palette,
-    rect: Rect,
-    name: &str,
-    detail: &str,
-    clip: Rect,
-) {
-    let x = rect.x + 4.0;
-    let max_w = (rect.w - 8.0).max(20.0);
-    let name_fit = truncate_to_width(frame, FontKind::Ui, 13.0, name, max_w);
-    let detail_fit = truncate_to_width(frame, FontKind::Ui, 12.0, detail, max_w);
-    frame.text(FontKind::Body, 13.0, x, rect.y + 15.0, &name_fit, p.text, clip);
-    frame.text(
-        FontKind::Ui,
-        12.0,
-        x,
-        rect.y + 33.0,
-        &detail_fit,
-        p.text_muted,
-        clip,
-    );
-}
-
 /// Draw a centered empty-state message with a subtle icon and 14px muted label.
 pub(crate) fn draw_empty_message(
     frame: &mut Frame<'_>,
@@ -330,8 +305,18 @@ pub(crate) fn draw_checkmark(
 ) {
     let half = size * 0.5;
     let lines = [
-        Stroke::Line(cx - half * 0.85, cy + half * 0.05, cx - half * 0.15, cy + half * 0.7),
-        Stroke::Line(cx - half * 0.15, cy + half * 0.7, cx + half * 0.9, cy - half * 0.65),
+        Stroke::Line(
+            cx - half * 0.85,
+            cy + half * 0.05,
+            cx - half * 0.15,
+            cy + half * 0.7,
+        ),
+        Stroke::Line(
+            cx - half * 0.15,
+            cy + half * 0.7,
+            cx + half * 0.9,
+            cy - half * 0.65,
+        ),
     ];
     frame.stroke(&lines, width, color, clip);
 }

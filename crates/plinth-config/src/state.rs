@@ -878,12 +878,7 @@ impl State {
     }
 
     /// Set or clear (`None`) the stored icon id for `rel_folder` inside `workspace_root`.
-    pub fn set_folder_icon(
-        &mut self,
-        workspace_root: &Path,
-        rel_folder: &str,
-        icon: Option<&str>,
-    ) {
+    pub fn set_folder_icon(&mut self, workspace_root: &Path, rel_folder: &str, icon: Option<&str>) {
         let key = workspace_root.to_string_lossy().into_owned();
         if let Some(id) = icon.filter(|s| !s.is_empty()) {
             self.folder_icons

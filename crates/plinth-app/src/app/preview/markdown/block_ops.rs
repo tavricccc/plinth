@@ -1294,9 +1294,7 @@ impl App {
             today,
             plinth_markdown::daily::DayPart::Diary,
         ));
-        if active_path != Some(diary_path.as_path())
-            && !out.iter().any(|(_, p)| p == &diary_path)
-        {
+        if active_path != Some(diary_path.as_path()) && !out.iter().any(|(_, p)| p == &diary_path) {
             out.insert(0, ("今天的日記".to_owned(), diary_path));
         }
         out.truncate(12);
@@ -1423,7 +1421,9 @@ fn pick_extracted_note_stem(dir: &Path, extracted: &str) -> String {
         .trim();
     let clean: String = stripped
         .chars()
-        .filter(|&c| !matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') && !c.is_control())
+        .filter(|&c| {
+            !matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') && !c.is_control()
+        })
         .take(28)
         .collect::<String>()
         .trim()
@@ -1458,7 +1458,9 @@ fn strip_block_prefix(line: &str) -> &str {
     {
         return s[hashes..].trim_start();
     }
-    for prefix in ["- [ ] ", "- [x] ", "- [X] ", "* [ ] ", "* [x] ", "* [X] ", "- ", "* ", "+ "] {
+    for prefix in [
+        "- [ ] ", "- [x] ", "- [X] ", "* [ ] ", "* [x] ", "* [X] ", "- ", "* ", "+ ",
+    ] {
         if let Some(rest) = s.strip_prefix(prefix) {
             return rest;
         }
@@ -1487,10 +1489,16 @@ fn transform_block_chunk(
     }
     let inner = if chunk.trim_start().starts_with("```") {
         let mut lines: Vec<&str> = chunk.lines().collect();
-        if lines.first().is_some_and(|l| l.trim_start().starts_with("```")) {
+        if lines
+            .first()
+            .is_some_and(|l| l.trim_start().starts_with("```"))
+        {
             lines.remove(0);
         }
-        if lines.last().is_some_and(|l| l.trim_start().starts_with("```")) {
+        if lines
+            .last()
+            .is_some_and(|l| l.trim_start().starts_with("```"))
+        {
             lines.pop();
         }
         lines.join(eol)
@@ -1647,10 +1655,7 @@ mod stage9_tests {
         let source = doc.text().rope().unwrap().to_string();
         let parsed = app.preview.markdown.session.parsed.as_ref().unwrap();
         let units = blocks::scan_units(&source, parsed);
-        let ranges: Vec<Range<usize>> = indices
-            .iter()
-            .map(|&i| units[i].range.clone())
-            .collect();
+        let ranges: Vec<Range<usize>> = indices.iter().map(|&i| units[i].range.clone()).collect();
         app.preview.markdown.blocks.selection = Some(BlockSelection {
             doc: doc.id,
             revision: doc.revision,
@@ -1683,13 +1688,27 @@ mod stage9_tests {
         // 1. Duplicate first block.
         select_units(&mut app, &[0]);
         assert!(app.duplicate_block_selection());
-        let text = app.editor.active().unwrap().text().rope().unwrap().to_string();
+        let text = app
+            .editor
+            .active()
+            .unwrap()
+            .text()
+            .rope()
+            .unwrap()
+            .to_string();
         assert!(text.starts_with("Intro paragraph\r\n\r\nIntro paragraph\r\n"));
 
         // 2. Apply Heading 2 style to the duplicated second block.
         select_units(&mut app, &[1]);
         assert!(app.apply_block_style(BlockStyleKind::Heading2));
-        let text = app.editor.active().unwrap().text().rope().unwrap().to_string();
+        let text = app
+            .editor
+            .active()
+            .unwrap()
+            .text()
+            .rope()
+            .unwrap()
+            .to_string();
         assert!(text.contains("## Intro paragraph"));
 
         // 3. Turn "## Idea 💡" into its own note -> leaves [[Idea 💡]] link.
@@ -1698,7 +1717,14 @@ mod stage9_tests {
         assert!(created.exists());
         let created_text = std::fs::read_to_string(&created).unwrap();
         assert!(created_text.contains("## Idea 💡"));
-        let source_text = app.editor.active().unwrap().text().rope().unwrap().to_string();
+        let source_text = app
+            .editor
+            .active()
+            .unwrap()
+            .text()
+            .rope()
+            .unwrap()
+            .to_string();
         assert!(source_text.contains("[[Idea 💡]]"), "{source_text}");
 
         // 4. Move the nested list item to Target.md.

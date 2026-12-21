@@ -883,6 +883,18 @@ impl Plinth {
             let _ = answer.send(false);
             return;
         }
+        // Handle Windows Jump List / CLI quick-capture or today-diary launch in the active window.
+        if launch.targets.len() == 1
+            && let Some(quick) =
+                crate::cli::QuickLaunch::from_sentinel_path(&launch.targets[0].path)
+        {
+            if let Some(app) = self.active_key().and_then(|key| self.by_key(key)) {
+                app.set_activation(launch.token);
+                app.raise();
+                app.handle_quick_launch(quick);
+            }
+            return;
+        }
         // 不带目标再次启动：macOS 上切到当前窗口，与点击程序坞图标相同；其他系统上新建窗口。
         if launch.targets.is_empty() && !cfg!(target_os = "macos") {
             self.new_window(event_loop, None, launch.token, true);

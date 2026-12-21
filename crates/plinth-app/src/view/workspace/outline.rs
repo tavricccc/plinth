@@ -864,14 +864,24 @@ fn draw_backlinks_footer_strip(
     };
     let p = &app.palette;
     let strip_h = 32.0;
-    let strip = Rect::new(list.x + 8.0, list.bottom() - strip_h - 4.0, (list.w - 16.0).max(0.0), strip_h);
+    let strip = Rect::new(
+        list.x + 8.0,
+        list.bottom() - strip_h - 4.0,
+        (list.w - 16.0).max(0.0),
+        strip_h,
+    );
     let visible = strip.intersect(clip);
     if visible.w <= 0.0 || visible.h <= 0.0 {
         return;
     }
     let accent = app.active_accent();
     let hovered = app.shell_hovered(strip, clip);
-    frame.rect_clipped(strip, if hovered { accent.soft } else { p.ink_wash() }, crate::theme::R_CHIP, visible);
+    frame.rect_clipped(
+        strip,
+        if hovered { accent.soft } else { p.ink_wash() },
+        crate::theme::R_CHIP,
+        visible,
+    );
     let text = format!("連到這裡的筆記 ({count})");
     let size = app.fonts.ui_small;
     label(

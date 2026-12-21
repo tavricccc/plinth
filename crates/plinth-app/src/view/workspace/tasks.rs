@@ -34,7 +34,15 @@ pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
 
     // Header (height 56): "待辦" title + Search + optional "打開待辦筆記" button.
     let header_h = 56.0;
-    frame.text(FontKind::Body, 20.0, inner_x, area.y + 34.0, "待辦", p.text, area);
+    frame.text(
+        FontKind::Body,
+        20.0,
+        inner_x,
+        area.y + 34.0,
+        "待辦",
+        p.text,
+        area,
+    );
     let mut rx = inner_x + inner_w - 28.0;
     if app.writing.index.has_inbox {
         let more_btn = Rect::new(rx, area.y + 14.0, 28.0, 28.0);
@@ -141,7 +149,12 @@ pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
 
     let scroll = app.writing.tasks.scroll.max(0.0);
     let mut row_y = list_area.y - scroll;
-    let editing_id = app.writing.tasks.editing.as_ref().map(|(t, _)| t.id.clone());
+    let editing_id = app
+        .writing
+        .tasks
+        .editing
+        .as_ref()
+        .map(|(t, _)| t.id.clone());
 
     let mut total_h = 0.0;
     frame.within(list_area, |frame| {

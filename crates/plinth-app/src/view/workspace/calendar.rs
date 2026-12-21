@@ -37,10 +37,7 @@ pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
     let header = Rect::new(area.x, area.y, area.w, header_h);
     let search_btn = Rect::new(header.right() - 24.0 - 28.0, header.y + 10.0, 28.0, 28.0);
     let picker_btn = Rect::new(search_btn.x - 6.0 - 28.0, header.y + 10.0, 28.0, 28.0);
-    for (btn, icon) in [
-        (picker_btn, UiIcon::Calendar),
-        (search_btn, UiIcon::Search),
-    ] {
+    for (btn, icon) in [(picker_btn, UiIcon::Calendar), (search_btn, UiIcon::Search)] {
         if btn.contains(mouse.0, mouse.1) {
             frame.rect_clipped(btn, p.ink_wash(), 8.0, header);
         }
@@ -56,7 +53,12 @@ pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
     hits.day_picker_btn = picker_btn;
     hits.search_btn = search_btn;
 
-    let body = Rect::new(area.x, area.y + header_h, area.w, (area.h - header_h).max(0.0));
+    let body = Rect::new(
+        area.x,
+        area.y + header_h,
+        area.w,
+        (area.h - header_h).max(0.0),
+    );
     let col_w = PAPER_MAX_WIDTH.min((body.w - 32.0).max(280.0));
     let col_x = body.x + (body.w - col_w) * 0.5;
     let margin = 22.0;
@@ -69,7 +71,10 @@ pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
     let mut this_month_past: Vec<DateKey> = Vec::new();
     for &day in &app.writing.index.written_days {
         if day < month_start {
-            prev_months.entry(day.start_of_month()).or_default().push(day);
+            prev_months
+                .entry(day.start_of_month())
+                .or_default()
+                .push(day);
         } else if day < today {
             this_month_past.push(day);
         }
@@ -84,10 +89,7 @@ pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
         .filter(|t| !t.done)
         .filter_map(|t| t.day)
         .max();
-    let upcoming_count: i64 = max_due
-        .map(|d| today.days_until(d))
-        .unwrap_or(0)
-        .max(365);
+    let upcoming_count: i64 = max_due.map(|d| today.days_until(d)).unwrap_or(0).max(365);
 
     // Pre-compute layout height of past sections so we can anchor `scroll` at Today on first open.
     let grid_x = col_x + 14.0;
@@ -288,7 +290,8 @@ pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
                 for (i, thought) in shown.iter().enumerate() {
                     let ty = t_card.y + 44.0 + i as f32 * 38.0;
                     let first = thought.text.lines().next().unwrap_or_default();
-                    let fit = truncate_to_width(frame, FontKind::Body, 14.0, first, t_card.w - 32.0);
+                    let fit =
+                        truncate_to_width(frame, FontKind::Body, 14.0, first, t_card.w - 32.0);
                     frame.text(
                         FontKind::Body,
                         14.0,
@@ -313,7 +316,16 @@ pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
             let row = Rect::new(inner_x, y, inner_w, row_h);
             if row.bottom() >= body.y && row.y <= body.bottom() {
                 draw_compact_todo_row(
-                    frame, &p, accent, row, todo, Some(today), today, mouse, body, &mut hits.todo_boxes,
+                    frame,
+                    &p,
+                    accent,
+                    row,
+                    todo,
+                    Some(today),
+                    today,
+                    mouse,
+                    body,
+                    &mut hits.todo_boxes,
                     &mut hits.todo_rows,
                 );
             }
@@ -405,7 +417,8 @@ pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
             }
         }
 
-        let total_content = (upcoming_start_y - (body.y - scroll)) + upcoming_count as f32 * stride + 60.0;
+        let total_content =
+            (upcoming_start_y - (body.y - scroll)) + upcoming_count as f32 * stride + 60.0;
         app.writing.calendar.max_scroll = (total_content - body.h).max(0.0);
     });
 
@@ -444,7 +457,15 @@ fn draw_past_group(
     hits: &mut CalendarHits,
 ) {
     let p = &app.palette;
-    frame.text(FontKind::Ui, 14.0, inner_x, top_y + 18.0, title, p.text, clip);
+    frame.text(
+        FontKind::Ui,
+        14.0,
+        inner_x,
+        top_y + 18.0,
+        title,
+        p.text,
+        clip,
+    );
     draw_divider(frame, p, inner_x, top_y + 28.0, inner_w, clip);
 
     let grid_y = top_y + 42.0;
@@ -584,7 +605,15 @@ pub(crate) fn draw_compact_todo_row(
         } else {
             p.text_muted
         };
-        frame.text(FontKind::Ui, 12.0, text_x, rect.y + 39.0, &label, d_color, clip);
+        frame.text(
+            FontKind::Ui,
+            12.0,
+            text_x,
+            rect.y + 39.0,
+            &label,
+            d_color,
+            clip,
+        );
     }
 
     let body_rect = Rect::new(text_x, rect.y, (rect.right() - text_x).max(0.0), rect.h);

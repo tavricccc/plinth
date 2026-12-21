@@ -453,11 +453,6 @@ impl App {
                         self.set_accent_hue(hue);
                     }
                 }
-                MenuCommand::AccentColorPreset(i) => {
-                    if let Some(&(_, hex)) = crate::app::settings::themes::ACCENT_PRESETS.get(i) {
-                        self.set_accent_color(Some(hex.to_owned()));
-                    }
-                }
                 MenuCommand::AccentColorCustom => {
                     self.settings_start_editing(Setting::AccentColor);
                 }
