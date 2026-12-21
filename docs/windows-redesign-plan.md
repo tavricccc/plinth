@@ -1,6 +1,23 @@
 # Windows 桌面版改造計畫
 
-> 狀態：計畫，還沒有改任何桌面程式。
+> 狀態：已分段實作。下方保留初版設計與待辦事項，已調整的互動以本節為準。
+
+## 手機與桌面互動對照
+
+| 場景 | iPhone | Windows 寬視窗 |
+| --- | --- | --- |
+| 導覽 | 底部浮動分頁，進入筆記時收起 | 左側固定主頁、日曆和待辦，右側保留分頁與文件 |
+| 首頁沒有筆記 | 新增筆記、未連線時的伺服器入口、底部快速記錄 | 中央只留「新增筆記」。左下角集中放雲端、本機資料夾、設定 |
+| 快速記錄 | 右下角加號開啟底部面板 | 右下角加號開啟靠上方的輸入面板。編輯筆記時收起加號，仍可用 `Ctrl+Shift+Space` |
+| 進入筆記 | 從來源卡片縮放進入 | 內容區用 235 毫秒淡入並向上展開。側欄和分頁固定，資料夾沿用原有縮放 |
+| 待辦 | 點文字開啟編輯面板，長按顯示選單 | 點文字直接編輯，按 Enter 儲存或 Esc 取消 |
+| 檔案操作 | 滑動、長按、多選 | 檔案樹、右鍵選單、拖放。額外的本機資料夾和雲端筆記分開 |
+| 提示區塊 | 標題和左側色條 | 用圖示、標題與淡色底區分類型，左側線條留給一般引用 |
+
+窄視窗保留底部導覽。桌面「設定」中的動畫開關可關閉頁面和快速記錄的進場效果。
+
+## 初版設計紀錄
+
 > 日期：2026-12-21。範圍只有 Windows；共用程式會一起變的地方都標出來了。
 > 對齊基準：iOS 做到 `3b0f3553`（上一版草案對齊的是 `7da57093`）。
 
@@ -239,7 +256,7 @@ iOS 26 用 Liquid Glass，較舊的 iOS 用 `regularMaterial`。桌面**不做�
 | 標題上方間距 | `round(size × 0.6)`；在文件第一行時為 0 |
 | 基線 | `行高 / 2 + 字級 × 0.36`（用字級算，不用字體的 ascent，中英文才會同高） |
 | 清單 | 記號欄寬 26、巢狀每層多 9；引用線區寬 16 |
-| 卡片列（筆記連結、網頁連結） | 列高 `round(size × 3.1)`，上下各 4；文字縮排 筆記卡 46、網頁卡 58；右側留 36；網頁卡標題字級 `size × 0.94` 粗體，有標題時上移 `round(size × 0.62)`，下方畫網域，字級 `size × 0.78`、`text_muted` |
+| 卡片列（筆記連結、網頁連結） | 桌面列高 `max(48, round(size × 3.5))`，上下各 4。兩種連結的標題靠齊，筆記用強調色圖示，網頁顯示網域與外部連結符號。 |
 | 待辦內的 `#標籤` 與 `@日期` | 未完成的待辦裡，這兩種字變 `text_muted` |
 
 桌面現在的預覽標題比例比這大很多。這次只在「Plinth 紙」主題下改，舊主題維持原樣（`theme_studio.rs` 已經有 `HeadingsWeight` 這類設定，比例放同一處）。
@@ -302,7 +319,7 @@ iOS 26 用 Liquid Glass，較舊的 iOS 用 `regularMaterial`。桌面**不做�
 │ 資料夾樹     │     │                                          │     │
 │              │     │                                          │     │
 │              │     │                                          │     │
-│ [ + 記一下 ] │     │          （浮動操作列）                  │     │
+│ 雲端  📁  ⚙  │     │          （浮動操作列）                  │     │
 └──────────────┴─────┴──────────────────────────────────────────┴─────┘
 ```
 
@@ -315,8 +332,8 @@ iOS 26 用 Liquid Glass，較舊的 iOS 用 `regularMaterial`。桌面**不做�
 | --- | --- |
 | 三個區域入口 | 每列高 32，左右各留 8，圓角 `RADIUS_ROW` 6。圖示 16（主頁 `house`、日曆 `calendar`、待辦 `check-square`），圖示與字距 10，字 13。目前所在：底 `accent.soft`、字與圖示 `accent.text`、字變粗、圖示換實心版（日曆沒有實心版）。滑過：底 `ink_wash`。待辦右側顯示**今天和過期、還沒做完**的數量（`text_muted`，等寬數字；0 不顯示）。 |
 | 分隔 | 上下各 8，1 像素 `border` |
-| 資料夾樹 | 現有的樹（`view/workspace/sidebar/tree.rs`），行高 `TREE_ROW` 24。資料夾圖示換成使用者選的圖示與顏色（灰色時 `text_muted`）。`日記` 預設 `book.closed`、`日記/隨手記` 預設 `scribble`。`待辦.md` 不出現在樹裡（它有自己的頁）。 |
-| 底部 `+` | 固定在側欄最下方，離底 12、左右 12。高 36、圓角 18 的墨色膠囊：底 `text`、圖示和字 `on_text`，「＋ 記一下」，右邊淡淡的 `Ctrl+Shift+Space`（`on_text` 60%）。按下開快速記錄。 |
+| 資料夾樹 | 現有的樹（`view/workspace/sidebar/tree.rs`），預設行高 34，精簡模式 26。資料夾圖示換成使用者選的圖示與顏色（灰色時 `text_muted`）。`日記` 預設 `book.closed`、`日記/隨手記` 預設 `scribble`。`待辦.md` 不出現在樹裡（它有自己的頁）。 |
+| 快速記錄 | 主頁有內容時、日曆與待辦頁右下角顯示 48 像素圓形加號，距右邊與底部各 24。 |
 
 選中標記在三列之間移動時用 `glide` 滑過去，不是瞬間換位。
 
@@ -427,7 +444,7 @@ iOS 26 用 Liquid Glass，較舊的 iOS 用 `regularMaterial`。桌面**不做�
 - 內容區底部浮出操作列（最寬 480，離底 16，浮動表面，`r_floating`，內距 8，格距 8）：**移到、釘選、刪除**。每格高 52、`r_tile` 10、底 `ink_tile`；圖示 18 在上、字 11 在下。刪除是紅字。沒選任何東西時整條 35% 透明度、不能按。釘選在只選了資料夾時停用。
 - Esc 或「完成」結束。
 
-**空狀態**：「還沒有筆記」+ 寫字圖示，下面一顆墨色膠囊「新增筆記」（高 40、左右 20）。沒設定同步時多一個文字按鈕「連接同步伺服器」。
+**空狀態**：「還沒有筆記」+ 寫字圖示，下面一顆墨色膠囊「新增筆記」（高 40、左右 20）。伺服器與本機資料夾入口留在側欄。
 
 #### 4.4.2 日曆
 
@@ -552,7 +569,7 @@ iOS 26 用 Liquid Glass，較舊的 iOS 用 `regularMaterial`。桌面**不做�
 
 | 項目 | 規格 |
 | --- | --- |
-| 打開 | `Ctrl+Shift+Space`、側欄底部的「記一下」、窄視窗的 `+`、日曆與每日頁的 `+` 小圓鈕（直接進待辦模式、帶好日期）、工作列跳轉清單、命令列 `plinth --capture thought｜task｜note` |
+| 打開 | `Ctrl+Shift+Space`、右下角的 `+`、日曆與每日頁的 `+` 小圓鈕（直接進待辦模式、帶好日期）、工作列跳轉清單、命令列 `plinth --capture thought｜task｜note` |
 | 預設模式 | 在待辦頁打開 → 待辦；其他地方 → 隨手記 |
 | 位置與大小 | 內容區**底部置中**，離底 24；寬 560（內容區比 560 + 48 窄時，左右各留 12）。後面蓋一層 `scrim`，點遮罩關閉。 |
 | 外觀 | 浮動表面、`r_floating` 20（iOS 28）、內距 12，上方多 6 |
@@ -763,7 +780,7 @@ iOS 26 用 Liquid Glass，較舊的 iOS 用 `regularMaterial`。桌面**不做�
 | 細邊、陰影、浮動表面 | `crates/plinth-app/src/view/primitives.rs` |
 | 共用元件 | 新增 `crates/plinth-app/src/view/writing/`：`paper.rs`、`tiles.rs`（ActionTile、SegmentButton、Chip）、`todo_row.rs`、`notice.rs`、`day_picker.rs` |
 | 選單、補完清單的外觀 | `view/popup_menu.rs`、`view/suggest.rs`、`view/controls.rs` |
-| 側欄三個入口與「記一下」 | `view/workspace/notebook.rs`、`view/workspace/sidebar/`、`app/workspace/notebook.rs`；版面 `layout/workspace/sidebar.rs` |
+| 側欄三個入口與右下角快速記錄 | `view/workspace/notebook.rs`、`view/workspace/sidebar/`、`app/workspace/notebook.rs`；版面 `layout/workspace/sidebar.rs` |
 | 窄視窗區域列 | `view/workspace/` 新增 `area_bar.rs`；門檻沿用 `theme.rs` 的 `SIDEBAR_AUTO_HIDE_WIDTH` |
 | 快速記錄 | 狀態 `app/workspace/capture.rs`（新）；畫面 `view/overlays/capture.rs`（新）；版面 `layout/overlays.rs` |
 | 日記與隨手記規則 | `crates/plinth-markdown/src/daily.rs`（新） |
