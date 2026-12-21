@@ -206,6 +206,24 @@ impl App {
     pub(in crate::app) fn place_editor_parts(&mut self) {
         self.place_view_header();
         self.place_outline();
+        self.layout.day_header = Rect::default();
+        if !self.library_shown()
+            && !self.calendar_shown()
+            && !self.tasks_shown()
+            && crate::app::workspace::writing::active_diary_day(self).is_some()
+            && self.layout.editor.h > 176.0
+        {
+            let l = &mut self.layout;
+            let height = crate::app::workspace::writing::DAY_HEADER_H;
+            l.day_header = Rect::new(l.editor.x, l.editor.y, l.editor.w, height);
+            for rect in [&mut l.editor, &mut l.gutter, &mut l.text] {
+                rect.y += height;
+                rect.h = (rect.h - height).max(0.0);
+            }
+            if l.search.h > 0.0 {
+                l.search.y = l.editor.y + 8.0;
+            }
+        }
         self.place_preview_button();
         self.place_browser_button();
         self.place_split();

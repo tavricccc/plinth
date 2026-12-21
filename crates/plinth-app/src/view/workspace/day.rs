@@ -1,7 +1,7 @@
 //! Daily page chrome: floating `WeekStrip`, `DayHeader` (date + cross-note todos + Diary/Thoughts
 //! segmented switcher), and `ThoughtsView` card stream (`docs/windows-redesign-plan.md` §4.4.4).
 
-use plinth_markdown::daily::{DateKey, DayPart, day_path};
+use plinth_markdown::daily::{DayPart, day_path};
 use plinth_markdown::todos::due_on;
 use plinth_render::{FontKind, Frame, Rect};
 
@@ -14,16 +14,14 @@ use crate::theme::{PAPER_MAX_WIDTH, R_CHIP, R_SHEET};
 use crate::view::workspace::calendar::draw_compact_todo_row;
 use crate::view::writing::bold_text;
 use crate::view::writing::day_picker::draw_day_picker;
-use crate::view::writing::paper::draw_floating;
+use crate::view::writing::paper::draw_paper_with_blur;
 use crate::view::writing::tiles::{
     draw_add_task_button, draw_divider, draw_empty_message, draw_segment_button, draw_time_label,
     measure_segment_button, truncate_to_width,
 };
 
 /// Height of the floating `WeekStrip` above a daily page.
-pub(crate) const WEEK_STRIP_H: f32 = 56.0;
-/// Vertical gap between `WeekStrip` and the page beneath.
-pub(crate) const WEEK_STRIP_GAP: f32 = 6.0;
+const WEEK_STRIP_H: f32 = 64.0;
 
 /// Draw `WeekStrip` and (when in `Thoughts` part) the full `DayHeader` + `ThoughtsView` overlay
 /// for an open daily note (`日記/YYYY-MM-DD.md`).
@@ -38,7 +36,8 @@ pub(crate) fn draw_day_chrome(app: &mut App, frame: &mut Frame<'_>) {
         return;
     }
 
-    let area = app.layout.editor;
+    let body = app.layout.editor;
+    let area = app.layout.day_header;
     if area.w <= 0.0 || area.h <= 0.0 {
         return;
     }
@@ -47,40 +46,35 @@ pub(crate) fn draw_day_chrome(app: &mut App, frame: &mut Frame<'_>) {
     let mouse = app.mouse();
     let today = local_today();
 
-    let strip_w = PAPER_MAX_WIDTH.min((area.w - 32.0).max(280.0));
+    let strip_w = 740.0_f32.min((area.w - 24.0).max(0.0));
     let strip_x = area.x + (area.w - strip_w) * 0.5;
     let strip_rect = Rect::new(strip_x, area.y + 8.0, strip_w, WEEK_STRIP_H);
 
-    // When showing the Thoughts stream, paint the full backdrop before WeekStrip so the underlying
-    // diary editor never peeks through around the floating strip.
+    let sheet_mode = app.is_sheet_theme() && body.w >= crate::theme::PAPER_FULL_BLEED_WIDTH;
+    let background = if sheet_mode { p.frame_bg } else { p.editor_bg };
+    frame.rect(area, background);
     if app.writing.day.part == DayPartState::Thoughts {
-        if app.is_sheet_theme() && area.w >= crate::theme::PAPER_FULL_BLEED_WIDTH {
-            frame.rect(area, p.frame_bg);
-            let sheet_w = (PAPER_MAX_WIDTH + 64.0).min((area.w - 32.0).max(320.0));
-            let sheet_x = (area.x + (area.w - sheet_w) * 0.5).round();
-            let sheet_top = strip_rect.bottom() + WEEK_STRIP_GAP;
-            let sheet = Rect::new(sheet_x, sheet_top, sheet_w, area.h + R_SHEET + 24.0);
-            frame.within(area, |frame| {
-                crate::view::writing::paper::draw_paper(frame, &p, sheet, R_SHEET, p.editor_bg);
+        frame.rect(body, background);
+        if sheet_mode {
+            let w = (PAPER_MAX_WIDTH + 64.0).min(body.w - 32.0);
+            let sheet = Rect::new(
+                (body.x + (body.w - w) * 0.5).round(),
+                body.y,
+                w,
+                body.h + R_SHEET,
+            );
+            frame.within(body, |frame| {
+                crate::view::writing::paper::draw_paper(frame, &p, sheet, R_SHEET, p.editor_bg)
             });
-        } else {
-            frame.rect(area, p.editor_bg);
         }
     }
 
     let mut hits = DayViewHits::default();
 
     // 1. Floating WeekStrip (7 days starting Sunday + prev/next week + calendar picker).
-    draw_floating(frame, &p, strip_rect, R_SHEET);
-
-    let prev_btn = Rect::new(strip_rect.x + 8.0, strip_rect.y + 14.0, 28.0, 28.0);
-    let picker_btn = Rect::new(
-        strip_rect.right() - 8.0 - 28.0,
-        strip_rect.y + 14.0,
-        28.0,
-        28.0,
-    );
-    let next_btn = Rect::new(picker_btn.x - 4.0 - 28.0, strip_rect.y + 14.0, 28.0, 28.0);
+    draw_paper_with_blur(frame, &p, strip_rect, 22.0, p.popup_bg, 9.0);
+    let prev_btn = Rect::new(strip_x + 4.0, strip_rect.y + 18.0, 28.0, 28.0);
+    let next_btn = Rect::new(strip_rect.right() - 32.0, prev_btn.y, 28.0, 28.0);
 
     for (btn, dir) in [(prev_btn, Direction::Left), (next_btn, Direction::Right)] {
         if btn.contains(mouse.0, mouse.1) {
@@ -95,23 +89,11 @@ pub(crate) fn draw_day_chrome(app: &mut App, frame: &mut Frame<'_>) {
             strip_rect,
         );
     }
-    if picker_btn.contains(mouse.0, mouse.1) {
-        frame.rect_clipped(picker_btn, p.ink_wash(), 8.0, strip_rect);
-    }
-    icons::ui(
-        frame,
-        UiIcon::Calendar,
-        (picker_btn.x + 14.0, picker_btn.y + 14.0),
-        15.0,
-        p.text_muted,
-        strip_rect,
-    );
     hits.prev_week = prev_btn;
     hits.next_week = next_btn;
-    hits.day_picker_btn = picker_btn;
 
     let days_x = prev_btn.right() + 6.0;
-    let days_w = (next_btn.x - 6.0 - days_x).max(140.0);
+    let days_w = (next_btn.x - 6.0 - days_x).max(0.0);
     let cell_w = days_w / 7.0;
     let week = day.week(app.writing.day.week_offset);
 
@@ -133,36 +115,36 @@ pub(crate) fn draw_day_chrome(app: &mut App, frame: &mut Frame<'_>) {
             FontKind::Ui,
             11.0,
             cx - wdw * 0.5,
-            cell.y + 12.0,
+            cell.y + 13.0,
             wd,
             p.text_muted,
             strip_rect,
         );
 
-        let num_cy = cell.y + 30.0;
-        let circle = Rect::new(cx - 14.0, num_cy - 14.0, 28.0, 28.0);
+        let num_cy = cell.y + 36.0;
+        let r = (cell_w * 0.5).min(17.0);
+        let circle = Rect::new(cx - r, num_cy - r, r * 2.0, r * 2.0);
         if is_open {
-            frame.rect_clipped(circle, accent.soft, 14.0, strip_rect);
+            frame.rect_clipped(circle, accent.soft, r, strip_rect);
         } else if cell.contains(mouse.0, mouse.1) {
-            frame.rect_clipped(circle, p.ink_wash(), 14.0, strip_rect);
+            frame.rect_clipped(circle, p.ink_wash(), r, strip_rect);
         }
 
         let num = d.day.to_string();
-        let nw = frame.measure(FontKind::Ui, 14.0, &num);
-        let fg = if is_open || is_today {
-            accent.text
+        let x = cx - frame.measure(FontKind::Ui, 16.0, &num) * 0.5;
+        if is_open || is_today {
+            bold_text(frame, 16.0, x, num_cy + 5.5, &num, accent.text, strip_rect);
         } else {
-            p.text
-        };
-        frame.text(
-            FontKind::Ui,
-            14.0,
-            cx - nw * 0.5,
-            num_cy + 5.0,
-            &num,
-            fg,
-            strip_rect,
-        );
+            frame.text(
+                FontKind::Ui,
+                16.0,
+                x,
+                num_cy + 5.5,
+                &num,
+                p.text,
+                strip_rect,
+            );
+        }
 
         if has_content && !is_open {
             frame.rect_clipped(
@@ -176,28 +158,128 @@ pub(crate) fn draw_day_chrome(app: &mut App, frame: &mut Frame<'_>) {
     }
 
     // 2. DayHeader bar (right beneath WeekStrip: Diary / Thoughts segmented toggle + `+` task).
-    let header_y = strip_rect.bottom() + WEEK_STRIP_GAP;
+    let header_y = strip_rect.bottom() + 9.0;
     let thoughts = app.writing.index.thoughts_on(day).to_vec();
-    let diary_rel = day_path(day, DayPart::Diary);
-    let cross_todos: Vec<_> = due_on(
-        &app.writing.index.todos,
-        day,
-        &app.writing.day.ticked,
-        today,
-    )
-    .into_iter()
-    .filter(|t| t.note != diary_rel)
-    .collect();
+    let clip = area;
+    let x = strip_x + 6.0;
+    let w = strip_w - 12.0;
+    let diary_on = app.writing.day.part == DayPartState::Diary;
+    let dw = measure_segment_button(frame, "日記", 0);
+    let diary_btn = Rect::new(x, header_y, dw, 32.0);
+    draw_segment_button(
+        frame,
+        &p,
+        accent,
+        diary_btn,
+        UiIcon::Bookmark,
+        "日記",
+        0,
+        diary_on,
+        diary_btn.contains(mouse.0, mouse.1),
+        clip,
+    );
+    let tw = measure_segment_button(frame, "隨手記", thoughts.len());
+    let thoughts_btn = Rect::new(diary_btn.right() + 4.0, header_y, tw, 32.0);
+    draw_segment_button(
+        frame,
+        &p,
+        accent,
+        thoughts_btn,
+        UiIcon::Pencil,
+        "隨手記",
+        thoughts.len(),
+        !diary_on,
+        thoughts_btn.contains(mouse.0, mouse.1),
+        clip,
+    );
+    hits.part_diary = diary_btn;
+    hits.part_thoughts = thoughts_btn;
 
-    if app.writing.day.part == DayPartState::Thoughts {
-        // Full paper surface for DayHeader + ThoughtsView stream (backdrop already painted above).
-        let body = Rect::new(
-            area.x,
-            header_y,
-            area.w,
-            (area.bottom() - header_y).max(0.0),
+    // Desktop keeps "add a thought" inline with the switcher instead of a floating phone button.
+    if !diary_on && w > 370.0 {
+        let label = "新增隨手記";
+        let lw = frame.measure(FontKind::Ui, 13.0, label);
+        let btn = Rect::new(x + w - lw - 38.0, header_y, lw + 38.0, 32.0);
+        let cy = btn.y + btn.h * 0.5;
+        if btn.contains(mouse.0, mouse.1) {
+            frame.rect_clipped(btn, p.ink_wash(), R_CHIP, clip);
+        }
+        icons::plus(frame, (btn.x + 17.0, cy), 9.0, p.text_muted, clip);
+        frame.text(
+            FontKind::Ui,
+            13.0,
+            btn.x + 29.0,
+            cy + 4.5,
+            label,
+            p.text_muted,
+            clip,
         );
+        hits.add_thought_btn = btn;
+    }
 
+    let right = if hits.add_thought_btn.w > 0.0 {
+        hits.add_thought_btn.x - 4.0
+    } else {
+        x + w
+    };
+    let plus = Rect::new(right - 32.0, header_y, 32.0, 32.0);
+    if plus.x >= thoughts_btn.right() + 32.0 {
+        draw_add_task_button(
+            frame,
+            &p,
+            (plus.x + 16.0, plus.y + 16.0),
+            plus.contains(mouse.0, mouse.1),
+            area,
+        );
+        hits.add_task_btn = plus;
+    }
+    let end = if hits.add_task_btn.w > 0.0 {
+        plus.x
+    } else {
+        right
+    };
+    let label = day.name_zh_tw(today);
+    let width = frame.measure(FontKind::Ui, 14.0, &label) + 40.0;
+    let picker_width = if end - thoughts_btn.right() > width {
+        width
+    } else {
+        32.0
+    };
+    let picker_btn = Rect::new(end - picker_width, header_y, picker_width, 32.0);
+    if picker_btn.contains(mouse.0, mouse.1) {
+        frame.rect_clipped(picker_btn, p.ink_wash(), R_CHIP, area);
+    }
+    icons::ui(
+        frame,
+        UiIcon::Calendar,
+        (picker_btn.x + 16.0, header_y + 16.0),
+        16.0,
+        p.text_muted,
+        area,
+    );
+    if picker_btn.w > 32.0 {
+        frame.text(
+            FontKind::Ui,
+            14.0,
+            picker_btn.x + 30.0,
+            header_y + 21.0,
+            &label,
+            p.text,
+            area,
+        );
+    }
+    hits.day_picker_btn = picker_btn;
+    if app.writing.day.part == DayPartState::Thoughts {
+        let diary_rel = day_path(day, DayPart::Diary);
+        let todos = due_on(
+            &app.writing.index.todos,
+            day,
+            &app.writing.day.ticked,
+            today,
+        )
+        .into_iter()
+        .filter(|t| t.note != diary_rel)
+        .collect::<Vec<_>>();
         let col_w = PAPER_MAX_WIDTH.min((body.w - 32.0).max(280.0));
         let col_x = body.x + (body.w - col_w) * 0.5 + 24.0;
         let col_inner_w = (col_w - 48.0).max(160.0);
@@ -205,21 +287,27 @@ pub(crate) fn draw_day_chrome(app: &mut App, frame: &mut Frame<'_>) {
         let mut y = body.y + 18.0 - scroll;
 
         frame.within(body, |frame| {
-            y = draw_day_header_block(
-                frame,
-                &p,
-                accent,
-                day,
-                today,
-                &cross_todos,
-                thoughts.len(),
-                app.writing.day.part,
-                (col_x, y, col_inner_w),
-                mouse,
-                body,
-                &mut hits,
-            );
-
+            for todo in &todos {
+                let row = Rect::new(col_x - 10.0, y, col_inner_w + 10.0, 36.0);
+                draw_compact_todo_row(
+                    frame,
+                    &p,
+                    accent,
+                    row,
+                    todo,
+                    Some(day),
+                    today,
+                    mouse,
+                    body,
+                    &mut hits.todo_boxes,
+                    &mut hits.todo_rows,
+                );
+                y += 36.0;
+            }
+            if !todos.is_empty() {
+                draw_divider(frame, &p, col_x, y + 6.0, col_inner_w, body);
+                y += 14.0;
+            }
             if thoughts.is_empty() {
                 draw_empty_message(
                     frame,
@@ -228,7 +316,7 @@ pub(crate) fn draw_day_chrome(app: &mut App, frame: &mut Frame<'_>) {
                     UiIcon::Pencil,
                     "還沒有隨手記",
                 );
-                app.writing.day.thoughts_max_scroll = 0.0;
+                app.writing.day.thoughts_max_scroll = (y + scroll + 200.0 - body.bottom()).max(0.0);
             } else {
                 for thought in thoughts.iter().rev() {
                     let line_count = thought.text.lines().count().clamp(1, 6);
@@ -268,51 +356,6 @@ pub(crate) fn draw_day_chrome(app: &mut App, frame: &mut Frame<'_>) {
                 app.writing.day.thoughts_max_scroll = (total - body.h).max(0.0);
             }
         });
-    } else {
-        // Compact segmented Diary / Thoughts toggle strip tucked cleanly below WeekStrip.
-        let bar_x = strip_rect.x + 8.0;
-        let bar_y = header_y + 2.0;
-        let dw = measure_segment_button(frame, "日記", 0);
-        let diary_btn = Rect::new(bar_x, bar_y, dw, 32.0);
-        draw_segment_button(
-            frame,
-            &p,
-            accent,
-            diary_btn,
-            UiIcon::Bookmark,
-            "日記",
-            0,
-            true,
-            diary_btn.contains(mouse.0, mouse.1),
-            area,
-        );
-        let tw = measure_segment_button(frame, "隨手記", thoughts.len());
-        let thoughts_btn = Rect::new(diary_btn.right() + 4.0, bar_y, tw, 32.0);
-        draw_segment_button(
-            frame,
-            &p,
-            accent,
-            thoughts_btn,
-            UiIcon::Pencil,
-            "隨手記",
-            thoughts.len(),
-            false,
-            thoughts_btn.contains(mouse.0, mouse.1),
-            area,
-        );
-        let plus_cx = strip_rect.right() - 20.0;
-        let plus_cy = bar_y + 16.0;
-        let plus_hit = Rect::new(plus_cx - 15.0, plus_cy - 15.0, 30.0, 30.0);
-        draw_add_task_button(
-            frame,
-            &p,
-            (plus_cx, plus_cy),
-            plus_hit.contains(mouse.0, mouse.1),
-            area,
-        );
-        hits.part_diary = diary_btn;
-        hits.part_thoughts = thoughts_btn;
-        hits.add_task_btn = plus_hit;
     }
 
     // Optional DayPicker popover anchored below the WeekStrip calendar icon.
@@ -332,112 +375,4 @@ pub(crate) fn draw_day_chrome(app: &mut App, frame: &mut Frame<'_>) {
     }
 
     app.writing.day.hits = hits;
-}
-
-#[allow(clippy::too_many_arguments)]
-fn draw_day_header_block(
-    frame: &mut Frame<'_>,
-    p: &crate::theme::Palette,
-    accent: plinth_theme::Accent,
-    day: DateKey,
-    today: DateKey,
-    todos: &[plinth_markdown::todos::Todo],
-    thoughts_count: usize,
-    active_part: DayPartState,
-    (x, mut y, w): (f32, f32, f32),
-    mouse: (f32, f32),
-    clip: Rect,
-    hits: &mut DayViewHits,
-) -> f32 {
-    let title = day.name_zh_tw(today);
-    bold_text(frame, 18.0, x, y + 18.0, &title, p.text, clip);
-    let plus_cx = x + w - 11.0;
-    let plus_cy = y + 13.0;
-    let plus_hit = Rect::new(plus_cx - 15.0, plus_cy - 15.0, 30.0, 30.0);
-    draw_add_task_button(
-        frame,
-        p,
-        (plus_cx, plus_cy),
-        plus_hit.contains(mouse.0, mouse.1),
-        clip,
-    );
-    hits.add_task_btn = plus_hit;
-    y += 30.0;
-
-    if !todos.is_empty() {
-        for todo in todos {
-            let row = Rect::new(x - 10.0, y, w + 10.0, 36.0);
-            draw_compact_todo_row(
-                frame,
-                p,
-                accent,
-                row,
-                todo,
-                Some(day),
-                today,
-                mouse,
-                clip,
-                &mut hits.todo_boxes,
-                &mut hits.todo_rows,
-            );
-            y += 36.0;
-        }
-        draw_divider(frame, p, x, y + 6.0, w, clip);
-        y += 14.0;
-    }
-
-    let diary_on = active_part == DayPartState::Diary;
-    let dw = measure_segment_button(frame, "日記", 0);
-    let diary_btn = Rect::new(x, y + 4.0, dw, 32.0);
-    draw_segment_button(
-        frame,
-        p,
-        accent,
-        diary_btn,
-        UiIcon::Bookmark,
-        "日記",
-        0,
-        diary_on,
-        diary_btn.contains(mouse.0, mouse.1),
-        clip,
-    );
-    let tw = measure_segment_button(frame, "隨手記", thoughts_count);
-    let thoughts_btn = Rect::new(diary_btn.right() + 4.0, y + 4.0, tw, 32.0);
-    draw_segment_button(
-        frame,
-        p,
-        accent,
-        thoughts_btn,
-        UiIcon::Pencil,
-        "隨手記",
-        thoughts_count,
-        !diary_on,
-        thoughts_btn.contains(mouse.0, mouse.1),
-        clip,
-    );
-    hits.part_diary = diary_btn;
-    hits.part_thoughts = thoughts_btn;
-
-    // Desktop keeps "add a thought" inline with the switcher instead of a floating phone button.
-    if !diary_on {
-        let label = "新增隨手記";
-        let lw = frame.measure(FontKind::Ui, 13.0, label);
-        let btn = Rect::new(x + w - lw - 38.0, y + 4.0, lw + 38.0, 32.0);
-        let cy = btn.y + btn.h * 0.5;
-        if btn.contains(mouse.0, mouse.1) {
-            frame.rect_clipped(btn, p.ink_wash(), R_CHIP, clip);
-        }
-        icons::plus(frame, (btn.x + 17.0, cy), 9.0, p.text_muted, clip);
-        frame.text(
-            FontKind::Ui,
-            13.0,
-            btn.x + 29.0,
-            cy + 4.5,
-            label,
-            p.text_muted,
-            clip,
-        );
-        hits.add_thought_btn = btn;
-    }
-    y + 52.0
 }

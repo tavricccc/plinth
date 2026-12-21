@@ -71,6 +71,7 @@ pub struct Layout {
     pub doc_actions: Rect,
     /// 编辑区上方的二级导航条（前进/后退 + 相对路径面包屑 + 右上角操作）；仅写作工作区启用。
     pub view_header: Rect,
+    pub day_header: Rect,
     /// 顶栏中放置标签和新建按钮的区域。
     pub tabs: Rect,
     /// 标签栏右端切换「源代码 / 分栏 / 预览」的三个按钮（仅 SVG 等可预览的文件有，见
@@ -228,6 +229,7 @@ impl Layout {
             doc_outline_toggle: Rect::default(),
             doc_actions: Rect::default(),
             view_header: Rect::default(),
+            day_header: Rect::default(),
             tabs,
             preview: Rect::default(),
             browser: Rect::default(),

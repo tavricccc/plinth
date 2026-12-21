@@ -170,6 +170,45 @@ impl App {
         self.in_hovered_pane(Self::place_cursor_icon);
     }
 
+    pub(crate) fn day_cursor(&self, x: f32, y: f32) -> Option<CursorIcon> {
+        let header = self.layout.day_header;
+        if header.h == 0.0 || !(header.contains(x, y) || self.layout.editor.contains(x, y)) {
+            return None;
+        }
+        let day = &self.writing.day;
+        let hit = |r: &plinth_render::Rect| r.w > 0.0 && r.contains(x, y);
+        let h = &day.hits;
+        let picker = &day.day_picker_hits;
+        let clickable = if day.day_picker.is_some() {
+            hit(&picker.prev_month)
+                || hit(&picker.next_month)
+                || picker.days.iter().any(|(r, _)| hit(r))
+        } else if header.contains(x, y) {
+            [
+                &h.prev_week,
+                &h.next_week,
+                &h.day_picker_btn,
+                &h.part_diary,
+                &h.part_thoughts,
+                &h.add_task_btn,
+                &h.add_thought_btn,
+            ]
+            .into_iter()
+            .any(hit)
+                || h.week_days.iter().any(|(r, _)| hit(r))
+        } else if day.part == crate::app::workspace::writing::DayPartState::Thoughts {
+            h.todo_rows.iter().chain(&h.todo_boxes).any(|(r, _)| hit(r))
+                || h.thoughts.iter().any(|(r, _)| hit(r))
+        } else {
+            return None;
+        };
+        Some(if clickable {
+            CursorIcon::Pointer
+        } else {
+            CursorIcon::Default
+        })
+    }
+
     fn place_cursor_icon(&mut self) {
         let (x, y) = self.pointer.mouse;
         // 新建工作树对话框打开时只判断对话框自身：
@@ -302,6 +341,10 @@ impl App {
             return;
         }
 
+        if let Some(icon) = self.day_cursor(x, y) {
+            self.set_cursor_icon(icon);
+            return;
+        }
         if self
             .link_tooltip_at(x, y)
             .is_some_and(|card| card.contains(x, y))

@@ -76,7 +76,7 @@ impl App {
         // 6. Daily page chrome (WeekStrip, DayHeader, ThoughtsView, DayPicker).
         if active_diary_day(self).is_some()
             && !self.library_shown()
-            && self.layout.editor.contains(x, y)
+            && (self.layout.day_header.contains(x, y) || self.layout.editor.contains(x, y))
             && button == MouseButton::Left
             && self.click_day_chrome(x, y)
         {
@@ -458,6 +458,9 @@ impl App {
         }
         if hits.add_thought_btn.w > 0.0 && hits.add_thought_btn.contains(x, y) {
             self.open_capture_thought_for(day);
+            return true;
+        }
+        if self.layout.day_header.contains(x, y) {
             return true;
         }
         for (r, todo) in hits.todo_boxes {

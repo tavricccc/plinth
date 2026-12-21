@@ -263,6 +263,8 @@ pub(crate) struct TasksHits {
     pub todo_rows: Vec<(Rect, Todo)>,
 }
 
+pub(crate) const DAY_HEADER_H: f32 = 124.0;
+
 /// Daily page header, week strip, and quick-thoughts stream state.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct DayViewState {
@@ -607,6 +609,7 @@ impl App {
         self.writing.area_active = false;
         self.writing.day.part = part.into();
         self.writing.day.week_offset = 0;
+        self.writing.day.thoughts_scroll = 0.0;
         self.writing.day.day_picker = None;
         self.writing.day.ticked.clear();
 

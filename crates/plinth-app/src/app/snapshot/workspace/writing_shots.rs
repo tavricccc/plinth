@@ -192,6 +192,10 @@ fn capture_redesign_screenshots() {
 
     // 4. Day View + Floating Quick Capture overlay
     let today = local_today();
+    app.open_day(today, DayPart::Diary, false);
+    app.parse_markdown_inline();
+    paint(&mut app);
+    shoot(&mut app, "04-day-diary");
     app.open_day(today, DayPart::Thoughts, false);
     paint(&mut app);
     shoot(&mut app, "04-day-thoughts");
@@ -312,4 +316,52 @@ fn writing_capture_button_tracks_the_active_area() {
         assert_eq!(app.writing.area_bar_hits.plus.w, 0.0);
         app.close_capture();
     }
+}
+
+#[test]
+fn day_controls_stay_outside_the_editor_and_take_pointer_input() {
+    use winit::{event::MouseButton, window::CursorIcon};
+    let root = build_demo_notebook("day-controls");
+    let mut app = new_demo_app(&root, false);
+    app.open_day(local_today(), DayPart::Diary, false);
+    paint(&mut app);
+    let header = app.layout.day_header;
+    assert!(
+        header.h > 0.0
+            && header.bottom() <= app.layout.editor.y
+            && header.bottom() <= app.layout.text.y
+    );
+    let hits = &app.writing.day.hits;
+    assert_eq!(hits.week_days.len(), 7);
+    for r in [
+        hits.prev_week,
+        hits.next_week,
+        hits.week_days[2].0,
+        hits.day_picker_btn,
+        hits.part_diary,
+        hits.part_thoughts,
+    ] {
+        assert_eq!(
+            app.day_cursor(r.x + 4.0, r.y + 4.0),
+            Some(CursorIcon::Pointer)
+        );
+    }
+    let click = |app: &mut App, r: plinth_render::Rect| {
+        assert!(app.writing_mouse_down(MouseButton::Left, r.x + 4.0, r.y + 4.0));
+        paint(app);
+        assert_eq!(app.layout.day_header, header);
+    };
+    let next = hits.next_week;
+    click(&mut app, next);
+    assert_eq!(app.writing.day.week_offset, 1);
+    let switch = app.writing.day.hits.part_thoughts;
+    click(&mut app, switch);
+    assert_eq!(app.writing.day.hits.part_thoughts, switch);
+    assert_eq!(
+        app.day_cursor(header.x + 5.0, header.bottom() + 12.0),
+        Some(CursorIcon::Default)
+    );
+    let diary = app.writing.day.hits.part_diary;
+    click(&mut app, diary);
+    assert_eq!(app.day_cursor(header.x + 5.0, header.bottom() + 12.0), None);
 }
