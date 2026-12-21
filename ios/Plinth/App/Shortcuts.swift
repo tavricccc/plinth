@@ -13,6 +13,14 @@ enum Entry {
         capture?.close()
         capture?.open(mode)
     }
+
+    /// Opens the diary of today, ready to write, where the calendar is.
+    static func writeDiary() {
+        capture?.close()
+        guard let library else { return }
+        if library.tab != .calendar { library.go(to: .calendar) }
+        library.writeDiary()
+    }
 }
 
 // MARK: Holding the icon
@@ -36,9 +44,13 @@ final class SceneDelegate: NSObject, UIWindowSceneDelegate {
         Self.open(item)
     }
 
-    /// The types of the items in `Info.plist` are the modes of the panel.
+    /// The types of the items in `Info.plist` are the modes of the panel, and the diary.
     @discardableResult
     static func open(_ item: UIApplicationShortcutItem) -> Bool {
+        if item.type == "diary" {
+            Entry.writeDiary()
+            return true
+        }
         guard let mode = Capture.Mode(rawValue: item.type) else { return false }
         Entry.open(mode)
         return true
@@ -98,6 +110,18 @@ struct OpenCaptureIntent: AppIntent {
     }
 }
 
+struct WriteDiaryIntent: AppIntent {
+    static let title: LocalizedStringResource = "寫日記"
+    static let description = IntentDescription("打開今天的日記，直接開始寫。")
+    static let openAppWhenRun = true
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        Entry.writeDiary()
+        return .result()
+    }
+}
+
 struct PlinthShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
@@ -106,6 +130,9 @@ struct PlinthShortcuts: AppShortcutsProvider {
         AppShortcut(
             intent: AddTaskIntent(), phrases: ["用 \(.applicationName) 新增待辦", "加到 \(.applicationName) 待辦"],
             shortTitle: "新增待辦", systemImageName: "checkmark.circle")
+        AppShortcut(
+            intent: WriteDiaryIntent(), phrases: ["用 \(.applicationName) 寫日記"],
+            shortTitle: "寫日記", systemImageName: "book.closed")
         AppShortcut(
             intent: OpenCaptureIntent(), phrases: ["用 \(.applicationName) 開始寫"],
             shortTitle: "開始寫", systemImageName: "square.and.pencil")

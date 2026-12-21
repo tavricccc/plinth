@@ -10,7 +10,12 @@ struct NoteCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             page.zoomSource(note.id, in: zoom).paperShadow(theme)
-            CardLabel(name: note.name, detail: note.modified.listLabel)
+            if let day = Day.date(of: note.id) {
+                // The day of the week is in the name already.
+                CardLabel(name: Day.name(of: day), detail: Day.relativeLabel(of: day))
+            } else {
+                CardLabel(name: note.name, detail: note.modified.listLabel)
+            }
         }
         .contentShape(.rect)
     }
@@ -31,6 +36,34 @@ struct NoteCard: View {
                         .transition(.scale.combined(with: .opacity))
                 }
             }
+    }
+}
+
+/// The diary of today, also before anything is written in it.
+struct TodayCard: View {
+    let note: Note?
+    var zoom: Namespace.ID?
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Color.clear
+                .aspectRatio(CardMetrics.aspect, contentMode: .fit)
+                .overlay {
+                    if let note {
+                        Miniature(lines: note.lines)
+                    } else {
+                        Image(systemName: "square.and.pencil")
+                            .font(.system(size: 24, weight: .regular))
+                            .foregroundStyle(theme.textDim.color)
+                    }
+                }
+                .flatPaper(theme)
+                .zoomSource(Day.path(for: .now), in: zoom)
+                .paperShadow(theme)
+            CardLabel(name: Day.name(of: .now), detail: "今天")
+        }
+        .contentShape(.rect)
     }
 }
 

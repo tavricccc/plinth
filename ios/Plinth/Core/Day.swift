@@ -111,6 +111,12 @@ enum Day {
         }
     }
 
+    /// Next to the date: how one would say the day if that is shorter, or else the day of the week.
+    static func relativeLabel(of date: Date, now: Date = .now) -> String {
+        let label = days(from: now, to: date) < 0 ? pastLabel(of: date, now: now) : label(of: date, now: now)
+        return label == name(of: date, now: now) ? weekday(of: date) : label
+    }
+
     /// `14:20`
     static func time(of date: Date) -> String {
         let parts = calendar.dateComponents([.hour, .minute], from: date)

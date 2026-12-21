@@ -52,6 +52,14 @@
         </dict>
         <dict>
             <key>UIApplicationShortcutItemType</key>
+            <string>diary</string>
+            <key>UIApplicationShortcutItemTitle</key>
+            <string>寫日記</string>
+            <key>UIApplicationShortcutItemIconSymbolName</key>
+            <string>book.closed</string>
+        </dict>
+        <dict>
+            <key>UIApplicationShortcutItemType</key>
             <string>task</string>
             <key>UIApplicationShortcutItemTitle</key>
             <string>新增待辦</string>

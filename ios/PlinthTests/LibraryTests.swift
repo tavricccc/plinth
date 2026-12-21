@@ -169,6 +169,9 @@ final class LibraryTests: XCTestCase {
             [-1, -2, -7, -8].map { Day.pastLabel(of: Day.adding($0, to: monday), now: monday) },
             ["昨天", "上星期六", "上星期一", "12月13日"])
         XCTAssertEqual(Day.pastLabel(of: monday, now: Day.adding(2, to: monday)), "星期一")
+        XCTAssertEqual(
+            [-8, -2, 0, 1, 9].map { Day.relativeLabel(of: Day.adding($0, to: monday), now: monday) },
+            ["星期日", "上星期六", "今天", "明天", "星期三"])
         XCTAssertEqual(Day.time(of: monday.addingTimeInterval(14 * 3600 + 5 * 60)), "14:05")
         XCTAssertEqual(Todo.tag(from: " #新 專案 "), "新-專案")
         XCTAssertNil(Todo.tag(from: "#12"))
@@ -215,6 +218,35 @@ final class LibraryTests: XCTestCase {
         capture.text = "片名\n第一段"
         capture.send()
         XCTAssertEqual(read("片名.md"), "# 片名\n\n第一段\n")
+    }
+
+    func testANewNoteInTheDiaryIsTheOneOfToday() throws {
+        let today = Day.path(for: .now)
+        library.create(in: Day.Part.diary.folder)
+        XCTAssertEqual(library.document?.path, today)
+        XCTAssertEqual(library.document?.editor.wantsFocus, true)
+        library.document?.editor.textView.insertText("早上")
+        library.close()
+
+        // The panel writes there too, while the diary is on screen.
+        let capture = Capture(library: library)
+        library.folder = Day.Part.diary.folder
+        XCTAssertEqual(capture.title(of: .note), "日記")
+        capture.open(.note)
+        capture.text = "下午"
+        capture.send()
+        XCTAssertEqual(read(today), "早上\n\n下午\n")
+        XCTAssertEqual(library.notice?.text, "已放進日記")
+        XCTAssertEqual(files.filter { !$0.hasPrefix("日記/") }, [])
+        capture.open(.note)
+        capture.text = "晚上"
+        capture.expand()
+        XCTAssertEqual(library.document?.path, today)
+        XCTAssertEqual(library.document?.editor.text, "早上\n\n下午\n\n晚上\n")
+        XCTAssertEqual(library.document?.editor.textView.selectedRange.location, "早上\n\n下午\n\n晚上\n".utf16.count)
+
+        library.folder = nil
+        XCTAssertEqual(capture.title(of: .note), "新筆記")
     }
 
     func testShortcutsWriteWithoutOpeningTheApp() async throws {

@@ -31,6 +31,9 @@ struct LibraryView: View {
     }
 
     private var isHome: Bool { folder == nil }
+    /// The diary begins with today, written or not.
+    private var isDiary: Bool { folder == Day.Part.diary.folder }
+    private var today: Note? { library.notes.first { $0.id == Day.path(for: .now) } }
     private var folders: [String] { library.folders(in: folder) }
     private var isSelecting: Bool { selection != nil }
     /// The tasks that belong to no note have a screen of their own.
@@ -38,7 +41,7 @@ struct LibraryView: View {
 
     /// Notes of the cards: those right here, pinned ones first.
     private var notes: [Note] {
-        let here = all.filter { $0.folder == folder ?? "" }
+        let here = all.filter { $0.folder == folder ?? "" && !(isDiary && $0.id == Day.path(for: .now)) }
         return here.filter { library.pinned.contains($0.id) } + here.filter { !library.pinned.contains($0.id) }
     }
 
@@ -117,6 +120,7 @@ struct LibraryView: View {
             VStack(alignment: .leading, spacing: 24) {
                 syncProblem
                 LazyVGrid(columns: columns, spacing: 20) {
+                    if isDiary { todayCard }
                     ForEach(folders, id: \.self) { folderCard($0).transition(appearing) }
                     ForEach(notes) { noteCard($0).transition(appearing) }
                 }
@@ -168,6 +172,20 @@ struct LibraryView: View {
         .accessibilityLabel(note.name)
     }
 
+    private var todayCard: some View {
+        Button { if !isSelecting { openToday() } } label: { TodayCard(note: today, zoom: zoom) }
+            .buttonStyle(PressStyle())
+            .opacity(isSelecting ? 0.4 : 1)
+            .contentShape(.contextMenuPreview, .rect(cornerRadius: 18))
+            .contextMenu { if !isSelecting, let today { noteActions(today) } }
+            .accessibilityLabel("今天的日記")
+    }
+
+    /// A diary that is there opens as it is; a new one with the keyboard up.
+    private func openToday() {
+        if today == nil { library.writeDiary() } else { library.open(day: .now, .diary) }
+    }
+
     private var localFiles: some View {
         VStack(alignment: .leading, spacing: 10) {
             header("未同步的檔案").padding(.leading, 4)
@@ -194,6 +212,22 @@ struct LibraryView: View {
 
     private var rows: some View {
         List {
+            if isDiary {
+                Section {
+                    Button(action: openToday) {
+                        HStack(spacing: 14) {
+                            Image(systemName: "square.and.pencil").font(.system(size: 17, weight: .medium))
+                                .foregroundStyle(theme.accent.text.color).frame(width: 24)
+                            Text("今天").font(.interface(15, bold: true)).foregroundStyle(theme.text.color)
+                            Spacer()
+                            Text(Day.title(of: .now)).font(.footnote).foregroundStyle(theme.textMuted.color)
+                        }
+                        .frame(minHeight: 34)
+                    }
+                    .accessibilityLabel("今天的日記")
+                }
+                .listRowBackground(theme.popupBg.color)
+            }
             if !folders.isEmpty {
                 Section { ForEach(folders, id: \.self) { folderRow($0) } }
                     .listRowBackground(theme.popupBg.color)
@@ -314,7 +348,7 @@ struct LibraryView: View {
                 .labelsHidden()
             }
         }
-        Button("在此新增筆記", systemImage: "square.and.pencil") {
+        Button(path == Day.Part.diary.folder ? "寫今天的日記" : "在此新增筆記", systemImage: "square.and.pencil") {
             library.folder = path
             library.create(in: path)
         }
@@ -362,6 +396,7 @@ struct LibraryView: View {
             }
         } else {
             ToolbarItemGroup(placement: .topBarTrailing) {
+                if isDiary { DayPickerButton() }
                 Button("搜尋", systemImage: "magnifyingglass") { library.isSearching = true }
                 Menu("更多", systemImage: "ellipsis") { menu }
             }
@@ -445,7 +480,7 @@ struct LibraryView: View {
     }
 
     @ViewBuilder private var emptyState: some View {
-        if library.isLoaded, folders.isEmpty, all.isEmpty,
+        if library.isLoaded, !isDiary, folders.isEmpty, all.isEmpty,
             !isHome || library.localFiles.isEmpty
         {
             VStack(spacing: 18) {

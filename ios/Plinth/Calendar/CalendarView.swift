@@ -6,7 +6,6 @@ struct CalendarView: View {
 
     @Environment(Library.self) private var library
     @Environment(\.theme) private var theme
-    @State private var isPickingDay = false
     /// The past is above, so the screen begins further down, once.
     @State private var isAtStart = false
 
@@ -77,14 +76,7 @@ struct CalendarView: View {
             // The dates say where one is.
             ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
             ToolbarItemGroup(placement: .topBarTrailing) {
-                Button("選日期", systemImage: "calendar") { isPickingDay = true }
-                    .popover(isPresented: $isPickingDay) {
-                        DayPicker(day: .now) { day in
-                            isPickingDay = false
-                            library.open(day: day)
-                        }
-                        .presentationCompactAdaptation(.popover)
-                    }
+                DayPickerButton()
                 Button("搜尋", systemImage: "magnifyingglass") { library.isSearching = true }
             }
         }

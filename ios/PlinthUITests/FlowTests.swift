@@ -687,6 +687,40 @@ final class FlowTests: XCTestCase {
         capture("161-icon")
     }
 
+    func testDiaryFolder() {
+        launch()
+        let folder = app.buttons["日記"].firstMatch
+        XCTAssertTrue(folder.waitForExistence(timeout: 20))
+        folder.tap()
+        XCTAssertTrue(app.buttons["今天的日記"].waitForExistence(timeout: 5))
+        settle()
+        capture("170-diary-folder")
+        app.buttons["選日期"].tap()
+        settle()
+        capture("171-diary-folder-picker")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)).tap()
+        settle()
+
+        // What is written there goes into today.
+        app.buttons["新增"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["隨手記"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["新筆記"].exists)
+        app.buttons["日記"].firstMatch.tap()
+        app.typeText("evening walk")
+        settle()
+        capture("172-diary-panel")
+        app.buttons["加入"].tap()
+        XCTAssertTrue(app.staticTexts["已放進日記"].waitForExistence(timeout: 5))
+
+        app.buttons["今天的日記"].tap()
+        XCTAssertTrue(app.textViews["editor"].waitForExistence(timeout: 5))
+        XCTAssertEqual((app.textViews["editor"].value as? String)?.hasSuffix("evening walk\n"), true)
+        settle()
+        app.navigationBars.buttons["選日期"].tap()
+        settle()
+        capture("173-day-picker")
+    }
+
     func testEmptyLibrary() {
         launch("--empty")
         XCTAssertTrue(app.staticTexts["還沒有筆記"].waitForExistence(timeout: 20))

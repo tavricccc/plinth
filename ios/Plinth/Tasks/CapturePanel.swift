@@ -51,7 +51,7 @@ private struct Panel: View {
                 .tint(theme.accent.fill.color)
                 .focused($isWriting)
                 .padding(.horizontal, 10)
-                .accessibilityLabel(capture.mode.title)
+                .accessibilityLabel(capture.title(of: capture.mode))
                 .onChange(of: capture.text) { finishLine(from: $0, to: $1) }
             if capture.mode == .task, choosing != nil || capture.day != nil || !capture.tags.isEmpty { options }
             HStack(spacing: 8) {
@@ -125,7 +125,7 @@ private struct Panel: View {
     private var modes: some View {
         HStack(spacing: 0) {
             ForEach(Capture.Mode.allCases, id: \.self) { mode in
-                SegmentButton(title: mode.title, symbol: mode.symbol, isOn: capture.mode == mode) { capture.mode = mode }
+                SegmentButton(title: capture.title(of: mode), symbol: capture.symbol(of: mode), isOn: capture.mode == mode) { capture.mode = mode }
             }
         }
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)

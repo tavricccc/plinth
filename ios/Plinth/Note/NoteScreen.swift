@@ -172,16 +172,19 @@ struct NoteScreen: View {
             ToolbarItem(placement: .topBarTrailing) {
                 DoneButton { editor.textView.resignFirstResponder() }
             }
-        } else if !showsThoughts {
+        } else {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                if document.isLocal {
-                    Button("匯入", systemImage: "square.and.arrow.down") { library.addOpenFile() }
+                if let day { DayPickerButton(day: day) }
+                if !showsThoughts {
+                    if document.isLocal {
+                        Button("匯入", systemImage: "square.and.arrow.down") { library.addOpenFile() }
+                    }
+                    Button(reading == nil ? "閱讀" : "編輯", systemImage: reading == nil ? "book" : "pencil") {
+                        toggleReading()
+                    }
+                    .contentTransition(.symbolEffect(.replace))
+                    Menu("更多", systemImage: "ellipsis") { menu }
                 }
-                Button(reading == nil ? "閱讀" : "編輯", systemImage: reading == nil ? "book" : "pencil") {
-                    toggleReading()
-                }
-                .contentTransition(.symbolEffect(.replace))
-                Menu("更多", systemImage: "ellipsis") { menu }
             }
         }
     }

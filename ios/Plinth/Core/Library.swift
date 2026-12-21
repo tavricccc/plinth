@@ -215,8 +215,28 @@ final class Library {
         }
     }
 
-    /// Creates a note in `target`, or in the folder on screen, and opens it with the keyboard up.
+    /// Opens the diary of today with the keyboard up at its end, after `text` was added there.
+    func writeDiary(adding text: String = "") {
+        let path = Day.path(for: .now)
+        if !text.isEmpty, append(text, to: path) == nil { return }
+        open(day: .now, .diary)
+        guard let document, document.path == path else { return }
+        let end = document.editor.text.utf16.count
+        document.editor.textView.selectedRange = NSRange(location: end, length: 0)
+        document.editor.reveal(end)
+        if document.editor.textView.window == nil {
+            document.editor.wantsFocus = true
+        } else {
+            document.editor.textView.becomeFirstResponder()
+        }
+    }
+
+    /// Creates a note in `target`, or in the folder on screen, and opens it with the keyboard up. A
+    /// new note in the diary is the one of today.
     func create(text: String = "# ", in target: String? = nil) {
+        if (target ?? folder ?? "") == Day.Part.diary.folder {
+            return writeDiary(adding: text == "# " ? "" : text)
+        }
         guard close() else { return }
         attempt("無法新增筆記") {
             let path = try Vault.locked {

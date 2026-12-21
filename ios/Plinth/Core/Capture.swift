@@ -105,6 +105,8 @@ final class Capture {
         switch mode {
         case .day: undo = library.jot(text, on: thoughtDay)
         case .task: undo = library.addTasks(text, tags: tags, day: day)
+        case .note where isInDiary:
+            undo = library.append(text, to: Day.path(for: .now))
         case .note:
             undo = library.makeNote(Self.titled(text), in: folder).map(\.undo)
         }
@@ -116,7 +118,11 @@ final class Capture {
         (day, tags) = (nil, [])
         close()
         if isSeen { return }
-        library.notice = .init(text: mode == .note ? "已新增筆記" : "已加到\(mode.title)", undo: undo)
+        let done = switch mode {
+        case .note: isInDiary ? "已放進日記" : "已新增筆記"
+        default: "已加到\(mode.title)"
+        }
+        library.notice = .init(text: done, undo: undo)
     }
 
     /// What is added shows up on the screen behind the panel.
@@ -125,7 +131,7 @@ final class Capture {
         case .day:
             library.dayPart == .thoughts && library.document?.path == Day.path(for: thoughtDay ?? .now)
         case .task: library.tab == .tasks && library.document == nil
-        case .note: false
+        case .note: isInDiary && library.document?.path == Day.path(for: .now)
         }
     }
 
@@ -133,12 +139,19 @@ final class Capture {
     func expand() {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         close()
-        library.create(text: Self.titled(text), in: folder)
+        library.create(text: isInDiary ? text : Self.titled(text), in: folder)
         if library.document != nil { self.text = "" }
     }
 
     /// New notes go into the folder on screen.
     private var folder: String { library.tab == .home ? library.folder ?? "" : "" }
+
+    /// A new note in the diary is written into the one of today.
+    private var isInDiary: Bool { folder == Day.Part.diary.folder }
+
+    func title(of mode: Mode) -> String { mode == .note && isInDiary ? Day.Part.diary.title : mode.title }
+
+    func symbol(of mode: Mode) -> String { mode == .note && isInDiary ? Day.Part.diary.symbol : mode.symbol }
 
     /// The first line of a new note is its title.
     private static func titled(_ text: String) -> String {
