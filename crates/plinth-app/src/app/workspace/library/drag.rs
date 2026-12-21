@@ -251,6 +251,7 @@ impl App {
         if !drag.started {
             let path = drag.path.clone();
             let is_folder = drag.is_folder;
+            let source = drag.slot_rect(drag.source, self.library.scroll);
             self.library.card_drag = None;
             self.library.pressed = None;
             if let Some(index) = self.library_card_at_pointer()
@@ -261,6 +262,12 @@ impl App {
                     .filter(|c| c.path == path)
                     .cloned()
             {
+                if !is_folder {
+                    self.writing.card_origin =
+                        Some((source.x + source.w * 0.5, source.y + source.h * 0.5));
+                    self.writing.card_snapshot =
+                        self.library.press_shot.take().map(|(_, shot)| shot);
+                }
                 if let CardContent::TodayDiary(today) = card.content {
                     self.open_day(today, plinth_markdown::daily::DayPart::Diary, true);
                 } else if is_folder {

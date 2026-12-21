@@ -145,22 +145,40 @@ fn draw_pane(app: &mut App, frame: &mut Frame<'_>, front: bool) {
         editor::PaneView::Diff(index) => diff::draw_diff(app, frame, index),
     }
     // Only animate the front page. Keep tabs, window controls and sidebars fixed.
-    if front && let Some(clock) = app.writing.page_motion {
+    if front && let Some(motion) = &app.writing.page_motion {
+        use crate::app::workspace::library::OutgoingLayer;
         let area = app.layout.editor;
-        let remaining = 1.0 - clock.progress();
-        if area.w > 0.0 && area.h > 0.0 && remaining > 0.002 {
+        if area.w > 0.0 && area.h > 0.0 && !motion.done() {
+            let anchor = motion
+                .origin
+                .unwrap_or((area.x + area.w * 0.5, area.y + area.h * 0.38));
             let page = frame.snapshot(area);
-            let pivot = (area.x + area.w * 0.5, area.y + area.h * 0.38);
             frame.rect(area, app.palette.frame_bg);
-            frame.blend_snapshot_transformed(
-                &page,
-                pivot,
-                (0.0, 14.0 * remaining),
-                1.0 - 0.027 * remaining,
-                10.0 * remaining,
-                1.0 - 0.68 * remaining,
-                area,
-            );
+            if let Some(style) = motion.incoming_style(anchor) {
+                frame.blend_snapshot_transformed(
+                    &page,
+                    style.pivot,
+                    style.offset,
+                    style.scale,
+                    style.radius,
+                    style.opacity,
+                    area,
+                );
+            }
+            if let OutgoingLayer::Captured(snap) = &motion.outgoing
+                // The note toolbar changes the viewport height. Clip the old grid to the new body.
+                && let Some(style) = motion.outgoing_style(anchor)
+            {
+                frame.blend_snapshot_transformed(
+                    snap,
+                    style.pivot,
+                    style.offset,
+                    style.scale,
+                    style.radius,
+                    style.opacity,
+                    area,
+                );
+            }
         }
     }
     editor::draw_split(app, frame);

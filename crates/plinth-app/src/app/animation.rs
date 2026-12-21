@@ -355,7 +355,14 @@ impl App {
         settle(&mut self.panels.outline.motion, |m| m.1);
         settle(&mut self.panels.outline.fold, |f| f.clock);
         self.preview.markdown.settle_animations();
-        settle(&mut self.writing.page_motion, |clock| *clock);
+        if self
+            .writing
+            .page_motion
+            .as_ref()
+            .is_some_and(|motion| motion.done())
+        {
+            self.writing.page_motion = None;
+        }
         settle(&mut self.writing.capture_motion, |clock| *clock);
         self.library.settle_animations();
         settle(&mut self.panels.global.field_motion, |m| m.2);

@@ -394,6 +394,18 @@ fn spring_curve(t: f32, omega: f32) -> f32 {
 }
 
 impl FolderTransition {
+    pub(crate) fn for_page(
+        clock: Clock,
+        direction: NavDirection,
+        origin: Option<(f32, f32)>,
+        outgoing: OutgoingLayer,
+    ) -> Self {
+        Self {
+            clock: TransitionClock::Running(clock),
+            ..Self::new_waiting(direction, origin, None, outgoing)
+        }
+    }
+
     pub(crate) fn new_waiting(
         direction: NavDirection,
         origin: Option<(f32, f32)>,

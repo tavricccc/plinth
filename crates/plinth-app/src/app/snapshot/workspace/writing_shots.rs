@@ -218,13 +218,30 @@ fn capture_redesign_screenshots() {
     paint(&mut app);
     shoot(&mut app, "06-note-paper-links");
 
-    for index in 0..=14 {
-        let ms = index * 235 / 14;
-        app.writing.page_motion = Some(crate::app::Clock::stopped(
-            std::time::Duration::from_millis(235),
-            std::time::Duration::from_millis(ms),
+    let mut grid = new_demo_app(&root, false);
+    use crate::app::workspace::library::LibraryTarget;
+    let (rect,target)=grid.hits.library.iter().find(|(_,target)| matches!(target, LibraryTarget::Card(i) if grid.library.cards[*i].path == note_path)).copied().unwrap();
+    grid.pointer.mouse = (rect.x + rect.w * 0.5, rect.y + rect.h * 0.5);
+    grid.press_library(target);
+    paint(&mut grid);
+    assert!(grid.release_library_card());
+    let anchor = grid.writing.card_origin.unwrap();
+    let mut previous = grid.writing.card_snapshot.take().unwrap();
+    for index in 0..=21 {
+        use crate::app::workspace::library::{FolderTransition, NavDirection, OutgoingLayer};
+        let duration = NavDirection::Enter.duration();
+        let clock = crate::app::Clock::stopped(duration, duration * index / 21);
+        app.writing.page_motion = Some(FolderTransition::for_page(
+            clock,
+            NavDirection::Enter,
+            Some(anchor),
+            OutgoingLayer::Captured(previous),
         ));
         shoot(&mut app, &format!("page-{index:02}"));
+        let OutgoingLayer::Captured(shot) = app.writing.page_motion.take().unwrap().outgoing else {
+            unreachable!()
+        };
+        previous = shot;
     }
     app.writing.page_motion = None;
     let doc = app.editor.active().unwrap();

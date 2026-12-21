@@ -342,7 +342,9 @@ pub(crate) struct WritingState {
     pub notice_undo: Option<WritingUndo>,
     pub notice_hit: NoticeHit,
     page: Option<WritingPage>,
-    pub page_motion: Option<crate::app::Clock>,
+    pub page_motion: Option<super::library::FolderTransition>,
+    pub card_origin: Option<(f32, f32)>,
+    pub card_snapshot: Option<plinth_render::Snapshot>,
     pub capture_motion: Option<crate::app::Clock>,
     pub area_bar_hits: AreaBarHits,
     pub link_previews: crate::app::workspace::link_previews::LinkPreviewCache,
@@ -554,6 +556,10 @@ impl App {
                 .active()
                 .map(|doc| WritingPage::Note(doc.id, self.writing.day.part))
         };
+        if !matches!(page, Some(WritingPage::Note(..))) {
+            self.writing.card_origin = None;
+            self.writing.card_snapshot = None;
+        }
         if self.writing.page != page {
             let previous = self.writing.page;
             self.writing.page = page;
@@ -561,7 +567,22 @@ impl App {
                 && page.is_some()
                 && !(self.library_shown() && self.library.transition.is_some())
             {
-                self.clock(std::time::Duration::from_millis(235))
+                use super::library::{FolderTransition, NavDirection, OutgoingLayer};
+                let direction = if matches!(page, Some(WritingPage::Note(..))) {
+                    NavDirection::Enter
+                } else {
+                    NavDirection::Switch
+                };
+                let origin = self.writing.card_origin.take();
+                let shot = self.writing.card_snapshot.take();
+                self.clock(direction.duration()).map(|clock| {
+                    FolderTransition::for_page(
+                        clock,
+                        direction,
+                        origin,
+                        shot.map_or(OutgoingLayer::None, OutgoingLayer::Captured),
+                    )
+                })
             } else {
                 None
             };

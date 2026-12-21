@@ -50,7 +50,13 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>) {
 
     draw_live_grid(app, frame, area, root.as_deref(), true, true);
     // 按下文件夹卡片期间顺手截取画面快照：松开进入子目录时直接复用，免去首帧重绘整个网格。
-    if app.library.pressed.is_some() {
+    if app.library.pressed.is_some()
+        || app
+            .library
+            .card_drag
+            .as_ref()
+            .is_some_and(|drag| !drag.started && !drag.returning)
+    {
         let snap = match app.library.press_shot.take() {
             Some((_, mut existing)) => {
                 frame.snapshot_into(area, &mut existing);
