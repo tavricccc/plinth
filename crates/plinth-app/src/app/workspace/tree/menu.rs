@@ -92,6 +92,25 @@ impl App {
         if kind != Some(EntryKind::File) {
             menu.push(MenuEntry::Item(MenuCommand::CopyFolderPrompt, true));
         }
+        if kind == Some(EntryKind::Dir) && self.writing_workspace() {
+            let mut color_items = vec![
+                MenuEntry::Item(MenuCommand::FolderColor(None), true),
+                MenuEntry::Separator,
+            ];
+            color_items.extend(
+                plinth_theme::Hue::ALL
+                    .into_iter()
+                    .map(|hue| MenuEntry::Item(MenuCommand::FolderColor(Some(hue.id())), true)),
+            );
+            let icon_items = (0..crate::app::workspace::writing::FolderIcon::ALL.len())
+                .map(|idx| MenuEntry::Item(MenuCommand::FolderIconChoice(idx as u8), true))
+                .collect();
+            menu.extend([
+                MenuEntry::Separator,
+                MenuEntry::Submenu("資料夾顏色".to_owned(), None, color_items),
+                MenuEntry::Submenu("資料夾圖示".to_owned(), None, icon_items),
+            ]);
+        }
         if !cfg!(target_arch = "wasm32") {
             if kind == Some(EntryKind::File) {
                 menu.insert(
@@ -311,6 +330,27 @@ impl App {
             MenuCommand::TreeDuplicateNote => self.duplicate_paths(vec![target]),
             #[cfg(not(target_arch = "wasm32"))]
             MenuCommand::TreeMoveTo => self.pick(Pick::MoveTo(vec![target])),
+            MenuCommand::FolderColor(hue_id) => {
+                if let Ok(rel) = target.strip_prefix(&root) {
+                    let rel_str = rel.to_string_lossy().replace('\\', "/");
+                    self.update_state(|state| {
+                        state.set_folder_color(&root, &rel_str, hue_id);
+                    });
+                    self.request_redraw();
+                }
+            }
+            MenuCommand::FolderIconChoice(idx) => {
+                if let Ok(rel) = target.strip_prefix(&root)
+                    && let Some(&icon) =
+                        crate::app::workspace::writing::FolderIcon::ALL.get(usize::from(idx))
+                {
+                    let rel_str = rel.to_string_lossy().replace('\\', "/");
+                    self.update_state(|state| {
+                        state.set_folder_icon(&root, &rel_str, Some(icon.id()));
+                    });
+                    self.request_redraw();
+                }
+            }
             MenuCommand::Delete => self.ask_delete(&target),
             MenuCommand::Cut => self.cut_entries(std::slice::from_ref(&target)),
             MenuCommand::Copy => self.copy_entry(&target),

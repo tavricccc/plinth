@@ -152,6 +152,8 @@ pub(crate) enum CardContent {
     Note(Vec<PreviewLine>),
     /// 渐进加载第一阶段：已拿到笔记标题，正等待后台读取正文摘要。
     PendingNote,
+    /// Virtual "Today" card prepended inside the `日記` folder when today's diary does not yet exist.
+    TodayDiary(plinth_markdown::daily::DateKey),
     Attachment(AttachmentKind),
     File,
     Folder(Option<FolderPreview>),
@@ -579,6 +581,16 @@ impl App {
 
     /// 同 Quiet MD 的卡片加号：直接在该目录创建并打开一篇笔记。
     fn create_folder_note(&mut self, dir: PathBuf) {
+        if self.writing_workspace()
+            && let Some(root) = self.library_root()
+            && let Ok(rel) = dir.strip_prefix(root)
+            && rel.to_string_lossy().replace('\\', "/")
+                == plinth_markdown::daily::DayPart::Diary.folder()
+        {
+            let today = crate::app::workspace::writing::local_today();
+            self.open_day(today, plinth_markdown::daily::DayPart::Diary, true);
+            return;
+        }
         let _ = self.create_note_in_dir(dir, false);
     }
 
@@ -1040,6 +1052,23 @@ fn scan_entry(
     card
 }
 
+fn today_diary_card_if_needed(root: &Path, folder: &Path, existing: &[DirEntry]) -> Option<Card> {
+    let rel = folder.strip_prefix(root).ok()?;
+    if rel.to_string_lossy().replace('\\', "/") != plinth_markdown::daily::DayPart::Diary.folder() {
+        return None;
+    }
+    let today = crate::app::workspace::writing::local_today();
+    let today_name = format!("{}.md", today.stamp());
+    if existing.iter().any(|e| e.name == today_name) {
+        return None;
+    }
+    Some(Card {
+        path: folder.join(&today_name),
+        name: "今天".to_owned(),
+        content: CardContent::TodayDiary(today),
+    })
+}
+
 /// 渐进扫描：先立刻发回目录项占位卡片，再按批次流式补齐封面、摘要与附件缩略图。
 ///
 /// 返回 `Ok(true)` 表示已发回占位并按批次完成；`Ok(false)` 表示目录为空。
@@ -1051,13 +1080,19 @@ fn scan_library_progressive(
     emit: &impl Fn(ScanUpdate),
 ) -> io::Result<bool> {
     let entries = sorted_entries(folder, options)?;
-    if entries.is_empty() {
+    let today_card = today_diary_card_if_needed(root, folder, &entries);
+    if entries.is_empty() && today_card.is_none() {
         return Ok(false);
     }
-    let listing = entries.iter().map(placeholder_card).collect();
+    let mut listing: Vec<Card> = Vec::with_capacity(entries.len() + usize::from(today_card.is_some()));
+    let offset = usize::from(today_card.is_some());
+    if let Some(card) = today_card {
+        listing.push(card);
+    }
+    listing.extend(entries.iter().map(placeholder_card));
     emit(ScanUpdate::Listing(listing));
 
-    let (mut start, mut files) = (0, false);
+    let (mut start, mut files) = (offset, false);
     let mut cards = Vec::with_capacity(SCAN_BATCH_SIZE);
     let mut attachments = HashMap::new();
     let mut flush = |cards: &mut Vec<Card>, attachments: &mut Attachments| {
@@ -1100,10 +1135,14 @@ fn scan_library(
     canceled: impl Fn() -> bool,
 ) -> io::Result<Snapshot> {
     let entries = sorted_entries(folder, options)?;
+    let today_card = today_diary_card_if_needed(root, folder, &entries);
     let mut snapshot = Snapshot {
-        cards: Vec::with_capacity(entries.len()),
+        cards: Vec::with_capacity(entries.len() + usize::from(today_card.is_some())),
         attachments: HashMap::new(),
     };
+    if let Some(card) = today_card {
+        snapshot.cards.push(card);
+    }
     for entry in entries {
         if canceled() {
             return Err(io::Error::from(io::ErrorKind::Interrupted));

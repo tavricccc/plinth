@@ -495,6 +495,20 @@ pub enum MenuCommand {
     BaseFilterPickProp(usize),
     /// `.base` 数据库筛选器选择比较操作符。
     BaseFilterPickOp(plinth_preview::base::FilterOp),
+    /// Folder color selection in writing mode (`None` = neutral gray, `Some(hue_id)`).
+    FolderColor(Option<u8>),
+    /// Folder icon selection in writing mode (index into `FolderIcon::ALL`).
+    FolderIconChoice(u8),
+    /// Quick thought context menu actions.
+    WritingThoughtEdit,
+    WritingThoughtToDiary,
+    WritingThoughtToTask,
+    WritingThoughtDelete,
+    /// Todo row context menu actions.
+    WritingTodoEdit,
+    WritingTodoOpenNote,
+    WritingTodoToggle,
+    WritingTodoDelete,
 }
 
 /// 行尾菜单中可列出的行尾；CR 只在文件本来就是 CR 时才列出。
@@ -836,6 +850,15 @@ impl MenuCommand {
             MenuCommand::BaseFilterPickProp(_) => "",
             MenuCommand::ZoomPercent(_) => "",
             MenuCommand::BaseFilterPickOp(op) => crate::app::preview::base::filter_op_label(op),
+            MenuCommand::FolderColor(_) | MenuCommand::FolderIconChoice(_) => "",
+            MenuCommand::WritingThoughtEdit => "編輯",
+            MenuCommand::WritingThoughtToDiary => "放進這天的日記",
+            MenuCommand::WritingThoughtToTask => "變成待辦",
+            MenuCommand::WritingThoughtDelete => "刪除",
+            MenuCommand::WritingTodoEdit => "編輯待辦…",
+            MenuCommand::WritingTodoOpenNote => "開啟所在筆記",
+            MenuCommand::WritingTodoToggle => "切換完成狀態",
+            MenuCommand::WritingTodoDelete => "刪除待辦",
         }
     }
 
@@ -1076,6 +1099,10 @@ pub enum MenuTarget {
     DocumentMore,
     /// Obsidian Bases (`.base`) 列标题或分组菜单。
     Base(crate::app::preview::base::BaseMenu),
+    /// Right-click menu on a quick thought entry in Day view.
+    WritingThought(plinth_markdown::daily::Thought, plinth_markdown::daily::DateKey),
+    /// Right-click menu on a task row in Tasks, Calendar, or Day view.
+    WritingTodo(plinth_markdown::todos::Todo),
 }
 
 /// 菜单中的一行：一条命令（带是否可用），分隔线，或悬停时展开的子菜单。

@@ -671,6 +671,35 @@ impl App {
             // 目录菜单没有命令，选中的文件直接打开（`PopupRow::Entry`）。
             MenuTarget::Folder => {}
             MenuTarget::Base(menu) => self.run_base_menu(menu, command),
+            MenuTarget::WritingThought(thought, day) => match command {
+                MenuCommand::WritingThoughtEdit => self.open_capture_edit_thought(thought),
+                MenuCommand::WritingThoughtToDiary => {
+                    let _ = self.move_thought_to_diary(&thought, day);
+                }
+                MenuCommand::WritingThoughtToTask => {
+                    let _ = self.make_task_of_thought(&thought);
+                }
+                MenuCommand::WritingThoughtDelete => {
+                    let _ = self.delete_writing_thought(&thought);
+                }
+                _ => {}
+            },
+            MenuTarget::WritingTodo(todo) => match command {
+                MenuCommand::WritingTodoEdit => self.open_capture_edit_todo(todo),
+                MenuCommand::WritingTodoToggle => {
+                    let _ = self.toggle_writing_todo(&todo);
+                }
+                MenuCommand::WritingTodoOpenNote => {
+                    if let Some(root) = self.library_root().map(Path::to_path_buf) {
+                        self.writing.area_active = false;
+                        self.open_path(&root.join(&todo.note));
+                    }
+                }
+                MenuCommand::WritingTodoDelete => {
+                    let _ = self.delete_writing_todo(&todo);
+                }
+                _ => {}
+            },
         }
 
         self.request_redraw();

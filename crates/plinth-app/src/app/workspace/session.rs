@@ -244,6 +244,9 @@ impl App {
         }
         self.ensure_default_home_tab();
         self.register_opened_workspace(&root);
+        if self.writing_workspace() {
+            self.refresh_writing_index();
+        }
         self.switch_terminal(session.as_ref().and_then(|s| s.terminal.as_ref()));
         if self.panels.sidebar.view == SidebarView::Outline {
             self.sync_outline(Instant::now());

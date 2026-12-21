@@ -254,13 +254,16 @@ impl App {
             self.library.card_drag = None;
             self.library.pressed = None;
             if let Some(index) = self.library_card_at_pointer()
-                && self
+                && let Some(card) = self
                     .library
                     .cards
                     .get(index)
-                    .is_some_and(|c| c.path == path)
+                    .filter(|c| c.path == path)
+                    .cloned()
             {
-                if is_folder {
+                if let CardContent::TodayDiary(today) = card.content {
+                    self.open_day(today, plinth_markdown::daily::DayPart::Diary, true);
+                } else if is_folder {
                     self.release_library_folder(index, &path);
                 } else if let Some(root) = self.library_root()
                     && let Ok(rel) = path.strip_prefix(root)

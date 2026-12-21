@@ -469,6 +469,15 @@ fn draw_card_content<'a>(
                 skeleton_wave(phase, index, animate),
             );
         }
+        CardContent::TodayDiary(date) => {
+            let accent = brush.p.accent;
+            brush.sheet(frame, rect, accent.alpha(0.35), R_CARD);
+            let lines = vec![
+                PreviewLine::Heading(date.title_zh_tw(*date)),
+                PreviewLine::Text("寫今天的日記…".to_owned()),
+            ];
+            brush.page(frame, rect, &card.name, &lines, true);
+        }
         CardContent::File => {
             brush.sheet(frame, rect, brush.edge(), R_CARD);
             brush.file(frame, rect, &card.name, false);

@@ -2091,6 +2091,7 @@ dependencies = [
  "plinth-emoji",
  "plinth-ext",
  "plinth-i18n",
+ "plinth-markdown",
  "plinth-preview",
  "plinth-pty",
  "plinth-render",

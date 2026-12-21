@@ -30,6 +30,16 @@ impl App {
 
         self.relocate_local_history(&from_canon, &to_canon, dir_move);
         self.relocate_attribution(&root, &root_canon, from, &from_canon, to, &to_canon);
+        if dir_move
+            && let Some((from_rel, to_rel)) =
+                relative_pair(&root, &root_canon, from, &from_canon, to, &to_canon)
+        {
+            let from_posix = path_to_posix(&from_rel);
+            let to_posix = path_to_posix(&to_rel);
+            self.update_state(|state| {
+                state.relocate_folder_meta(&root, &from_posix, &to_posix);
+            });
+        }
 
         let policy = self.auto_update_links_policy();
         if policy == plinth_config::LinkUpdatePolicy::Never {

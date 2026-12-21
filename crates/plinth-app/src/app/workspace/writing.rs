@@ -143,6 +143,32 @@ impl FolderIcon {
         }
     }
 
+    /// Traditional Chinese display name for folder icon picker menus.
+    pub(crate) const fn name_zh_tw(self) -> &'static str {
+        match self {
+            Self::Folder => "資料夾",
+            Self::Diary => "日記",
+            Self::Thoughts => "隨手記",
+            Self::Book => "書本",
+            Self::School => "學習",
+            Self::Work => "工作",
+            Self::Idea => "靈感",
+            Self::Heart => "喜愛",
+            Self::Star => "星號",
+            Self::Home => "居家",
+            Self::Travel => "旅行",
+            Self::Camera => "攝影",
+            Self::Music => "音樂",
+            Self::Art => "繪畫",
+            Self::Game => "遊戲",
+            Self::Food => "飲食",
+            Self::Shopping => "購物",
+            Self::Sport => "運動",
+            Self::Nature => "自然",
+            Self::Money => "財務",
+        }
+    }
+
     /// Map to the closest bundled [`crate::icons::UiIcon`].
     pub(crate) const fn ui_icon(self) -> crate::icons::UiIcon {
         use crate::icons::UiIcon;

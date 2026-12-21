@@ -208,6 +208,20 @@ impl App {
                 ),
                 None => MenuLabel::plain(""),
             },
+            MenuCommand::FolderColor(None) => MenuLabel::plain("預設（中性灰）"),
+            MenuCommand::FolderColor(Some(id)) => match plinth_theme::Hue::from_id(id) {
+                Some(hue) => MenuLabel::with_detail(
+                    hue.name_zh_tw(),
+                    plinth_theme::format_hex_rgb(hue.color()),
+                ),
+                None => MenuLabel::plain(""),
+            },
+            MenuCommand::FolderIconChoice(idx) => {
+                match crate::app::workspace::writing::FolderIcon::ALL.get(usize::from(idx)) {
+                    Some(icon) => MenuLabel::plain(icon.name_zh_tw()),
+                    None => MenuLabel::plain(""),
+                }
+            }
             MenuCommand::WordCountUnit(i) => match plinth_config::WordCountUnit::ALL.get(i) {
                 Some(&choice) => MenuLabel::plain(crate::layout::word_count_unit_label(choice)),
                 None => MenuLabel::plain(""),

@@ -207,6 +207,9 @@ impl App {
         }
 
         self.library_paths_changed(changes.rescan, &changes.paths);
+        if self.writing_workspace() {
+            self.refresh_writing_index();
+        }
         self.invalidate_flat_notes();
         self.property_types_changed(changes.rescan, &changes.paths);
         self.preview

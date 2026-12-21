@@ -206,6 +206,8 @@ impl App {
             MenuTarget::TerminalTab(id)
         } else if let Some(block) = self.terminal_context_target(x, y) {
             MenuTarget::Terminal(block)
+        } else if let Some(target) = self.writing_context_target(x, y) {
+            target
         } else if self.property_context_menu_at(x, y) {
             return;
         } else if self.markdown_context_target(x, y) {
@@ -299,6 +301,58 @@ impl App {
         }
         self.focus = Focus::Terminal;
         Some(self.terminal_block_under(x, y))
+    }
+
+    /// Resolve right-click context targets in writing views (Home cards, Thoughts stream, Todo rows).
+    fn writing_context_target(&self, x: f32, y: f32) -> Option<MenuTarget> {
+        if !self.writing_workspace() || !self.layout.editor.contains(x, y) {
+            return None;
+        }
+        if self.tasks_shown() {
+            for (r, todo) in &self.writing.tasks.hits.todo_rows {
+                if r.contains(x, y) {
+                    return Some(MenuTarget::WritingTodo(todo.clone()));
+                }
+            }
+            return None;
+        }
+        if self.calendar_shown() {
+            for (r, todo) in &self.writing.calendar.hits.todo_rows {
+                if r.contains(x, y) {
+                    return Some(MenuTarget::WritingTodo(todo.clone()));
+                }
+            }
+            return None;
+        }
+        if let Some(day) = crate::app::workspace::writing::active_diary_day(self)
+            && !self.library_shown()
+        {
+            for (r, thought) in &self.writing.day.hits.thoughts {
+                if r.contains(x, y) {
+                    return Some(MenuTarget::WritingThought(thought.clone(), day));
+                }
+            }
+            for (r, todo) in &self.writing.day.hits.todo_rows {
+                if r.contains(x, y) {
+                    return Some(MenuTarget::WritingTodo(todo.clone()));
+                }
+            }
+        }
+        if self.library_shown() {
+            for (r, target) in self.hits.library.iter().rev() {
+                if r.contains(x, y)
+                    && let crate::app::workspace::library::LibraryTarget::Card(index) = *target
+                    && let Some(card) = self.library.cards.get(index)
+                    && !matches!(
+                        card.content,
+                        crate::app::workspace::library::CardContent::TodayDiary(_)
+                    )
+                {
+                    return Some(MenuTarget::Tree(Some(card.path.clone())));
+                }
+            }
+        }
+        None
     }
 
     /// 右键点在 YAML 属性行或嵌套节点上时直接打开属性类型/操作菜单。
@@ -513,6 +567,20 @@ impl App {
             }
             MenuTarget::AppMenu => self.app_menu_entries(),
             MenuTarget::Tree(path) => self.tree_menu_entries(path.as_deref()),
+            MenuTarget::WritingThought(_, _) => vec![
+                MenuEntry::Item(MenuCommand::WritingThoughtEdit, true),
+                MenuEntry::Item(MenuCommand::WritingThoughtToDiary, true),
+                MenuEntry::Item(MenuCommand::WritingThoughtToTask, true),
+                MenuEntry::Separator,
+                MenuEntry::Item(MenuCommand::WritingThoughtDelete, true),
+            ],
+            MenuTarget::WritingTodo(_) => vec![
+                MenuEntry::Item(MenuCommand::WritingTodoEdit, true),
+                MenuEntry::Item(MenuCommand::WritingTodoToggle, true),
+                MenuEntry::Item(MenuCommand::WritingTodoOpenNote, true),
+                MenuEntry::Separator,
+                MenuEntry::Item(MenuCommand::WritingTodoDelete, true),
+            ],
             MenuTarget::Picture(_) => {
                 let mut menu = vec![
                     MenuEntry::Item(MenuCommand::CopyImagePixels, true),
