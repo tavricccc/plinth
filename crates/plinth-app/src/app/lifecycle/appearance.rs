@@ -417,7 +417,7 @@ impl App {
         plinth_theme::Accent::of(self.configured_accent_hue(), self.palette.dark)
     }
 
-    /// Whether the active theme is the warm-gray "Plinth 紙" writing theme.
+    /// Whether the active theme is the cool-gray "Plinth 紙" writing theme.
     pub(crate) fn is_sheet_theme(&self) -> bool {
         plinth_theme::is_sheet_theme_id(&self.active_theme.meta.id)
     }

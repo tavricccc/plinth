@@ -323,7 +323,7 @@ impl TypesetStyle {
         strong_weight: None,
         em_font: false,
     };
-    /// Built-in warm-gray "Plinth 紙" typography.
+    /// Built-in cool-gray "Plinth 紙" typography.
     pub const SHEET: Self = Self {
         font_size: Some(16.0),
         line_height: 1.52,

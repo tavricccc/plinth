@@ -1,4 +1,4 @@
-//! Shared warm-gray "Plinth Sheet" ("Plinth 紙") tokens and desktop palettes.
+//! Shared cool-gray "Plinth Sheet" ("Plinth 紙") tokens and desktop palettes.
 //!
 //! Both the iOS app (`crates/plinth-mobile-ffi/src/theme.rs`) and the desktop
 //! writing workspace derive their colors from [`PaperTokens`] so surfaces,
@@ -11,7 +11,7 @@ const fn hex(rgb: u32) -> Rgba {
 }
 
 /// Complete surface, text, border, and semantic color tokens for one appearance
-/// of the warm-gray "Plinth 紙" design language.
+/// of the cool-gray "Plinth 紙" design language.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PaperTokens {
     /// Stable mobile identifier (`"day"` or `"night"`).
@@ -20,13 +20,13 @@ pub struct PaperTokens {
     pub name_zh_tw: &'static str,
     /// Whether this appearance is dark.
     pub dark: bool,
-    /// Window / sidebar / card backdrop (`#F8F7F6` light, `#171717` dark).
+    /// Window / sidebar / card backdrop (`#F6F7F9` light, `#171717` dark).
     pub frame_bg: Rgba,
     /// Note sheet / card paper surface (`#FFFFFF` light, `#242424` dark).
     pub editor_bg: Rgba,
     /// Menus, floating bars, unselected chips (`#FFFFFF` light, `#2B2B2B` dark).
     pub popup_bg: Rgba,
-    /// Quiet fills and thumbnail placeholders (`#F1F0EF` light, `#333332` dark).
+    /// Quiet fills and thumbnail placeholders (`#EDEEF1` light, `#333333` dark).
     pub card_bg: Rgba,
     /// Primary text and monochrome ink button background.
     pub text: Rgba,
@@ -136,24 +136,24 @@ impl PaperTokens {
     }
 }
 
-/// Light warm-gray tokens matching iOS `day`.
+/// Light cool-gray tokens shared by iOS `day` and the desktop palette.
 pub static PAPER_DAY_TOKENS: PaperTokens = PaperTokens::build(
     "day",
     "淺色",
     false,
-    0xF8F7F6,
+    0xF6F7F9,
     0xFFFFFF,
     0xFFFFFF,
-    0xF1F0EF,
+    0xEDEEF1,
     0x1A1B1D,
-    0x6C6B69,
-    0xAAA8A5,
+    0x5F646D,
+    0xA0A5AE,
     0xBD4B00,
     Rgba::hex(0xFFE600).alpha(0.65),
     [0x007AFF, 0x00A838, 0xAF52DE, 0xFF7A00, 0xFF3B30],
 );
 
-/// Dark warm-gray tokens matching iOS `night`.
+/// Dark neutral-gray tokens shared by iOS `night` and the desktop palette.
 pub static PAPER_NIGHT_TOKENS: PaperTokens = PaperTokens::build(
     "night",
     "深色",
@@ -161,8 +161,8 @@ pub static PAPER_NIGHT_TOKENS: PaperTokens = PaperTokens::build(
     0x171717,
     0x242424,
     0x2B2B2B,
-    0x333332,
-    0xF5F4F3,
+    0x333333,
+    0xF4F4F4,
     0xA3A3A3,
     0x6E6E6E,
     0xFF9A52,
@@ -172,17 +172,16 @@ pub static PAPER_NIGHT_TOKENS: PaperTokens = PaperTokens::build(
 
 /// Built-in light "Plinth 紙" desktop palette.
 ///
-/// A window shows far more backdrop than a phone, and the warm grey of the phone looks aged at that
-/// size, so the desktop uses white pages with a faint cool backdrop and cool secondary text.
+/// White pages with a faint cool backdrop and cool secondary text, matching iOS.
 pub static PLINTH_SHEET_DAY: Palette = {
     let mut p = Palette::build(Tokens {
         dark: false,
-        frame: hex(0xF6F7F9),
+        frame: PAPER_DAY_TOKENS.frame_bg,
         card: PAPER_DAY_TOKENS.editor_bg,
         popup: PAPER_DAY_TOKENS.popup_bg,
         text: PAPER_DAY_TOKENS.text,
-        text_muted: hex(0x5F646D),
-        text_dim: hex(0xA0A5AE),
+        text_muted: PAPER_DAY_TOKENS.text_muted,
+        text_dim: PAPER_DAY_TOKENS.text_dim,
         accent: hex(0x1C51A3),
         accent_fill: hex(0x1C51A3),
         selection: hex(0xE8F1FF),
@@ -218,7 +217,7 @@ pub static PLINTH_SHEET_DAY: Palette = {
             hex(0x2B7FFE),
             hex(0xA052C4),
             hex(0x0091B8),
-            hex(0xB4B3B0),
+            hex(0xB0B3B8),
         ],
     });
     p.border = PAPER_DAY_TOKENS.border;
@@ -229,7 +228,7 @@ pub static PLINTH_SHEET_DAY: Palette = {
     p
 };
 
-/// Built-in dark "Plinth 紙" desktop palette (warm dark charcoal with default blue accent).
+/// Built-in dark "Plinth 紙" desktop palette (neutral dark charcoal with default blue accent).
 pub static PLINTH_SHEET_NIGHT: Palette = {
     let mut p = Palette::build(Tokens {
         dark: true,
@@ -248,7 +247,7 @@ pub static PLINTH_SHEET_NIGHT: Palette = {
         git: [hex(0xAACCFF), hex(0x99D6C2), hex(0xFF9A52), hex(0xDEB8E1)],
         tinted_tab: false,
         syntax: [
-            hex(0xF5F4F3),
+            hex(0xF4F4F4),
             hex(0xFFC399),
             hex(0x99D3E3),
             hex(0x99D6C2),
@@ -266,7 +265,7 @@ pub static PLINTH_SHEET_NIGHT: Palette = {
             hex(0x7AB0FF),
             hex(0xDEB8E1),
             hex(0x99D3E3),
-            hex(0xD6D5D3),
+            hex(0xD5D5D5),
             hex(0x787878),
             hex(0xFF918B),
             hex(0x99D6C2),
@@ -274,7 +273,7 @@ pub static PLINTH_SHEET_NIGHT: Palette = {
             hex(0xAACCFF),
             hex(0xE8C8EB),
             hex(0xB3E2EE),
-            hex(0xF5F4F3),
+            hex(0xF4F4F4),
         ],
     });
     p.border = PAPER_NIGHT_TOKENS.border;
@@ -285,7 +284,7 @@ pub static PLINTH_SHEET_NIGHT: Palette = {
     p
 };
 
-/// Whether `id` identifies the warm-gray "Plinth 紙" theme (light or dark).
+/// Whether `id` identifies the cool-gray "Plinth 紙" theme (light or dark).
 pub fn is_sheet_theme_id(id: &str) -> bool {
     matches!(
         id,
@@ -344,8 +343,19 @@ mod tests {
                 let channels = [ch(color.r), ch(color.g), ch(color.b)];
                 let max = *channels.iter().max().unwrap();
                 let min = *channels.iter().min().unwrap();
-                assert!(max - min <= 5, "non-neutral: {color:?}");
+                assert!(max - min <= 15, "non-neutral: {color:?}");
                 assert_eq!(ch(color.a), 255, "must be opaque: {color:?}");
+                if tokens.dark {
+                    assert!(
+                        channels[0] <= channels[2],
+                        "dark surface should not be warm: {color:?}"
+                    );
+                } else {
+                    assert!(
+                        channels[0] <= channels[2],
+                        "light surface should be cool or neutral: {color:?}"
+                    );
+                }
             }
         }
     }

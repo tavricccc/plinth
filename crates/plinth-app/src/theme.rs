@@ -271,7 +271,7 @@ impl Palette {
         ink.alpha(if self.dark { 0.50 } else { 0.46 })
     }
 
-    /// Warm-gray paper tokens matching iOS (`PaperTokens`).
+    /// Cool-gray paper tokens matching iOS (`PaperTokens`).
     pub(crate) fn paper_tokens(&self) -> &'static plinth_theme::PaperTokens {
         plinth_theme::PaperTokens::for_dark(self.dark)
     }

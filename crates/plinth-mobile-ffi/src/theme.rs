@@ -1,7 +1,7 @@
 //! Colors of the mobile app.
 //!
 //! Derived directly from [`plinth_theme::PaperTokens`] so iOS and desktop
-//! always share the exact same warm-gray surfaces and semantic colors.
+//! always share the exact same cool-gray surfaces and semantic colors.
 
 use plinth_theme::{PaperTokens, Rgba};
 use serde::Serialize;
