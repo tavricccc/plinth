@@ -59,5 +59,8 @@ struct PlinthApp: App {
                 .environment(history)
                 .preferredColorScheme(appearance.colorScheme)
         }
+        .commands {
+            KeyCommands(library: library, capture: capture, desk: desk, history: history, appearance: appearance)
+        }
     }
 }
