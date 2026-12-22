@@ -35,7 +35,7 @@ fn item_xml(version: &str, arch: &str, url: &str, length: usize, signature: &str
          <sparkle:shortVersionString>{version}</sparkle:shortVersionString>\
          <enclosure url=\"{url}\" length=\"{length}\" type=\"application/octet-stream\" \
          sparkle:os=\"{os}\" arch=\"{arch}\" sparkle:edSignature=\"{signature}\"/></item>",
-        os = platform::OS,
+        os = installer::OS,
     )
 }
 
@@ -50,7 +50,6 @@ pub(super) fn file_url(path: &Path) -> String {
 }
 
 /// 有没有 `curl`：下载类的测试要用它，没有时跳过这些测试。
-#[cfg(windows)]
 pub(super) fn has_curl() -> bool {
     crate::web::command("curl")
         .arg("--version")
@@ -102,7 +101,7 @@ fn the_newest_item_for_this_architecture_wins() {
     )]);
     assert_eq!(newest(&short, "x86_64"), None);
     let mac = appcast(&[item_xml("1.0.0", "x86_64", "https://x", 1, &sig)
-        .replace(&format!(" sparkle:os=\"{}\"", platform::OS), "")]);
+        .replace(&format!(" sparkle:os=\"{}\"", installer::OS), "")]);
     assert_eq!(newest(&mac, "x86_64"), None);
     assert_eq!(newest("not xml", "x86_64"), None);
 }
@@ -134,74 +133,6 @@ fn installation_type_selects_its_own_payload() {
     );
     assert!(newest_for_installer(&xml, "aarch64", Some("msi")).is_none());
     assert!(newest_for_installer(&xml, "x86_64", Some("inno")).is_none());
-}
-
-/// 下载签名正确的文件替换原来的 AppImage，保留可执行；签名或大小不对时原文件不动，也不留下
-/// 下载到一半的文件。
-#[cfg(unix)]
-#[test]
-fn a_verified_download_replaces_the_appimage() {
-    use std::os::unix::fs::PermissionsExt;
-
-    let dir = std::env::temp_dir().join(format!("plinth-update-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let appimage = dir.join("plinth.AppImage");
-    std::fs::write(&appimage, b"old version").unwrap();
-    std::fs::set_permissions(&appimage, std::fs::Permissions::from_mode(0o700)).unwrap();
-    let new = dir.join("served.bin");
-    let bytes = b"new version, a bit longer".to_vec();
-    std::fs::write(&new, &bytes).unwrap();
-    let key = signing_key();
-    let item = Item {
-        version: "9.9.9".into(),
-        url: file_url(&new),
-        length: bytes.len() as u64,
-        signature: key.sign(&bytes).to_bytes(),
-    };
-    let leftovers = || {
-        std::fs::read_dir(&dir)
-            .unwrap()
-            .filter(|e| {
-                e.as_ref()
-                    .unwrap()
-                    .file_name()
-                    .to_string_lossy()
-                    .ends_with(".update")
-            })
-            .count()
-    };
-
-    // 别的密钥签的、长度不对的：报错，原文件不动。
-    let other = SigningKey::from_bytes(&[9; 32]).verifying_key();
-    let error = appimage::prepare(&item, &appimage, &other, &|_| {}).unwrap_err();
-    assert!(error.contains("签名"), "{error}");
-    let long = Item {
-        length: 999,
-        ..item.clone()
-    };
-    assert!(appimage::prepare(&long, &appimage, &key.verifying_key(), &|_| {}).is_err());
-    let missing = Item {
-        url: file_url(&dir.join("missing")),
-        ..item.clone()
-    };
-    assert!(appimage::prepare(&missing, &appimage, &key.verifying_key(), &|_| {}).is_err());
-    assert_eq!(std::fs::read(&appimage).unwrap(), b"old version");
-    assert_eq!(leftovers(), 0);
-
-    // 下载期间报告的百分比不超过 100，也不倒退。
-    let reported = std::cell::RefCell::new(Vec::new());
-    let progress = |percent: u8| reported.borrow_mut().push(percent);
-    let program = appimage::prepare(&item, &appimage, &key.verifying_key(), &progress).unwrap();
-    let reported = reported.into_inner();
-    assert!(reported.windows(2).all(|w| w[0] <= w[1]), "{reported:?}");
-    assert!(reported.iter().all(|&p| p <= 100), "{reported:?}");
-    assert_eq!(program, appimage);
-    assert_eq!(std::fs::read(&appimage).unwrap(), bytes);
-    let mode = std::fs::metadata(&appimage).unwrap().permissions().mode();
-    assert_eq!(mode & 0o755, 0o755, "{mode:o}");
-    assert_eq!(leftovers(), 0);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// appcast 的签名：签的是注释之前的内容；改动内容、换了密钥、没有签名都不认。

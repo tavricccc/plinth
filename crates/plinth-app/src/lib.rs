@@ -2,7 +2,7 @@
 //!
 //! 入口是 [`run`]，由可执行文件 `plinth` 调用。`app` 模块放 `App` 的状态与各项功能，`view` 绘制并把
 //! 几何交给 `layout`，`keymap`、`theme`、`icons` 给出快捷键、配色和尺寸，`field` 是单行输入框，
-//! `macos` 放直接调用 `AppKit` 的能力。Windows 上是图形界面程序：从命令行启动时接上该命令行的
+//! `windows` 放直接调用系统接口的能力。Windows 上是图形界面程序：从命令行启动时接上该命令行的
 //! 控制台，`--help` 和错误信息输出到该控制台（`windows::attach_console`）。
 
 // 测试直接在本机的临时目录中准备和检查文件。
@@ -18,40 +18,18 @@ mod frame_log;
 mod icons;
 mod instance;
 mod keymap;
-#[cfg(target_os = "macos")]
-mod large_alloc;
 mod layout;
-#[cfg(target_os = "macos")]
-mod macos;
 mod plinth;
-#[cfg(all(unix, not(target_os = "macos")))]
-mod portal;
-#[cfg(any(windows, target_os = "macos", test))]
 mod recents;
 mod release_notes;
 mod shell_command;
 mod system;
 mod theme;
-#[cfg(all(unix, not(target_os = "macos")))]
-mod trash;
 mod ui;
-#[cfg(all(not(target_os = "macos"), not(target_arch = "wasm32")))]
 mod updates;
-#[cfg(target_arch = "wasm32")]
-pub use app::wasm_host::WebApp;
 mod view;
-#[cfg(all(unix, not(target_os = "macos")))]
-mod wayland;
 mod web;
-#[cfg(windows)]
 mod windows;
-#[cfg(all(unix, not(target_os = "macos")))]
-mod x11;
-
-/// 大块内存释放后立即归还给系统。
-#[cfg(target_os = "macos")]
-#[global_allocator]
-static ALLOC: large_alloc::LargeAlloc = large_alloc::LargeAlloc;
 
 use std::path::Path;
 
@@ -71,7 +49,6 @@ use plinth::{Envelope, Plinth};
 pub fn run() {
     shell_command::enter_real_path();
     crash::install();
-    #[cfg(windows)]
     windows::attach_console();
     // `--help` 和无法识别的选项不需要窗口，先处理参数；用法与错误信息按系统语言输出。
     plinth_i18n::set_locale(plinth_i18n::Locale::system());
@@ -189,17 +166,6 @@ pub fn run() {
 
     let mut builder = EventLoop::<Envelope>::with_user_event();
 
-    // 测量时静默运行：`Accessory` 策略下应用不出现在程序坞和 ⌘Tab 中，也不占用菜单栏；
-    // 不调用 `activateIgnoringOtherApps`，键盘焦点保留在当前前台应用上。
-    #[cfg(target_os = "macos")]
-    if silent {
-        use winit::platform::macos::{ActivationPolicy, EventLoopBuilderExtMacOS};
-        builder
-            .with_activation_policy(ActivationPolicy::Accessory)
-            .with_activate_ignoring_other_apps(false)
-            .with_default_menu(false);
-    }
-
     let event_loop = match builder.build() {
         Ok(event_loop) => event_loop,
         Err(e) => {
@@ -210,20 +176,6 @@ pub fn run() {
             std::process::exit(1);
         }
     };
-
-    // 拖到程序坞图标上、由系统转交给 plinth 打开的文件和目录。plinth 因此被启动时，系统在启动
-    // 完成之前就交来这些路径，因此必须在事件循环开始运行之前注册回调；这些事件在窗口建好以后
-    // 才处理。测量时不注册，样本文件只能由命令行指定。
-    #[cfg(target_os = "macos")]
-    if !silent {
-        let proxy = event_loop.create_proxy();
-        macos::on_open_files(move |targets| {
-            let _ = proxy.send_event(Envelope {
-                to: plinth::Recipient::Active,
-                event: app::UserEvent::Opened(targets),
-            });
-        });
-    }
 
     // 设置页的改动写回该路径；无法计算路径（没有 HOME）时只修改内存中的配置。
     let config_path = plinth_config::config_path();
@@ -298,7 +250,6 @@ pub fn run() {
         eprintln!("plinth: {e}");
         std::process::exit(1);
     }
-    #[cfg(all(not(target_os = "macos"), not(target_arch = "wasm32")))]
     updates::after_exit();
 }
 
@@ -478,27 +429,15 @@ fn hand_over(args: &cli::Args) -> bool {
     instance::forward_to_app(&targets, instance::launch_token().as_deref())
 }
 
-/// 设置界面语言，并让汉字按界面语言的字形显示，返回字形所用的语言是否发生变化。
-///
-/// 界面为中文时使用简体中文字形，界面文字与字形一致；界面为英文时界面上没有汉字，文件中的
-/// 汉字按系统语言选择字形（繁体中文、日文、韩文的地区各用本地字形）。返回值为 `true` 时
-/// 已有的渲染器需要重新加载字体。
-pub(crate) fn set_locale(locale: plinth_i18n::Locale) -> bool {
+/// 设置界面语言。
+pub(crate) fn set_locale(locale: plinth_i18n::Locale) {
     plinth_i18n::set_locale(locale);
-    plinth_render::set_cjk_language(match locale {
-        plinth_i18n::Locale::ZhCn => Some("zh-cn"),
-        plinth_i18n::Locale::ZhTw => Some("zh-tw"),
-        plinth_i18n::Locale::EnUs => None,
-    })
 }
 
 /// 按系统语言设置推测编码时参考的地区。
 ///
-/// macOS 上向系统查询首选语言（从图形界面启动的应用没有 `LANG`），其他系统读取环境变量。
+/// 读取环境变量；没有设置时按默认的地区推测。
 fn set_encoding_region() {
-    #[cfg(target_os = "macos")]
-    let language = crate::macos::preferred_language();
-    #[cfg(not(target_os = "macos"))]
     let language = ["LC_ALL", "LC_CTYPE", "LANG"]
         .iter()
         .find_map(|key| std::env::var(key).ok().filter(|v| !v.is_empty()));
