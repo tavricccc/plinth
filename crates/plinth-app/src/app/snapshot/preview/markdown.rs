@@ -250,3 +250,106 @@ fn a_fence_with_a_literal_quote_marker_is_not_empty() {
         std::fs::remove_dir_all(dir).unwrap();
     }
 }
+
+/// Scrolling past the edge moves only what is drawn: the reading position stays, and a press lands
+/// on the text or the row under the pointer.
+#[test]
+fn pulling_past_the_edge_keeps_positions_and_hit_targets() {
+    use crate::app::ScrollTarget;
+    use winit::event::{MouseScrollDelta, TouchPhase};
+    let (mut app, dir) = live_doc("edge-pull", &"Heading and text\n\n".repeat(160));
+    let area = app.preview.markdown.area;
+    let (x, y) = super::point_of(&app, 1);
+    app.pointer.mouse = (area.x + area.w * 0.5, area.y + area.h * 0.5);
+    let pixel = |dy| MouseScrollDelta::PixelDelta(winit::dpi::PhysicalPosition::new(0.0, dy));
+    app.config.ui_animations = Some(true);
+
+    // A mouse wheel stops at the edge.
+    app.on_wheel_event(MouseScrollDelta::LineDelta(0.0, 3.0), TouchPhase::Moved);
+    assert_eq!(app.edge_offset(ScrollTarget::Markdown), 0.0);
+    app.scroll.wheel.glide = None;
+
+    app.on_wheel_event(pixel(160.0), TouchPhase::Started);
+    assert!(app.edge_offset(ScrollTarget::Markdown) > 0.0);
+    assert_eq!(app.edge_offset(ScrollTarget::Tree), 0.0);
+    paint(&mut app);
+    assert_eq!(app.preview.markdown.scroll(), 0.0);
+    let moved = y + app.edge_offset(ScrollTarget::Markdown);
+    assert_eq!(app.preview.markdown.offset_at(x, moved), Some(1));
+    app.on_wheel_event(pixel(-280.0), TouchPhase::Moved);
+    assert!(app.preview.markdown.scroll() > 0.0);
+    assert_eq!(app.edge_offset(ScrollTarget::Markdown), 0.0);
+
+    app.config.ui_animations = Some(false);
+    app.on_wheel_event(pixel(500.0), TouchPhase::Started);
+    assert_eq!(app.edge_offset(ScrollTarget::Markdown), 0.0);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// A finger holds the pulled content for as long as it stays down.
+#[test]
+fn a_finger_holds_the_pull_until_it_lifts() {
+    use crate::app::ScrollTarget;
+    use winit::event::{DeviceId, Touch, TouchPhase};
+    let (mut app, dir) = live_doc("edge-touch", &"Heading and text\n\n".repeat(160));
+    let area = app.preview.markdown.area;
+    app.config.ui_animations = Some(true);
+    let (x, top) = (area.x + area.w * 0.5, area.y + 60.0);
+    let touch = |app: &mut App, phase, y: f32| {
+        app.on_touch(Touch {
+            device_id: DeviceId::dummy(),
+            phase,
+            location: winit::dpi::PhysicalPosition::new(f64::from(x), f64::from(y)),
+            force: None,
+            id: 1,
+        });
+    };
+    touch(&mut app, TouchPhase::Started, top);
+    touch(&mut app, TouchPhase::Moved, top + 150.0);
+    let held = app.edge_offset(ScrollTarget::Markdown);
+    assert!(held > 0.0);
+    std::thread::sleep(std::time::Duration::from_millis(150));
+    app.settle_pull();
+    assert_eq!(app.edge_offset(ScrollTarget::Markdown), held);
+    touch(&mut app, TouchPhase::Ended, top + 150.0);
+    std::thread::sleep(std::time::Duration::from_millis(350));
+    app.settle_pull();
+    assert_eq!(app.edge_offset(ScrollTarget::Markdown), 0.0);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// Rows pulled down in the sidebar are hit where they are drawn.
+#[test]
+fn a_pulled_sidebar_opens_the_row_under_the_pointer() {
+    use crate::app::ScrollTarget;
+    use winit::event::{MouseScrollDelta, TouchPhase};
+    let root = sample_folder("edge-sidebar").join("notes");
+    std::fs::create_dir_all(&root).unwrap();
+    for i in 0..80 {
+        std::fs::write(root.join(format!("{i:02}.md")), "# Note\n").unwrap();
+    }
+    let mut app = blank_app(false);
+    app.config.ui_animations = Some(false);
+    app.open_path(&root);
+    app.set_sidebar(true);
+    app.panels.sidebar.motion = None;
+    app.pointer.cursor_inside = true;
+    settle(&mut app);
+    let tree = app.layout.tree;
+    let x = tree.x + tree.w * 0.45;
+    app.on_mouse_move(x, tree.y + 100.0);
+    app.config.ui_animations = Some(true);
+    app.on_wheel_event(
+        MouseScrollDelta::PixelDelta(winit::dpi::PhysicalPosition::new(0.0, 3000.0)),
+        TouchPhase::Started,
+    );
+    let offset = app.edge_offset(ScrollTarget::Tree);
+    assert!(offset > app.tree_row_height());
+    assert_eq!(app.panels.tree.scroll, 0.0);
+    assert_eq!(app.tree_row_at(tree.y + offset * 0.5), None);
+    let y = tree.y + offset + app.tree_row_height() * 0.5;
+    assert_eq!(app.tree_row_at(y), Some(0));
+    app.on_mouse_move(x, y);
+    app.on_mouse_down(winit::event::MouseButton::Left);
+    assert_eq!(app.edge_offset(ScrollTarget::Tree), 0.0);
+}

@@ -109,6 +109,11 @@ impl WheelGlide {
 /// 滚轮与触控板滚动的状态。
 #[derive(Default)]
 pub struct Wheel {
+    /// The content pulled past its edge by a touchpad or a finger.
+    pub(in crate::app) pull: Option<super::elastic::Pull>,
+    /// Whether the current wheel event comes from a touchpad although it counts in lines.
+    /// Windows sends both devices through the same message.
+    pub(in crate::app) touchpad: bool,
     /// 鼠标滚轮滚动的过渡状态；没有进行中的过渡时为 `None`。
     pub(crate) glide: Option<WheelGlide>,
     /// 上一次鼠标滚轮整格滚动的时刻，用于按两格的间隔确定过渡时长。
@@ -181,7 +186,11 @@ impl App {
             return;
         }
         let line = matches!(delta, MouseScrollDelta::LineDelta(..));
-        if !line {
+        // A mouse wheel stops at the edge. A touchpad or a finger pulls the content past it.
+        let notched = line && !self.scroll.wheel.touchpad;
+        if notched {
+            self.scroll.wheel.pull = None;
+        } else {
             self.scroll.wheel.input_at = Some(Instant::now());
         }
         // 触控板竖直滚动时常伴有少量横向位移；只按位移较大的方向滚动，避免长行在竖直滚动时
@@ -208,7 +217,12 @@ impl App {
         match glide {
             Some(clock) => self.start_wheel_glide((dx, dy), clock),
             None => {
-                let shift = self.wheel_shift(dx, line);
+                let shift = self.wheel_shift(dx, notched);
+                let dy = if notched {
+                    dy
+                } else {
+                    self.elastic_delta(target, dy)
+                };
                 self.scroll_target_by(target, origin, shift, (dx, dy));
             }
         }
@@ -230,7 +244,7 @@ impl App {
         let MouseScrollDelta::LineDelta(x, y) = delta else {
             return false;
         };
-        x.abs() >= 1.0 || y.abs() >= 1.0
+        !self.scroll.wheel.touchpad && (x.abs() >= 1.0 || y.abs() >= 1.0)
     }
 
     /// 鼠标滚轮滚动一格的距离（逻辑像素），依次为横向和竖直。

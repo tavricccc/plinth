@@ -106,7 +106,10 @@ impl App {
             .or_else(|| {
                 self.clean_markdown_scroll_snapshot(scale)
                     .map(ScrollSnapshot::Markdown)
-            });
+            })
+            // Pulled content is drawn away from its scroll position, so the last frame cannot
+            // be shifted to match it.
+            .filter(|_| self.scroll.wheel.pull.is_none());
         if !full_redraw_forced() && !renderer.is_invalidated() {
             if let FrameDamage::Partial(rects) = pending_damage {
                 for rect in rects {

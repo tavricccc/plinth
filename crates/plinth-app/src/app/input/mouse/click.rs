@@ -16,6 +16,10 @@ impl App {
     ) {
         self.dispatch_mouse_down(button, native_click_count);
         self.pointer.header_hit = None;
+        // The press above still used the rows where they were drawn.
+        if self.scroll.wheel.pull.take().is_some() {
+            self.request_redraw();
+        }
     }
 
     fn dispatch_mouse_down(&mut self, button: MouseButton, native_click_count: Option<u8>) {

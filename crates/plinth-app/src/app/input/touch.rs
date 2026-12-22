@@ -251,6 +251,7 @@ impl App {
             self.settle_glides();
             self.scroll.wheel.glide = None;
             self.scroll.fling = None;
+            self.hold_pull();
             self.pointer.cursor_inside = true;
             self.on_mouse_move(point.0, point.1);
             self.pointer.modality = crate::ui::InputModality::Touch;
@@ -279,6 +280,7 @@ impl App {
             self.apply_touch(action);
         }
         if !self.touch.active() {
+            self.release_pull();
             self.pointer.cursor_inside = false;
             self.set_hover(Hover::None);
         }
@@ -341,6 +343,7 @@ impl App {
         }
         self.touch.contacts.clear();
         if active {
+            self.release_pull();
             self.pointer.last_click = None;
             self.pointer.cursor_inside = false;
             self.set_hover(Hover::None);

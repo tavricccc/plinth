@@ -86,7 +86,9 @@ impl App {
         }
         let (travel, velocity) = decay(fling.velocity, now.saturating_duration_since(fling.at));
         let before = self.scroll_probe(target);
-        self.scroll_target_by(target, origin, false, travel);
+        // The speed left at the edge pulls the content past it once, then it settles.
+        let dy = self.elastic_delta(target, travel.1);
+        self.scroll_target_by(target, origin, false, (travel.0, dy));
         let stuck = before.is_some() && self.scroll_probe(target) == before;
         let slow = velocity.0.hypot(velocity.1) < MIN_FLING_SPEED;
         self.scroll.fling = (!stuck && !slow).then_some(Fling {

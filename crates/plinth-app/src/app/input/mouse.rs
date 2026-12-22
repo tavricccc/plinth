@@ -158,6 +158,10 @@ impl App {
     /// 触控板的手势阶段 `phase` 用于区分两次手势：调整字号与滚动的方向都在手势开始时确定。
     pub(in crate::app) fn on_wheel_event(&mut self, delta: MouseScrollDelta, phase: TouchPhase) {
         self.pointer.header_hit = None;
+        #[cfg(windows)]
+        {
+            self.scroll.wheel.touchpad = crate::windows::from_touchpad();
+        }
         let fresh = self.note_wheel_gesture(delta, phase);
         let wheel = move |app: &mut App| {
             let (mx, my) = app.pointer.mouse;
@@ -177,6 +181,9 @@ impl App {
             }
             if !app.wheel_json(delta) && !app.wheel_zoom(delta, fresh) {
                 app.scroll_by_wheel(delta, true);
+                if matches!(phase, TouchPhase::Ended | TouchPhase::Cancelled) {
+                    app.release_pull();
+                }
             }
         };
         // 在前台以外的窗格上滚动：滚动或缩放那个窗格，前台不变。

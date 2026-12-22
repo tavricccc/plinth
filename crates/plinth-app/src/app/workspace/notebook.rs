@@ -496,7 +496,8 @@ impl App {
         if !tree.contains(tree.x, y) {
             return None;
         }
-        let y_in = y - tree.y + self.panels.sidebar.flat_notes.scroll;
+        let y_in = y - tree.y + crate::layout::drawn_scroll(self.panels.sidebar.flat_notes.scroll)
+            - self.edge_offset(ScrollTarget::Tree);
         if y_in < 0.0 {
             return None;
         }

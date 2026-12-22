@@ -90,7 +90,8 @@ pub(super) fn draw_tree(app: &mut App, frame: &mut Frame<'_>) {
         .clamp(0.0, (content - tree.h).max(0.0));
     // 固定在顶部的目录按该滚动位置计算，因此先写回 `app.panels.tree.scroll`。
     app.panels.tree.scroll = scroll;
-    let scroll = drawn_scroll(scroll);
+    let logical_scroll = drawn_scroll(scroll);
+    let scroll = logical_scroll - app.edge_offset(crate::app::ScrollTarget::Tree);
 
     // 返回按展开后的行序数的第 `v` 行对应的条目，以及该条目在文件树数据中的行号；正在收起的子行
     // 已不在文件树数据中，行号为 `None`。
@@ -325,7 +326,15 @@ pub(super) fn draw_tree(app: &mut App, frame: &mut Frame<'_>) {
     app.hits.tree_row_actions = row_actions;
     app.panels.tree.labels.end_frame();
 
-    draw_scrollbar(app, frame, ScrollArea::Tree, 0, tree, scroll, content);
+    draw_scrollbar(
+        app,
+        frame,
+        ScrollArea::Tree,
+        0,
+        tree,
+        logical_scroll,
+        content,
+    );
 
     // 侧栏宽度固定，内容宽度不超过可见区域，禁止横向滚动。
     app.panels.tree.content_w = tree.w;

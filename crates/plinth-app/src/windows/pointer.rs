@@ -6,6 +6,9 @@
 use windows_sys::Win32::Foundation::POINT;
 use windows_sys::Win32::Graphics::Gdi::ScreenToClient;
 use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
+use windows_sys::Win32::UI::Input::{
+    GetCurrentInputMessageSource, IMDT_TOUCHPAD, INPUT_MESSAGE_SOURCE,
+};
 use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::window::Window;
@@ -27,4 +30,18 @@ pub fn mouse_location(window: &Window) -> Option<(f32, f32)> {
     // SAFETY: `hwnd` 属于仍然存活的 `window`，`GetDpiForWindow` 没有指针参数。
     let scale = unsafe { GetDpiForWindow(hwnd) }.max(96) as f32 / 96.0;
     Some((point.x as f32 / scale, point.y as f32 / scale))
+}
+
+/// Whether the input message being handled comes from a precision touchpad.
+///
+/// Windows reports touchpad scrolling through the same wheel messages as a mouse. Only valid
+/// while the message is dispatched.
+pub fn from_touchpad() -> bool {
+    let mut source = INPUT_MESSAGE_SOURCE {
+        deviceType: 0,
+        originId: 0,
+    };
+    // SAFETY: `source` is a writable local that outlives the call.
+    let known = unsafe { GetCurrentInputMessageSource(&raw mut source) } != 0;
+    known && source.deviceType == IMDT_TOUCHPAD
 }

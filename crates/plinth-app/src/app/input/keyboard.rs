@@ -69,6 +69,7 @@ impl App {
         if event.state != ElementState::Pressed {
             return;
         }
+        self.scroll.wheel.pull = None;
         let m = self.pointer.modifiers;
         let cmd = if cfg!(target_os = "macos") {
             m.super_key()

@@ -13,7 +13,7 @@ pub use display_link::DisplayLink;
 #[cfg_attr(test, allow(unused_imports))]
 pub use drag::drag_files;
 pub use jump_list::sync_jump_list;
-pub use pointer::mouse_location;
+pub use pointer::{from_touchpad, mouse_location};
 pub use touch::{WindowHitTest, WindowInput};
 
 use std::io;

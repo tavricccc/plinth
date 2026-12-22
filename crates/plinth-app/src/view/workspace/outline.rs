@@ -333,7 +333,8 @@ fn draw_note_headings(
     app.reveal_outline_current();
     let max = app.outline_max_scroll();
     app.panels.outline.scroll = app.panels.outline.scroll.clamp(0.0, max);
-    let scroll = drawn_scroll(app.panels.outline.scroll);
+    let scroll = drawn_scroll(app.panels.outline.scroll)
+        - app.edge_offset(crate::app::ScrollTarget::Outline);
     let layout = app.panels.outline.heading_layout.as_ref().unwrap();
     let active = app.outline_highlight(&app.outline_rows());
     let first = layout
@@ -640,9 +641,10 @@ fn draw_note_backlinks(
         crate::view::workspace_sidebar_bg(app)
     };
     let total_height = app.panels.outline.backlinks.len() as f32 * BACKLINK_ROW_H;
+    let pulled = app.edge_offset(crate::app::ScrollTarget::Outline);
     let scroll = app.panels.outline.scroll;
     for i in 0..app.panels.outline.backlinks.len() {
-        let y = list.y + i as f32 * BACKLINK_ROW_H - scroll;
+        let y = list.y + i as f32 * BACKLINK_ROW_H - scroll + pulled;
         if y + BACKLINK_ROW_H <= list.y {
             continue;
         }
@@ -755,7 +757,7 @@ fn draw_rows(
         .scroll
         .clamp(0.0, (content - list.h).max(0.0));
     app.panels.outline.scroll = scroll;
-    let scroll = drawn_scroll(scroll);
+    let scroll = drawn_scroll(scroll) - app.edge_offset(crate::app::ScrollTarget::Outline);
     let highlight = app.outline_highlight(&app.outline_rows());
     let focused = app.focus == Focus::Outline;
     let items = &app.panels.outline.items;
