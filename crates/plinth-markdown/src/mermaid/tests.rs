@@ -118,3 +118,20 @@ fn flowchart_parses_multiple_edges_and_labels_on_one_line() {
     assert_eq!(edge("N", "O").label, "x;y");
     assert_eq!(edge("P", "Q").label, "");
 }
+
+#[test]
+fn flowchart_statement_separators_respect_headers_shapes_and_labels() {
+    for separator in ["; ", ";\n", "\n"] {
+        let f = flow(&format!("graph LR{separator}x0(($x_0$))-->A"));
+        assert_eq!(f.dir, Dir::Right);
+        assert_eq!(f.edges.len(), 1);
+        assert_eq!(f.nodes[f.edges[0].from].id, "x0");
+    }
+    let f =
+        flow(r#"flowchart LR; A["甲;乙"] -->|a;b| B[甲&nbsp;乙]; B --> C["甲#quot;乙"]; C --> D"#);
+    assert_eq!(f.edges.len(), 3);
+    assert_eq!(f.edges[0].label, "a;b");
+    assert_eq!(f.nodes[0].label, "甲;乙");
+    assert_eq!(f.nodes[1].label, "甲\u{a0}乙");
+    assert_eq!(f.nodes[2].label, "甲\"乙");
+}
