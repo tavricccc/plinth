@@ -80,13 +80,14 @@ final class BlockController: NSObject {
         return all.last { $0.start <= character && character <= $0.end }
     }
 
-    /// What is highlighted and lifted: as wide as the page, a little taller than the text.
+    /// What is highlighted and lifted: as wide as the page, and a little taller than the text, but not so
+    /// much that it reaches the next one.
     private func frame(of block: DocumentBlock) -> CGRect {
         let area = area(of: block)
         let page = view.pageFrame
-        let space: CGFloat = block.list ? 0 : 5
+        let space = block.list ? 0 : max(0, (editor.size * Rhythm.gap).rounded() / 2 - 1)
         return CGRect(
-            x: page.minX + 8, y: area.minY - space, width: page.width - 16, height: area.height + 2 * space)
+            x: page.minX + PageMetrics.highlight, y: area.minY - space, width: page.width - 2 * PageMetrics.highlight, height: area.height + 2 * space)
     }
 
     func textChanged() {

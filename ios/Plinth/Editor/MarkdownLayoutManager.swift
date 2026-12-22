@@ -85,11 +85,11 @@ final class MarkdownLayoutManager: NSLayoutManager {
             draw(marker, in: line, textStart: line.minX + style.indent, style: style)
         }
         if let table = style.table {
-            table.draw(at: CGPoint(x: area.minX, y: area.maxY - style.after + 6))
+            table.draw(at: CGPoint(x: area.minX, y: area.minY))
         }
         if let picture = style.picture {
             let frame = CGRect(
-                origin: CGPoint(x: area.minX + style.indent, y: area.maxY - style.after + 6),
+                origin: CGPoint(x: area.minX + style.indent, y: area.maxY - picture.size.height),
                 size: picture.size
             )
             UIBezierPath(roundedRect: frame, cornerRadius: 12).addClipAndDraw {
@@ -130,7 +130,7 @@ final class MarkdownLayoutManager: NSLayoutManager {
             truncating.lineBreakMode = .byTruncatingTail
             (text as NSString).draw(
                 in: CGRect(
-                    x: area.minX + style.indent, y: area.midY + style.textSize * 0.14,
+                    x: area.minX + style.indent, y: area.midY + style.textSize * 0.19,
                     width: area.width - style.indent - 36, height: size * 1.5),
                 withAttributes: [
                     .font: UIFont.document(size), .foregroundColor: theme.textMuted.ui, .paragraphStyle: truncating,
@@ -198,7 +198,8 @@ final class MarkdownLayoutManager: NSLayoutManager {
             let side: CGFloat = 18
             let box = UIBezierPath(
                 roundedRect: CGRect(
-                    x: center.x - side / 2 - 1, y: center.y - side / 2, width: side, height: side),
+                    x: textStart - ListMetrics.markerWidth, y: center.y - side / 2, width: side, height: side)
+                    .insetBy(dx: done ? 0 : 0.75, dy: done ? 0 : 0.75),
                 cornerRadius: 5
             )
             guard done else {

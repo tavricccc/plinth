@@ -29,10 +29,10 @@ struct PageLink: View {
     var body: some View {
         Button { openURL(url) } label: {
             HStack(spacing: 13) {
-                Image(systemName: "doc.text").font(.system(size: 18, weight: .medium))
+                Image(systemName: "doc.text").font(.system(size: 18, weight: .medium)).frame(width: 18)
                     .foregroundStyle(isMissing ? theme.textDim.color : theme.text.color)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(Font(UIFont.document(size, bold: true))).multilineTextAlignment(.leading)
+                    BoldText(title, size: size).lineLimit(1)
                     if let detail {
                         Text(detail).font(Font(UIFont.document(size * 0.78)))
                             .foregroundStyle(theme.textMuted.color).lineLimit(1)
@@ -46,7 +46,7 @@ struct PageLink: View {
             }
             .foregroundStyle(isMissing ? theme.textMuted.color : theme.text.color)
             .padding(.horizontal, 15)
-            .frame(minHeight: size * 3.1)
+            .frame(minHeight: (size * Rhythm.card).rounded())
             .background(theme.codeBlock.color, in: .rect(cornerRadius: 12))
             .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(theme.border.color) }
             .contentShape(.rect)
@@ -68,7 +68,7 @@ struct WebCard: View {
 
     var body: some View {
         Button { openURL(link.url) } label: {
-            HStack(spacing: 12) {
+            HStack(spacing: 13) {
                 Group {
                     if let icon {
                         Image(uiImage: icon).resizable().scaledToFill().background(.white)
@@ -81,7 +81,7 @@ struct WebCard: View {
                 .frame(width: 34, height: 34)
                 .clipShape(.rect(cornerRadius: 9))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(Font(UIFont.document(size * 0.94, bold: true)))
+                    BoldText(title, size: size * 0.94)
                         .foregroundStyle(theme.text.color)
                     if link.isTitled {
                         Text(link.host).font(Font(UIFont.document(size * 0.78)))
@@ -95,7 +95,7 @@ struct WebCard: View {
             }
             .padding(.leading, 11)
             .padding(.trailing, 15)
-            .frame(minHeight: size * 3.1)
+            .frame(minHeight: (size * Rhythm.card).rounded())
             .background(theme.codeBlock.color, in: .rect(cornerRadius: 12))
             .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(theme.border.color) }
             .contentShape(.rect)
@@ -104,6 +104,24 @@ struct WebCard: View {
         .onAppear { icon = LinkPreviews.shared.icon(for: link) }
         .onReceive(NotificationCenter.default.publisher(for: LinkPreviews.changed)) { _ in
             icon = LinkPreviews.shared.icon(for: link)
+        }
+    }
+}
+
+/// Bold text in the font of notes. One without a bold face gets heavier by drawing it once more, right
+/// beside itself.
+struct BoldText: View {
+    private let text: String
+    private let size: CGFloat
+
+    init(_ text: String, size: CGFloat) { (self.text, self.size) = (text, size) }
+
+    var body: some View {
+        let text = Text(text).font(.document(size, bold: true))
+        text.overlay(alignment: .topLeading) {
+            if Typeface.current.lacksBold {
+                text.offset(x: size * Typeface.heavier).allowsHitTesting(false).accessibilityHidden(true)
+            }
         }
     }
 }

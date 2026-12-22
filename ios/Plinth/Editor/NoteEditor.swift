@@ -37,7 +37,7 @@ final class NoteEditor: NSObject {
     private let storage: NSTextStorage
     private let layout: MarkdownLayoutManager
     private(set) var theme = Theme.all[0]
-    private var size: CGFloat = 17
+    private(set) var size: CGFloat = 17
     /// Constructs whose marks are visible.
     private var revealed: [NSRange] = []
     /// Pictures on the web that were asked for.
@@ -818,7 +818,7 @@ extension NoteEditor {
             let glyph = layout.glyphIndexForCharacter(at: span.end - 1)
             let fragment = layout.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
             let origin = CGPoint(x: inset.left + fragment.minX + line.indent,
-                                 y: inset.top + fragment.maxY - line.after + 6)
+                                 y: inset.top + fragment.maxY - picture.size.height)
             frames.append((span, picture.url, CGRect(origin: origin, size: picture.size)))
         }
         return frames

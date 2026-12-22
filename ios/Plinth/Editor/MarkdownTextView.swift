@@ -18,10 +18,12 @@ final class MarkdownTextView: UITextView {
 
     /// Writing begins or ends.
     var onWriting: (Bool) -> Void = { _ in }
+    /// Looking something up begins or ends.
+    var onFinding: () -> Void = {}
     var onTheme: (Theme) -> Void = { _ in }
 
     /// Sheet of paper behind the text.
-    let page = UIView()
+    let page = Sheet()
     /// Where the sheet is; set by the view around this one, which knows how much room there is.
     var pageColumn: ClosedRange<CGFloat> = 0...0 {
         didSet { setNeedsLayout() }
@@ -49,13 +51,6 @@ final class MarkdownTextView: UITextView {
         tap.activate = { [weak self] in self?.editor?.activate($0) }
         addGestureRecognizer(tap.recognizer)
         accessibilityIdentifier = "editor"
-        page.isUserInteractionEnabled = false
-        page.layer.cornerRadius = PageMetrics.radius
-        page.layer.cornerCurve = .continuous
-        page.layer.borderWidth = 0.75
-        page.layer.shadowColor = UIColor.black.cgColor
-        page.layer.shadowRadius = 20
-        page.layer.shadowOffset = CGSize(width: 0, height: 8)
         insertSubview(page, at: 0)
     }
 
@@ -76,17 +71,11 @@ final class MarkdownTextView: UITextView {
     func applyTheme(_ theme: Theme) {
         bar.theme = theme
         onTheme(theme)
-        page.backgroundColor = theme.editorBg.ui
-        page.layer.borderColor = theme.border.ui.cgColor
-        page.layer.shadowOpacity = theme.dark ? 0.5 : 0.09
+        page.apply(theme)
     }
 
-    /// The sheet in the text view. It goes on below the text, so that its end is never seen.
-    var pageFrame: CGRect {
-        CGRect(
-            x: pageColumn.lowerBound, y: 4, width: pageColumn.upperBound - pageColumn.lowerBound,
-            height: max(contentSize.height, bounds.height) + PageMetrics.overhang)
-    }
+    /// The sheet in the text view.
+    var pageFrame: CGRect { Sheet.frame(in: self, pageColumn) }
 
     /// As tall as the text: the line itself is taller, and may have a picture below it.
     override func caretRect(for position: UITextPosition) -> CGRect {
@@ -157,11 +146,7 @@ final class MarkdownTextView: UITextView {
     override func layoutSubviews() {
         super.layoutSubviews()
         guard let editor else { return }
-        let sheet = pageFrame
-        if page.frame != sheet {
-            page.frame = sheet
-            page.layer.shadowPath = UIBezierPath(roundedRect: page.bounds, cornerRadius: PageMetrics.radius).cgPath
-        }
+        page.place(in: self, pageColumn)
         defer { editor.blocks.layout() }
         var previous = pictures
         for (span, url, frame) in editor.pictureFrames(in: bounds) {
@@ -218,11 +203,13 @@ final class MarkdownTextView: UITextView {
     override func findInteraction(_ interaction: UIFindInteraction, didBegin session: UIFindSession) {
         super.findInteraction(interaction, didBegin: session)
         editor?.state.isFinding = true
+        onFinding()
     }
 
     override func findInteraction(_ interaction: UIFindInteraction, didEnd session: UIFindSession) {
         super.findInteraction(interaction, didEnd: session)
         editor?.state.isFinding = false
+        onFinding()
     }
 
     /// Ranges in `text` matching `query` that do not touch collapsed (hidden) syntax.

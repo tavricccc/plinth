@@ -85,6 +85,8 @@ struct Typeface: Equatable, Identifiable {
 
     /// Many Chinese fonts come in a single weight, which is made heavier by drawing its outline.
     var lacksBold: Bool { regular != nil && bold == nil }
+    /// How far apart letters are drawn twice where they have no outline, next to their size.
+    static let heavier: CGFloat = 0.035
 
     /// Tells apart what looks different, also when a weight was added to a family.
     var look: String { [id, regular ?? "", bold ?? ""].joined(separator: "|") }

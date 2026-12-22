@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Text with its formatting; pictures and embedded notes stand on lines of their own.
+/// Text with its formatting; pictures stand on lines of their own, and so does an embedded note that is
+/// all there is.
 struct RunsView: View {
     let runs: [Run]
     let size: CGFloat
@@ -10,6 +11,9 @@ struct RunsView: View {
     @Environment(\.theme) private var theme
     @Environment(\.noteFolder) private var folder
     @Environment(\.selectsText) private var selectsText
+    @Environment(\.isTicked) private var isTicked
+    @Environment(\.displayScale) private var scale
+    @Environment(\.standsAlone) private var standsAlone
 
     private enum Piece {
         case text(AttributedString)
@@ -19,7 +23,13 @@ struct RunsView: View {
 
     var body: some View {
         let pieces = pieces
-        let gap = max(0, size * line - UIFont.document(size).lineHeight)
+        // The baseline is where the editor has it, whatever font there is.
+        let font = UIFont.document(size, bold: weight != .regular)
+        let height = (size * line).rounded()
+        // Text is as tall as whole pixels are; the rest would add up from line to line.
+        let drawn = (font.lineHeight * scale).rounded(.up) / scale
+        let gap = max(0, height - font.lineHeight)
+        let top = height / 2 + size * Rhythm.middle - font.ascender
         VStack(alignment: .leading, spacing: 12) {
             ForEach(pieces.indices, id: \.self) { i in
                 switch pieces[i] {
@@ -30,12 +40,13 @@ struct RunsView: View {
                         .background(alignment: .topLeading) { marks(of: text, spacing: gap) }
                         .overlay(alignment: .topLeading) {
                             if let bold = bold(of: text) {
-                                Text(bold).lineSpacing(gap).offset(x: size * 0.035)
+                                Text(bold).lineSpacing(gap).offset(x: size * Typeface.heavier)
                                     .allowsHitTesting(false).accessibilityHidden(true)
                             }
                         }
                         .tint(theme.ink)
-                        .padding(.vertical, gap / 2)
+                        .padding(.top, top)
+                        .padding(.bottom, height - drawn - top)
                 case .picture(let url, let label):
                     PictureView(reference: url, folder: folder, label: label)
                 case .note(let target, let label):
@@ -103,7 +114,7 @@ struct RunsView: View {
             if let image = run.image {
                 finish()
                 pieces.append(.picture(url: image, label: run.text))
-            } else if let target = run.embed {
+            } else if let target = run.embed, runs.count == 1, standsAlone {
                 finish()
                 pieces.append(.note(target: target, label: run.text))
             } else {
@@ -133,13 +144,13 @@ struct RunsView: View {
             font = font.italic()
         }
         text.font = font
-        text.foregroundColor = theme.text.color
-        if run.strike { text.strikethroughStyle = .single }
+        text.foregroundColor = isTicked ? theme.textDim.color : theme.text.color
+        if run.strike || isTicked { text.strikethroughStyle = .single }
         if run.code { text.backgroundColor = theme.codeInline.color }
         if run.mark { text.backgroundColor = theme.highlight.color }
         if isSmall { text.baselineOffset = run.sup ? size * 0.35 : -size * 0.15 }
-        if let link = run.link {
-            text.link = NoteLink.url(for: link)
+        if let url = run.link.flatMap(NoteLink.url(for:)) ?? run.embed.flatMap(NoteLink.url(forEmbed:)) {
+            text.link = url
             text.underlineStyle = .init(pattern: .solid, color: theme.textDim.color)
         }
         return text
@@ -179,6 +190,22 @@ private struct WordColorRenderer: TextRenderer {
             }
             for chip in chips { context.fill(Path(roundedRect: chip.rect, cornerRadius: 4), with: .color(chip.color)) }
         }
+    }
+}
+
+private struct TickedKey: EnvironmentKey { static let defaultValue = false }
+private struct StandsAloneKey: EnvironmentKey { static let defaultValue = true }
+
+extension EnvironmentValues {
+    /// The text is that of a task that is done.
+    var isTicked: Bool {
+        get { self[TickedKey.self] }
+        set { self[TickedKey.self] = newValue }
+    }
+    /// The text is in no list and no quote, where links do not become cards.
+    var standsAlone: Bool {
+        get { self[StandsAloneKey.self] }
+        set { self[StandsAloneKey.self] = newValue }
     }
 }
 

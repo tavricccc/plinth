@@ -25,6 +25,15 @@ enum Rhythm {
     /// From the middle of the letters down to their baseline. What stands beside a line is centered on
     /// that middle, which is the same for Latin and Chinese.
     static let middle: CGFloat = 0.36
+    /// Lines of code, whose letters are a little smaller.
+    static let codeSize: CGFloat = 0.86
+    static let codeLine: CGFloat = 1.55
+    /// Above and below the code in its block, which is where the editor has the fences.
+    static let codeEdge: CGFloat = 1
+    static let table: CGFloat = 0.94
+    static let tableLine: CGFloat = 1.35
+    /// A link that stands as a card.
+    static let card: CGFloat = 3.1
 }
 
 /// Space between the columns of a nested list item and its text.

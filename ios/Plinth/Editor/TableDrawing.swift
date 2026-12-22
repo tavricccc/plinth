@@ -3,8 +3,8 @@ import UIKit
 /// A table laid out to be drawn in the place of its Markdown. Columns share the width of the page;
 /// text that has no room wraps in its cell.
 final class TableDrawing {
-    private static let padding = CGSize(width: 12, height: 8)
-    private static let narrowest: CGFloat = 44
+    static let padding = CGSize(width: 12, height: 8)
+    static let narrowest: CGFloat = 44
 
     let size: CGSize
     private let cells: [[NSAttributedString]]
@@ -43,14 +43,14 @@ final class TableDrawing {
                     with: CGSize(width: width - gap, height: .greatestFiniteMagnitude),
                     options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil).height
             }
-            return ceil(max(heights.max() ?? 0, textSize * 1.35)) + 2 * Self.padding.height
+            return max(ceil(heights.max() ?? 0), (textSize * Rhythm.tableLine).rounded()) + 2 * Self.padding.height
         }
         (self.cells, self.columns, self.rows) = (cells, columns, rows)
         size = CGSize(width: columns.reduce(0, +), height: rows.reduce(0, +))
     }
 
     /// Narrow columns keep their width; the wide ones share what is left.
-    private static func fit(_ natural: [CGFloat], into width: CGFloat) -> [CGFloat] {
+    static func fit(_ natural: [CGFloat], into width: CGFloat) -> [CGFloat] {
         guard natural.reduce(0, +) > width else { return natural }
         var widths = natural
         var open = Set(natural.indices)

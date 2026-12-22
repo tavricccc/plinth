@@ -17,7 +17,7 @@ struct PageScroll<Content: View>: View {
                     Color.clear.paper(theme, radius: PageMetrics.radius, fill: theme.editorBg.color)
                         .padding(.bottom, -PageMetrics.overhang)
                 }
-                .frame(maxWidth: 740)
+                .frame(maxWidth: PageMetrics.widest)
                 .padding(.horizontal, PageMetrics.margin)
                 .padding(.top, 4)
                 .frame(maxWidth: .infinity)

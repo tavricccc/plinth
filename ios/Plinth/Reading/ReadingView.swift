@@ -16,7 +16,6 @@ struct ReadingView: View {
                 header
                 BlockList(blocks: note.blocks, anchors: note.headings.map(\.utf16Start))
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.trailing, PageMetrics.trailing - PageMetrics.padding)
             }
             .onChange(of: target) {
                 guard let target else { return }

@@ -35,7 +35,7 @@ final class BlockRow {
         mark.alpha = isInside ? 0.3 : 1
         let symbol = UIImage(
             systemName: isOn ? "checkmark.circle.fill" : "circle",
-            withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: isOn ? .semibold : .light))
+            withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: isOn ? .semibold : .light))
         mark.tintColor = isOn ? theme.accent.fill : theme.textDim.ui
         mark.image = symbol
         guard isOn else { return }
