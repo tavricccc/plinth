@@ -58,6 +58,8 @@ workspace-tree-move-confirm-many = { $count ->
 workspace-tree-move = Move
 workspace-tree-dont-ask = Don’t ask again
 workspace-tree-move-failed = Couldn’t move “{ $name }”: { $error }
+workspace-tree-copy-retained = Copied to “{ $path }”, but the original is still there: { $error }
+workspace-tree-copy-differs = The copy doesn’t match the original. The original is still there.
 workspace-tree-drag-items = { $count ->
         [one] { $count } item
        *[other] { $count } items
@@ -206,6 +208,8 @@ workspace-search-no-results = No results found
 workspace-search-no-results-hint = Try different keywords, or adjust the match options and filters
 workspace-search-no-results-hint-ignored = Try other keywords or match options. Ignored files aren’t searched; turn them on next to Exclude.
 workspace-search-not-utf8 = Not UTF-8 encoded; can’t replace
+workspace-search-incomplete = Some files couldn’t be searched. Check permissions, file sizes and files not downloaded yet, then search again.
+workspace-replace-no-version = Couldn’t keep the previous text in version history, so nothing was changed
 workspace-search-tool-refresh = Search again
 workspace-search-tool-clear = Clear search results
 workspace-search-hide-filters = Hide filters
@@ -239,7 +243,7 @@ workspace-replace-all-confirm = Replace { $total ->
        *[other] { $files } files
     } with “{ $replacement }”?
 workspace-replace-all-button = Replace
-workspace-replace-all-warning = Files that aren’t open will be modified directly. This can’t be undone.
+workspace-replace-all-warning = Files that aren’t open will be modified directly. Their previous text is kept in version history.
 workspace-replace-all-changed = The search results have changed; run Replace All again
 workspace-replace-all-done = Replaced { $count ->
         [one] { $count } occurrence

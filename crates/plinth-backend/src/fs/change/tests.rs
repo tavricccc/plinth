@@ -56,3 +56,35 @@ fn links_are_copied_as_links_to_the_same_target() {
     assert!(copy_symlink(dir.join("target.txt"), dir.join("copy3")).is_err());
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn exclusive_move_preserves_what_is_already_there() {
+    let dir = scratch("exclusive-move");
+    create_dir_all(&dir).unwrap();
+    let source = dir.join("source");
+    let dest = dir.join("destination");
+    create_new(&source, b"source").unwrap();
+    create_new(&dest, b"late").unwrap();
+    assert_eq!(
+        rename_no_replace(&source, &dest).unwrap_err().kind(),
+        io::ErrorKind::AlreadyExists
+    );
+    assert_eq!(std::fs::read(&dest).unwrap(), b"late");
+    assert_eq!(std::fs::read(&source).unwrap(), b"source");
+    remove_file(&dest).unwrap();
+    rename_no_replace(&source, &dest).unwrap();
+    assert_eq!(std::fs::read(&dest).unwrap(), b"source");
+    create_dir(&source).unwrap();
+    let other = dir.join("other");
+    create_dir(&other).unwrap();
+    assert!(rename_no_replace(&source, &other).is_err());
+    assert!(source.is_dir() && other.is_dir());
+
+    // 超过 260 个字符的路径。
+    let deep = dir.join("d".repeat(120)).join("e".repeat(120));
+    create_dir_all(&deep).unwrap();
+    rename_no_replace(&dest, deep.join("moved.md")).unwrap();
+    rename_no_replace(deep.join("moved.md"), deep.join("again.md")).unwrap();
+    assert_eq!(std::fs::read(deep.join("again.md")).unwrap(), b"source");
+    remove_all(dir).unwrap();
+}

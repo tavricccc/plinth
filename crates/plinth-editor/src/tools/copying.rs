@@ -1,5 +1,7 @@
 //! 复制文件和目录的过程：逐项复制，以及供界面读取的进度和取消的入口。
 
+#[cfg(not(target_arch = "wasm32"))]
+mod moving;
 #[cfg(test)]
 mod tests;
 

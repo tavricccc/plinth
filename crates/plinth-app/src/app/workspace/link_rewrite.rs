@@ -78,7 +78,7 @@ pub(in crate::app) fn move_to_workspace_trash(root: &Path, path: &Path) -> std::
     if let Some(parent) = dest.parent() {
         plinth_backend::fs::create_dir_all(parent)?;
     }
-    plinth_backend::fs::rename(path, &dest)
+    plinth_backend::fs::rename_no_replace(path, &dest)
 }
 
 fn normalize_lexical(path: &Path) -> PathBuf {

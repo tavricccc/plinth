@@ -79,9 +79,100 @@ pub fn write(path: impl AsRef<Path>, contents: impl AsRef<[u8]>) -> io::Result<(
 /// 与 `std::fs::rename` 相同。
 pub fn rename(from: impl AsRef<Path>, to: impl AsRef<Path>) -> io::Result<()> {
     #[cfg(target_arch = "wasm32")]
-    return crate::vfs::rename(from.as_ref(), to.as_ref());
+    return crate::vfs::rename(from.as_ref(), to.as_ref(), true);
     #[cfg(not(target_arch = "wasm32"))]
     return std::fs::rename(from, to);
+}
+
+/// 移动文件、目录或链接。目标已存在时保留双方并返回错误，绝不退回可覆盖的改名。
+///
+/// # Errors
+///
+/// 目标已存在、跨卷、平台或文件系统不支持不覆盖的改名，或文件系统操作失败。
+pub fn rename_no_replace(from: impl AsRef<Path>, to: impl AsRef<Path>) -> io::Result<()> {
+    let (from, to) = (from.as_ref(), to.as_ref());
+    #[cfg(target_arch = "wasm32")]
+    return crate::vfs::rename(from, to, false);
+    #[cfg(not(target_arch = "wasm32"))]
+    return local_rename_no_replace(from, to);
+}
+
+#[cfg(any(target_vendor = "apple", target_os = "linux"))]
+#[allow(unsafe_code)]
+fn local_rename_no_replace(from: &Path, to: &Path) -> io::Result<()> {
+    use std::ffi::CString;
+    use std::os::unix::ffi::OsStrExt;
+    let from = CString::new(from.as_os_str().as_bytes())?;
+    let to = CString::new(to.as_os_str().as_bytes())?;
+    // SAFETY: 两个以 NUL 结尾的字符串在调用期间有效。
+    #[cfg(target_vendor = "apple")]
+    let result = unsafe { libc::renamex_np(from.as_ptr(), to.as_ptr(), libc::RENAME_EXCL) };
+    // SAFETY: 同上。
+    #[cfg(target_os = "linux")]
+    let result = unsafe {
+        libc::syscall(
+            libc::SYS_renameat2,
+            libc::AT_FDCWD,
+            from.as_ptr(),
+            libc::AT_FDCWD,
+            to.as_ptr(),
+            libc::RENAME_NOREPLACE,
+        )
+    };
+    if result == 0 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
+    }
+}
+
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn local_rename_no_replace(from: &Path, to: &Path) -> io::Result<()> {
+    use windows_sys::Win32::Storage::FileSystem::MoveFileExW;
+    let (from, to) = (wide(from)?, wide(to)?);
+    // SAFETY: 两段以 NUL 结尾的缓冲区在调用期间有效。不开启覆盖或跨卷复制。
+    if unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), 0) } == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+/// 返回以 NUL 结尾的 UTF-16 路径；过长的路径加上 `\\?\` 前缀，与 `std::fs` 的处理相同。
+#[cfg(windows)]
+fn wide(path: &Path) -> io::Result<Vec<u16>> {
+    use std::ffi::OsString;
+    use std::os::windows::ffi::OsStrExt;
+    /// 目录路径的长度上限（`MAX_PATH` 减去 8.3 文件名），比文件的更短。
+    const LONGEST: usize = 247;
+    let absolute = std::path::absolute(path)?;
+    let mut full: Vec<u16> = absolute.as_os_str().encode_wide().collect();
+    if full.contains(&0) {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    let slash = u16::from(b'\\');
+    if full.len() >= LONGEST && !full.starts_with(&[slash, slash, u16::from(b'?'), slash]) {
+        let (prefix, skip) = if full.starts_with(&[slash, slash]) {
+            (r"\\?\UNC\", 2)
+        } else {
+            (r"\\?\", 0)
+        };
+        let mut long: Vec<u16> = OsString::from(prefix).encode_wide().collect();
+        long.extend_from_slice(&full[skip..]);
+        full = long;
+    }
+    full.push(0);
+    Ok(full)
+}
+
+#[cfg(not(any(
+    windows,
+    target_vendor = "apple",
+    target_os = "linux",
+    target_arch = "wasm32"
+)))]
+fn local_rename_no_replace(_: &Path, _: &Path) -> io::Result<()> {
+    Err(io::ErrorKind::Unsupported.into())
 }
 
 /// 把文件 `from` 的内容和权限复制到 `to`，返回复制的字节数；`to` 已存在时覆盖。

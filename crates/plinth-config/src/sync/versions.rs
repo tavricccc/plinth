@@ -97,7 +97,7 @@ impl Versions {
     /// Propagates filesystem errors.
     pub fn keep_both(&self) -> io::Result<PathBuf> {
         let path = self.free_path(" ", 2)?;
-        fs::rename(&self.copy, &path)?;
+        fs::rename_no_replace(&self.copy, &path)?;
         Ok(path)
     }
 }

@@ -198,7 +198,7 @@ impl Item {
             if self.folder && !fs::exists(&src) && fs::is_file(self.bucket.join(".folder")) {
                 fs::create_dir(&dest)?;
             } else {
-                fs::rename(src, dest)?;
+                fs::rename_no_replace(src, dest)?;
             }
         }
         fs::remove_all(&self.bucket)

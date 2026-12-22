@@ -973,26 +973,13 @@ impl App {
                 );
                 continue;
             }
-            let res = plinth_backend::fs::rename(&from, &to).or_else(|err| {
+            let res = plinth_backend::fs::rename_no_replace(&from, &to).or_else(|err| {
                 if err.kind() == std::io::ErrorKind::CrossesDevices {
-                    let copying = plinth_editor::Copying::default();
-                    let copied = plinth_editor::paste::copy_into(
-                        std::slice::from_ref(&from),
-                        &dest,
-                        &copying,
+                    plinth_editor::Copying::default().move_across_volumes(
+                        &from,
+                        &to,
+                        crate::system::move_to_trash,
                     )
-                    .map_err(|copy_err| copy_err.error)?;
-                    if plinth_backend::fs::is_dir(&from) {
-                        plinth_backend::fs::remove_all(&from)?;
-                    } else {
-                        plinth_backend::fs::remove_file(&from)?;
-                    }
-                    if let Some(actual) = copied.into_iter().next()
-                        && actual != to
-                    {
-                        let _ = plinth_backend::fs::rename(&actual, &to);
-                    }
-                    Ok(())
                 } else {
                     Err(err)
                 }
