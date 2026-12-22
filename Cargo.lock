@@ -2233,6 +2233,7 @@ version = "0.0.0"
 dependencies = [
  "plinth-config",
  "plinth-core",
+ "plinth-i18n",
  "plinth-markdown",
  "plinth-theme",
  "serde",

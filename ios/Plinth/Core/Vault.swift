@@ -26,6 +26,9 @@ enum Vault {
         noteExtensions.contains((path as NSString).pathExtension.lowercased())
     }
 
+    /// Whether `path` is one of the user's own templates; see `crates/plinth-config/src/templates.rs`.
+    static func isTemplate(_ path: String) -> Bool { folder(of: path).lowercased() == "templates" }
+
     static func folder(of path: String) -> String { (path as NSString).deletingLastPathComponent }
 
     /// Whether `path` lies in `folder` or a folder in it.

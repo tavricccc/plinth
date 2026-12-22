@@ -54,6 +54,9 @@ PlinthBuffer plinth_trigger(PlinthBytes before);
 PlinthBuffer plinth_extract_blocks(PlinthBytes text, const size_t *_Nullable at, size_t count);
 PlinthBuffer plinth_link_at(PlinthBytes text, size_t at);
 PlinthBuffer plinth_themes(void);
+/** JSON: id, name, text of every template, filled in for `date`. `used` has the ids of those used
+    last, one on each line; they come first. */
+PlinthBuffer plinth_templates(PlinthBytes root, PlinthBytes used, PlinthBytes date);
 /** Merged text, or no result when both sides changed the same lines. */
 PlinthBuffer plinth_merge(PlinthBytes base, PlinthBytes ours, PlinthBytes theirs);
 

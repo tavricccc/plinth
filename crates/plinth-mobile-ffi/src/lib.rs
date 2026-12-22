@@ -6,5 +6,6 @@ pub mod edit;
 pub mod markdown;
 pub mod spans;
 pub mod sync;
+pub mod templates;
 pub mod theme;
 pub mod utf16;

@@ -92,6 +92,15 @@ enum PlinthCore {
         plinth_themes().decoded() ?? []
     }
 
+    /// Every template for new notes, those in `used` first.
+    static func templates(used: [String]) -> [NoteTemplate] {
+        withBytes(Vault.root.path) { root in
+            withBytes(used.joined(separator: "\n")) { used in
+                withBytes(Day.stamp(of: .now)) { plinth_templates(root, used, $0).decoded() }
+            }
+        } ?? []
+    }
+
     /// Three-way merge, or `nil` when both sides changed the same lines.
     static func merge(base: String, ours: String, theirs: String) -> String? {
         withBytes(base) { base in
@@ -201,6 +210,11 @@ struct TextEdit: Decodable {
     func applied(to old: String) -> String {
         (old as NSString).replacingCharacters(in: NSRange(location: start, length: end - start), with: text)
     }
+}
+
+/// The start of a new note, filled in for today.
+struct NoteTemplate: Decodable, Identifiable {
+    let id, name, text: String
 }
 
 /// Something that is being typed and can be completed from a list.

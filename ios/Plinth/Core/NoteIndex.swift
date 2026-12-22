@@ -142,7 +142,9 @@ actor NoteIndex {
                     modified: modified, size: size, text: text,
                     excerpt: Self.excerpt(of: blocks, name: name),
                     lines: PreviewLine.lines(of: blocks, name: name, folder: Vault.folder(of: path)),
-                    links: Links.targets(in: text), todos: Todo.all(in: text, of: path),
+                    links: Links.targets(in: text),
+                    // The checkboxes of a template are no tasks yet.
+                    todos: Vault.isTemplate(path) ? [] : Todo.all(in: text, of: path),
                     thoughts: Day.place(of: path)?.part == .thoughts ? Thought.all(in: text, of: path) : [])
             }
         }
