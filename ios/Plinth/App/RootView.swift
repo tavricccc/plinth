@@ -44,6 +44,7 @@ struct RootView: View {
         .overlay { CapturePanel() }
         .overlay(alignment: .bottom) { NoticeView().padding(.leading, desk.sidebarWidth) }
         .onChange(of: isWide, initial: true) { (desk.isWide, library.stacksNotes) = (isWide, isWide) }
+        .onChange(of: library.document?.isTypst == true, initial: true) { desk.hasTypst = $1 }
         .onChange(of: typeSize.isAccessibilitySize, initial: true) { desk.hasLargeText = $1 }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { desk.width = $0 }
         .onChange(of: library.place) { history.arrive() }

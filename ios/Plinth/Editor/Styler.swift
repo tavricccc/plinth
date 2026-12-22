@@ -302,7 +302,7 @@ struct Styler {
             }
         case .hidden, .bullet, .ordered, .task:
             add(.collapsed, true)
-        case .alert, .heading, .codeBlock, .quote, .frontMatter, .rule, .table, .separator, .unknown:
+        case .alert, .heading, .codeBlock, .quote, .frontMatter, .rule, .table, .separator, .token, .unknown:
             break
         }
     }

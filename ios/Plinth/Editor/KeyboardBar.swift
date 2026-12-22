@@ -1,11 +1,21 @@
 import UIKit
 import UniformTypeIdentifiers
 
+/// Tools above the keyboard, as the view around the editor needs them.
+@MainActor
+protocol EditorBar: AnyObject {
+    var theme: Theme { get set }
+    /// Shows what applies at the caret.
+    func update(_ state: EditorState)
+    /// Starts over when writing begins.
+    func reset()
+}
+
 /// The tools above the keyboard: a strip of the paper that the keyboard stands on. It belongs to the
 /// editor instead of the keyboard, so that it is there whenever something is being written.
 ///
 /// While words are selected it changes them; otherwise it changes the block and puts things in.
-final class KeyboardBar: UIView {
+final class KeyboardBar: UIView, EditorBar {
     enum Action {
         case format(Command)
         case insert(Insertion)
@@ -109,8 +119,8 @@ final class KeyboardBar: UIView {
 
     /// Shows what applies at the caret.
     func update(_ state: EditorState) {
-        mark(task, isOn: state.isOn(.task))
-        for (command, button) in marks { mark(button, isOn: state.isOn(command)) }
+        Self.mark(task, isOn: state.isOn(.task))
+        for (command, button) in marks { Self.mark(button, isOn: state.isOn(command)) }
         let isInList = !state.kinds.isDisjoint(with: [.bullet, .ordered, .task])
         if indents[0].isHidden == isInList {
             for button in indents { button.isHidden = !isInList }
@@ -146,7 +156,7 @@ final class KeyboardBar: UIView {
         showRow()
     }
 
-    private func mark(_ button: UIButton, isOn: Bool) {
+    static func mark(_ button: UIButton, isOn: Bool) {
         guard button.isSelected != isOn else { return }
         button.isSelected = isOn
         button.accessibilityTraits = isOn ? [.button, .selected] : .button
@@ -161,15 +171,19 @@ final class KeyboardBar: UIView {
             "格式", attributes: AttributeContainer([.font: UIFont.document(17, bold: true)]))
         for view in row.arrangedSubviews + words.arrangedSubviews {
             guard let button = view as? UIButton else { continue }
-            button.configurationUpdateHandler = { [theme] button in
-                let isOn = button.isSelected
-                button.configuration?.baseForegroundColor = isOn ? theme.accent.text : theme.text.ui
-                button.configuration?.background.backgroundColor = isOn
-                    ? theme.accent.soft : button.isHighlighted ? theme.text.ui.withAlphaComponent(0.08) : .clear
-            }
-            button.setNeedsUpdateConfiguration()
+            Self.color(button, theme)
         }
         makePaste()
+    }
+
+    static func color(_ button: UIButton, _ theme: Theme) {
+        button.configurationUpdateHandler = { button in
+            let isOn = button.isSelected
+            button.configuration?.baseForegroundColor = isOn ? theme.accent.text : theme.text.ui
+            button.configuration?.background.backgroundColor = isOn
+                ? theme.accent.soft : button.isHighlighted ? theme.text.ui.withAlphaComponent(0.08) : .clear
+        }
+        button.setNeedsUpdateConfiguration()
     }
 
     /// The button of the system may read the clipboard without asking. Its colors are fixed once it
@@ -190,7 +204,7 @@ final class KeyboardBar: UIView {
         row.insertArrangedSubview(control, at: row.arrangedSubviews.count - 1)
     }
 
-    private static func button(_ image: UIImage?, _ label: String, _ action: @escaping () -> Void) -> UIButton {
+    static func button(_ image: UIImage?, _ label: String, _ action: @escaping () -> Void) -> UIButton {
         var look = UIButton.Configuration.plain()
         look.image = image
         look.contentInsets = .zero
@@ -202,7 +216,7 @@ final class KeyboardBar: UIView {
         return button
     }
 
-    private static func image(_ symbol: String) -> UIImage? {
+    static func image(_ symbol: String) -> UIImage? {
         UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium))
     }
 }

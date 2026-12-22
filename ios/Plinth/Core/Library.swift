@@ -63,6 +63,8 @@ final class Library {
         didSet { UserDefaults.standard.set(Array(pinned), forKey: "pinned") }
     }
 
+    /// Counts how often the vault was read again because something else may have changed it.
+    private(set) var reloads = 0
     /// Called after something in the vault changed here, so that it gets synced.
     @ObservationIgnored var onChange: () -> Void = {}
     @ObservationIgnored private let index = NoteIndex()
@@ -269,6 +271,7 @@ final class Library {
         document?.reload()
         dropIfGone()
         await refresh()
+        reloads += 1
     }
 
     private func dropIfGone() {
@@ -377,14 +380,16 @@ final class Library {
 
     /// Creates a note in `target`, or in the folder on screen, and opens it with the keyboard up. A
     /// new note in the diary is the one of today, unless it has to be a note of its own.
-    func create(text: String = "# ", in target: String? = nil, onItsOwn: Bool = false) {
+    func create(
+        text: String = "# ", as type: String = "md", in target: String? = nil, onItsOwn: Bool = false
+    ) {
         if !onItsOwn, (target ?? folder ?? "") == Day.Part.diary.folder {
             return writeDiary(adding: text == "# " ? "" : text)
         }
         guard leave() else { return }
         attempt("無法新增筆記") {
             let path = try Vault.locked {
-                let path = Vault.freePath(Vault.untitled, in: target ?? folder ?? "")
+                let path = Vault.freePath(Vault.untitled, extension: type, in: target ?? folder ?? "")
                 try Vault.write(Data(text.utf8), to: path)
                 return path
             }
@@ -412,7 +417,7 @@ final class Library {
                 try Vault.locked {
                     // A sync may have put text there that is not on screen yet.
                     guard let data = try Vault.read(document.path),
-                        NoteDocument.isBlank(try TextFormat.decode(data).0)
+                        NoteDocument.isBlank(try TextFormat.decode(data).0, of: document.path)
                     else { return }
                     try FileManager.default.removeItem(at: Vault.url(document.path))
                 }

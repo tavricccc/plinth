@@ -19,6 +19,9 @@ struct Theme: Decodable, Identifiable, Equatable {
     var codeBlock, codeInline, highlight: HexColor
     var quoteBar, rule, tableFrame, tableLine, tableHead: HexColor
     var alerts: [HexColor]
+    /// Colors of source text, by the number of `Span.Kind.token`; that of headings is `headingColor`.
+    var syntax: [HexColor]
+    static let headingColor = 7
     /// Chosen by the user; not part of what the core knows.
     var hue: Hue?
     /// Changes with the font and the text size of the system, so that everything is drawn again.

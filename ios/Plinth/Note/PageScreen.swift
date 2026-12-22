@@ -1,11 +1,17 @@
 import SwiftUI
 
-/// The open file: a note, or an HTML page.
+/// The open file: a note, a Typst document, or an HTML page.
 struct DocumentScreen: View {
     let document: NoteDocument
 
     var body: some View {
-        if document.isPage { PageScreen(document: document) } else { NoteScreen(document: document) }
+        if document.isPage {
+            PageScreen(document: document)
+        } else if document.isTypst {
+            TypstScreen(document: document)
+        } else {
+            NoteScreen(document: document)
+        }
     }
 }
 
@@ -94,7 +100,7 @@ struct PageScreen: View {
 }
 
 /// Text to read and copy, laid out as it scrolls so that long files open at once.
-private struct SourceView: UIViewRepresentable {
+struct SourceView: UIViewRepresentable {
     let text: String
     let theme: Theme
 
@@ -118,7 +124,7 @@ private struct SourceView: UIViewRepresentable {
 }
 
 /// Stands on the same sheet as the page that it is the source of.
-private final class SourceText: UITextView {
+final class SourceText: UITextView {
     let sheet = Sheet()
 
     init() {

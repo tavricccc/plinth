@@ -140,7 +140,7 @@ struct NoteScreen: View {
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            VStack(spacing: 0) { banner }
+            VStack(spacing: 0) { NoteBanner(document: document) { versions = $0 } }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bannerHeight = $0 }
         }
     }
@@ -191,7 +191,7 @@ struct NoteScreen: View {
         editor.embedsChanged()
         editor.onPasteImages = { images in if acceptsPhotos() { images.forEach(insert) } }
         editor.onNotice = { text, undo in library.notice = .init(text: text, undo: undo) }
-        editor.suggestions.notes = { library.notes.filter { $0.id != document.path && !$0.isPage } }
+        editor.suggestions.notes = { library.notes.filter { $0.id != document.path && $0.isMarkdown } }
         editor.suggestions.link = { Links.markdown(to: $0, in: library.notes.map(\.id)) }
         editor.suggestions.create = { name in
             library.makeNote("# \(name)\n", named: name, in: folder)?.path
@@ -290,7 +290,7 @@ struct NoteScreen: View {
         ZStack(alignment: .bottom) {
             if isIdle, !capture.isOpen, document.problem == nil, showsThoughts || reading == nil {
                 FloatingBar(maxWidth: 740) {
-                    if !showsThoughts, state.canUndo || state.canRedo { history.transition(.opacity) }
+                    if !showsThoughts, state.canUndo || state.canRedo { UndoButtons(editor: editor).transition(.opacity) }
                 } trailing: {
                     if let day, showsThoughts {
                         Button { capture.openThought(for: day) } label: { InsertLabel() }
@@ -306,30 +306,6 @@ struct NoteScreen: View {
         .animation(.quick, value: isIdle)
         .animation(.quick, value: capture.isOpen)
         .ignoresSafeArea(.keyboard)
-    }
-
-    private var history: some View {
-        HStack(spacing: 0) {
-            historyButton("復原", "arrow.uturn.backward", isOn: state.canUndo) { editor.textView.undoManager?.undo() }
-            historyButton("重做", "arrow.uturn.forward", isOn: state.canRedo) { editor.textView.undoManager?.redo() }
-        }
-        .padding(4)
-        .floating(theme, radius: InsertLabel.side / 2)
-    }
-
-    private func historyButton(
-        _ title: String, _ symbol: String, isOn: Bool, action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(isOn ? theme.ink : theme.textDim.color)
-                .frame(width: 48, height: InsertLabel.side - 8)
-                .contentShape(.rect)
-        }
-        .buttonStyle(PressStyle(scale: 0.92))
-        .disabled(!isOn)
-        .accessibilityLabel(title)
     }
 
     private var insertMenu: some View {
@@ -356,35 +332,6 @@ struct NoteScreen: View {
         } else {
             editor.textView.becomeFirstResponder()
             editor.insertBlock(block.template, atEnd: true)
-        }
-    }
-
-    /// What there is to know about the note, above its sheet.
-    @ViewBuilder private var banner: some View {
-        if let problem = document.problem {
-            Text(problem)
-                .interfaceFont(13, bold: true, style: .footnote)
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 10)
-                .background(theme.error.color, in: .rect(cornerRadius: 14))
-                .modifier(BannerPlace())
-        } else if let found = library.versions(of: document.path), !state.isEditing {
-            HStack {
-                Label("這則筆記有兩個版本", systemImage: "doc.on.doc")
-                    .foregroundStyle(theme.text.color)
-                Spacer()
-                Button("選擇") {
-                    if document.save() { versions = found }
-                }
-                .fontWeight(.semibold)
-                .foregroundStyle(theme.ink)
-                .frame(minWidth: 44, minHeight: 44)
-            }
-            .interfaceFont(15, style: .subheadline)
-            .padding(.horizontal, 16)
-            .background(theme.popupBg.color, in: .rect(cornerRadius: 14))
-            .modifier(BannerPlace())
         }
     }
 
@@ -526,12 +473,5 @@ struct NoteScreen: View {
         } catch {
             library.notice = .init(text: "無法儲存圖片")
         }
-    }
-}
-
-/// As wide as the sheet below it, and clear of the buttons above.
-private struct BannerPlace: ViewModifier {
-    func body(content: Content) -> some View {
-        content.frame(maxWidth: PageMetrics.widest).padding(.horizontal, PageMetrics.margin).padding(.vertical, 6)
     }
 }

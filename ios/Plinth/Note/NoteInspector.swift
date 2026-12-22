@@ -85,8 +85,8 @@ private struct OutlinePanel: View {
             // Not on every letter.
             if note != nil { try? await Task.sleep(for: .milliseconds(300)) }
             guard !Task.isCancelled else { return }
-            let text = document.editor.text
-            let parsed = await Task.detached { PlinthCore.parse(text) }.value
+            let (text, path) = (document.editor.text, document.path)
+            let parsed = await Task.detached { PlinthCore.outline(of: text, at: path) }.value
             if !Task.isCancelled { note = parsed }
         }
     }

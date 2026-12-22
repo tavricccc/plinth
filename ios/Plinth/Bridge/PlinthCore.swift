@@ -170,6 +170,8 @@ struct Span: Equatable {
         case unknown = 0, heading, strong, emphasis, strike, highlight, code, link, math, image
         case codeBlock, quote, frontMatter, rule, table, taskDone, separator, alert
         case marker = 20, hidden, bullet, ordered, task, embed
+        /// A word of source text, `a` is its place in `Theme.syntax`.
+        case token
     }
 
     var kind: Kind
@@ -186,9 +188,9 @@ struct Span: Equatable {
 }
 
 enum Command: String {
-    case bold, italic, strike, highlight, code, link
+    case bold, italic, underline, strike, highlight, code, link
     case heading1, heading2, heading3, body
-    case bullet, ordered, task, quote, callout, codeBlock, indent, outdent
+    case bullet, ordered, task, quote, callout, codeBlock, math, mathBlock, indent, outdent
     case toggleTask, lineBreak = "return", delete
 }
 
@@ -367,7 +369,7 @@ struct SyncOutcome: Decodable {
 
 // MARK: - C values
 
-private func withBytes<R>(_ text: String, _ body: (PlinthBytes) -> R) -> R {
+func withBytes<R>(_ text: String, _ body: (PlinthBytes) -> R) -> R {
     var text = text
     return text.withUTF8 { body(PlinthBytes(ptr: $0.baseAddress, len: $0.count)) }
 }
@@ -388,7 +390,7 @@ private extension PlinthBytes {
     var string: String? { data.map { String(decoding: $0, as: UTF8.self) } }
 }
 
-private extension PlinthBuffer {
+extension PlinthBuffer {
     /// Copies the bytes and releases the buffer.
     func take() -> Data? {
         guard let ptr else { return nil }

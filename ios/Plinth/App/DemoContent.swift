@@ -12,7 +12,7 @@ enum DemoContent {
                 try? files.removeItem(at: folder.appending(path: name))
             }
         }
-        for key in ["listMode", "folder", "folderTints", "folderIcons", "pinned", "theme", "textSize", "typeface", "accent", "draft", "syncServer", "syncedAt", "localFiles", "recentTemplates", "place", "sidebar", "outline", "openFolders"] {
+        for key in ["listMode", "folder", "folderTints", "folderIcons", "pinned", "theme", "textSize", "typeface", "accent", "draft", "syncServer", "syncedAt", "localFiles", "recentTemplates", "place", "sidebar", "outline", "typst", "openFolders"] {
             UserDefaults.standard.removeObject(forKey: key)
         }
         if let i = arguments.firstIndex(of: "--theme"), i + 1 < arguments.count {
@@ -50,6 +50,45 @@ enum DemoContent {
 
                 """
             try? Vault.write(Data(text.utf8), to: "雨夜.md")
+        }
+        if arguments.contains("--typst") {
+            let text = """
+                #set page(margin: 2.2cm)
+                #set par(justify: true)
+
+                = 溪谷散步 <top>
+
+                清晨出發，沿著溪谷往上走。*陽光*照進樹林，空氣裡有 _泥土_ 的味道。詳情見 #link("https://typst.app")[官方網站]。
+
+                #image("assets/night.png", width: 40%)
+
+                == 路程
+
+                全長 $s = v t$，走得慢的人要多一點時間：
+
+                $ t = integral_0^s 1 / v(x) dif x $
+
+                #table(
+                  columns: 3,
+                  [地點], [公里], [時間],
+                  [登山口], [0], [6:30],
+                  [瀑布], [2.4], [7:40],
+                )
+
+                - 水和雨衣
+                - 地圖
+
+                #pagebreak()
+
+                == 回程
+
+                最後一班車 `17:20` 開，回到 #link(<top>)[開頭]。
+
+                """
+            try? Vault.write(Data(text.utf8), to: "溪谷散步.typ")
+            let chapter = "\n雨下了*整整*一個禮拜，街燈把水窪照成鏡子。" + String(repeating: "她數著 $n + 1$ 盞燈往前走。", count: 30) + "\n"
+            let chapters = (1...30).map { "\n= 第 \($0) 章\n" + chapter + chapter }.joined()
+            try? Vault.write(Data(chapters.utf8), to: "長篇.typ")
         }
         if arguments.contains("--embeds") {
             let text = "# 首頁\n\n![[會議紀錄]]\n\n![[工作/會議紀錄#結論|星期三的會議]]\n\n![[靈感]]\n\n![[還沒寫的]]\n\n"

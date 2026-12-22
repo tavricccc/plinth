@@ -4,7 +4,8 @@ import UIKit
 final class MarkdownTextView: UITextView {
     weak var editor: NoteEditor?
     /// The tools above the keyboard; the view around this one shows them.
-    private(set) lazy var bar: KeyboardBar = {
+    private(set) lazy var bar: UIView & EditorBar = {
+        if let editor, editor.language == .typst { return TypstBar(editor: editor) { [weak self] in self?.onPickPhoto() } }
         let bar = KeyboardBar { [weak self] action in self?.run(action) }
         bar.onPaste = { [weak self] in self?.insert(pasted: $0) }
         return bar
@@ -55,6 +56,14 @@ final class MarkdownTextView: UITextView {
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
+
+    /// Every character counts, so the keyboard changes none.
+    func writesSource() {
+        autocorrectionType = .no
+        spellCheckingType = .no
+        autocapitalizationType = .none
+        if #available(iOS 17.0, *) { inlinePredictionType = .no }
+    }
 
     override var canBecomeFirstResponder: Bool {
         super.canBecomeFirstResponder && editor?.state.isSelecting != true
@@ -365,6 +374,18 @@ final class MarkdownTextView: UITextView {
         ("減少縮排", "\t", .shift, .outdent),
     ]
 
+    /// Those that have another meaning in a Typst document, or none.
+    private static let typstShortcuts: [(title: String, input: String, UIKeyModifierFlags, Command)] =
+        shortcuts.filter { ![.link, .quote, .task].contains($0.3) } + [
+            ("底線", "u", .command, .underline),
+            ("行內公式", "m", [.command, .shift], .math),
+            ("公式區塊", "m", [.command, .alternate], .mathBlock),
+        ]
+
+    private var shortcuts: [(title: String, input: String, UIKeyModifierFlags, Command)] {
+        editor?.language == .typst ? Self.typstShortcuts : Self.shortcuts
+    }
+
     override var keyCommands: [UIKeyCommand]? {
         let list = editor?.suggestions.isOpen != true ? [] : [
             UIKeyCommand(input: UIKeyCommand.inputUpArrow, modifierFlags: [], action: #selector(chooseAbove)),
@@ -372,7 +393,7 @@ final class MarkdownTextView: UITextView {
             UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(closeList)),
         ]
         for command in list { command.wantsPriorityOverSystemBehavior = true }
-        return list + Self.shortcuts.enumerated().map { index, shortcut in
+        return list + shortcuts.enumerated().map { index, shortcut in
             let command = UIKeyCommand(
                 title: shortcut.title,
                 action: #selector(runShortcut(_:)),
@@ -391,8 +412,8 @@ final class MarkdownTextView: UITextView {
 
     @objc private func runShortcut(_ sender: UIKeyCommand) {
         guard let index = sender.propertyList as? Int else { return }
-        let command = Self.shortcuts[index].3
-        // Outside lists, Tab does nothing: a leading tab would turn the line into code.
+        let command = shortcuts[index].3
+        // Outside lists of a note, Tab does nothing: a leading tab would turn the line into code.
         if [.indent, .outdent].contains(command) {
             editor?.perform(command)
         } else {

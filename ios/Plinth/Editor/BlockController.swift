@@ -304,7 +304,7 @@ final class BlockController: NSObject {
 
     /// Keeps the handle beside the block that is being written.
     func caretMoved() {
-        let shows = editor.state.isEditing && !isSelecting && drag == nil && view.selectedRange.length == 0
+        let shows = editor.language == .markdown && editor.state.isEditing && !isSelecting && drag == nil && view.selectedRange.length == 0
             && view.textStorage.length > 0
         if shows {
             let caret = min(view.selectedRange.location, view.textStorage.length - 1)

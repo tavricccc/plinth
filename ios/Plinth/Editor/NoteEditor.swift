@@ -1,10 +1,19 @@
 import SwiftUI
 import UIKit
 
+/// What a text is written in.
+enum Language {
+    case markdown, typst
+    /// Only shown as it is.
+    case plain
+}
+
 /// The live Markdown editor: shows formatted text while the note stays plain Markdown.
 ///
 /// Markdown marks are part of the text but take no space. Inline marks appear while the caret
 /// touches what they format; those of headings, lists and quotes never do.
+///
+/// The source of a Typst document is shown as it is, in color.
 @MainActor
 final class NoteEditor: NSObject {
     let textView: MarkdownTextView
@@ -31,8 +40,11 @@ final class NoteEditor: NSObject {
         didSet { if folder != oldValue { restyle() } }
     }
 
-    /// The text is no Markdown.
-    var isPlain = false
+    let language: Language
+    /// Places that something is wrong with, underlined until they are changed.
+    private(set) var problems: [Problem] = []
+    /// The caret went somewhere else, also by writing.
+    var onCaret: () -> Void = {}
     private(set) var spans: SpanList = []
     private let storage: NSTextStorage
     private let layout: MarkdownLayoutManager
@@ -42,12 +54,15 @@ final class NoteEditor: NSObject {
     private var revealed: [NSRange] = []
     /// Pictures on the web that were asked for.
     private var requested: Set<String> = []
+    /// The caret is where somebody put it, and not where it is in a note that was just opened.
+    private var wasWrittenIn = false
     /// `isFirstResponder` is still true while editing ends.
     private var isEditing = false
     /// Characters changed since the last styling: where they are now, and by how much the text grew.
     private var pending: (range: NSRange, delta: Int)?
 
-    override init() {
+    init(language: Language = .markdown) {
+        self.language = language
         storage = NSTextStorage()
         layout = MarkdownLayoutManager()
         let container = NSTextContainer(size: CGSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
@@ -66,8 +81,9 @@ final class NoteEditor: NSObject {
             // Also reaches what is drawn already but not on screen yet.
             layout.invalidateDisplay(forCharacterRange: NSRange(location: 0, length: storage.length))
         }
+        if language == .typst { textView.writesSource() }
         applyAppearance()
-        blocks.install()
+        if language == .markdown { blocks.install() }
         NotificationCenter.default.addObserver(
             self, selector: #selector(linkIconsChanged), name: LinkPreviews.changed, object: nil)
     }
@@ -82,6 +98,8 @@ final class NoteEditor: NSObject {
     /// longer than all the rest of a keystroke in a long note.
     private var known: String?
     var selection: NSRange { textView.selectedRange }
+
+    private var sourceStyler: SourceStyler { SourceStyler(theme: theme, size: size) }
 
     private var styler: Styler {
         Styler(
@@ -136,7 +154,7 @@ final class NoteEditor: NSObject {
 
     private func applyAppearance() {
         layout.theme = theme
-        layout.lastLine = styler.bodyLine
+        layout.lastLine = language == .typst ? sourceStyler.line : styler.bodyLine
         textView.tintColor = theme.accent.fill
         textView.backgroundColor = .clear
         textView.keyboardAppearance = theme.dark ? .dark : .light
@@ -172,6 +190,28 @@ final class NoteEditor: NSObject {
         let first = layout.characterIndex(
             for: point, in: textView.textContainer, fractionOfDistanceBetweenInsertionPoints: nil)
         return Place(character: first, distance: line(at: first).minY - offset)
+    }
+
+    /// The character that is looked at, for what shows the same text in another form.
+    var attention: Int {
+        guard isOnScreen(selection.location), textView.isFirstResponder || wasWrittenIn else { return place?.character ?? 0 }
+        return selection.location
+    }
+
+    func isOnScreen(_ location: Int) -> Bool {
+        guard storage.length > 0, textView.window != nil else { return false }
+        let line = line(at: min(location, storage.length - 1))
+        let offset = textView.contentOffset.y
+        return line.minY >= offset + textView.adjustedContentInset.top - 1
+            && line.maxY <= offset + textView.bounds.height - textView.adjustedContentInset.bottom + 1
+    }
+
+    /// Goes to `location` to write there.
+    func write(at location: Int) {
+        textView.selectedRange = NSRange(location: min(location, storage.length), length: 0)
+        wasWrittenIn = true
+        if !isOnScreen(location) { reveal(location) }
+        textView.becomeFirstResponder()
     }
 
     /// Brings it back after the lines broke elsewhere.
@@ -211,7 +251,11 @@ final class NoteEditor: NSObject {
     @discardableResult
     func perform(_ command: Command, at range: NSRange? = nil) -> Bool {
         textView.unmarkText()
-        guard let edit = PlinthCore.edit(text, selection: range ?? selection, command: command) else {
+        let selected = range ?? selection
+        let plan = language == .typst
+            ? PlinthCore.edit(typst: text, selection: selected, command: command)
+            : PlinthCore.edit(text, selection: selected, command: command)
+        guard let edit = plan else {
             return false
         }
         var selection = NSRange(location: edit.selectStart, length: edit.selectEnd - edit.selectStart)
@@ -253,7 +297,7 @@ final class NoteEditor: NSObject {
 
     /// Gives an address that was just pasted on a line of its own the title of its page.
     func addTitle(to address: String) {
-        guard let link = WebLink(address), !link.isTitled else { return }
+        guard language == .markdown, let link = WebLink(address), !link.isTitled else { return }
         Task { [weak self] in
             guard let title = await LinkPreviews.shared.title(of: link.url) else { return }
             // Not in the middle of a word.
@@ -337,6 +381,7 @@ final class NoteEditor: NSObject {
         showFormattingAtCaret()
         blocks.caretMoved()
         suggestions.update()
+        onCaret()
     }
 
     func showFormattingAtCaret() {
@@ -446,22 +491,22 @@ final class NoteEditor: NSObject {
         guard let (edited, delta) = pending, textView.markedTextRange == nil else { return }
         pending = nil
         let old = spans
-        spans = isPlain ? [] : PlinthCore.spans(text)
+        spans = currentSpans
 
         // Spans before and after the change are the same; only those between need new styling.
         let (head, tail) = spans.unchanged(since: old, delta: delta)
 
-        /// Where a range from before the change is now.
-        func moved(_ range: NSRange) -> NSRange {
-            let (from, to) = (range.location, NSMaxRange(range))
-            let start = from < edited.location ? from : max(from + delta, edited.location)
-            let end = max(to <= edited.location ? to : to + delta, start)
-            return NSRange(location: start, length: end - start)
-        }
+        func moved(_ range: NSRange) -> NSRange { range.moved(by: delta, at: edited) }
         // One more character: after a new line break, the rest of the line is a paragraph of its own.
         var dirty = NSRange(location: edited.location, length: edited.length + 1)
         for span in spans[head..<spans.count - tail] { dirty.formUnion(span.range) }
         for span in old[head..<old.count - tail] { dirty.formUnion(moved(span.range)) }
+        // Whoever writes at a place with a problem is about to solve it.
+        problems = problems.filter { !$0.range.isTouched(by: edited, delta) }.map { problem in
+            var problem = problem
+            problem.range = moved(problem.range)
+            return problem
+        }
         revealed = revealed.map(moved)
         let before = revealed
         let now = touched
@@ -481,9 +526,34 @@ final class NoteEditor: NSObject {
         old.filter { !new.contains($0) } + new.filter { !old.contains($0) }
     }
 
+    private var currentSpans: SpanList {
+        switch language {
+        case .markdown: PlinthCore.spans(text)
+        case .typst: PlinthCore.spans(typst: text)
+        case .plain: []
+        }
+    }
+
+    /// Underlines what is wrong now.
+    func show(problems new: [Problem]) {
+        guard new != problems else { return }
+        let changed = Self.difference(problems.map(\.range), new.map(\.range))
+        problems = new
+        // Styling waits while characters are being composed.
+        guard pending == nil else { return }
+        for range in changed { restyle(range, revealing: revealed) }
+    }
+
+    /// The problem at the caret, or else the first one in its line.
+    var problemAtCaret: Problem? {
+        let line = content(of: selection.location)
+        return problems.first { $0.range.touches(selection.location) }
+            ?? problems.first { NSIntersectionRange($0.range, line).length > 0 }
+    }
+
     private func restyle() {
         pending = nil
-        spans = isPlain ? [] : PlinthCore.spans(text)
+        spans = currentSpans
         restyle(NSRange(location: 0, length: storage.length), revealing: touched)
     }
 
@@ -492,15 +562,18 @@ final class NoteEditor: NSObject {
         let start = min(range.location, storage.length)
         let range = NSRange(location: start, length: min(NSMaxRange(range), storage.length) - start)
         revealed = revealing
-        let styler = styler
         // Attributes must not end up in the undo history or move the view.
         let selection = textView.selectedRange
-        styler.apply(to: storage, range: range, spans: spans) { revealing.contains($0) }
+        if language == .typst {
+            sourceStyler.apply(to: storage, range: range, spans: spans, problems: problems)
+        } else {
+            styler.apply(to: storage, range: range, spans: spans) { revealing.contains($0) }
+        }
         // The bar of a quote is round where the quote ends, which depends on the paragraphs next to it.
         let near = NSRange(location: max(range.location - 1, 0), length: range.length + 2)
         layout.invalidateDisplay(forCharacterRange: NSIntersectionRange(near, NSRange(location: 0, length: storage.length)))
         if textView.selectedRange != selection { textView.selectedRange = selection }
-        textView.typingAttributes = typingAttributes(styler)
+        textView.typingAttributes = typingAttributes
         blocks.layoutChanged()
         publish()
         loadRemotePictures(in: range)
@@ -526,7 +599,9 @@ final class NoteEditor: NSObject {
     }
 
     /// New text looks like the line it is typed into until it is styled, in the same moment.
-    private func typingAttributes(_ styler: Styler) -> [NSAttributedString.Key: Any] {
+    private var typingAttributes: [NSAttributedString.Key: Any] {
+        if language == .typst { return sourceStyler.plain }
+        let styler = styler
         let body = styler.body(styler.bodyLine)
         let at = textView.selectedRange.location
         guard at > 0, storage.length > 0,
@@ -541,7 +616,7 @@ final class NoteEditor: NSObject {
     /// Constructs that the caret touches. A selection leaves the marks as they are: text that
     /// shifts under the finger is hard to select.
     private var touched: [NSRange] {
-        guard isEditing else { return [] }
+        guard isEditing, language == .markdown else { return [] }
         let caret = textView.selectedRange
         guard caret.length == 0 else { return revealed }
         func touches(_ range: NSRange) -> Bool {
@@ -568,7 +643,7 @@ final class NoteEditor: NSObject {
         revealed = new
         for range in changed { restyle(range, revealing: new) }
         if changed.isEmpty {
-            textView.typingAttributes = typingAttributes(styler)
+            textView.typingAttributes = typingAttributes
             publish()
         }
     }
@@ -584,7 +659,7 @@ final class NoteEditor: NSObject {
 
     /// What a tap at `point` activates instead of placing the caret.
     func target(at point: CGPoint) -> Target? {
-        guard storage.length > 0, !state.isSelecting else { return nil }
+        guard storage.length > 0, language == .markdown, !state.isSelecting else { return nil }
         let inset = textView.textContainerInset
         let point = CGPoint(x: point.x - inset.left, y: point.y - inset.top)
         var fraction: CGFloat = 0
@@ -631,6 +706,9 @@ final class NoteEditor: NSObject {
     }
 
     func link(at location: Int) -> String? {
+        if language == .typst {
+            return spans.touching(location).first { $0.kind == .link }.map { storage.mutableString.substring(with: $0.range) }
+        }
         if storage.length > 0,
             let line = storage.attribute(.line, at: min(location, storage.length - 1), effectiveRange: nil) as? LineStyle,
             let card = line.card
@@ -688,7 +766,7 @@ extension NoteEditor: UITextViewDelegate {
     func textViewDidChangeSelection(_ textView: UITextView) { updateRevealed() }
 
     func textViewDidBeginEditing(_ textView: UITextView) {
-        isEditing = true
+        (isEditing, wasWrittenIn) = (true, true)
         withAnimation(.glide) { state.isEditing = true }
         self.textView.onWriting(true)
         updateRevealed()
@@ -710,6 +788,7 @@ extension NoteEditor: UITextViewDelegate {
         _ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText new: String
     ) -> Bool {
         guard textView.markedTextRange == nil else { return true }
+        if language == .typst { return new != "\n" || !perform(.lineBreak) }
         if new == "\n" { return !suggestions.accept() && !perform(.lineBreak) }
         let isBackspace = new.isEmpty && selection.length == 0 && NSMaxRange(range) == selection.location
         if isBackspace, let picture = spans.touching(selection.location).first(where: {
@@ -855,8 +934,33 @@ private extension NSMutableString {
     }
 }
 
+/// A place in the text that something is wrong with.
+struct Problem: Equatable {
+    /// Which message is about it.
+    var message: Int
+    var range: NSRange
+    var isError: Bool
+}
+
 private extension NSRange {
     mutating func formUnion(_ other: NSRange) { self = NSUnionRange(self, other) }
+
+    func touches(_ location: Int) -> Bool { self.location <= location && location <= NSMaxRange(self) }
+
+    /// Where this range from before a change is after it. The change made `edited`, `delta` longer than
+    /// what was there.
+    func moved(by delta: Int, at edited: NSRange) -> NSRange {
+        let (from, to) = (location, NSMaxRange(self))
+        let start = from < edited.location ? from : max(from + delta, edited.location)
+        let end = max(to <= edited.location ? to : to + delta, start)
+        return NSRange(location: start, length: end - start)
+    }
+
+    /// Whether that change was made in this range or right beside it.
+    func isTouched(by edited: NSRange, _ delta: Int) -> Bool {
+        let end = NSMaxRange(edited) - delta
+        return edited.location <= NSMaxRange(self) && end >= location
+    }
 }
 
 extension NoteEditor {

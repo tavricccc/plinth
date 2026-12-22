@@ -15,6 +15,8 @@ final class NoteDocument {
     private(set) var revision = 0
 
     @ObservationIgnored let editor: NoteEditor
+    /// The pages of a Typst document.
+    @ObservationIgnored private(set) lazy var typst = TypstHost(path: path)
     /// Called after every successful save.
     @ObservationIgnored var onSave: () -> Void = {}
     /// Called when a reload that had to wait finds the file deleted.
@@ -35,9 +37,8 @@ final class NoteDocument {
         self.id = id
         self.path = path
         self.access = access
-        editor = NoteEditor()
+        editor = NoteEditor(language: Vault.isTypst(path) ? .typst : Vault.isPage(path) ? .plain : .markdown)
         editor.folder = Vault.url(Vault.folder(of: path))
-        editor.isPlain = Vault.isPage(path)
         do {
             guard let data = try Vault.read(path) else { throw CocoaError(.fileReadNoSuchFile) }
             let (text, format) = try TextFormat.decode(data)
@@ -60,14 +61,16 @@ final class NoteDocument {
     var isLocal: Bool { Vault.isLocal(path) }
     /// An HTML file, of which the text view only keeps the source.
     var isPage: Bool { Vault.isPage(path) }
+    var isTypst: Bool { Vault.isTypst(path) }
     /// Whether a word is being composed, for example with Zhuyin.
     var isComposing: Bool { editor.textView.markedTextRange != nil }
 
     /// Whether nothing was written yet, apart from the heading mark a new note starts with.
-    var isBlank: Bool { isReadable && Self.isBlank(editor.text) }
+    var isBlank: Bool { isReadable && Self.isBlank(editor.text, of: path) }
 
-    static func isBlank(_ text: String) -> Bool {
-        text.trimmingCharacters(in: .whitespacesAndNewlines.union(["#"])).isEmpty
+    static func isBlank(_ text: String, of path: String) -> Bool {
+        let mark: CharacterSet = Vault.isTypst(path) ? ["="] : ["#"]
+        return text.trimmingCharacters(in: .whitespacesAndNewlines.union(mark)).isEmpty
     }
 
     private func scheduleSave(after delay: Duration = .milliseconds(700)) {
@@ -198,7 +201,7 @@ final class NoteDocument {
 
     /// Returns `false`, and leaves the text alone, when `change` is not possible.
     func change(_ change: PropertyChange) -> Bool {
-        guard isReadable, !isComposing, let edit = PlinthCore.edit(editor.text, properties: change) else { return false }
+        guard isReadable, !isComposing, Vault.isMarkdown(path), let edit = PlinthCore.edit(editor.text, properties: change) else { return false }
         let range = NSRange(location: edit.start, length: edit.end - edit.start)
         guard range.length > 0 || !edit.text.isEmpty else { return true }
         editor.replaceElsewhere(range, with: edit.text)
@@ -210,11 +213,13 @@ final class NoteDocument {
     func moved(to path: String) {
         self.path = path
         editor.folder = Vault.url(Vault.folder(of: path))
+        if isTypst { typst.moved(to: path) }
     }
 
     /// First line as a file name, for notes the user has not named.
     var suggestedName: String? {
-        let parsed = PlinthCore.parse(String(editor.text.prefix(2000)))
+        let parsed = isTypst
+            ? PlinthCore.parse(typst: editor.text, lines: 4) : PlinthCore.parse(String(editor.text.prefix(2000)))
         return parsed.blocks.lazy.map(\.plainText)
             .compactMap { $0.split(whereSeparator: \.isNewline).first }
             .compactMap { Vault.fileName(from: String($0)) }

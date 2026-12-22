@@ -4,6 +4,9 @@ import WebKit
 enum ExportFormat: CaseIterable {
     case pdf, image, html, markdown
 
+    /// What the note at `path` can become.
+    static func all(for path: String) -> [ExportFormat] { Vault.isTypst(path) ? [.pdf, .image] : allCases }
+
     var title: String {
         switch self {
         case .pdf: "PDF"
@@ -26,21 +29,61 @@ enum ExportFormat: CaseIterable {
 /// Writes a note as a file for other apps.
 @MainActor
 enum NoteExport {
-    enum Failure: Error { case notWritten, tooLong }
+    enum Failure: Error {
+        case notWritten, tooLong
+        /// There is an error in a Typst document.
+        case notTypeset(TypstMessage?)
+    }
 
     /// A4 in points, with margins of 18 mm.
     private static let paper = CGRect(x: 0, y: 0, width: 595.2, height: 841.8)
     private static let margin: CGFloat = 51
     /// Pictures are as wide as this in points, and take no more pixels than the memory allows.
     private static let imageWidth: CGFloat = 600
-    private static let mostPixels: CGFloat = 40_000_000
+    private nonisolated static let mostPixels: CGFloat = 40_000_000
 
-    /// The file is in a temporary folder, which the next export empties.
-    static func file(of text: String, path: String, as format: ExportFormat) async throws -> URL {
+    /// The files are in a temporary folder, which the next export empties. Only the pages of a Typst
+    /// document become more than one.
+    static func files(of text: String, path: String, as format: ExportFormat) async throws -> [URL] {
+        guard Vault.isTypst(path) else { return [try await file(of: text, path: path, as: format)] }
+        let (folder, name) = place(for: path)
+        return try await Task.detached {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            return try typeset(text, path: path, as: format, in: folder, name)
+        }.value
+    }
+
+    private nonisolated static func typeset(
+        _ text: String, path: String, as format: ExportFormat, in folder: URL, _ name: String
+    ) throws -> [URL] {
+        let engine = TypstEngine(path: path)
+        let result = engine.typeset(text)
+        guard result.typeset else { throw Failure.notTypeset(result.messages.first { $0.error }) }
+        func write(_ data: Data?, _ name: String) throws -> URL {
+            guard let data else { throw Failure.notWritten }
+            let url = folder.appending(path: name)
+            try data.write(to: url)
+            return url
+        }
+        guard format == .image else { return [try write(engine.pdf(), name + ".pdf")] }
+        let digits = String(result.pages.count).count
+        return try result.pages.enumerated().map { index, page in
+            let number = String(index + 1)
+            let end = result.pages.count == 1 ? "" : "-" + String(repeating: "0", count: digits - number.count) + number
+            let scale = min(3, (Double(mostPixels) / (page.width * page.height)).squareRoot())
+            return try write(engine.png(of: index, scale: scale), name + end + ".png")
+        }
+    }
+
+    private static func place(for path: String) -> (folder: URL, name: String) {
         let all = FileManager.default.temporaryDirectory.appending(path: "Export")
         try? FileManager.default.removeItem(at: all)
         let name = Vault.displayName(of: path).replacingOccurrences(of: "/", with: "-")
-        let folder = all.appending(path: UUID().uuidString).appending(path: name)
+        return (all.appending(path: UUID().uuidString).appending(path: name), name)
+    }
+
+    static func file(of text: String, path: String, as format: ExportFormat) async throws -> URL {
+        let (folder, name) = place(for: path)
         let source = Vault.url(path).deletingLastPathComponent()
         let target = folder.appending(path: name).appendingPathExtension(format == .markdown ? "md" : "html")
         let title = name

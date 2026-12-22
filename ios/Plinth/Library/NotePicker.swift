@@ -16,7 +16,7 @@ struct NotePicker: View {
 
     private var notes: [Note] {
         library.notes.filter { note in
-            note.id != excluded && !note.isPage && candidates?.contains(note.id) != false
+            note.id != excluded && note.isMarkdown && candidates?.contains(note.id) != false
                 && (query.isEmpty || note.name.localizedStandardContains(query))
         }
     }

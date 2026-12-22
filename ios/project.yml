@@ -21,11 +21,11 @@ targets:
     platform: iOS
     sources:
       - Plinth
-      # Those of the desktop app for Typst documents. The Chinese one is in Plinth/Resources.
+      # Those of the desktop app for Typst documents, with their licenses. The Chinese one is in Plinth/Resources.
       - path: ../release/windows/fonts
         name: TypstFonts
         buildPhase: resources
-        excludes: ["ResourceHanRounded*", "*.txt"]
+        excludes: ["*ResourceHanRounded*"]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.tavricccc.plinth
