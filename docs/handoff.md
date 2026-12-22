@@ -32,6 +32,8 @@
 - **匯出**：HTML 和 iPhone 的 PDF、圖片共用 `crates/plinth-preview/src/export/html.rs`，看起來和 App 裡一樣。電腦版的 PDF、圖片是另一套（`export/raster.rs`）。
 - **間距**：iPhone 在 `Rhythm` 和 `PageMetrics`，Windows 在 `crates/plinth-theme/src/style.rs` 的 SHEET。
 - **字型**：Windows 用資源圓體 TW（`release/windows/fonts/`）。iPhone 用 SF Pro Rounded，缺的字由 `ios/Plinth/Resources/PlinthHanRounded-*.ttf` 補（`scripts/ios-font.py` 產生，不含空白和拉丁字母）。
+- **Typst**：排版、去標記摘要、標記按鍵和匯出都在 `crates/plinth-typst`，不依賴編輯器和介面，iPhone 用同一套。Windows 每份顯示中的文件一條執行緒（`app/preview/pdf/typst.rs`），頁面沿用 PDF 檢視。堆疊固定 64 MB，因為 `third_party/stacker` 不會加大堆疊（iOS 不必編 C）。Typst 的訊息只有英文。
+- **Typst 字型**：和官方 App 相同，放在 `release/windows/fonts/`，中文用資源圓體。沒有附 New Computer Modern 內文字型。
 - **iOS 捲動頂端**：用 `softTopEdge()`，不要用 `.automatic`。
 - **計時測試**：`testLongNotesStayFast` 要單獨跑。
 - **舊檔案編碼**：只看內容猜，不參考系統語言。試過參考地區，認對的反而變少。
@@ -45,7 +47,7 @@
 
 ## 接下來
 
-1. **Typst**：編輯 `.typ` 檔。Windows 左邊原始碼、右邊即時畫面。iPad 可選並排或切換。iPhone 兩個模式切換，不即時。先 Windows，再 iPad 和 iPhone。第一版不做協作、線上套件和所見即所得。
+1. **Typst**：Windows 已完成。接著做 iPad（可選並排或切換）和 iPhone（兩個模式切換，不即時）。不做協作、線上套件和所見即所得。
 2. 舊的 AI 來源紀錄檔還在使用者的庫裡，要清除須先問。
 
 ## 需要使用者親手試
