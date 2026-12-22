@@ -328,11 +328,26 @@ impl App {
 
     /// What the card of `![[name]]` shows.
     pub(super) fn note_embed(&self, name: &str) -> plinth_typeset::NoteEmbed {
+        self.note_state(self.embed_target(name))
+    }
+
+    /// Where the note of a card leads: `target` as written in `[[target]]`, or in `![[target]]`
+    /// with `embed`.
+    pub(crate) fn card_note(&self, target: &str, embed: bool) -> plinth_typeset::NoteEmbed {
+        let name = target.split('#').next().unwrap_or_default().trim();
+        self.note_state(if embed {
+            self.embed_target(name)
+        } else {
+            self.wiki_note(name)
+        })
+    }
+
+    fn note_state(&self, found: Option<WikiResult<'_>>) -> plinth_typeset::NoteEmbed {
         use plinth_typeset::NoteEmbed;
         let Some(root) = self.library_root() else {
             return NoteEmbed::Missing;
         };
-        match self.embed_target(name) {
+        match found {
             Some(WikiResult::Found(path)) => {
                 NoteEmbed::Found(path.strip_prefix(root).unwrap_or(path).to_path_buf())
             }

@@ -255,6 +255,10 @@ impl App {
                                 }
                             }
                         }
+                        LinkCardKind::Embed(target) => {
+                            let url = format!("{}{target}", plinth_typeset::NOTE_EMBED_OPEN);
+                            self.open_markdown_link_target(&url);
+                        }
                         LinkCardKind::Web(url) => {
                             if let Err(err) = crate::system::open_url(&url) {
                                 self.flash(err.to_string());

@@ -70,6 +70,13 @@ pub enum LinkCard {
         /// Text shown on the card.
         title: String,
     },
+    /// `![[Note]]` or `![[Note|Title]]`.
+    Embed {
+        /// Note that is written into this one, as written.
+        target: String,
+        /// Title written after the `|`; `None` without one.
+        title: Option<String>,
+    },
     /// `https://…` or `[Title](https://…)`.
     Web {
         /// Address the link opens.
@@ -80,11 +87,22 @@ pub enum LinkCard {
 }
 
 impl LinkCard {
-    /// Recognize a parsed paragraph whose visible text is one single note or web link.
+    /// Recognize a parsed paragraph whose visible text is one single link or embedded note.
     ///
     /// Layout and drawing both call this, so the space a card takes and the card drawn in it
     /// always agree.
     pub fn of(inline: &crate::Inline) -> Option<Self> {
+        if let [image] = inline.images.as_slice()
+            && image.wiki
+            && inline.text.trim().chars().eq([crate::IMAGE_MARK])
+        {
+            crate::note_links::embedded_note(&image.url)?;
+            let label = image.alt.trim();
+            return Some(Self::Embed {
+                target: image.url.clone(),
+                title: (!label.is_empty() && label != image.url).then(|| label.to_owned()),
+            });
+        }
         if !inline.images.is_empty() || inline.links.len() != 1 {
             return None;
         }
