@@ -239,7 +239,10 @@ impl App {
                 files: recent_files,
                 commands: Vec::new(),
                 closed: Vec::new(),
-                local_history_root: None,
+                // 测试不写入用户自己的版本历史。
+                local_history_root: cfg!(test).then(|| {
+                    std::env::temp_dir().join(format!("plinth-history-{}", std::process::id()))
+                }),
             },
             pending_chord: None,
             taps: Default::default(),

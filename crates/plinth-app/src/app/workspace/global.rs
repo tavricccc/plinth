@@ -22,6 +22,7 @@ use crate::app::input::context_menu::MenuCommand;
 use crate::layout::{PanelButton, PanelParts, PanelTool, RowAction, SidebarView};
 
 mod replace;
+pub use replace::ReplacePlan;
 use replace::ReplaceTally;
 
 /// 搜索条件变化之后到开始搜索之间的等待时间。
@@ -426,7 +427,7 @@ impl App {
         let g = &self.panels.global;
         // 笔记侧栏下隐藏「X 个文件中有 Y 个结果」统计行，仅出错时保留提示行。
         let summary = if self.notebook_sidebar() {
-            g.engine.error().is_some()
+            g.engine.error().is_some() || g.engine.incomplete()
         } else {
             (!g.query.text().is_empty() && !self.no_search_results()) || g.engine.error().is_some()
         };
@@ -527,6 +528,7 @@ impl App {
         let g = &self.panels.global;
         !g.query.text().is_empty()
             && g.engine.results.is_empty()
+            && !g.engine.incomplete()
             && !g.engine.is_running()
             && g.due.is_none()
             && g.engine.error().is_none()

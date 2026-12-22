@@ -84,11 +84,14 @@ fn global_search_finds_opens_and_replaces() {
     app.on_mouse_down(MouseButton::Left);
     assert_eq!(app.panels.global.engine.results.len(), 2);
 
-    // 弹出确认框后结果发生变化（重新搜索后少了一处）时不替换，等待用户重新确认。
+    // 弹出确认框后替换文字变了时不替换，等待用户重新确认。
     app.panels.global.replace_open = true;
     app.panels.global.replace.set_text("settings");
     let total = app.panels.global.engine.total();
-    app.replace_all_confirmed(total + 1);
+    app.ask_replace_all();
+    app.panels.global.replace.set_text("unconfirmed");
+    accept_replacement(&mut app);
+    app.panels.global.replace.set_text("settings");
     assert_eq!(app.panels.global.engine.total(), total);
     assert!(
         std::fs::read_to_string(dir.join("src/main.rs"))
@@ -96,9 +99,13 @@ fn global_search_finds_opens_and_replaces() {
             .contains("config")
     );
 
-    // 没有窗口时不弹系统确认框，直接替换。
     app.ask_replace_all();
-    finish_search(&mut app);
+    accept_replacement(&mut app);
+    // 没有打开的文件原来的内容留在版本历史中。
+    let root = app.history.local_history_root.clone().unwrap();
+    let kept =
+        crate::app::workspace::local_history::list_snapshots(&root, &dir.join("src/main.rs"));
+    assert!(kept[0].preview.contains("fn main"));
 
     assert_eq!(
         std::fs::read_to_string(dir.join("src/main.rs")).unwrap(),
@@ -208,4 +215,101 @@ fn showing_only_matching_lines_hides_the_rest_until_turned_off() {
     assert_eq!(rows(&app), 201);
 
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 建一个有两篇笔记的文件夹，各有一处 `needle`，搜索它并填好替换文字。
+fn needles(name: &str) -> (App, PathBuf) {
+    let dir = std::env::temp_dir().join(format!("plinth-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    for note in ["a.md", "b.md"] {
+        std::fs::write(dir.join(note), "needle\n").unwrap();
+    }
+    let mut app = blank_app(false);
+    app.open_folder(&dir);
+    app.focus_global_search(true, Some("needle".into()));
+    app.panels.global.replace.set_text("changed");
+    app.run_global_search();
+    finish_search(&mut app);
+    (app, dir)
+}
+
+fn accept_replacement(app: &mut App) {
+    use winit::keyboard::{Key, NamedKey};
+    assert!(app.alert_key(&Key::Named(NamedKey::Enter), false));
+    app.poll_replace_all();
+    finish_search(app);
+}
+
+#[test]
+fn replace_all_only_applies_to_what_was_confirmed() {
+    for change in [
+        "none",
+        "refresh",
+        "query",
+        "replacement",
+        "opened",
+        "edited",
+        "disk",
+    ] {
+        let (mut app, dir) = needles(&format!("replace-plan-{change}"));
+        let (a, b) = (dir.join("a.md"), dir.join("b.md"));
+        if change == "edited" {
+            app.open_path(&b);
+        }
+        app.ask_replace_all();
+        assert!(app.overlays.alert.is_some(), "{change}");
+        match change {
+            "refresh" => {
+                app.panels.global.engine.refresh_files([(b.clone(), None)]);
+                finish_search(&mut app);
+            }
+            "query" => app.panels.global.query.set_text("other"),
+            "replacement" => app.panels.global.replace.set_text("unseen"),
+            "opened" => app.open_path(&b),
+            "edited" => app.run(plinth_editor::Command::Insert("prefix ".into())),
+            // 文件变了，但通知还没到：没变的照常替换，变了的跳过。
+            "disk" => std::fs::write(&b, "needle, then more\n").unwrap(),
+            _ => {}
+        }
+        accept_replacement(&mut app);
+        let read = |path: &Path| std::fs::read_to_string(path).unwrap();
+        let (first, second) = match change {
+            "none" => ("changed\n", "changed\n"),
+            "disk" => ("changed\n", "needle, then more\n"),
+            _ => ("needle\n", "needle\n"),
+        };
+        assert_eq!(
+            (read(&a).as_str(), read(&b).as_str()),
+            (first, second),
+            "{change}"
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}
+
+#[test]
+fn an_incomplete_search_cannot_replace_everything() {
+    let (mut app, dir) = needles("replace-incomplete");
+    std::fs::remove_dir_all(&dir).unwrap();
+    app.run_global_search();
+    finish_search(&mut app);
+    assert!(app.panels.global.engine.incomplete());
+    app.ask_replace_all();
+    assert!(app.overlays.alert.is_none());
+}
+
+#[test]
+fn nothing_is_replaced_when_the_old_text_cannot_be_kept() {
+    let (mut app, dir) = needles("replace-no-version");
+    let blocked = dir.join("not-a-folder");
+    std::fs::write(&blocked, "").unwrap();
+    app.history.local_history_root = Some(blocked);
+    app.ask_replace_all();
+    accept_replacement(&mut app);
+    assert_eq!(
+        std::fs::read_to_string(dir.join("a.md")).unwrap(),
+        "needle\n"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
 }

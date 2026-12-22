@@ -140,6 +140,21 @@ pub(crate) fn record_snapshot(
     true
 }
 
+/// 确保 `text` 是 `doc_path` 最新的一条快照，写入后读回核对。返回是否已妥善保留。
+pub(crate) fn keep_snapshot(root: &Path, doc_path: &Path, text: &str) -> bool {
+    record_snapshot(root, doc_path, text.as_bytes(), now_ms());
+    collect_snap_files(&root.join(path_bucket(doc_path)))
+        .first()
+        .and_then(|(_, path)| plinth_backend::fs::read(path).ok())
+        .is_some_and(|kept| kept == text.as_bytes())
+}
+
+fn now_ms() -> u64 {
+    web_time::SystemTime::now()
+        .duration_since(web_time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64)
+}
+
 /// 返回 `doc_path` 已保存的全部本地历史快照（最新在前）。
 pub(crate) fn list_snapshots(root: &Path, doc_path: &Path) -> Vec<HistorySnapshot> {
     let dir = root.join(path_bucket(doc_path));
@@ -231,7 +246,7 @@ fn history_rank(needle: &[char], entry: &HistorySnapshot) -> Option<u32> {
 }
 
 impl App {
-    fn local_history_root(&self) -> Option<PathBuf> {
+    pub(super) fn local_history_root(&self) -> Option<PathBuf> {
         self.history
             .local_history_root
             .clone()
@@ -266,11 +281,8 @@ impl App {
         let Some(rope) = doc.text().rope() else {
             return;
         };
-        let now_ms = web_time::SystemTime::now()
-            .duration_since(web_time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_millis() as u64);
         let text = rope.to_string();
-        record_snapshot(&root, path, text.as_bytes(), now_ms);
+        record_snapshot(&root, path, text.as_bytes(), now_ms());
     }
 
     /// 命令「本地版本历史…」：在快速打开面板中列出当前文档的所有本地保存快照。

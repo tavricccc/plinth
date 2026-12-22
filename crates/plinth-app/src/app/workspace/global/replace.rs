@@ -1,6 +1,38 @@
 //! 全局搜索面板的跨文件与单文件替换。
 
 use super::*;
+use crate::app::workspace::local_history;
+
+/// 弹出确认框时用户看到的替换范围。确认时与当时的状态不同，就不替换。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReplacePlan {
+    /// 结果列表的版本：重新搜索、移除结果都会使它变化。
+    version: u64,
+    query: Query,
+    replacement: String,
+    folders: Vec<PathBuf>,
+    /// 其中已打开的文件，以及文档当时的修订号。
+    opened: Vec<(plinth_editor::DocumentId, u64)>,
+}
+
+/// 替换没有打开的文件，写回之前先在版本历史中保留原来的内容。
+fn replace_closed(
+    history: Option<&Path>,
+    path: &Path,
+    query: &Query,
+    replacement: &str,
+    matches: &[LineMatch],
+) -> Result<usize, String> {
+    replace_in_file(path, query, replacement, matches, |before| {
+        let kept = history
+            .is_some_and(|root| local_history::keep_snapshot(root, path, &before.to_string()));
+        if kept {
+            Ok(())
+        } else {
+            Err(t!("workspace-replace-no-version").to_owned())
+        }
+    })
+}
 
 /// 跨文件替换的统计。
 #[derive(Debug, Default)]
@@ -34,29 +66,59 @@ impl ReplaceTally {
 }
 
 impl App {
-    fn disk_search_results(&self) -> bool {
-        self.editor.workspace.is_some()
+    /// 结果列表是否对应当前的查询条件和工作区，且每个文件都能替换。
+    fn replaceable(&self) -> bool {
+        let g = &self.panels.global;
+        !self.global_stale()
+            && !g.engine.is_running()
+            && g.replacing.is_none()
             && self
-                .panels
-                .global
-                .engine
+                .editor
+                .workspace
+                .as_ref()
+                .is_some_and(|ws| ws.folders().eq(g.engine.searched_folders()))
+            && g.engine
                 .results
                 .iter()
                 .all(|file| file.open_document.is_none())
     }
 
+    /// 返回当前结果的替换范围；结果不全或已过时时返回 `None`。
+    fn replacement_plan(&self) -> Option<ReplacePlan> {
+        let engine = &self.panels.global.engine;
+        if !self.replaceable()
+            || engine.total() == 0
+            || engine.is_truncated()
+            || engine.gave_up()
+            || engine.incomplete()
+        {
+            return None;
+        }
+        let found: HashSet<&Path> = engine.results.iter().map(|f| f.path.as_path()).collect();
+        Some(ReplacePlan {
+            version: engine.version(),
+            query: engine.query()?.clone(),
+            replacement: self.panels.global.replace.text().to_owned(),
+            folders: engine.searched_folders().map(Path::to_path_buf).collect(),
+            opened: (self.editor.documents.iter())
+                .filter(|d| d.path.as_deref().is_some_and(|path| found.contains(path)))
+                .map(|d| (d.id, d.revision))
+                .collect(),
+        })
+    }
+
     /// 弹出确认框，用户确认后执行全部替换。
     ///
-    /// 未打开的文件会直接写回磁盘且无法撤销，因此须先确认；确认后经事件循环进入
+    /// 未打开的文件会直接写回磁盘，因此须先确认；确认后经事件循环进入
     /// [`App::replace_all_confirmed`]。搜索未完成、结果被截断或不全、没有结果时不弹出确认框，
     /// 改为在状态栏提示原因。
     pub(in crate::app) fn ask_replace_all(&mut self) {
-        if !self.disk_search_results() {
+        if self.editor.workspace.is_none() {
             return;
         }
         let g = &self.panels.global;
 
-        if g.replacing.is_some() {
+        if g.replacing.is_some() || !g.row_replacing.is_empty() {
             self.flash(t!("workspace-replace-all-busy"));
         } else if g.due.is_some() || g.engine.is_running() {
             self.flash(t!("workspace-replace-all-searching"));
@@ -65,12 +127,16 @@ impl App {
                 "workspace-replace-all-too-many",
                 max = plinth_editor::MAX_RESULTS
             ));
+        } else if g.engine.incomplete() {
+            self.flash(t!("workspace-search-incomplete"));
         } else if g.engine.gave_up() {
             self.flash(t!("editor-replace-all-gave-up"));
         } else if g.engine.total() == 0 {
             self.flash(t!("workspace-replace-all-nothing"));
+        } else if let Some(plan) = self.replacement_plan() {
+            self.confirm_replace_all(plan);
         } else {
-            self.confirm_replace_all();
+            self.flash(t!("workspace-replace-all-changed"));
         }
 
         self.request_redraw();
@@ -78,68 +144,55 @@ impl App {
 
     /// 弹出全部替换的确认框。
     ///
-    /// 主文本写明文件数、匹配数和替换文字，说明文本提示操作无法撤销。
+    /// 主文本写明文件数、匹配数和替换文字，说明文本提示原来的内容保留在版本历史中。
     /// 「替换」为默认按钮（`↩`），「取消」对应 `Esc`。
-    fn confirm_replace_all(&mut self) {
+    fn confirm_replace_all(&mut self, plan: ReplacePlan) {
+        use crate::app::AlertButton;
         let total = self.panels.global.engine.total();
-        if self.window.handle.is_some() {
-            use crate::app::AlertButton;
-            let files = self.panels.global.engine.results.len();
-            let replacement = self.panels.global.replace.text();
-            let message = if replacement.is_empty() {
-                t!(
-                    "workspace-replace-all-confirm-delete",
-                    files = files,
-                    total = total
-                )
-            } else {
-                // 替换文字完整显示、不截短，便于用户核对；过长时提示框自动折行。
-                t!(
-                    "workspace-replace-all-confirm",
-                    files = files,
-                    total = total,
-                    replacement = replacement
-                )
-            };
-            let buttons = vec![
-                AlertButton::new(t!("workspace-replace-all-button")),
-                AlertButton::cancel(t!("common-cancel")),
-            ];
-            let warning = t!("workspace-replace-all-warning");
-            self.show_alert(&message, warning, buttons, None, move |index, _| {
-                (index == 0).then_some(UserEvent::ReplaceAllConfirmed(total))
-            });
-            return;
-        }
-
-        // 没有窗口（测试中）时直接替换。
-        self.replace_all_confirmed(total);
+        let files = self.panels.global.engine.results.len();
+        let message = if plan.replacement.is_empty() {
+            t!(
+                "workspace-replace-all-confirm-delete",
+                files = files,
+                total = total
+            )
+        } else {
+            // 替换文字完整显示、不截短，便于用户核对；过长时提示框自动折行。
+            t!(
+                "workspace-replace-all-confirm",
+                files = files,
+                total = total,
+                replacement = plan.replacement.as_str()
+            )
+        };
+        let buttons = vec![
+            AlertButton::new(t!("workspace-replace-all-button")),
+            AlertButton::cancel(t!("common-cancel")),
+        ];
+        let warning = t!("workspace-replace-all-warning");
+        self.show_alert(&message, warning, buttons, None, move |index, _| {
+            (index == 0).then(|| UserEvent::ReplaceAllConfirmed(Box::new(plan.clone())))
+        });
     }
 
     /// 处理确认框上的全部替换确认。
     ///
-    /// 仅当结果与弹出确认框时相同（期间没有重新搜索、总处数不变）时替换；
+    /// 仅当结果、替换文字、工作区和已打开的文档都与弹出确认框时相同才替换；
     /// 否则在状态栏说明原因，不替换用户未确认的结果。
-    pub(in crate::app) fn replace_all_confirmed(&mut self, total: usize) {
-        let g = &self.panels.global;
-        if g.due.is_some() || g.engine.is_running() || g.engine.total() != total {
+    pub(in crate::app) fn replace_all_confirmed(&mut self, plan: &ReplacePlan) {
+        if self.replacement_plan().as_ref() != Some(plan) {
             self.flash(t!("workspace-replace-all-changed"));
             return;
         }
-        self.replace_all_global();
+        self.replace_all_global(plan);
     }
 
     /// 替换结果列表中剩余的全部匹配，在状态栏提示结果，之后重新搜索。
     ///
     /// 已打开的文件在文档中替换，在界面线程完成；没有打开的文件需要逐个读取、写回磁盘，文件数可达
     /// 数千个，在后台完成，结束后由 [`App::poll_replace_all`] 提示结果。
-    pub(in crate::app) fn replace_all_global(&mut self) {
-        if !self.disk_search_results() {
-            return;
-        }
-        let Some(query) = self.panels.global.engine.query().cloned() else {
-            return;
-        };
+    fn replace_all_global(&mut self, plan: &ReplacePlan) {
+        let (query, replacement) = (plan.query.clone(), plan.replacement.clone());
         // 只替换结果列表中剩余的匹配；用户已从结果中移除的不替换。结果替换完就作废（最后重新
         // 搜索），直接取走，不复制；引擎随即清空，结果行跟着重排，即使之后没能重新搜索也不会
         // 指向已取走的结果。
@@ -147,7 +200,6 @@ impl App {
         let files_left = std::mem::take(&mut self.panels.global.engine.results);
         self.panels.global.engine.clear();
         self.panels.global.rebuild_rows();
-        let replacement = self.panels.global.replace.text().to_owned();
         self.panels.global.replace.remember();
 
         let mut tally = ReplaceTally::default();
@@ -167,11 +219,18 @@ impl App {
             return;
         }
 
+        let history = self.local_history_root();
         let (sender, receiver) = mpsc::channel();
         self.panels.global.replacing = Some((receiver, expected));
         self.spawn_then(UserEvent::Replaced, move || {
             for file in &closed {
-                let result = replace_in_file(&file.path, &query, &replacement, &file.matches);
+                let result = replace_closed(
+                    history.as_deref(),
+                    &file.path,
+                    &query,
+                    &replacement,
+                    &file.matches,
+                );
                 tally.add(&file.path, result, false);
             }
             let _ = sender.send(tally);
@@ -238,28 +297,6 @@ impl App {
         self.run_global_search();
     }
 
-    /// 替换文件 `path` 中 `matches` 对应的匹配：已打开的文件改在文档里，没有打开的写回磁盘。
-    ///
-    /// 成功时返回替换的处数，以及文件是否已打开。
-    ///
-    /// # Errors
-    ///
-    /// 替换失败时（例如文件无法读写）返回失败原因。
-    fn replace_in_path(
-        &mut self,
-        path: &Path,
-        query: &Query,
-        replacement: &str,
-        matches: &[LineMatch],
-    ) -> Result<(usize, bool), String> {
-        match self.document_at(path) {
-            Some(doc) => replace_in_document(doc, query, replacement, matches)
-                .map(|n| (n, true))
-                .map_err(str::to_owned),
-            None => replace_in_file(path, query, replacement, matches).map(|n| (n, false)),
-        }
-    }
-
     /// 返回路径为 `path` 的已打开文档；尚未读取的不算，它的内容以磁盘为准。
     fn document_at(&mut self, path: &Path) -> Option<&mut Document> {
         self.editor
@@ -297,6 +334,13 @@ impl App {
     /// 在后台进行：这些匹配先从结果中移除，完成后由 [`App::row_replaced`] 提示结果，
     /// 并在后台重新搜索该文件。
     pub(super) fn replace_row(&mut self, index: usize) {
+        if self.editor.workspace.is_none() {
+            return;
+        }
+        if !self.replaceable() {
+            self.flash(t!("workspace-replace-all-changed"));
+            return;
+        }
         let Some(&row) = self.panels.global.rows().get(index) else {
             return;
         };
@@ -304,9 +348,6 @@ impl App {
             return;
         };
         let file = &self.panels.global.engine.results[row.file()];
-        if self.editor.workspace.is_none() || file.open_document.is_some() {
-            return;
-        }
         let path = file.path.clone();
         let matches = match row {
             ResultRow::File(_) => file.matches.clone(),
@@ -315,24 +356,24 @@ impl App {
         };
         let replacement = self.panels.global.replace.text().to_owned();
 
-        if self.document_at(&path).is_none() {
+        let Some(doc) = self.document_at(&path) else {
             match row {
                 ResultRow::File(_) => self.panels.global.engine.remove_file(&path),
                 ResultRow::Match(_, m) => self.panels.global.engine.remove_match(&path, m),
                 ResultRow::More(..) => return,
             }
             self.after_results_changed(index);
+            let history = self.local_history_root();
             let (sender, receiver) = mpsc::channel();
             self.panels.global.row_replacing.push(receiver);
             self.spawn_then(UserEvent::Replaced, move || {
-                let result = replace_in_file(&path, &query, &replacement, &matches);
+                let result =
+                    replace_closed(history.as_deref(), &path, &query, &replacement, &matches);
                 let _ = sender.send((path, result));
             });
             return;
-        }
-        let result = self
-            .replace_in_path(&path, &query, &replacement, &matches)
-            .map(|(n, _)| n > 0);
+        };
+        let result = replace_in_document(doc, &query, &replacement, &matches).map(|n| n > 0);
 
         match result {
             Ok(true) => {}
