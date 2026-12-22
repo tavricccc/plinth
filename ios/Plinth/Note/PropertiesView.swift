@@ -244,14 +244,8 @@ private struct PropertySource: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        TextEditor(text: $text)
-            .font(.system(.subheadline, design: .monospaced))
-            .foregroundStyle(theme.text.color)
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
-            .softTopEdge()
-            .scrollContentBackground(.hidden)
-            .padding(.horizontal, 12)
+        YamlSourceEditor(text: $text, textColor: theme.text.ui)
+            .ignoresSafeArea(.container, edges: .bottom)
             .background(theme.popupBg.color.ignoresSafeArea())
             .navigationTitle("YAML 原始碼")
             .navigationBarTitleDisplayMode(.inline)
@@ -260,6 +254,54 @@ private struct PropertySource: View {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { DoneButton { if change(text) { dismiss() } } }
             }
+    }
+}
+
+/// A plain `UITextView` that allows non-ASCII input (such as Chinese) while keeping straight quotes.
+private struct YamlSourceEditor: UIViewRepresentable {
+    @Binding var text: String
+    let textColor: UIColor
+
+    func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
+
+    func makeUIView(context: Context) -> UITextView {
+        let view = UITextView()
+        view.delegate = context.coordinator
+        view.backgroundColor = .clear
+        view.font = .monospacedSystemFont(ofSize: UIFont.preferredFont(forTextStyle: .subheadline).pointSize, weight: .regular)
+        view.textColor = textColor
+        view.autocapitalizationType = .none
+        view.autocorrectionType = .no
+        view.spellCheckingType = .no
+        view.smartQuotesType = .no
+        view.smartDashesType = .no
+        view.smartInsertDeleteType = .no
+        view.textContainerInset = UIEdgeInsets(top: 12, left: 12, bottom: 24, right: 12)
+        view.alwaysBounceVertical = true
+        view.keyboardDismissMode = .interactive
+        if #available(iOS 26.0, *) { view.topEdgeEffect.style = .soft }
+        view.text = text
+        return view
+    }
+
+    func updateUIView(_ view: UITextView, context: Context) {
+        context.coordinator.text = $text
+        view.textColor = textColor
+        if view.text != text, view.markedTextRange == nil {
+            view.text = text
+        }
+    }
+
+    final class Coordinator: NSObject, UITextViewDelegate {
+        var text: Binding<String>
+
+        init(text: Binding<String>) { self.text = text }
+
+        func textViewDidChange(_ textView: UITextView) {
+            if text.wrappedValue != textView.text {
+                text.wrappedValue = textView.text
+            }
+        }
     }
 }
 
