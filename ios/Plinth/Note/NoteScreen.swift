@@ -24,6 +24,8 @@ struct NoteScreen: View {
     @State private var target: Int?
     /// The versions of this note to choose from.
     @State private var versions: Vault.Versions?
+    /// The text view does not know about what SwiftUI puts above it.
+    @State private var bannerHeight: CGFloat = 0
     /// Picture on the whole screen.
     @State private var picture: URL?
     /// The formatting panel above the bar of the chosen blocks.
@@ -56,7 +58,7 @@ struct NoteScreen: View {
         ZStack {
             EditorView(
                 editor: editor, theme: theme, textSize: appearance.textSize,
-                topInset: day != nil ? WeekStrip.height + WeekStrip.gap : 0, header: header
+                topInset: (day != nil ? WeekStrip.height + WeekStrip.gap : 0) + bannerHeight, header: header
             )
             .ignoresSafeArea()
             .opacity(reading == nil && !showsThoughts ? 1 : 0)
@@ -89,33 +91,8 @@ struct NoteScreen: View {
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            if let problem = document.problem {
-                Text(problem)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
-                    .background(theme.error.color, in: .rect(cornerRadius: 14))
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 6)
-            } else if let found = library.versions(of: document.path), !state.isEditing {
-                HStack {
-                    Label("這則筆記有兩個版本", systemImage: "doc.on.doc")
-                        .foregroundStyle(theme.text.color)
-                    Spacer()
-                    Button("選擇") {
-                        if document.save() { versions = found }
-                    }
-                    .fontWeight(.semibold)
-                    .foregroundStyle(theme.ink)
-                    .frame(minWidth: 44, minHeight: 44)
-                }
-                .font(.subheadline)
-                .padding(.horizontal, 16)
-                .background(theme.popupBg.color, in: .rect(cornerRadius: 14))
-                .padding(.horizontal, 12)
-                .padding(.bottom, 6)
-            }
+            VStack(spacing: 0) { banner }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bannerHeight = $0 }
         }
         .navigationTitle(document.name)
         .navigationBarTitleDisplayMode(.inline)
@@ -284,6 +261,37 @@ struct NoteScreen: View {
         } else {
             editor.textView.becomeFirstResponder()
             editor.insertBlock(block.template, atEnd: true)
+        }
+    }
+
+    /// What there is to know about the note, above its sheet.
+    @ViewBuilder private var banner: some View {
+        if let problem = document.problem {
+            Text(problem)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .background(theme.error.color, in: .rect(cornerRadius: 14))
+                .padding(.horizontal, 12)
+                .padding(.bottom, 6)
+        } else if let found = library.versions(of: document.path), !state.isEditing {
+            HStack {
+                Label("這則筆記有兩個版本", systemImage: "doc.on.doc")
+                    .foregroundStyle(theme.text.color)
+                Spacer()
+                Button("選擇") {
+                    if document.save() { versions = found }
+                }
+                .fontWeight(.semibold)
+                .foregroundStyle(theme.ink)
+                .frame(minWidth: 44, minHeight: 44)
+            }
+            .font(.subheadline)
+            .padding(.horizontal, 16)
+            .background(theme.popupBg.color, in: .rect(cornerRadius: 14))
+            .padding(.horizontal, 12)
+            .padding(.bottom, 6)
         }
     }
 
