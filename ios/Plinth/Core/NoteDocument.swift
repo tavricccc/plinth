@@ -26,6 +26,8 @@ final class NoteDocument {
     @ObservationIgnored private var isReadable = false
     @ObservationIgnored private var pendingSave: Task<Void, Never>?
     @ObservationIgnored private var needsReload = false
+    /// The next text saved does not take the place of the last version.
+    @ObservationIgnored private var keepsApart = false
     /// Keeps a file outside of the vault accessible.
     @ObservationIgnored private let access: FileAccess?
 
@@ -141,7 +143,15 @@ final class NoteDocument {
                     try Vault.write(data, to: Vault.conflictPath(for: path))
                 }
             }
-            try Vault.write(format.encode(merged), to: path)
+            // Until the first sync, the text from before is nowhere else.
+            if let data, !SyncService.hasSynced, LocalVersions.all(of: path).isEmpty {
+                LocalVersions.add(data, of: path)
+                keepsApart = true
+            }
+            let written = format.encode(merged)
+            try Vault.write(written, to: path)
+            LocalVersions.add(written, of: path, apart: keepsApart)
+            keepsApart = false
             saved = merged
             problem = nil
             if merged != ours {
@@ -163,6 +173,31 @@ final class NoteDocument {
         editor.textView.isEditable = false
         problem = "無法讀取原本的檔案，你的修改已另存衝突副本"
         onSave()
+    }
+
+    /// The text as saved, as the sync server names it.
+    var savedHash: String { LocalVersions.hash(format.encode(saved)) }
+
+    /// Puts an earlier text in the place of this one, as an edit like any other. The text of now stays
+    /// a version of its own, on the server or here. Returns whether that is certain and it was done.
+    func restore(_ text: String) -> Bool {
+        guard isReadable, !isComposing, save() else { return false }
+        Vault.locked { LocalVersions.add(format.encode(saved), of: path, apart: true) }
+        keepsApart = true
+        editor.replace(NSRange(location: 0, length: editor.text.utf16.count), with: text)
+        editor.textView.selectedRange = NSRange(location: 0, length: 0)
+        revision += 1
+        return save()
+    }
+
+    /// Returns `false`, and leaves the text alone, when `change` is not possible.
+    func change(_ change: PropertyChange) -> Bool {
+        guard isReadable, !isComposing, let edit = PlinthCore.edit(editor.text, properties: change) else { return false }
+        let range = NSRange(location: edit.start, length: edit.end - edit.start)
+        guard range.length > 0 || !edit.text.isEmpty else { return true }
+        editor.replaceElsewhere(range, with: edit.text)
+        revision += 1
+        return true
     }
 
     /// Follows the file to a new place.

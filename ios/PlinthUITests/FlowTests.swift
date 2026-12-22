@@ -182,6 +182,187 @@ final class FlowTests: XCTestCase {
         capture("62-version-kept")
     }
 
+    func testFindingAndReplacing() {
+        launch("--gestures")
+        openNote("格式總覽")
+        let editor = app.textViews["editor"]
+        app.buttons["更多"].firstMatch.tap()
+        app.buttons["尋找與取代"].tap()
+        settle()
+        capture("55-find")
+        app.typeText("段")
+        XCTAssertTrue(app.staticTexts["1/3"].waitForExistence(timeout: 5))
+        capture("56-found")
+        XCTAssertFalse(app.buttons["新增"].exists, "the bar at the bottom would cover the text")
+        let replacement = app.textFields["find.replaceField"]
+        replacement.tap()
+        replacement.typeText("部分")
+        app.buttons["find.replaceButton"].tap()
+        XCTAssertTrue(app.staticTexts["1/2"].waitForExistence(timeout: 5))
+        XCTAssertTrue((editor.value as? String ?? "").contains("第一部分\n\n第二段"))
+        app.buttons["find.replaceButton"].press(forDuration: 1)
+        settle()
+        capture("57-replace-all")
+        app.buttons["全部取代"].tap()
+        settle()
+        capture("58-replaced")
+        let text = editor.value as? String ?? ""
+        XCTAssertTrue(text.contains("第一部分\n\n第二部分") && text.contains("按住一部分就能拖曳"), text)
+        app.buttons["find.doneButton"].tap()
+        settle()
+        // Taken back in one step, and brought back.
+        app.buttons["復原"].tap()
+        settle()
+        XCTAssertTrue((editor.value as? String ?? "").contains("第一部分\n\n第二段"))
+        XCTAssertTrue((editor.value as? String ?? "").contains("按住一段就能拖曳"))
+        app.buttons["重做"].tap()
+        settle()
+        back()
+        openNote("格式總覽")
+        XCTAssertEqual(editor.value as? String, text)
+    }
+
+    /// Changes the open note without knowing where its text is on screen.
+    private func replace(_ old: String, with new: String) {
+        app.buttons["更多"].firstMatch.tap()
+        app.buttons["尋找與取代"].tap()
+        settle()
+        app.typeText(old)
+        XCTAssertTrue(app.staticTexts["1/1"].waitForExistence(timeout: 5))
+        let field = app.textFields["find.replaceField"]
+        field.tap()
+        settle()
+        field.typeText(new)
+        app.buttons["find.replaceButton"].tap()
+        settle()
+        app.buttons["find.doneButton"].tap()
+        settle()
+    }
+
+    private func openHistory() {
+        app.buttons["更多"].firstMatch.tap()
+        app.buttons["版本紀錄"].tap()
+        XCTAssertTrue(app.navigationBars["版本紀錄"].waitForExistence(timeout: 5))
+        settle()
+    }
+
+    private func versions() -> XCUIElementQuery {
+        app.collectionViews.firstMatch.buttons.matching(NSPredicate(format: "label CONTAINS ':'"))
+    }
+
+    /// Without a server the phone has the versions, also the text from before the first change.
+    func testHistoryOnThePhone() {
+        launch("--gestures", "--theme", "night")
+        openNote("格式總覽")
+        let editor = app.textViews["editor"]
+        let old = editor.value as? String ?? ""
+        replace("第一段", with: "開頭")
+        let new = editor.value as? String ?? ""
+        XCTAssertTrue(new.contains("開頭"))
+
+        openHistory()
+        capture("65-history")
+        XCTAssertEqual(versions().count, 2)
+        XCTAssertTrue(versions().element(boundBy: 0).label.contains("目前版本"))
+        versions().element(boundBy: 1).tap()
+        XCTAssertTrue(app.staticTexts["第一段"].waitForExistence(timeout: 5))
+        capture("66-earlier-version")
+        app.buttons["還原這個版本"].tap()
+        XCTAssertTrue(app.staticTexts["已還原"].waitForExistence(timeout: 5))
+        XCTAssertEqual(editor.value as? String, old)
+        capture("67-restored")
+        openHistory()
+        XCTAssertEqual(versions().count, 3)
+        app.buttons["完成"].tap()
+        settle()
+        app.buttons["復原"].firstMatch.tap()
+        settle()
+        XCTAssertEqual(editor.value as? String, new)
+    }
+
+    func testProperties() {
+        launch("--properties")
+        openNote("雨夜")
+        let editor = app.textViews["editor"]
+        let old = editor.value as? String ?? ""
+        app.buttons["更多"].firstMatch.tap()
+        app.buttons["屬性"].tap()
+        XCTAssertTrue(app.switches["done"].waitForExistence(timeout: 5))
+        app.navigationBars["屬性"].swipeUp()
+        settle()
+        capture("68-properties")
+        app.switches["done"].switches.firstMatch.tap()
+        let title = app.textFields["title"]
+        title.coordinate(withNormalizedOffset: CGVector(dx: 0.99, dy: 0.5)).tap()
+        title.typeText(" 2")
+        settle()
+        app.staticTexts["tags"].tap()
+        app.buttons["新增項目"].tap()
+        app.typeText("cat")
+        settle()
+        capture("68-property-list")
+        back()
+        app.buttons["新增屬性"].tap()
+        app.buttons["數字"].tap()
+        XCTAssertTrue(app.alerts.textFields.firstMatch.waitForExistence(timeout: 5))
+        app.typeText("words")
+        app.alerts.buttons["新增"].tap()
+        let words = app.textFields["words"]
+        XCTAssertTrue(words.waitForExistence(timeout: 5))
+        words.tap()
+        words.typeText("x")
+        app.buttons["完成"].firstMatch.tap()
+        XCTAssertTrue(app.alerts["這個值不符合「數字」"].waitForExistence(timeout: 5))
+        app.alerts.buttons["好"].tap()
+        app.buttons["完成"].firstMatch.tap()
+        settle()
+        let new = old.replacingOccurrences(of: "title: 雨夜 #", with: "title: \"雨夜 2\" #")
+            .replacingOccurrences(of: "  - 草稿\n", with: "  - 草稿\n  - cat\n")
+            .replacingOccurrences(of: "done: false", with: "done: true")
+            .replacingOccurrences(of: "[1, 2]}\n", with: "[1, 2]}\n\"words\": 0\n")
+        XCTAssertEqual(editor.value as? String, new)
+        app.buttons["閱讀"].tap()
+        settle()
+        capture("69-properties-while-reading")
+        launch("--properties", "--theme", "night")
+        openNote("雨夜")
+        app.buttons["閱讀"].tap()
+        settle()
+        capture("69-properties-while-reading-night")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'title'")).firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["屬性"].waitForExistence(timeout: 5))
+        settle()
+        capture("69-properties-night")
+        app.navigationBars["屬性"].swipeUp()
+        app.switches["done"].switches.firstMatch.tap()
+        app.buttons["完成"].firstMatch.tap()
+        settle()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'title' AND label CONTAINS '是'")).firstMatch.exists)
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '來自桌面'")).firstMatch.exists)
+    }
+
+    func testSharing() {
+        launch("--properties", "--theme", "night")
+        openNote("雨夜")
+        for (format, file) in [("PDF", "雨夜.pdf"), ("圖片", "雨夜.png"), ("HTML", "雨夜.html"), ("Markdown", "雨夜.md")] {
+            app.buttons["更多"].firstMatch.tap()
+            app.buttons["分享"].tap()
+            XCTAssertTrue(app.buttons[format].waitForExistence(timeout: 5))
+            if format == "PDF" {
+                settle()
+                capture("70-share-menu")
+            }
+            app.buttons[format].tap()
+            let sheet = app.otherElements["ActivityListView"]
+            XCTAssertTrue(sheet.waitForExistence(timeout: 20), file)
+            settle()
+            capture("70-share-\(format == "圖片" ? "image" : format.lowercased())")
+            app.swipeDown(velocity: .fast)
+            if sheet.exists { app.buttons["header.closeButton"].firstMatch.tap() }
+            XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), file)
+        }
+    }
+
     func testFilesOutsideOfTheLibrary() {
         launch()
         XCTAssertTrue(app.buttons["採訪逐字稿"].waitForExistence(timeout: 20))
@@ -780,6 +961,26 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["來自代理"].waitForExistence(timeout: 10))
         capture("41-from-agent")
         let found = try await agent("search_notes", ["query": "黑貓踩過去"])
-        XCTAssertTrue(found.contains("第三章 雨夜"), found)
+        // The examples stay on the phone until they are changed.
+        XCTAssertFalse(found.contains("第三章 雨夜"), found)
+
+        // The versions that the server keeps can be read and brought back.
+        openNote("來自代理")
+        let editor = app.textViews["editor"]
+        replace("哈囉", with: "再見")
+        for _ in 0..<20 {
+            if try await agent("read_note", ["path": "來自代理.md"]).contains("再見") { break }
+            try await Task.sleep(for: .seconds(1))
+        }
+        openHistory()
+        XCTAssertTrue(versions().element(boundBy: 1).waitForExistence(timeout: 10))
+        capture("42-history-from-the-server")
+        XCTAssertEqual(versions().count, 2)
+        XCTAssertFalse(app.staticTexts["只在這支手機"].exists)
+        versions().element(boundBy: 1).tap()
+        XCTAssertTrue(app.staticTexts["哈囉"].waitForExistence(timeout: 10))
+        app.buttons["還原這個版本"].tap()
+        settle()
+        XCTAssertTrue((editor.value as? String ?? "").contains("哈囉"))
     }
 }

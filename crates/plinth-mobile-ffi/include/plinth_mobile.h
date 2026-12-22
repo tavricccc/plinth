@@ -53,6 +53,12 @@ PlinthBuffer plinth_trigger(PlinthBytes before);
 /** Markdown of the blocks that start at the given offsets. */
 PlinthBuffer plinth_extract_blocks(PlinthBytes text, const size_t *_Nullable at, size_t count);
 PlinthBuffer plinth_link_at(PlinthBytes text, size_t at);
+/** JSON: readable, source, fields of the YAML front matter; see src/properties.rs. */
+PlinthBuffer plinth_properties(PlinthBytes text);
+/** JSON edit for a change given as JSON, or no result when it is not possible. */
+PlinthBuffer plinth_change_properties(PlinthBytes text, PlinthBytes change);
+/** Writes a note as HTML or Markdown, by the extension of `target`; see src/export.rs. */
+bool plinth_export(PlinthBytes text, PlinthBytes title, PlinthBytes folder, PlinthBytes target);
 PlinthBuffer plinth_themes(void);
 /** Merged text, or no result when both sides changed the same lines. */
 PlinthBuffer plinth_merge(PlinthBytes base, PlinthBytes ours, PlinthBytes theirs);

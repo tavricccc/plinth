@@ -21,7 +21,7 @@ export default {
     }
     const match = url.pathname.match(/^\/v1\/vaults\/([\w-]{1,64})\/(.+)$/);
     return match
-      ? handleSync(request, store, match[1], match[2])
+      ? handleSync(request, store, match[1], match[2], url.searchParams)
       : new Response("Not found\n", { status: 404 });
   },
 

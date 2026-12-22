@@ -8,10 +8,10 @@ use std::path::Path;
 use serde::Serialize;
 
 use crate::sync::{Reply, Request};
-use crate::{blocks, edit, markdown, spans, sync, theme};
+use crate::{blocks, edit, export, markdown, properties, spans, sync, theme};
 
 /// Version of the interface in `plinth_mobile.h`.
-pub const ABI_VERSION: u32 = 6;
+pub const ABI_VERSION: u32 = 8;
 
 /// Bytes borrowed for the duration of a call. A null `ptr` means "absent".
 #[repr(C)]
@@ -292,6 +292,37 @@ pub unsafe extern "C" fn plinth_link_at(text: PlinthBytes, at: usize) -> PlinthB
     })
 }
 
+/// Note properties of `text` as JSON.
+///
+/// # Safety
+///
+/// `text` is valid for the duration of the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plinth_properties(text: PlinthBytes) -> PlinthBuffer {
+    // SAFETY: guaranteed by the caller.
+    let text = unsafe { text.text() };
+    PlinthBuffer::json(&properties::panel(&text))
+}
+
+/// Plans a change of the note properties, given as JSON, as a JSON edit; no result when it is not
+/// possible without touching anything else.
+///
+/// # Safety
+///
+/// `text` and `change` are valid for the duration of the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plinth_change_properties(
+    text: PlinthBytes,
+    change: PlinthBytes,
+) -> PlinthBuffer {
+    // SAFETY: guaranteed by the caller.
+    let (text, change) = unsafe { (text.text(), change.text()) };
+    serde_json::from_str(&change)
+        .ok()
+        .and_then(|change| properties::change(&text, &change))
+        .map_or_else(PlinthBuffer::none, |edit| PlinthBuffer::json(&edit))
+}
+
 /// Built-in themes as JSON.
 #[unsafe(no_mangle)]
 pub extern "C" fn plinth_themes() -> PlinthBuffer {
@@ -414,6 +445,23 @@ pub unsafe extern "C" fn plinth_buffer_free(buffer: PlinthBuffer) {
         // SAFETY: `ptr` and `len` come from `Box::into_raw` in `PlinthBuffer::new`.
         drop(unsafe { Box::from_raw(slice) });
     }
+}
+
+/// Writes `text` as a file for other apps; see [`export::write`]. Returns whether it is written.
+///
+/// # Safety
+///
+/// The arguments are valid for the duration of the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plinth_export(
+    text: PlinthBytes,
+    title: PlinthBytes,
+    folder: PlinthBytes,
+    target: PlinthBytes,
+) -> bool {
+    // SAFETY: guaranteed by the caller.
+    let [text, title, folder, target] = unsafe { [text, title, folder, target].map(|b| b.text()) };
+    export::write(&text, &title, Path::new(&*folder), Path::new(&*target)).is_ok()
 }
 
 #[cfg(test)]

@@ -15,10 +15,6 @@ struct SettingsView: View {
                 Section("外觀") {
                     ThemePicker()
                     HuePicker()
-                }
-                .listRowBackground(theme.popupBg.color)
-
-                Section("文字") {
                     TextSample()
                     NavigationLink { FontPicker() } label: {
                         LabeledContent { Text(appearance.typeface.name) } label: {
@@ -52,11 +48,12 @@ struct SettingsView: View {
                         TextField("", text: $server, prompt: Text(verbatim: "plinth-sync.example.workers.dev"))
                             .textContentType(.URL)
                             .keyboardType(.URL)
+                            .accessibilityLabel("伺服器")
                     } label: {
                         Label("伺服器", systemImage: "server.rack")
                     }
                     LabeledContent {
-                        SecureField("", text: $token)
+                        SecureField("", text: $token).accessibilityLabel("金鑰")
                     } label: {
                         Label("金鑰", systemImage: "key")
                     }

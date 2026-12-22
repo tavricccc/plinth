@@ -8,7 +8,7 @@ const reply = (status, message, headers) => new Response(message, { status, head
  * and `objects/<sha256>.bin` holds their contents. The manifest is not a stored object but a view
  * of the database, so notes written by agents and by devices share one history.
  */
-export async function handleSync(request, store, vault, key) {
+export async function handleSync(request, store, vault, key, query) {
   const object = key.match(/^objects\/([0-9a-f]{64})\.bin$/);
   const route = `${request.method} ${object ? "object" : key}`;
   try {
@@ -18,6 +18,8 @@ export async function handleSync(request, store, vault, key) {
         return await getManifest(request, store, vault);
       case "PUT manifest.json":
         return await putManifest(request, store, vault);
+      case "GET history":
+        return await getHistory(store, vault, query);
       case "HEAD object":
         return reply((await store.hasBlob(object[1])) ? 200 : 404);
       case "GET object": {
@@ -57,6 +59,28 @@ async function getManifest(request, store, vault) {
     ETag: `"${version}"`,
     "Cache-Control": "no-store",
   });
+}
+
+const HISTORY_LIMIT = 200;
+
+/**
+ * Versions of the note at `path`, newest first, or the text of the one that `version` names. An
+ * unknown note has an empty list, so 404 for the list only means that a server is too old for it.
+ */
+async function getHistory(store, vault, query) {
+  const headers = { "Cache-Control": "no-store" };
+  const path = query.get("path") ?? "";
+  if (!isSafePath(path)) return reply(400, "A path is required\n", headers);
+  const version = query.get("version");
+  if (version === null) {
+    const versions = await store.history(vault, path, HISTORY_LIMIT);
+    return Response.json({ versions }, { headers });
+  }
+  if (!/^[1-9][0-9]{0,14}$/.test(version)) return reply(400, "Not a version\n", headers);
+  const text = await store.textAt(vault, path, Number(version));
+  return text === null
+    ? reply(404, "No such version\n", headers)
+    : reply(200, text, { ...headers, "Content-Type": "text/plain; charset=utf-8" });
 }
 
 /** The files of a manifest as a map. Throws unless it is complete: what it lacks gets deleted. */
