@@ -1,14 +1,13 @@
 import SwiftUI
 
 final class EditorContainer: UIView {
-    /// Longer lines are hard to follow on an iPad.
-    private static let widestPage: CGFloat = 740
-
     private let editor: NoteEditor
     /// Paper below the tools of the keyboard, which shows around its round corners.
     private let dock = UIView()
     private var writing: [NSLayoutConstraint] = []
     private var reading: [NSLayoutConstraint] = []
+    /// While something is looked up, the keyboard belongs to the bar for that.
+    private var finding: [NSLayoutConstraint] = []
     private var header: UIHostingController<AnyView>?
     private var headerHeight: CGFloat = 0 {
         didSet { if headerHeight != oldValue { setNeedsLayout() } }
@@ -32,7 +31,9 @@ final class EditorContainer: UIView {
             onKeyboard, bar.bottomAnchor.constraint(lessThanOrEqualTo: safeAreaLayoutGuide.bottomAnchor),
             text.bottomAnchor.constraint(equalTo: bar.topAnchor),
         ]
-        reading = [
+        // Without a keyboard its guide may end above the home indicator, where the sheet goes on.
+        reading = [bar.topAnchor.constraint(equalTo: bottomAnchor), text.bottomAnchor.constraint(equalTo: bottomAnchor)]
+        finding = [
             bar.topAnchor.constraint(equalTo: bottomAnchor),
             text.bottomAnchor.constraint(equalTo: keyboardLayoutGuide.topAnchor),
         ]
@@ -46,9 +47,10 @@ final class EditorContainer: UIView {
             dock.topAnchor.constraint(equalTo: bar.topAnchor), dock.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
         let isWriting = text.isFirstResponder
-        NSLayoutConstraint.activate(isWriting ? writing : reading)
+        NSLayoutConstraint.activate(isWriting ? writing : editor.state.isFinding ? finding : reading)
         bar.accessibilityElementsHidden = !isWriting
         text.onWriting = { [weak self] in self?.showTools($0) }
+        text.onFinding = { [weak self] in self?.arrange() }
         text.onTheme = { [weak self] in self?.dock.backgroundColor = $0.editorBg.ui }
         dock.backgroundColor = editor.theme.editorBg.ui
     }
@@ -57,9 +59,14 @@ final class EditorContainer: UIView {
     private func showTools(_ isShown: Bool) {
         editor.textView.bar.accessibilityElementsHidden = !isShown
         if isShown { editor.textView.bar.reset() }
-        guard (writing.first?.isActive == true) != isShown else { return }
-        NSLayoutConstraint.deactivate(isShown ? reading : writing)
-        NSLayoutConstraint.activate(isShown ? writing : reading)
+        arrange()
+    }
+
+    private func arrange() {
+        let wanted = editor.textView.isFirstResponder ? writing : editor.state.isFinding ? finding : reading
+        guard wanted.first?.isActive != true else { return }
+        NSLayoutConstraint.deactivate(writing + reading + finding)
+        NSLayoutConstraint.activate(wanted)
         guard window != nil else { return }
         UIView.animate(springDuration: 0.38, bounce: 0) { self.layoutIfNeeded() }
     }
@@ -101,13 +108,13 @@ final class EditorContainer: UIView {
         super.layoutSubviews()
         let margins = safeAreaInsets
         let available = bounds.width - margins.left - margins.right
-        let width = min(available - 2 * PageMetrics.margin, Self.widestPage)
+        let width = min(available - 2 * PageMetrics.margin, PageMetrics.widest)
         let start = margins.left + (available - width) / 2
         let column = start...(start + max(width, 0))
         if editor.textView.pageColumn != column { editor.textView.pageColumn = column }
         let insets = UIEdgeInsets(
             top: 4 + PageMetrics.padding + headerHeight, left: column.lowerBound + PageMetrics.padding, bottom: 96,
-            right: bounds.width - column.upperBound + PageMetrics.trailing)
+            right: bounds.width - column.upperBound + PageMetrics.padding)
         header?.view.frame = CGRect(
             x: column.lowerBound + PageMetrics.padding, y: 4 + PageMetrics.padding,
             width: max(0, width - 2 * PageMetrics.padding), height: max(headerHeight, 1))

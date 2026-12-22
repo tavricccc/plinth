@@ -25,7 +25,7 @@ struct FloatingBar<Leading: View, Trailing: View>: View {
     }
 }
 
-private extension UIWindow {
+extension UIWindow {
     static var current: UIWindow? {
         UIApplication.shared.connectedScenes.lazy.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
     }
@@ -87,13 +87,7 @@ struct TabBar: View {
                 .buttonStyle(PressStyle(scale: 0.92))
                 .accessibilityLabel("新增")
         }
-        .background {
-            LinearGradient(
-                colors: [theme.frameBg.color.opacity(0), theme.frameBg.color.opacity(0.94)],
-                startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
-        }
+        .fadesOutBelow(theme)
         .sensoryFeedback(.selection, trigger: library.tab)
     }
 
@@ -138,6 +132,17 @@ extension Library.Tab {
 }
 
 extension View {
+    /// What scrolls below this bar fades out towards the end of the screen.
+    func fadesOutBelow(_ theme: Theme) -> some View {
+        background {
+            LinearGradient(
+                colors: [theme.frameBg.color.opacity(0), theme.frameBg.color.opacity(0.94)],
+                startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+        }
+    }
+
     /// Keeps the end of what scrolls clear of the bar at the bottom.
     func endsAboveTabs() -> some View {
         safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: TabBar.height) }

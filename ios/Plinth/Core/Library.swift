@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 
 /// The notes on this device, the open one, and what can be done with them.
 @MainActor
@@ -151,13 +151,20 @@ final class Library {
             known = changes
             listing = await index.refresh()
         } while known != changes
+        // The first time everything is simply there.
+        var transaction = Transaction()
+        transaction.disablesAnimations = !isLoaded
+        withTransaction(transaction) { take(listing) }
+        leaveMissingFolder()
+    }
+
+    private func take(_ listing: NoteIndex.Listing) {
         // Assigning what is the same would draw every screen again.
         if notes != listing.notes { notes = listing.notes }
         if folders != listing.folders { folders = listing.folders }
         if todos != listing.todos { todos = listing.todos }
         if thoughts != listing.thoughts { thoughts = listing.thoughts }
         isLoaded = true
-        leaveMissingFolder()
     }
 
     /// Steps back from the folder on screen to one that still exists.

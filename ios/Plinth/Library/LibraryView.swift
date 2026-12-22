@@ -126,7 +126,7 @@ struct LibraryView: View {
                     ForEach(folders, id: \.self) { folderCard($0).transition(appearing) }
                     ForEach(notes) { noteCard($0).transition(appearing) }
                 }
-                if isHome, !library.localFiles.isEmpty { localFiles }
+                if isHome, library.isLoaded, !library.localFiles.isEmpty { localFiles }
             }
             .padding(.horizontal, 18)
             .padding(.top, 14)
@@ -235,7 +235,7 @@ struct LibraryView: View {
                 Section { ForEach(folders, id: \.self) { folderRow($0) } }
                     .listRowBackground(theme.popupBg.color)
             }
-            if isHome, !library.localFiles.isEmpty {
+            if isHome, library.isLoaded, !library.localFiles.isEmpty {
                 Section {
                     ForEach(library.localFiles) { file in
                         Button { library.open(file.id) } label: { LocalFileRow(file: file) }
@@ -448,6 +448,9 @@ struct LibraryView: View {
             .padding(.bottom, 4)
             .frame(maxWidth: 480)
             .measured(as: .choice, in: bars)
+            .frame(maxWidth: .infinity)
+            .padding(.top, 34)
+            .fadesOutBelow(theme)
             .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
         }
     }

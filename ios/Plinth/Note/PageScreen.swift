@@ -1,4 +1,3 @@
-import QuickLook
 import SwiftUI
 
 /// The open file: a note, or an HTML page.
@@ -32,6 +31,7 @@ struct PageScreen: View {
             } else if showsSource {
                 SourceView(text: document.editor.text, theme: theme)
                     .ignoresSafeArea(edges: .bottom)
+                    .overlay { TopFade() }
                     .transition(.opacity)
             } else if let page {
                 ReadingView(
@@ -47,7 +47,7 @@ struct PageScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
         .environment(\.openPicture, { picture = $0 })
-        .quickLookPreview($picture)
+        .showsPicture($picture)
         .environment(\.openURL, OpenURLAction { follow($0.absoluteString); return .handled })
         .sheet(isPresented: $isMoving) { MoveSheet(items: [document.path]) }
         .alert("重新命名", isPresented: $isRenaming) {
@@ -98,22 +98,45 @@ private struct SourceView: UIViewRepresentable {
     let text: String
     let theme: Theme
 
-    func makeUIView(context: Context) -> UITextView {
-        let view = UITextView()
+    func makeUIView(context: Context) -> SourceText {
+        let view = SourceText()
         view.isEditable = false
         view.alwaysBounceVertical = true
         if #available(iOS 26.0, *) { view.topEdgeEffect.style = .soft }
         view.adjustsFontForContentSizeCategory = true
         view.font = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .monospacedSystemFont(ofSize: 13, weight: .regular))
-        view.textContainerInset = UIEdgeInsets(top: 16, left: 14, bottom: 48, right: 14)
         view.accessibilityIdentifier = "source"
         return view
     }
 
-    func updateUIView(_ view: UITextView, context: Context) {
-        view.backgroundColor = theme.editorBg.ui
+    func updateUIView(_ view: SourceText, context: Context) {
+        view.sheet.apply(theme)
         view.textColor = theme.text.ui
         view.tintColor = theme.accent.fill
         if view.text != text { view.text = text }
+    }
+}
+
+/// Stands on the same sheet as the page that it is the source of.
+private final class SourceText: UITextView {
+    let sheet = Sheet()
+
+    init() {
+        super.init(frame: .zero, textContainer: nil)
+        backgroundColor = .clear
+        textContainer.lineFragmentPadding = 0
+        insertSubview(sheet, at: 0)
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override func layoutSubviews() {
+        let width = min(bounds.width - 2 * PageMetrics.margin, PageMetrics.widest)
+        let side = (bounds.width - width) / 2
+        let inset = UIEdgeInsets(
+            top: 4 + PageMetrics.padding, left: side + PageMetrics.padding, bottom: 48, right: side + PageMetrics.padding)
+        if width > 0, textContainerInset != inset { textContainerInset = inset }
+        super.layoutSubviews()
+        sheet.place(in: self, side...(side + max(width, 0)))
     }
 }

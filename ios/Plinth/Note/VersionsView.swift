@@ -60,7 +60,7 @@ struct VersionsView: View {
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("取消", systemImage: "xmark") { dismiss() } }
                 ToolbarItem(placement: .principal) {
                     Picker("版本", selection: $shown) {
                         Text("目前版本").tag(current)

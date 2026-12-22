@@ -181,13 +181,18 @@ final class NoteTests: FlowTestCase {
         openNote("格式總覽")
         // A tap shows it on the whole screen, its menu is there while writing.
         app.buttons["圖片"].firstMatch.tap()
-        XCTAssertTrue(app.otherElements["QLPreviewControllerView"].waitForExistence(timeout: 10))
+        // Not later than the screen that it is on.
+        XCTAssertTrue(app.images["picture"].waitForExistence(timeout: 2))
         settle()
         capture("59-picture")
-        // The buttons go away by themselves, a tap brings them back.
+        // A tap leaves nothing but the picture, another one brings the buttons back.
         let close = app.buttons["關閉"].firstMatch
-        if !close.isHittable { at(0.5).tap() }
-        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        at(0.5).tap()
+        settle()
+        XCTAssertFalse(close.exists && close.isHittable)
+        at(0.5).tap()
+        settle()
+        XCTAssertTrue(close.isHittable)
         close.tap()
         XCTAssertTrue(app.buttons["圖片"].waitForExistence(timeout: 5))
         settle()

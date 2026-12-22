@@ -1,5 +1,4 @@
 import PhotosUI
-import QuickLook
 import SwiftUI
 
 /// Notes with the same name, to choose from.
@@ -83,6 +82,7 @@ struct NoteScreen: View {
             .ignoresSafeArea()
             .opacity(reading == nil && !showsThoughts ? 1 : 0)
             .accessibilityHidden(reading != nil || showsThoughts)
+            if reading == nil, !showsThoughts { TopFade() }
             if let day, showsThoughts {
                 ThoughtsView(day: day, header: header).transition(.opacity)
             } else if let reading {
@@ -118,7 +118,7 @@ struct NoteScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
         .environment(\.openPicture, { picture = $0 })
-        .quickLookPreview($picture)
+        .showsPicture($picture)
         .environment(\.openURL, OpenURLAction { follow($0.absoluteString); return .handled })
         .sheet(item: $outline) { note in
             OutlineView(note: note, mentions: library.mentions(of: document.path)) { heading in
@@ -319,8 +319,7 @@ struct NoteScreen: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 10)
                 .background(theme.error.color, in: .rect(cornerRadius: 14))
-                .padding(.horizontal, 12)
-                .padding(.bottom, 6)
+                .modifier(BannerPlace())
         } else if let found = library.versions(of: document.path), !state.isEditing {
             HStack {
                 Label("這則筆記有兩個版本", systemImage: "doc.on.doc")
@@ -336,8 +335,7 @@ struct NoteScreen: View {
             .interfaceFont(15, style: .subheadline)
             .padding(.horizontal, 16)
             .background(theme.popupBg.color, in: .rect(cornerRadius: 14))
-            .padding(.horizontal, 12)
-            .padding(.bottom, 6)
+            .modifier(BannerPlace())
         }
     }
 
@@ -522,5 +520,12 @@ struct NoteScreen: View {
         } catch {
             library.notice = .init(text: "無法儲存圖片")
         }
+    }
+}
+
+/// As wide as the sheet below it, and clear of the buttons above.
+private struct BannerPlace: ViewModifier {
+    func body(content: Content) -> some View {
+        content.frame(maxWidth: PageMetrics.widest).padding(.horizontal, PageMetrics.margin).padding(.vertical, 6)
     }
 }

@@ -38,6 +38,13 @@ class FlowTestCase: XCTestCase {
         settle()
     }
 
+    /// Drags the sheet with this title to its full height; a swipe on its bar alone is too short for that.
+    func growSheet(_ title: String) {
+        let bar = app.navigationBars[title].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        bar.press(forDuration: 0.05, thenDragTo: at(0.08, x: 0.5))
+        settle()
+    }
+
     /// Starts a note from the "+" button and goes on with it on the whole screen.
     func newNote() {
         app.buttons["新增"].firstMatch.tap()

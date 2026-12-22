@@ -81,9 +81,35 @@ extension View {
     /// down, because `.automatic` may stand for the hard edge in a later iOS.
     @ViewBuilder func softTopEdge() -> some View {
         if #available(iOS 26.0, *) {
-            scrollEdgeEffectStyle(.soft, for: .top)
+            scrollEdgeEffectStyle(.soft, for: .top).overlay { TopFade() }
         } else {
             self
+        }
+    }
+}
+
+/// Helps the soft edge of the system, which leaves what scrolls readable behind the clock and the title.
+struct TopFade: View {
+    /// Height of the bar with the buttons.
+    private static let bar: CGFloat = 54
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        if #available(iOS 26.0, *) {
+            GeometryReader { geometry in
+                let color = theme.frameBg.color
+                LinearGradient(
+                    stops: [
+                        .init(color: color, location: 0), .init(color: color.opacity(0.9), location: 0.55),
+                        .init(color: color.opacity(0), location: 1),
+                    ], startPoint: .top, endPoint: .bottom
+                )
+                // A large title stands below the bar, and stays clear.
+                .frame(height: min(geometry.safeAreaInsets.top, (UIWindow.current?.safeAreaInsets.top ?? 0) + Self.bar))
+                .offset(y: -geometry.safeAreaInsets.top)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
     }
 }

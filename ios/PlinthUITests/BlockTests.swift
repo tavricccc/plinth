@@ -51,7 +51,11 @@ final class BlockTests: FlowTestCase {
         settle()
 
         // Both travel together, to the top of the note.
-        next[0].press(forDuration: 0.6, thenDragTo: at(0.19, x: 0.6), withVelocity: 160, thenHoldForDuration: 0.5)
+        let top = places(of: "格式總覽")[0].withOffset(CGVector(dx: 120, dy: -8))
+        chooseBlocks()
+        next[0].tap()
+        next[1].tap()
+        next[0].press(forDuration: 0.6, thenDragTo: top, withVelocity: 160, thenHoldForDuration: 0.5)
         settle()
         capture("64-both-moved")
         let last = places(of: "第二段", "格式總覽")
