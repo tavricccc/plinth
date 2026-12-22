@@ -4,13 +4,8 @@ use super::*;
 
 #[test]
 fn the_windows_registry_settings_are_read_in_both_forms() {
-    let one = "
-HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings
-    ProxyEnable    REG_DWORD    0x1
-    ProxyServer    REG_SZ    127.0.0.1:7890
-    ProxyOverride    REG_SZ    localhost;*.corp.example;*.local;10.*;169.254/16;<local>
-";
-    let proxy = parse_registry(one);
+    let bypass = "localhost;*.corp.example;*.local;10.*;169.254/16;<local>";
+    let proxy = parse_registry("127.0.0.1:7890", bypass);
     assert_eq!(proxy.http.as_deref(), Some("127.0.0.1:7890"));
     assert_eq!(proxy.https.as_deref(), Some("127.0.0.1:7890"));
     let vars = proxy.vars();
@@ -23,15 +18,10 @@ HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settin
         )
     );
 
-    let each = one.replace("127.0.0.1:7890", "http=a:1;https=b:2;socks=c:3");
-    let proxy = parse_registry(&each);
+    let proxy = parse_registry("http=a:1;https=b:2;socks=c:3", bypass);
     assert_eq!(proxy.http.as_deref(), Some("a:1"));
     assert_eq!(proxy.https.as_deref(), Some("b:2"));
     assert_eq!(proxy.socks.as_deref(), Some("c:3"));
-
-    // 关着时地址还留在注册表里，不能用。
-    let off = one.replace("0x1", "0x0");
-    assert!(parse_registry(&off).vars().is_empty());
 }
 
 #[test]

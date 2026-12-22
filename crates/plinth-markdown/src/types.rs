@@ -63,8 +63,9 @@ pub struct Markdown {
     pub parse_options: crate::ParseOptions,
     /// 原文是否包含非脚注的链接引用定义（`[id]: url`），用于决定是否可安全局部增量重解析。
     pub has_link_defs: bool,
-    /// 非脚注链接引用定义（`[id]: url`）所在原文行的字节范围，用于局部重解析时仅在命中时回退。
-    pub link_def_ranges: Vec<Range<usize>>,
+    /// 与其他块互相影响的原文范围：链接引用定义、脚注引用和定义、跨块才关上的 HTML 标签、
+    /// 没有配对的 `$$` 和围栏、引用和列表里的 `---`、单独的 `\r`。局部重解析碰到它们时回退。
+    pub far_ranges: Vec<Range<usize>>,
     /// 原文是否包含已展开的 `[TOC]` 目录块，标题变化时需整篇重解析以刷新目录。
     pub has_toc: bool,
 }

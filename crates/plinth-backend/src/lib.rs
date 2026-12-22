@@ -6,6 +6,8 @@ pub mod fs;
 pub mod local;
 mod meta;
 pub use meta::is_cloud_placeholder;
+#[cfg(windows)]
+pub mod registry;
 #[cfg(any(test, feature = "test-support"))]
 pub mod testing;
 

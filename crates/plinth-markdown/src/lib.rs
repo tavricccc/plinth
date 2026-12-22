@@ -67,6 +67,7 @@ pub fn parse_with_options(text: &str, options: ParseOptions) -> Markdown {
     let mut builder = Builder {
         options: eff,
         source: text,
+        has_pairs: incremental::PAIRS.iter().any(|mark| text.contains(mark)),
         ..Builder::default()
     };
     for (event, range) in crate::note_links::events_with(text, eff) {
@@ -206,9 +207,46 @@ struct Builder<'s> {
     /// 还没有落到段落或标题上的锚点（见 [`Inline::ids`]）：写在段落之外，或者所在的段落没有
     /// 文字，记到下一个段落或标题上。
     ids: Vec<String>,
+    /// HTML 标签留下的状态（见 [`Self::carries`]）从哪里开始，以及当时所在的顶层块的起点。
+    carried: Option<(usize, usize)>,
+    /// 见 [`Markdown::far_ranges`]。
+    far: Vec<Range<usize>>,
+    /// 代码和公式的范围，没有关上的围栏代码块除外；原文没有 `$$` 和围栏时不收集。
+    verbatim: Vec<Range<usize>>,
+    has_pairs: bool,
 }
 
 impl Builder<'_> {
+    /// 是否有会影响后文的状态：没有关上的标签、还没有落下的锚点和图片地址。
+    fn carries(&self) -> bool {
+        !self.styles.is_empty()
+            || !self.aligns.is_empty()
+            || !self.ids.is_empty()
+            || self.sources.0.is_some()
+            || self.sources.1.is_some()
+    }
+
+    /// 记下 `event` 与其他块互相影响的范围，在处理它之后调用。
+    fn note_far(&mut self, far: bool, verbatim: bool) {
+        let range = self.start..self.end;
+        if far {
+            self.far.push(range.clone());
+        }
+        if verbatim && self.has_pairs {
+            self.verbatim.push(range.clone());
+        }
+        match (self.carried, self.carries()) {
+            (None, true) => self.carried = Some((range.start, self.start_at)),
+            (Some((from, block)), false) => {
+                if block != self.start_at {
+                    self.far.push(from..range.end);
+                }
+                self.carried = None;
+            }
+            _ => {}
+        }
+    }
+
     fn step(&mut self, event: Event<'_>, range: Range<usize>) {
         // 顶层段落开头的 1–3 个空格在 CommonMark 中会被略过；保留到行首，使段首输入空格时
         // 仍归属该段落且能实时展示与定位。
@@ -238,7 +276,19 @@ impl Builder<'_> {
             self.start_at = block_start;
         }
         (self.start, self.cursor, self.end) = (range.start, range.start, range.end);
+        let far = matches!(
+            event,
+            Event::FootnoteReference(_) | Event::Start(Tag::FootnoteDefinition(_))
+        );
+        let verbatim = matches!(
+            event,
+            Event::Code(_)
+                | Event::InlineMath(_)
+                | Event::DisplayMath(_)
+                | Event::Start(Tag::CodeBlock(_))
+        );
         self.event(event);
+        self.note_far(far, verbatim);
         if self.inline.is_some() {
             let leaf = self.leaf.get_or_insert(block_start..range.end);
             *leaf = leaf.start.min(block_start)..leaf.end.max(range.end);
@@ -1115,7 +1165,17 @@ impl Builder<'_> {
             }
             _ => None,
         };
-        let link_def_ranges = link_ref_def_ranges(source);
+        let mut far_ranges = link_ref_def_ranges(source);
+        let has_link_defs = !far_ranges.is_empty();
+        far_ranges.append(&mut self.far);
+        if let Some((from, _)) = self.carried {
+            far_ranges.push(from..source.len());
+        }
+        if self.has_pairs {
+            far_ranges.extend(incremental::unpaired(source, &self.verbatim));
+        }
+        far_ranges.extend(incremental::nested_metadata(source));
+        far_ranges.extend(incremental::lone_return(source));
         Markdown {
             blocks: self.root,
             hashes,
@@ -1127,8 +1187,8 @@ impl Builder<'_> {
             len: source.len(),
             preserve_line_breaks: self.options.preserve_line_breaks,
             parse_options: self.options,
-            has_link_defs: !link_def_ranges.is_empty(),
-            link_def_ranges,
+            has_link_defs,
+            far_ranges,
             has_toc,
         }
     }
@@ -1424,17 +1484,19 @@ mod front;
 mod html;
 /// 粗判并定位原文中非脚注的链接引用定义（`[id]: url`）所在行的字节范围。
 fn link_ref_def_ranges(source: &str) -> Vec<Range<usize>> {
-    let mut ranges = Vec::new();
-    let mut start = 0;
-    for line in source.split_inclusive('\n') {
-        let end = start + line.len();
-        let trimmed = line
-            .trim_end_matches(['\r', '\n'])
-            .trim_start_matches([' ', '\t']);
-        if trimmed.starts_with('[') && !trimmed.starts_with("[^") && trimmed.contains("]:") {
+    let mut ranges: Vec<Range<usize>> = Vec::new();
+    for (at, _) in source.match_indices("]:") {
+        if ranges.last().is_some_and(|range| at < range.end) {
+            continue;
+        }
+        let start = incremental::line_start(source, at);
+        let end = source[at..].find('\n').map_or(source.len(), |i| at + i + 1);
+        // 引用和列表里的定义前面有它们的记号。
+        let label = incremental::after_markers(&source[start..at]);
+        // 标签可以从上一行开始，这一行就没有 `[`。
+        if !label.starts_with("[^") && (label.starts_with('[') || !label.contains('[')) {
             ranges.push(start..end);
         }
-        start = end;
     }
     ranges
 }
