@@ -3,6 +3,7 @@ import SwiftUI
 /// The tasks of all notes by when they are due. The tags on top narrow them down.
 struct TasksView: View {
     @Environment(Library.self) private var library
+    @Environment(Desk.self) private var desk
     @Environment(\.theme) private var theme
 
     @State private var tag: String?
@@ -28,6 +29,7 @@ struct TasksView: View {
             .padding(.horizontal, 10)
             .padding(.bottom, 12)
             .animation(.glide, value: todos.map(\.id))
+            .column()
         }
         .softTopEdge()
         .background { theme.frameBg.color.ignoresSafeArea() }
@@ -38,10 +40,10 @@ struct TasksView: View {
         }
         .endsAboveTabs()
         .navigationTitle("待辦")
-        .navigationBarTitleDisplayMode(.large)
+        .navigationBarTitleDisplayMode(desk.isWide ? .inline : .large)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                Button("搜尋", systemImage: "magnifyingglass") { library.isSearching = true }
+                if !desk.hasSidebar { Button("搜尋", systemImage: "magnifyingglass") { library.search() } }
                 if library.notes.contains(where: { $0.id == Todo.inbox }) {
                     Menu("更多", systemImage: "ellipsis") {
                         Button("打開「\(Vault.stem(of: Todo.inbox))」筆記", systemImage: "doc.text") {

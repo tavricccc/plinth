@@ -13,7 +13,7 @@ final class BlockTests: FlowTestCase {
         chooseBlocks()
         let places = blocks.map { block in
             app.coordinate(withNormalizedOffset: .zero)
-                .withOffset(CGVector(dx: 60, dy: app.buttons[block].frame.midY))
+                .withOffset(CGVector(dx: pageEdge + 60, dy: app.buttons[block].frame.midY))
         }
         app.buttons["完成"].tap()
         settle()
@@ -52,7 +52,7 @@ final class BlockTests: FlowTestCase {
 
         // Both travel together, to the top of the note.
         let top = app.coordinate(withNormalizedOffset: .zero)
-            .withOffset(CGVector(dx: 180, dy: app.buttons["格式總覽"].frame.midY - 8))
+            .withOffset(CGVector(dx: pageEdge + 180, dy: app.buttons["格式總覽"].frame.midY - 8))
         next[0].press(forDuration: 0.6, thenDragTo: top, withVelocity: 160, thenHoldForDuration: 0.5)
         settle()
         capture("64-both-moved")
@@ -76,7 +76,7 @@ final class BlockTests: FlowTestCase {
         first.tap()
         app.buttons["第二段"].tap()
         let y = first.frame.midY
-        let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 80, dy: y))
+        let start = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: pageEdge + 80, dy: y))
         DispatchQueue.global().asyncAfter(deadline: .now() + 3.5) {
             let image = XCUIScreen.main.screenshot()
             DispatchQueue.main.async {
@@ -109,9 +109,10 @@ final class BlockTests: FlowTestCase {
         app.buttons["移到筆記"].tap()
         settle()
         capture("82-note-picker")
-        app.swipeUp()
+        let row = app.collectionViews.buttons["讀書計畫"].firstMatch
+        for _ in 0..<5 where !(row.exists && row.isHittable) { app.collectionViews.firstMatch.swipeUp() }
         settle()
-        app.buttons["讀書計畫"].firstMatch.tap()
+        row.tap()
         settle()
         back()
         XCTAssertTrue(app.buttons["第一段"].waitForExistence(timeout: 5))

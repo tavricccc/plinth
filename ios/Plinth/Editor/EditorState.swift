@@ -20,6 +20,8 @@ final class EditorState {
     /// Formatting at the caret or of the chosen blocks.
     var kinds: Set<Span.Kind> = []
     var heading: Int?
+    /// Counts the changes of the text, for what shows something of it elsewhere.
+    var edits = 0
     var canUndo = false
     var canRedo = false
 

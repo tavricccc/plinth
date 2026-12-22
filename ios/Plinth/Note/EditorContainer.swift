@@ -15,6 +15,9 @@ final class EditorContainer: UIView {
         didSet { if headerHeight != oldValue { setNeedsLayout() } }
     }
 
+    /// Width of the page when the editor last heard of it.
+    private var lineWidth: CGFloat = 0
+
     init(editor: NoteEditor) {
         self.editor = editor
         super.init(frame: .zero)
@@ -94,6 +97,8 @@ final class EditorContainer: UIView {
         host.view.backgroundColor = .clear
         host.safeAreaRegions = []
         header = host
+        // That of the view this text was in before.
+        editor.textView.header?.removeFromSuperview()
         editor.textView.header = host.view
         editor.textView.addSubview(host.view)
     }
@@ -112,7 +117,12 @@ final class EditorContainer: UIView {
     }
 
     override func layoutSubviews() {
+        let place = lineWidth > 0 && editor.textView.frame.width != bounds.width ? editor.place : nil
         super.layoutSubviews()
+        // The constraints may follow only in the next round, too late for what depends on the width.
+        if editor.textView.frame.width != bounds.width {
+            editor.textView.frame.size.width = bounds.width
+        }
         let margins = safeAreaInsets
         let available = bounds.width - margins.left - margins.right
         let width = min(available - 2 * PageMetrics.margin, PageMetrics.widest)
@@ -127,11 +137,14 @@ final class EditorContainer: UIView {
         header?.view.frame = CGRect(
             x: column.lowerBound + PageMetrics.padding, y: 4 + PageMetrics.padding,
             width: max(0, width - 2 * PageMetrics.padding), height: max(headerHeight, 1))
-        if editor.textView.textContainerInset != insets {
+        // Below the widest page the space beside it is always the same.
+        if editor.textView.textContainerInset != insets || lineWidth != width {
             editor.textView.textContainerInset = insets
+            lineWidth = width
             layoutIfNeeded()
             editor.widthChanged()
         }
+        if let place { editor.show(place) }
     }
 
     override func didMoveToWindow() {

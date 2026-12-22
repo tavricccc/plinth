@@ -5,48 +5,54 @@ struct RootView: View {
     @Environment(SyncService.self) private var sync
     @Environment(Appearance.self) private var appearance
     @Environment(Capture.self) private var capture
+    @Environment(Desk.self) private var desk
+    @Environment(History.self) private var history
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var phase
     @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.verticalSizeClass) private var height
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// While the app is open, changes from other devices and agents arrive within a minute.
     private static let interval: Duration = .seconds(60)
 
+    private var isWide: Bool { width == .regular && height == .regular }
+
     private var showsTabs: Bool {
-        (width != .compact || library.document == nil) && !library.isSearching && !library.isChoosing
-            && !capture.isOpen
+        library.document == nil && !library.isSearching && !library.isChoosing && !capture.isOpen
     }
 
     var body: some View {
         let theme = appearance.theme(for: colorScheme, typeSize: typeSize)
-        Group {
-            if width == .compact {
-                @Bindable var library = library
-                TabView(selection: $library.tab) {
-                    ForEach(Library.Tab.allCases, id: \.self) { tab in
-                        TabScreens(tab: tab, showsNote: true).toolbar(.hidden, for: .tabBar).tag(tab)
-                    }
-                }
-                .overlay(alignment: .bottom) { tabs }
-            } else {
-                NavigationSplitView {
-                    TabScreens(tab: library.tab, showsNote: false).id(library.tab)
-                        .overlay(alignment: .bottom) { tabs }
-                } detail: {
-                    NavigationStack {
-                        if let document = library.document {
-                            DocumentScreen(document: document).id(ObjectIdentifier(document))
-                        } else {
-                            theme.frameBg.color.ignoresSafeArea()
-                        }
-                    }
+        @Bindable var library = library
+        @Bindable var desk = desk
+        // The screens are the same ones in every width, so that nothing is lost when it changes.
+        HStack(spacing: 0) {
+            if desk.hasSidebar {
+                Sidebar().transition(reduceMotion ? .opacity : .move(edge: .leading))
+            }
+            TabView(selection: $library.tab) {
+                ForEach(Library.Tab.allCases, id: \.self) { tab in
+                    TabScreens(tab: tab).toolbar(.hidden, for: .tabBar).tag(tab)
                 }
             }
+            .overlay(alignment: .bottom) { tabs }
         }
+        .background { theme.frameBg.color.ignoresSafeArea() }
+        .background { JumpKeys(isOn: isWide) }
         .overlay { CapturePanel() }
-        .overlay(alignment: .bottom) { NoticeView() }
+        .overlay(alignment: .bottom) { NoticeView().padding(.leading, desk.sidebarWidth) }
+        .onChange(of: isWide, initial: true) { (desk.isWide, library.stacksNotes) = (isWide, isWide) }
+        .onChange(of: typeSize.isAccessibilitySize, initial: true) { desk.hasLargeText = $1 }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { desk.width = $0 }
+        .onChange(of: library.place) { history.arrive() }
+        .sheet(item: $desk.sheet) { sheet in
+            switch sheet {
+            case .settings: SettingsView()
+            case .trash: TrashView()
+            }
+        }
         .environment(\.theme, theme)
         .interfaceFont(16)
         .tint(theme.ink)
@@ -70,7 +76,7 @@ struct RootView: View {
     private var tabs: some View {
         ZStack(alignment: .bottom) {
             if showsTabs {
-                TabBar().transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                TabBar(showsPlaces: !isWide).transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
         }
         .animation(.glide, value: showsTabs)

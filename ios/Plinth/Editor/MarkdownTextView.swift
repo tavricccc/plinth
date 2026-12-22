@@ -340,16 +340,27 @@ final class MarkdownTextView: UITextView {
         }
     }
 
+    /// Those of the desktop app with ⌘ for Ctrl. What has no title works, but is not listed.
     private static let shortcuts: [(title: String, input: String, UIKeyModifierFlags, Command)] = [
         ("粗體", "b", .command, .bold),
         ("斜體", "i", .command, .italic),
         ("刪除線", "x", [.command, .shift], .strike),
+        ("螢光標記", "h", [.command, .shift], .highlight),
         ("行內程式碼", "e", .command, .code),
         ("連結", "k", .command, .link),
-        ("標題 1", "1", [.command, .alternate], .heading1),
-        ("標題 2", "2", [.command, .alternate], .heading2),
-        ("標題 3", "3", [.command, .alternate], .heading3),
-        ("內文", "0", [.command, .alternate], .body),
+        ("標題 1", "1", .command, .heading1),
+        ("標題 2", "2", .command, .heading2),
+        ("標題 3", "3", .command, .heading3),
+        ("內文", "0", .command, .body),
+        ("", "1", [.command, .alternate], .heading1),
+        ("", "2", [.command, .alternate], .heading2),
+        ("", "3", [.command, .alternate], .heading3),
+        ("", "0", [.command, .alternate], .body),
+        ("引用", "q", [.command, .shift], .quote),
+        ("編號清單", "o", [.command, .alternate], .ordered),
+        ("項目清單", "u", [.command, .alternate], .bullet),
+        ("待辦", "x", [.command, .alternate], .task),
+        ("程式碼區塊", "c", [.command, .alternate], .codeBlock),
         ("縮排", "\t", [], .indent),
         ("減少縮排", "\t", .shift, .outdent),
     ]
@@ -382,6 +393,10 @@ final class MarkdownTextView: UITextView {
         guard let index = sender.propertyList as? Int else { return }
         let command = Self.shortcuts[index].3
         // Outside lists, Tab does nothing: a leading tab would turn the line into code.
-        editor?.perform(command)
+        if [.indent, .outdent].contains(command) {
+            editor?.perform(command)
+        } else {
+            HeldKey.once("format \(index)") { textStorage.length } _: { editor?.perform(command) }
+        }
     }
 }

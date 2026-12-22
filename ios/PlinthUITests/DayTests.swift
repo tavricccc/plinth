@@ -168,7 +168,7 @@ final class DayTests: FlowTestCase {
         app.buttons["放進日記"].tap()
         settle()
         XCTAssertFalse(changed.exists)
-        app.buttons["日記"].firstMatch.tap()
+        main("日記").tap()
         settle()
         capture("117-in-the-diary")
         XCTAssertEqual((app.textViews["editor"].value as? String)?.hasSuffix("a good idea indeed\n"), true)

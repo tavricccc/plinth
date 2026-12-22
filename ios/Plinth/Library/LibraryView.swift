@@ -11,25 +11,17 @@ struct LibraryView: View {
     @Environment(Library.self) private var library
     @Environment(SyncService.self) private var sync
     @Environment(Bars.self) private var bars
+    @Environment(Desk.self) private var desk
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Chosen notes and folders; `nil` while nothing is being chosen.
     @State private var selection: Set<String>?
-    @State private var renaming: String?
-    @State private var moving: [String]?
-    /// Where a new folder is being named.
-    @State private var naming: String?
+    @State private var dialogs = ItemDialogs()
     @State private var dropTarget: String?
-    @State private var sheet: Sheet?
     @State private var isPickingFiles = false
     @State private var importsFiles = false
     @AppStorage("listMode") private var listMode = false
-
-    private enum Sheet: Identifiable {
-        case settings, trash
-        var id: Self { self }
-    }
 
     private var isHome: Bool { folder == nil }
     /// The diary begins with today, written or not.
@@ -57,7 +49,7 @@ struct LibraryView: View {
             .background { theme.frameBg.color.ignoresSafeArea() }
             .overlay { emptyState }
             .navigationTitle(title)
-            .navigationBarTitleDisplayMode(isSelecting ? .inline : .large)
+            .navigationBarTitleDisplayMode(isSelecting || desk.isWide ? .inline : .large)
             .navigationBarBackButtonHidden(isSelecting)
             .toolbar { toolbar }
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -71,32 +63,7 @@ struct LibraryView: View {
                 guard let urls = try? result.get(), let first = urls.first else { return }
                 if importsFiles { library.add(urls) } else { library.open(file: first) }
             }
-            .sheet(item: $sheet) { sheet in
-                switch sheet {
-                case .settings: SettingsView()
-                case .trash: TrashView()
-                }
-            }
-            .sheet(isPresented: Binding { moving != nil } set: { if !$0 { moving = nil } }) {
-                MoveSheet(items: moving ?? []) { withAnimation(.glide) { selection = nil } }
-            }
-            .alert("重新命名", isPresented: Binding { renaming != nil } set: { if !$0 { renaming = nil } }) {
-                if let renaming {
-                    let isFolder = library.folders.contains(renaming)
-                    RenameFields(
-                        name: isFolder ? (renaming as NSString).lastPathComponent : Vault.stem(of: renaming)
-                    ) { name in
-                        if isFolder {
-                            library.renameFolder(renaming, to: name)
-                        } else {
-                            library.rename(renaming, to: name)
-                        }
-                    }
-                }
-            }
-            .alert("新增資料夾", isPresented: Binding { naming != nil } set: { if !$0 { naming = nil } }) {
-                NewFolderFields { [naming] in library.createFolder($0, in: naming) }
-            }
+            .itemDialogs($dialogs) { withAnimation(.glide) { selection = nil } }
             .sensoryFeedback(.selection, trigger: selection)
             .sensoryFeedback(.impact(weight: .light), trigger: dropTarget) { $1 != nil }
     }
@@ -116,12 +83,12 @@ struct LibraryView: View {
     }
 
     private var cards: some View {
-        let columns = [GridItem(.adaptive(minimum: 148, maximum: 220), spacing: 16)]
+        let columns = [GridItem(.adaptive(minimum: desk.isWide ? 164 : 148, maximum: 220), spacing: desk.isWide ? 22 : 16)]
         let (folders, notes) = (folders, notes)
         return ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 syncProblem
-                LazyVGrid(columns: columns, spacing: 20) {
+                LazyVGrid(columns: columns, spacing: desk.isWide ? 26 : 20) {
                     if isDiary { todayCard }
                     ForEach(folders, id: \.self) { folderCard($0).transition(appearing) }
                     ForEach(notes) { noteCard($0).transition(appearing) }
@@ -151,9 +118,12 @@ struct LibraryView: View {
                     isTarget: dropTarget == path, path: path, zoom: zoom)
             })
             .modifier(Selectable(isOn: selection?.contains(path)))
-            .contextMenu { if !isSelecting { folderActions(path) } }
+            .lifts()
+            .contextMenu {
+                if !isSelecting { FolderActions(path: path, dialogs: $dialogs) { selectButton(path) } }
+            }
             .dropDestination(for: String.self) { items, _ in
-                drop(items, into: path)
+                library.take(items, into: path)
             } isTargeted: { isTargeted in
                 if isTargeted { dropTarget = path } else if dropTarget == path { dropTarget = nil }
             }
@@ -167,6 +137,7 @@ struct LibraryView: View {
         }
         .buttonStyle(PressStyle())
         .modifier(Selectable(isOn: selection?.contains(note.id)))
+        .lifts()
         .contentShape(.contextMenuPreview, .rect(cornerRadius: 18))
         .contextMenu { if !isSelecting { noteActions(note) } }
         .draggable(note.id) {
@@ -179,6 +150,7 @@ struct LibraryView: View {
         Button { if !isSelecting { openToday() } } label: { TodayCard(note: today, zoom: zoom) }
             .buttonStyle(PressStyle())
             .opacity(isSelecting ? 0.4 : 1)
+            .lifts()
             .contentShape(.contextMenuPreview, .rect(cornerRadius: 18))
             .contextMenu { if !isSelecting, let today { noteActions(today) } }
             .accessibilityLabel("今天的日記")
@@ -280,7 +252,9 @@ struct LibraryView: View {
                     color: Hue.gray.symbol, count: count)
             }
         }
-        .contextMenu { if !isSelecting { folderActions(path) } }
+        .contextMenu {
+            if !isSelecting { FolderActions(path: path, dialogs: $dialogs) { selectButton(path) } }
+        }
         .swipeActions {
             Button("刪除", systemImage: "trash", role: .destructive) { library.delete(notes: [], folders: [path]) }
         }
@@ -320,39 +294,10 @@ struct LibraryView: View {
     }
 
     @ViewBuilder private func noteActions(_ note: Note) -> some View {
-        NoteActions(path: note.id, rename: { renaming = note.id }, move: { moving = [note.id] })
+        NoteActions(path: note.id, rename: { dialogs.renaming = note.id }, move: { dialogs.moving = [note.id] })
         Section {
-            ShareMenu(path: note.id) {
-                (try? Vault.read(note.id)).flatMap { $0 }.map { String(decoding: $0, as: UTF8.self) }
-            }
+            ShareMenu(path: note.id) { Vault.text(of: note.id) }
             selectButton(note.id)
-        }
-    }
-
-    @ViewBuilder private func folderActions(_ path: String) -> some View {
-        Section {
-            Menu("圖示", systemImage: "square.on.circle") {
-                Picker("圖示", selection: Binding {
-                    library.icon(of: path)
-                } set: { icon in
-                    withAnimation(.quick) { library.setIcon(icon, of: path) }
-                }) {
-                    ForEach(FolderIcon.allCases) { Label($0.name, systemImage: $0.symbol).tag($0) }
-                }
-                .pickerStyle(.inline)
-                .labelsHidden()
-            }
-        }
-        Button(path == Day.Part.diary.folder ? "寫今天的日記" : "在此新增筆記", systemImage: "square.and.pencil") {
-            library.folder = path
-            library.create(in: path)
-        }
-        Button("新增子資料夾", systemImage: "folder.badge.plus") { naming = path }
-        Button("重新命名", systemImage: "character.cursor.ibeam") { renaming = path }
-        Button("移到⋯", systemImage: "arrow.turn.up.right") { moving = [path] }
-        selectButton(path)
-        Section {
-            Button("刪除", systemImage: "trash", role: .destructive) { library.delete(notes: [], folders: [path]) }
         }
     }
 
@@ -363,12 +308,6 @@ struct LibraryView: View {
 
     private func selectButton(_ item: String) -> some View {
         Button("選取", systemImage: "checkmark.circle") { withAnimation(.glide) { selection = [item] } }
-    }
-
-    private func drop(_ items: [String], into target: String) -> Bool {
-        let moved = items.filter { item in library.notes.contains { $0.id == item } && Vault.folder(of: item) != target }
-        library.move(notes: moved, folders: [], to: target)
-        return !moved.isEmpty
     }
 
     private func refresh() async {
@@ -391,7 +330,7 @@ struct LibraryView: View {
             }
         } else {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                Button("搜尋", systemImage: "magnifyingglass") { library.isSearching = true }
+                if !desk.hasSidebar { Button("搜尋", systemImage: "magnifyingglass") { library.search() } }
                 Menu("更多", systemImage: "ellipsis") { menu }
             }
         }
@@ -408,16 +347,18 @@ struct LibraryView: View {
         }
         Section {
             Button("選取", systemImage: "checkmark.circle") { withAnimation(.glide) { selection = [] } }
-            Button("新增資料夾", systemImage: "folder.badge.plus") { naming = folder ?? "" }
+            Button("新增資料夾", systemImage: "folder.badge.plus") { dialogs.naming = folder ?? "" }
         }
         if isHome {
             Section {
                 Button("打開檔案", systemImage: "doc") { pickFiles(importing: false) }
                 Button("匯入檔案", systemImage: "square.and.arrow.down") { pickFiles(importing: true) }
             }
-            Section {
-                Button("最近刪除", systemImage: "trash") { sheet = .trash }
-                Button("設定", systemImage: "gearshape") { sheet = .settings }
+            if !desk.hasSidebar {
+                Section {
+                    Button("最近刪除", systemImage: "trash") { desk.sheet = .trash }
+                    Button("設定", systemImage: "gearshape") { desk.sheet = .settings }
+                }
             }
         } else {
             Button("匯入檔案", systemImage: "square.and.arrow.down") { pickFiles(importing: true) }
@@ -427,7 +368,7 @@ struct LibraryView: View {
     @ViewBuilder private var selectionBar: some View {
         if let selection {
             HStack(spacing: 8) {
-                ActionTile(title: "移到", symbol: "arrow.turn.up.right") { moving = Array(selection) }
+                ActionTile(title: "移到", symbol: "arrow.turn.up.right") { dialogs.moving = Array(selection) }
                 ActionTile(title: "釘選", symbol: "pin") {
                     let chosen = notesIn(selection)
                     let pins = !chosen.allSatisfy(library.pinned.contains)
@@ -459,7 +400,7 @@ struct LibraryView: View {
 
     @ViewBuilder private var syncProblem: some View {
         if isHome, case .failed = sync.state {
-            Button { sheet = .settings } label: {
+            Button { desk.sheet = .settings } label: {
                 Label("無法同步", systemImage: "exclamationmark.icloud.fill")
                     .interfaceFont(13, bold: true, style: .footnote)
                     .foregroundStyle(theme.error.color)
@@ -493,7 +434,7 @@ struct LibraryView: View {
                 }
                 .buttonStyle(PressStyle())
                 if isHome, sync.state == .off {
-                    Button("連接同步伺服器") { sheet = .settings }.frame(minHeight: 44)
+                    Button("連接同步伺服器") { desk.sheet = .settings }.frame(minHeight: 44)
                 }
             }
         }

@@ -8,6 +8,8 @@ struct PlinthApp: App {
     @State private var appearance: Appearance
     @State private var capture: Capture
     @State private var bars = Bars()
+    @State private var desk: Desk
+    @State private var history: History
 
     init() {
         #if DEBUG
@@ -22,16 +24,22 @@ struct PlinthApp: App {
                 PlinthCore.installStarter()
             }
         }
+        let desk = Desk()
+        _desk = State(initialValue: desk)
         let appearance = Appearance()
         Self.setTitles()
         let library = Library()
         library.restore()
         _library = State(initialValue: library)
+        let history = History(library: library)
+        _history = State(initialValue: history)
         _sync = State(initialValue: SyncService(library: library))
         _appearance = State(initialValue: appearance)
         let capture = Capture(library: library)
         _capture = State(initialValue: capture)
         (Entry.library, Entry.capture) = (library, capture)
+        Entry.commands = KeyCommands(
+            library: library, capture: capture, desk: desk, history: history, appearance: appearance)
     }
 
     /// The titles of the system are too loud next to the notes.
@@ -51,7 +59,12 @@ struct PlinthApp: App {
                 .environment(appearance)
                 .environment(capture)
                 .environment(bars)
+                .environment(desk)
+                .environment(history)
                 .preferredColorScheme(appearance.colorScheme)
+        }
+        .commands {
+            KeyCommands(library: library, capture: capture, desk: desk, history: history, appearance: appearance)
         }
     }
 }

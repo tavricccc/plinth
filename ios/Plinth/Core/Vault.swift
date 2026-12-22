@@ -154,6 +154,11 @@ enum Vault {
         return join(parent, names.first { !taken.contains($0.lowercased()) } ?? name)
     }
 
+    /// The text of a note, or `nil` if it cannot be read.
+    static func text(of path: String) -> String? {
+        (try? read(path)).flatMap { $0 }.map { String(decoding: $0, as: UTF8.self) }
+    }
+
     /// Contents of a file, or `nil` if there is none.
     static func read(_ path: String) throws -> Data? {
         do {

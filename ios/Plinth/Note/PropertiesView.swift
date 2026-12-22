@@ -81,6 +81,7 @@ struct PropertiesView: View {
         }
         .tint(theme.ink)
         .presentationDetents([.medium, .large])
+        .formSized()
     }
 
     @discardableResult

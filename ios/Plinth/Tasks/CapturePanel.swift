@@ -5,6 +5,7 @@ struct CapturePanel: View {
     @Environment(Capture.self) private var capture
     @Environment(Bars.self) private var bars
     @Environment(\.theme) private var theme
+    @Environment(Desk.self) private var desk
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -18,6 +19,7 @@ struct CapturePanel: View {
                 .ignoresSafeArea()
                 .transition(.opacity)
                 Panel()
+                    .padding(.leading, desk.sidebarWidth)
                     .measured(as: .capture, in: bars)
                     .transition(
                         reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))

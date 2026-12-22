@@ -239,6 +239,53 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(read("日記/2026-12-20.md"), "- [ ] 改過 #生活\n- [x] 好了 @2026-12-21\n")
     }
 
+    /// The same lines as in the test of `crates/plinth-markdown/src/todos.rs`.
+    func testTagsAndDatesAreReadInAnyOrder() throws {
+        let day = try XCTUnwrap(Day.date(from: "2026-12-24"))
+        for line in [
+            "買貓砂 #家務 @2026-12-24", "買貓砂 @2026-12-24 #家務", "買貓砂 #家務 📅 2026-12-24", "買貓砂 📅 2026-12-24 #家務",
+            "📅 2026-12-24 #家務 買貓砂", "買貓砂 📅2026-12-24 #家務", "買貓砂 📅\u{FE0F} 2026-12-24 #家務",
+        ] {
+            let todo = try XCTUnwrap(Todo.all(in: "- [ ] \(line)\n", of: "a.md").first, line)
+            XCTAssertEqual(todo.body, "買貓砂", line)
+            XCTAssertEqual(todo.tags, ["家務"], line)
+            XCTAssertEqual(todo.day, day, line)
+            // What is no part of the text steps back in the note.
+            let faded = Todo.tokens(in: line).map { String(line[$0]) }
+            XCTAssertEqual(faded.count, 2, line)
+            XCTAssertEqual(Set(faded.joined(separator: " ").split(separator: " ")), Set(line.split(separator: " ")).subtracting(["買貓砂"]))
+        }
+        // Without a date the sign is ordinary text.
+        for line in ["看 📅 行事曆", "看 📅", "看 📅 2026-13-01", "看 @2026-13-01"] {
+            let todo = try XCTUnwrap(Todo.all(in: "- [ ] \(line)\n", of: "a.md").first)
+            XCTAssertEqual(todo.body, line)
+            XCTAssertNil(todo.day)
+            XCTAssertTrue(Todo.tokens(in: line).isEmpty)
+        }
+    }
+
+    func testADateKeepsItsForm() async throws {
+        try write(
+            "- [ ] 甲 📅 2026-12-24 #家務\n- [ ] 乙 #家務 📅2026-12-24\n- [ ] 丙 @2026-12-24 #家務\n- [ ] 丁 #家務\n", "a.md")
+        await library.refresh()
+        let day = try XCTUnwrap(Day.date(from: "2027-01-02"))
+        for name in ["甲", "乙", "丙", "丁"] {
+            let todo = try XCTUnwrap(library.todos.first { $0.text == name })
+            library.change(todo, body: todo.body, tags: todo.tags, day: day)
+        }
+        XCTAssertEqual(
+            read("a.md"),
+            "- [ ] 甲 📅 2027-01-02 #家務\n- [ ] 乙 #家務 📅2027-01-02\n- [ ] 丙 @2027-01-02 #家務\n- [ ] 丁 #家務 @2027-01-02\n")
+        await library.refresh()
+        let first = try XCTUnwrap(library.todos.first { $0.text == "甲" })
+        library.change(first, body: "甲甲", tags: ["家務", "急"], day: day)
+        XCTAssertEqual(read("a.md")?.hasPrefix("- [ ] 甲甲 #家務 #急 📅 2027-01-02\n"), true)
+        await library.refresh()
+        let last = try XCTUnwrap(library.todos.first { $0.text == "乙" })
+        library.change(last, body: last.body, tags: last.tags, day: nil)
+        XCTAssertEqual(read("a.md")?.contains("- [ ] 乙 #家務\n"), true)
+    }
+
     func testWordsForDays() throws {
         let monday = try XCTUnwrap(Day.date(from: "2026-12-21"))
         XCTAssertEqual(

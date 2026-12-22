@@ -5,7 +5,21 @@ import XCTest
 class FlowTestCase: XCTestCase {
     let app = XCUIApplication()
 
-    override func setUp() async throws { continueAfterFailure = false }
+    override func setUp() async throws {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+    }
+
+    /// The button in front, where a wide window has another one with this name in its sidebar.
+    func main(_ name: String) -> XCUIElement {
+        let sidebar = app.otherElements["sidebar"]
+        guard sidebar.exists else { return app.buttons[name].firstMatch }
+        let edge = sidebar.frame.maxX
+        let found = app.buttons.matching(NSPredicate(format: "label == %@", name)).allElementsBoundByIndex
+        // A sheet may be in front of the sidebar.
+        let inFront = found.filter(\.isHittable)
+        return inFront.first { $0.frame.minX >= edge } ?? inFront.first ?? app.buttons[name].firstMatch
+    }
 
     func launch(_ arguments: String...) {
         app.launchArguments =
@@ -34,8 +48,23 @@ class FlowTestCase: XCTestCase {
     }
 
     func back() {
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        let buttons = app.navigationBars.buttons
+        // Beside a sheet or a sidebar the first button of the screen is another one.
+        let back = buttons.matching(identifier: "BackButton").allElementsBoundByIndex.last { $0.isHittable }
+        (back ?? buttons.element(boundBy: 0)).tap()
         settle()
+    }
+
+    /// Settings and the trash are in the menu, or in the sidebar of a wide window.
+    func open(_ place: String) {
+        if !app.buttons[place].exists { app.buttons["更多"].firstMatch.tap() }
+        app.buttons[place].tap()
+    }
+
+    /// Where the text column of the open note begins, which is narrower than a wide window.
+    var pageEdge: CGFloat {
+        let editor = app.textViews["editor"].frame
+        return editor.minX + max(0, (editor.width - 740) / 2)
     }
 
     /// Drags the sheet with this title to its full height; a swipe on its bar alone is too short for that.

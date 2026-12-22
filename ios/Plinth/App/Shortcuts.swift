@@ -7,6 +7,7 @@ import UIKit
 enum Entry {
     static var library: Library?
     static var capture: Capture?
+    static var commands: KeyCommands?
 
     /// Opens the panel of the "+" button, on top of whatever is on screen.
     static func open(_ mode: Capture.Mode) {
@@ -25,7 +26,13 @@ enum Entry {
 
 // MARK: Holding the icon
 
-final class AppDelegate: NSObject, UIApplicationDelegate {
+final class AppDelegate: UIResponder, UIApplicationDelegate {
+    /// The system looks for text only where the caret is; `KeyCommands` does so in any open note.
+    override func buildMenu(with builder: any UIMenuBuilder) {
+        super.buildMenu(with: builder)
+        if builder.system == .main { builder.remove(menu: .find) }
+    }
+
     func application(
         _ application: UIApplication, configurationForConnecting session: UISceneSession,
         options: UIScene.ConnectionOptions

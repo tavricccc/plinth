@@ -27,6 +27,12 @@ final class Library {
     private var thoughts: [String: [Thought]] = [:]
     private(set) var isLoaded = false
     private(set) var document: NoteDocument?
+    /// Where there is room, a note that is left for another one stays below it, to go back to.
+    @ObservationIgnored var stacksNotes = false
+    /// What is below the search and the open note, the last on top.
+    private(set) var trail: [Left] = []
+    /// Notes that may be shown again, and have to follow their files.
+    @ObservationIgnored private let known = NSHashTable<NoteDocument>.weakObjects()
     /// Files outside of the vault that were opened, newest first.
     private(set) var localFiles = LocalFile.stored {
         didSet { LocalFile.stored = localFiles }
@@ -75,6 +81,33 @@ final class Library {
         case note(UUID)
     }
 
+    /// Something that others were opened on top of.
+    enum Left {
+        case search
+        case note(NoteDocument)
+
+        var route: Route {
+            switch self {
+            case .search: .search
+            case .note(let document): .note(document.id)
+            }
+        }
+    }
+
+    /// Everything that decides what is on screen.
+    struct Place: Equatable {
+        var tab: Tab
+        var folder: String?
+        var trail: [Left]
+        var isSearching: Bool
+        var document: NoteDocument?
+
+        static func == (one: Place, other: Place) -> Bool {
+            one.tab == other.tab && one.folder == other.folder && one.isSearching == other.isSearching
+                && one.document === other.document && one.trail.map(\.route) == other.trail.map(\.route)
+        }
+    }
+
     struct Notice: Identifiable {
         let id = UUID()
         var text: String
@@ -111,6 +144,7 @@ final class Library {
             routes.append(.folder(path))
         }
         guard tab == self.tab else { return routes }
+        routes += trail.map(\.route)
         if isSearching { routes.append(.search) }
         if let document { routes.append(.note(document.id)) }
         return routes
@@ -120,6 +154,8 @@ final class Library {
     func show(_ routes: [Route]) {
         if let document, !routes.contains(.note(document.id)), !close() { return }
         if isSearching, !routes.contains(.search) { isSearching = false }
+        trail.removeAll { !routes.contains($0.route) }
+        surface()
         guard tab == .home else { return }
         var last: String?
         for case .folder(let path) in routes { last = path }
@@ -133,8 +169,59 @@ final class Library {
             if tab == .home { folder = nil }
             returns += 1
         }
-        isSearching = false
+        (isSearching, trail) = (false, [])
         self.tab = tab
+    }
+
+    /// Goes to a folder from anywhere; `nil` is the home screen.
+    func open(folder path: String?) {
+        guard close() else { return }
+        (isSearching, trail) = (false, [])
+        (tab, folder) = (.home, path)
+    }
+
+    func search() {
+        guard document != nil || !isSearching, leave() else { return }
+        trail.removeAll { $0.route == .search }
+        isSearching = true
+    }
+
+    var place: Place { Place(tab: tab, folder: folder, trail: trail, isSearching: isSearching, document: document) }
+
+    /// Shows a place from before, while no note is open. Returns `false` if its note is gone.
+    func show(_ place: Place) -> Bool {
+        place.document?.reload()
+        guard place.document?.isGone != true else { return false }
+        tab = place.tab
+        folder = place.folder
+        leaveMissingFolder()
+        (trail, isSearching, document) = (place.trail, place.isSearching, place.document)
+        return true
+    }
+
+    /// Closes the open note for something else, which goes on top of it if there is room.
+    private func leave() -> Bool {
+        let last = document
+        guard close() else { return false }
+        guard stacksNotes, let last, last.problem == nil, FileManager.default.fileExists(atPath: Vault.url(last.path).path)
+        else { return true }
+        if isSearching { trail = trail.filter { $0.route != .search } + [.search] }
+        isSearching = false
+        trail = (trail + [.note(last)]).suffix(8)
+        return true
+    }
+
+    /// Goes on with what was below, once nothing is on top of it.
+    private func surface() {
+        guard document == nil, !isSearching else { return }
+        while document == nil, case .note(let below) = trail.last {
+            trail.removeLast()
+            below.reload()
+            if !below.isGone { document = below }
+        }
+        guard case .search = trail.last else { return }
+        trail.removeLast()
+        isSearching = true
     }
 
     func icon(of folder: String) -> FolderIcon {
@@ -189,12 +276,13 @@ final class Library {
         if document.isLocal { localFiles.removeAll { $0.id == document.path } }
         notice = Notice(text: document.isLocal ? "找不到這個檔案了" : "這則筆記已在另一台裝置刪除")
         self.document = nil
+        surface()
     }
 
     // MARK: Coming back
 
     /// What was on screen, for when the system ended the app in the background.
-    private struct Place: Codable {
+    private struct Memory: Codable {
         static let key = "place"
         var tab: String
         var note: String?
@@ -203,19 +291,19 @@ final class Library {
     }
 
     func remember() {
-        let place = Place(
+        let place = Memory(
             tab: tab.rawValue, note: document.flatMap { $0.isLocal ? nil : $0.path }, dayPart: dayPart.rawValue,
             caret: document?.editor.textView.selectedRange.location ?? 0)
-        UserDefaults.standard.set(try? JSONEncoder().encode(place), forKey: Place.key)
+        UserDefaults.standard.set(try? JSONEncoder().encode(place), forKey: Memory.key)
     }
 
     /// Opens what was on screen when the app was last left.
     func restore() {
-        guard let data = UserDefaults.standard.data(forKey: Place.key),
-            let place = try? JSONDecoder().decode(Place.self, from: data)
+        guard let data = UserDefaults.standard.data(forKey: Memory.key),
+            let place = try? JSONDecoder().decode(Memory.self, from: data)
         else { return }
         // A note that keeps the app from starting is not opened again the next time.
-        UserDefaults.standard.removeObject(forKey: Place.key)
+        UserDefaults.standard.removeObject(forKey: Memory.key)
         tab = Tab(rawValue: place.tab) ?? .home
         dayPart = Day.Part(rawValue: place.dayPart) ?? .diary
         guard let note = place.note, FileManager.default.fileExists(atPath: Vault.url(note).path) else { return }
@@ -238,7 +326,7 @@ final class Library {
         if let path, let place = Day.place(of: path), place.part == .thoughts {
             return open(day: place.date, .thoughts)
         }
-        guard path != document?.path, close(), let path else { return }
+        guard path != document?.path, leave(), let path else { return }
         if let file = localFiles.first(where: { $0.id == path }) {
             attempt("找不到「\(file.name)」") { show(local: try file.resolve()) }
         } else {
@@ -249,6 +337,8 @@ final class Library {
     private func show(_ document: NoteDocument) {
         document.onGone = { [weak self] in self?.dropIfGone() }
         if !document.isLocal { document.onSave = { [weak self] in self?.changed() } }
+        trail.removeAll { if case .note(let below) = $0 { below.path == document.path } else { false } }
+        known.add(document)
         self.document = document
     }
 
@@ -258,7 +348,7 @@ final class Library {
         let path = Day.path(for: day)
         guard path != document?.path else { return dayPart = part ?? dayPart }
         let screen = document.flatMap { Day.date(of: $0.path) == nil ? nil : $0.id }
-        guard close() else { return }
+        guard screen == nil ? leave() : close() else { return }
         dayPart = part ?? (screen == nil ? .diary : dayPart)
         attempt("無法打開這一天") {
             try Vault.locked {
@@ -291,7 +381,7 @@ final class Library {
         if !onItsOwn, (target ?? folder ?? "") == Day.Part.diary.folder {
             return writeDiary(adding: text == "# " ? "" : text)
         }
-        guard close() else { return }
+        guard leave() else { return }
         attempt("無法新增筆記") {
             let path = try Vault.locked {
                 let path = Vault.freePath(Vault.untitled, in: target ?? folder ?? "")
@@ -328,7 +418,8 @@ final class Library {
                 }
                 changed()
             } else if let name = document.suggestedName, !Vault.isUntitled(name) {
-                try relocate(document.path, name: name, folder: Vault.folder(of: document.path))
+                let path = try relocate(document.path, name: name, folder: Vault.folder(of: document.path))
+                if stacksNotes { document.moved(to: path) }
             }
         }
         return true
@@ -609,7 +700,7 @@ final class Library {
         let day = day.flatMap { day in
             Day.date(of: todo.note).map { Day.isSame($0, day) } == true ? nil : day
         }
-        let source = Todo.source(body, tags: tags, day: day)
+        let source = Todo.source(body, tags: tags, day: day, insteadOf: todo.source)
         guard source != todo.source else { return }
         _ = rewrite(todo) { text, line in
             let place = (text as NSString).range(of: todo.source, options: .backwards, range: line)
@@ -721,10 +812,19 @@ final class Library {
         notes.removeAll { note in gone.contains(note.id) || folders.contains { Vault.contains($0, note.id) } }
         self.folders.removeAll { path in gone.contains(path) || folders.contains { Vault.contains($0, path) } }
         if isLoaded { leaveMissingFolder() }
+        trail.removeAll { if case .note(let below) = $0 { gone.contains(below.path) || folders.contains { Vault.contains($0, below.path) } } else { false } }
+        surface()
         let deleted = items
         let what = items.count == 1 ? "「\(first.name)」" : " \(items.count) 個項目"
         notice = Notice(text: "已刪除\(what)") { [weak self] in deleted.forEach { self?.restore($0) } }
         changed()
+    }
+
+    /// Moves what was dropped on a folder. Returns whether there was anything to move.
+    func take(_ items: [String], into target: String) -> Bool {
+        let moved = items.filter { item in notes.contains { $0.id == item } && Vault.folder(of: item) != target }
+        move(notes: moved, folders: [], to: target)
+        return !moved.isEmpty
     }
 
     func move(notes paths: [String], folders: [String], to target: String) {
@@ -813,10 +913,8 @@ final class Library {
             LocalVersions.move(path, to: target)
             for (note, data) in plan { try Vault.write(data, to: moved(note)) }
         }
-        if let document {
-            if !document.isLocal { document.moved(to: moved(document.path)) }
-            document.reload()
-        }
+        for document in known.allObjects where !document.isLocal { document.moved(to: moved(document.path)) }
+        document?.reload()
         pinned = Set(pinned.map(moved))
         icons = Dictionary(icons.map { (moved($0.key), $0.value) }) { first, _ in first }
         folders = folders.map(moved).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
@@ -829,7 +927,8 @@ final class Library {
         changed()
     }
 
-    private func relocate(_ path: String, name: String, folder: String) throws {
+    @discardableResult
+    private func relocate(_ path: String, name: String, folder: String) throws -> String {
         guard document?.save() != false else { throw CocoaError(.fileWriteUnknown) }
         let target = try Vault.locked {
             let target = Vault.freePath(
@@ -857,12 +956,13 @@ final class Library {
             for (note, data) in others { try Vault.write(data, to: note) }
             return target
         }
-        if let document {
-            if document.path == path { document.moved(to: target) }
-            document.reload()
+        for document in known.allObjects where document.path == path && (stacksNotes || document === self.document) {
+            document.moved(to: target)
         }
+        document?.reload()
         if pinned.remove(path) != nil { pinned.insert(target) }
         changed()
+        return target
     }
 
     private func changed() {

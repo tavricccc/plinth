@@ -48,7 +48,10 @@ final class NoteDocument {
             problem = "無法讀取這個檔案"
             editor.textView.isEditable = false
         }
-        editor.onChange = { [weak self] in self?.scheduleSave() }
+        editor.onChange = { [weak self] in
+            self?.editor.state.edits += 1
+            self?.scheduleSave()
+        }
     }
 
     var name: String { Vault.displayName(of: path) }
