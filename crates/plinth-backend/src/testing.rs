@@ -31,6 +31,6 @@ pub fn write_script(path: &Path, text: &str) {
             path.display()
         );
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
     std::fs::write(path, text).expect("写入脚本");
 }

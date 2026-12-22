@@ -65,19 +65,18 @@ and installs rustfmt and clippy.
 
 ```bash
 cargo run --release                 # build and run
-cargo xtask test                    # test the crates changed since HEAD
+cargo test -p plinth-editor         # test one crate
 ```
 
 ## Before Opening a Pull Request
 
-CI checks formatting and runs clippy, the tests, and the documentation build on macOS, Linux, and
-Windows for every pull request that changes code. Run the same checks locally first; all of them
+CI checks formatting and runs clippy, the tests, and the documentation build on Windows for every pull request that changes code. Run the same checks locally first; all of them
 must pass without warnings:
 
 ```bash
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
-cargo xtask test --all
+cargo test --workspace --locked --no-fail-fast
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 ```
 
@@ -91,8 +90,7 @@ include the results in the pull request.
   is not formatted.
 - Add tests for fixed bugs and new behavior. Visual changes use the snapshot tests in `plinth-app`.
 - Follow the structure of the surrounding code: put logic in the crate that owns it (see the crate
-  table in the [README](../README.md)), and keep platform-specific code behind the existing platform
-  modules.
+  table in the [README](../README.md)).
 - Avoid new dependencies unless they are clearly needed. Plinth keeps its binary small and its startup
   fast, so every dependency is weighed against that.
 - Interface strings live in the Fluent bundles of `plinth-i18n`. Add new strings in both English

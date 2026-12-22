@@ -283,15 +283,11 @@ settings-updates-checking = 正在檢查更新…
 settings-updates-latest = Plinth 已是最新版本
 settings-updates-found = 有可用的新版本：{ $version }
 settings-updates-found-download = 有可用的新版本：{ $version }，點選狀態列的「更新」開啟下載頁
-settings-updates-found-pacman = 有可用的新版本：{ $version }，執行 sudo pacman -Syu 更新
 settings-updates-found-scoop = 有可用的新版本：{ $version }，執行 scoop update plinth 更新
 settings-updates-failed = 無法檢查更新，請稍後重試
 settings-updates-failed-because = 無法檢查更新：{ $reason }
 settings-updates-downloading = 正在下載 { $version }：{ $percent }%
-settings-updates-ready = { $platform ->
-    [windows] { $version } 已下載，重新啟動或結束 Plinth 時安裝
-   *[other] { $version } 已安裝，重新啟動 Plinth 後生效
-}
+settings-updates-ready = { $version } 已下載，重新啟動或結束 Plinth 時安裝
 settings-updates-install-failed = 無法安裝更新：{ $error }
 settings-network-proxy-desc = 用於檢查更新、載入網路圖片和同步
 
@@ -467,9 +463,6 @@ settings-templates-folder-btn = 開啟範本資料夾…
 sync-double-sync-blocked = 目前資料夾已由「{ $provider }」系統託管，為防止雙重同步衝突，內建同步引擎禁止綁定該資料夾。
 sync-no-workspace = 請先開啟一個工作區資料夾後再執行同步
 sync-profiles-unavailable = 無法定位用於儲存同步通道設定的設定資料夾
-sync-git-pushed = 已提交並推送目前工作區的 Git 變更
-sync-git-committed-local = 已將工作區變更提交到本機 Git 儲存庫（未設定遠端推送目標）
-sync-git-clean = 目前工作區的 Git 儲存庫已是最新狀態
 sync-done = 同步完成（上傳 { $up }、下載 { $down }、合併 { $merged }）
 sync-done-warnings = 同步完成但存在需要核對的項目（上傳 { $up }、下載 { $down }、合併 { $merged }、衝突副本 { $conflicts }、大小寫衝突 { $collisions }）
 sync-failed = 工作區同步失敗：{ $error }
@@ -715,7 +708,6 @@ settings-heading-shortcuts-typora-desc = 在原始碼編輯狀態下同樣支援
 settings-tribute = 特別致謝
 settings-tribute-desc = 感謝 Winc 與 CPUI 開源工程美學與互動靈感啟發
 settings-tribute-value = Winc & CPUI
-
 
 settings-status-bar-demo-heading = 範例文件 › 排版設定
 settings-status-bar-demo-saved = 已儲存

@@ -37,9 +37,8 @@ body:
       label: Platform
       description: The operating system where the problem occurs.
       options:
-        - macOS
-        - Linux
         - Windows
+        - iPhone / iPad
     validations:
       required: true
   - type: input
@@ -47,8 +46,8 @@ body:
     attributes:
       label: System version
       description: >-
-        The system version, and the desktop environment on Linux.
-      placeholder: "macOS 15.1 / Ubuntu 24.04, GNOME on Wayland / Windows 11 23H2"
+        The system version.
+      placeholder: "Windows 11 23H2 / iOS 26.1"
     validations:
       required: false
   - type: input
@@ -65,10 +64,6 @@ body:
       label: Package
       description: How Plinth was installed. Needed for install and update problems.
       options:
-        - macOS disk image
-        - Linux AppImage
-        - Linux deb
-        - Arch repository
         - Windows installer (NSIS)
         - Windows installer (MSI)
         - Windows portable ZIP

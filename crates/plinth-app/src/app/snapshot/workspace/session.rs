@@ -282,13 +282,12 @@ fn a_second_plinth_on_the_same_folder_leaves_the_first_ones_backups_alone() {
     // 第一个退出、放开锁以后，第二个下次备份时接手，未保存的修改从此也有备份。
     drop(first);
     second.run(Command::Insert("接手 ".into()));
-    // 锁仍被占用的那一次备份不写，之后的备份重试：这里另开一个句柄占用锁文件，模拟其他测试启动
-    // 外部程序时，子进程在 exec 之前短暂继承的锁。
-    let inherited = backups.lock_within(Duration::from_secs(5));
-    assert!(inherited.is_some(), "第一个实例退出后锁仍被占用");
+    // 锁仍被占用的那一次备份不写，之后的备份重试：这里另开一个句柄占用锁文件。
+    let held = backups.lock();
+    assert!(held.is_some(), "第一个实例退出后锁仍被占用");
     back_up_now(&mut second);
     assert!(!second.holds_backup_lock());
-    drop(inherited);
+    drop(held);
     // 真实的子进程随时可能再次短暂占用锁，重试到取到为止；不另开句柄探测锁是否空闲，探测用的
     // 句柄同样会被子进程继承。
     let deadline = Instant::now() + Duration::from_secs(5);

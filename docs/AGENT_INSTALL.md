@@ -16,23 +16,14 @@ plinth-cli --version
 
 If it prints `plinth-cli <version>`, proceed to Step 2. Otherwise:
 
-- **macOS (Packaged App)**: Open Plinth and go to **Settings › Agent Connector › CLI (`plinth-cli`) › Install**, or link the bundled binary yourself (no administrator password needed):
-
-  ```sh
-  mkdir -p ~/.local/bin
-  ln -sf /Applications/Plinth.app/Contents/MacOS/plinth-cli ~/.local/bin/plinth-cli
-  ```
-
-  If `~/.local/bin` is not in `PATH`, ask the user before adding `export PATH="$HOME/.local/bin:$PATH"` to `~/.zprofile`, and invoke `~/.local/bin/plinth-cli` in the meantime.
 - **Windows**: `plinth-cli.exe` sits beside `plinth.exe` in the installation folder (or add it to user `PATH`).
-- **Linux**: `plinth-cli` sits beside the `plinth` executable in the package's `bin/` directory. Symlink it to `~/.local/bin/plinth-cli`.
 - **From Source Checkout**:
 
   ```sh
   cargo build --release -p plinth-cli
-  mkdir -p ~/.local/bin
-  ln -sf "$PWD/target/release/plinth-cli" ~/.local/bin/plinth-cli
   ```
+
+  Then use `target/release/plinth-cli.exe`, or add its folder to the user `PATH`.
 
 ---
 

@@ -1,33 +1,21 @@
 //! 单个字体文件的加载、选择和可变字体字重调整。
 //!
-//! 负责按需映射或读取字体文件（[`load`]），在字体集合中按 PostScript 名或集合下标选取
+//! 负责按需读取字体文件（[`load`]），在字体集合中按 PostScript 名或集合下标选取
 //! 字体或命名实例（[`select`]），以及按字重偏移打开单个 [`Face`]。
 
-use std::collections::BTreeMap;
-#[cfg(not(target_arch = "wasm32"))]
-use std::fs::{File, Metadata};
+use std::fs::File;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
-use web_time::SystemTime;
+use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::time::SystemTime;
 
 use skrifa::Font;
 use skrifa::Tag;
 use skrifa::font::InstanceBuilder;
-#[cfg(not(target_arch = "wasm32"))]
 use skrifa::font::attribute::Style;
 use skrifa::raw::FileRef;
 use skrifa::raw::types::{F2Dot14, GlyphId, NameId};
 
 use crate::text::font_path::FontFile;
-use crate::text::system_outline::{Coverage, GlyphPath, SystemOutlines};
-
-/// 由系统轮廓接口光栅化的结果。
-pub(crate) enum SystemFill {
-    /// 字体不由系统提供轮廓，调用方应改用 `skrifa` + `zeno`。
-    NotSystem,
-    /// 系统提供了轮廓，结果为位图（字形为空或无轮廓时为 `None`）。
-    Mask(Option<Coverage>),
-}
 
 /// 一个已经打开的字体文件实例。
 pub(crate) struct Face {
@@ -47,8 +35,6 @@ pub(crate) struct Face {
     /// 低于常规字重 400，因此需要固定。
     #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) coords: Vec<i16>,
-    /// 字形只放在 `hvgl` 表中时，由系统提供轮廓；否则为 `None`，由 `skrifa` 读取。
-    system: Option<SystemOutlines>,
     /// 笔画加宽的量与字号之比，补足字体自身达不到的字重。
     pub(crate) embolden: f32,
 }
@@ -106,8 +92,8 @@ impl Face {
         Self::open_as(file, pin_weight.then_some(0))
     }
 
-    /// 按真粗体打开 `file`（相对常规字重偏移 `base_shift` 增加粗体字重，优先走可变字体 `wght` 轴、
-    /// 同族粗体文件或系统轮廓字体的粗体命名实例，如 `PingFangSC-Semibold`）。
+    /// 按真粗体打开 `file`（相对常规字重偏移 `base_shift` 增加粗体字重，优先走可变字体 `wght` 轴或
+    /// 同族粗体文件）。
     ///
     /// 仅当确实获得明显更重的真实字形（字重增量不少于 [`MIN_BOLD_GAIN`]）时返回 `Some`
     /// （且 `embolden == 0.0`），否则返回 `None` 交由调用方回退到描边模拟粗体。
@@ -117,35 +103,7 @@ impl Face {
         let font = selected.font;
         let base_shift = f32::from(base_shift);
 
-        // 1. 系统提供轮廓的字体（macOS 15+ `hvgl` 苹方）：在同一文件中查找同字族更粗的命名实例。
-        if selected.system {
-            let base_weight = selected
-                .instance
-                .as_ref()
-                .map_or(REGULAR, |inst| inst.weight(&font))
-                + base_shift;
-            let (bold_index, bold_font, bold_ps, coords, gained) = system_bold_instance(
-                &data,
-                file.postscript.as_deref(),
-                &font,
-                base_weight,
-                BOLD_STEP,
-            )?;
-            if gained < MIN_BOLD_GAIN {
-                return None;
-            }
-            let system = SystemOutlines::new(&file.path, &bold_ps, &bold_font)?;
-            return Some(Face {
-                font: instance(&bold_font, &coords),
-                data,
-                index: bold_index,
-                coords,
-                system: Some(system),
-                embolden: 0.0,
-            });
-        }
-
-        // 2. 可变字体（`skrifa` 直接读取轮廓，如 `SFNS.ttf` / `Inter[wght]`）：沿 `wght` 轴加粗。
+        // 1. 可变字体（`skrifa` 直接读取轮廓，如 `SFNS.ttf` / `Inter[wght]`）：沿 `wght` 轴加粗。
         if let Some((min, max)) = weight_range(&font) {
             let (coords, gained) = match selected.instance {
                 Some(instance) => {
@@ -169,12 +127,11 @@ impl Face {
                 data,
                 index: selected.index,
                 coords,
-                system: None,
                 embolden: 0.0,
             });
         }
 
-        // 3. 静态字族：在同一目录中查找同族粗体文件（如 `SegoeUI-Bold`、`NotoSansCJK-Bold`）。
+        // 2. 静态字族：在同一目录中查找同族粗体文件（如 `SegoeUI-Bold`、`NotoSansCJK-Bold`）。
         let (sibling_file, reached) = sibling(file, &font, BOLD_STEP)?;
         if reached < MIN_BOLD_GAIN {
             return None;
@@ -192,7 +149,6 @@ impl Face {
         let wanted = f32::from(shift.unwrap_or(0));
         // 没有字重轴：改用同族中字重更接近的字体。
         if wanted != 0.0
-            && !selected.system
             && weight_range(&font).is_none()
             && let Some((sibling, reached)) = sibling(file, &font, wanted)
             && let Some(mut face) = Self::open_as(&sibling, Some(0))
@@ -200,10 +156,7 @@ impl Face {
             face.embolden = (wanted - reached).max(0.0) / BOLD_STEP * crate::BOLD_RATIO;
             return Some(face);
         }
-        // 系统提供轮廓时，CoreText 字体就是所请求的实例（或默认实例），字宽要与之一致，
-        // 不再固定字重，也不沿字重轴调整。
-        let axis = weight_range(&font).filter(|_| !selected.system);
-        let (coords, reached) = match (selected.instance, axis) {
+        let (coords, reached) = match (selected.instance, weight_range(&font)) {
             (Some(instance), Some(axis)) if wanted != 0.0 => {
                 let (coords, weight) = instance.shifted(&font, wanted, axis);
                 (coords, weight - instance.weight(&font))
@@ -218,58 +171,18 @@ impl Face {
             (None, _) => (Vec::new(), 0.0),
         };
         let embolden = (wanted - reached).max(0.0) / BOLD_STEP * crate::BOLD_RATIO;
-        let system = match selected.system {
-            true => {
-                let name = file.postscript.clone().or_else(|| postscript_name(&font))?;
-                Some(SystemOutlines::new(&file.path, &name, &font)?)
-            }
-            false => None,
-        };
-
         Some(Face {
             font: instance(&font, &coords),
             data,
             index: selected.index,
             coords,
-            system,
             embolden,
         })
     }
 
-    /// 轮廓能否按字重调整：字体有 `wght`（字重）轴，且轮廓不由系统提供。
-    ///
-    /// 系统提供的轮廓固定为所请求的实例，不能按字重调整。
+    /// 轮廓能否按字重调整：字体有 `wght`（字重）轴。
     pub(crate) fn has_weight_axis(&self) -> bool {
-        self.system.is_none() && weight_axis(&self.font)
-    }
-
-    /// 如果本字体由系统提供轮廓，按给定参数光栅化字形；否则返回 [`SystemFill::NotSystem`]。
-    pub(crate) fn fill_system(
-        &self,
-        glyph: u16,
-        size_px: f32,
-        dx: f32,
-        shape: (f32, f32),
-        widen: f32,
-    ) -> SystemFill {
-        match &self.system {
-            Some(system) => SystemFill::Mask(system.fill(glyph, size_px, dx, shape, widen)),
-            None => SystemFill::NotSystem,
-        }
-    }
-
-    /// 如果本字体由系统提供轮廓，取出 `glyph` 在 `upem` 单位下的路径；否则返回 `None`。
-    pub(crate) fn system_outline(&self, glyph: u16, upem: f32) -> Option<GlyphPath> {
-        let system = self.system.as_ref()?;
-        let mut path = GlyphPath::default();
-        system.outline(glyph, upem, &mut path);
-        Some(path)
-    }
-
-    /// 如果本字体由系统提供轮廓，返回系统报告的字宽；否则返回 `None`。
-    #[cfg(all(test, target_os = "macos"))]
-    pub(crate) fn system_advance(&self, glyph: u16, em: f32) -> Option<f32> {
-        Some(self.system.as_ref()?.advance(glyph, em))
+        weight_range(&self.font).is_some()
     }
 }
 
@@ -333,7 +246,6 @@ pub(crate) fn name(font: &Font, id: NameId) -> Option<String> {
 }
 
 /// 读取字体的本地化字族名（优先中文名称）与可用于检索/解析的别名列表。
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(crate) fn localized_family_names(font: &Font, primary: &str) -> (Option<String>, Vec<String>) {
     let primary_key = super::font_path::normalize(primary);
     let mut localized_zh: Option<String> = None;
@@ -394,11 +306,6 @@ pub(crate) fn family(font: &Font) -> Option<String> {
     name(font, NameId::TYPOGRAPHIC_FAMILY_NAME).or_else(|| name(font, NameId::FAMILY_NAME))
 }
 
-/// 字体是否有 `wght`（字重）轴。
-fn weight_axis(font: &Font) -> bool {
-    weight_range(font).is_some()
-}
-
 /// 返回 `wght` 轴的最小值和最大值；没有该轴时返回 `None`。
 pub(super) fn weight_range(font: &Font) -> Option<(f32, f32)> {
     let axis = font.axes().get_by_tag(WGHT)?;
@@ -414,18 +321,6 @@ fn sibling(file: &FontFile, font: &Font, shift: f32) -> Option<(FontFile, f32)> 
     let attributes = font.default_attributes();
     let own = attributes.weight.value();
     let wanted = own + shift;
-    if let Some(s) = file.path.to_str() {
-        let bold_path = match s {
-            "web-font://ui" if shift >= MIN_BOLD_GAIN => Some("web-font://ui-bold"),
-            "web-font://mono" if shift >= MIN_BOLD_GAIN => Some("web-font://mono-bold"),
-            _ => None,
-        };
-        if let Some(p) = bold_path
-            && web_font_data(Path::new(p)).is_some()
-        {
-            return Some((FontFile::first(p), 300.0));
-        }
-    }
     let prefix = name_prefix(&file.path)?;
     let mut best: Option<(FontFile, f32)> = None;
     for entry in std::fs::read_dir(file.path.parent()?).ok()?.flatten() {
@@ -480,9 +375,7 @@ fn name_prefix(path: &Path) -> Option<String> {
 
 /// `wght`、`ital`、`slnt` 轴标签。
 const WGHT: Tag = Tag::new(b"wght");
-#[cfg(not(target_arch = "wasm32"))]
 const ITAL: Tag = Tag::new(b"ital");
-#[cfg(not(target_arch = "wasm32"))]
 const SLNT: Tag = Tag::new(b"slnt");
 
 /// 常规体的字重。
@@ -493,50 +386,6 @@ const BOLD_STEP: f32 = 300.0;
 
 /// 认定找到真实粗体字形的最小字重增量（例如 Regular 400 → Semibold 600 增量为 200）。
 const MIN_BOLD_GAIN: f32 = 150.0;
-
-/// 在系统轮廓字体文件 `data`（如 macOS `PingFangUI.ttc`）中查找与当前字族前缀一致的更粗命名实例。
-fn system_bold_instance(
-    data: &Arc<FontData>,
-    postscript: Option<&str>,
-    fallback_font: &Font,
-    base_weight: f32,
-    step: f32,
-) -> Option<(u32, Font, String, Vec<i16>, f32)> {
-    let ps = postscript
-        .map(str::to_owned)
-        .or_else(|| postscript_name(fallback_font))?;
-    let prefix = ps.split_once('-').map_or(ps.as_str(), |(p, _)| p);
-    let wanted = base_weight + step;
-    let mut best: Option<(u32, Font, String, Vec<i16>, f32)> = None;
-    for (index, font) in fonts(data) {
-        let Some(axis) = font.axes().get_by_tag(WGHT) else {
-            continue;
-        };
-        for inst in font.named_instances().iter() {
-            let Some(name) = instance_postscript(&font, inst.index()) else {
-                continue;
-            };
-            let inst_prefix = name.split_once('-').map_or(name.as_str(), |(p, _)| p);
-            if inst_prefix != prefix {
-                continue;
-            }
-            let Some(weight) = inst.user_coords().nth(axis.index() as usize) else {
-                continue;
-            };
-            let gained = weight - base_weight;
-            if gained < MIN_BOLD_GAIN || weight > wanted + 100.0 {
-                continue;
-            }
-            let closer = best.as_ref().is_none_or(|(_, _, _, _, best_gain)| {
-                (step - gained).abs() < (step - *best_gain).abs()
-            });
-            if closer && let Some(found) = Instance::new(&font, inst.index()) {
-                best = Some((index, font.clone(), name, found.coords, gained));
-            }
-        }
-    }
-    best
-}
 
 /// 可变字体的一个命名实例。
 pub(crate) struct Instance {
@@ -578,11 +427,6 @@ impl Instance {
 /// 可由 `skrifa` + `zeno` 直接读取绘制的字形表：TrueType 轮廓、CFF 轮廓、彩色位图。
 pub(super) const GLYPH_TABLES: [&[u8; 4]; 5] = [b"glyf", b"CFF ", b"CFF2", b"sbix", b"CBDT"];
 
-/// Apple 未公开格式的字形表。
-///
-/// macOS 15 起系统自带的苹方只有该表，轮廓由系统提供（见 `SystemOutlines`）。
-const SYSTEM_GLYPH_TABLE: &[u8; 4] = b"hvgl";
-
 /// 从字体文件中选出的字体。
 pub(crate) struct Selected {
     /// 所选字体在文件中的下标。
@@ -591,8 +435,6 @@ pub(crate) struct Selected {
     pub font: Font,
     /// 请求的 PostScript 名是可变字体的命名实例时为该实例；否则为 `None`。
     pub instance: Option<Instance>,
-    /// 字形只放在 `SYSTEM_GLYPH_TABLE`（`hvgl` 表）中，轮廓要由系统提供。
-    pub system: bool,
 }
 
 /// 返回字体文件数据 `data` 中 PostScript 名为 `postscript`（或集合下标 `index`）的字体。
@@ -611,19 +453,13 @@ pub(crate) fn select(
             None => (0, open_font(data, 0)?, None),
         },
     };
-    let has = |tag: &[u8; 4]| has_table(data, index, tag);
-    let system = if GLYPH_TABLES.iter().any(|tag| has(tag)) {
-        false
-    } else if cfg!(target_os = "macos") && has(SYSTEM_GLYPH_TABLE) {
-        true
-    } else {
+    if !GLYPH_TABLES.iter().any(|tag| has_table(data, index, tag)) {
         return None;
-    };
+    }
     Some(Selected {
         index,
         font,
         instance,
-        system,
     })
 }
 
@@ -657,8 +493,6 @@ pub(crate) fn postscript_name(font: &Font) -> Option<String> {
 }
 
 /// 返回 `file` 所指字面实际是否为粗体、斜体；打不开时返回 `None`。
-#[cfg(not(target_arch = "wasm32"))]
-#[cfg_attr(target_os = "macos", allow(dead_code))]
 pub(crate) fn actual_style(file: &FontFile) -> Option<(bool, bool)> {
     let data = load(&file.path)?;
     let selected = select(&data, file.postscript.as_deref(), file.index)?;
@@ -677,92 +511,11 @@ pub(crate) fn actual_style(file: &FontFile) -> Option<(bool, bool)> {
     Some((bold, italic))
 }
 
-/// 浏览器（`wasm32`）环境中预注册的字体槽位。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum WebFontRole {
-    /// 界面及正文常规字体。
-    Ui,
-    /// 界面及正文粗体。
-    UiBold,
-    /// 界面及正文斜体。
-    UiItalic,
-    /// 等宽常规字体。
-    Mono,
-    /// 等宽粗体。
-    MonoBold,
-    /// 等宽斜体。
-    MonoItalic,
-    /// 中日韩后备字体。
-    FallbackCjk,
-    /// 数学公式字体。
-    Math,
-}
-
-impl WebFontRole {
-    pub(crate) const fn virtual_path(self) -> &'static str {
-        match self {
-            WebFontRole::Ui => "web-font://ui",
-            WebFontRole::UiBold => "web-font://ui-bold",
-            WebFontRole::UiItalic => "web-font://ui-italic",
-            WebFontRole::Mono => "web-font://mono",
-            WebFontRole::MonoBold => "web-font://mono-bold",
-            WebFontRole::MonoItalic => "web-font://mono-italic",
-            WebFontRole::FallbackCjk => "web-font://cjk",
-            WebFontRole::Math => "web-font://math",
-        }
-    }
-}
-
-static WEB_FONTS: OnceLock<Mutex<BTreeMap<&'static str, Arc<FontData>>>> = OnceLock::new();
-
-/// 向渲染器注册一份已加载到内存中的 Web 字体字节，供虚拟路径 `web-font://*` 使用。
-pub fn register_web_font(role: WebFontRole, bytes: Vec<u8>) {
-    let map = WEB_FONTS.get_or_init(|| Mutex::new(BTreeMap::new()));
-    let mut guard = map.lock().unwrap_or_else(PoisonError::into_inner);
-    guard.insert(role.virtual_path(), Arc::new(FontData::Owned(bytes)));
-}
-
-pub(crate) fn web_font_data(path: &Path) -> Option<Arc<FontData>> {
-    let key = path.to_str()?;
-    if !key.starts_with("web-font://") {
-        return None;
-    }
-    let map = WEB_FONTS.get()?;
-    let guard = map.lock().unwrap_or_else(PoisonError::into_inner);
-    guard.get(key).cloned()
-}
-
-/// 字体文件的内容：当前用户无法修改的文件映射进内存，其余的读进内存，见 [`load`]。
-pub(crate) enum FontData {
-    /// 映射的文件。
-    #[cfg(not(target_arch = "wasm32"))]
-    Mapped(memmap2::Mmap),
-    /// 读进内存的文件内容。
-    #[cfg_attr(not(any(unix, target_arch = "wasm32")), allow(dead_code))]
-    Owned(Vec<u8>),
-}
-
-impl AsRef<[u8]> for FontData {
-    fn as_ref(&self) -> &[u8] {
-        self
-    }
-}
-
-impl std::ops::Deref for FontData {
-    type Target = [u8];
-
-    fn deref(&self) -> &[u8] {
-        match self {
-            #[cfg(not(target_arch = "wasm32"))]
-            FontData::Mapped(map) => map,
-            FontData::Owned(bytes) => bytes,
-        }
-    }
-}
+/// 字体文件的内容，见 [`load`]。
+pub(crate) type FontData = Vec<u8>;
 
 /// 一份字体文件内容的来源：路径、长度和修改时间都相同时是同一份内容。
 #[derive(PartialEq)]
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(super) struct Source {
     pub(super) path: PathBuf,
     /// 文件的长度（字节）。
@@ -772,83 +525,33 @@ pub(super) struct Source {
 }
 
 /// 进程中正在使用的字体文件内容：同一个文件只保留一份，各字重、各字号和各窗口共用。
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(super) static LOADED: Mutex<Vec<(Source, Weak<FontData>)>> = Mutex::new(Vec::new());
 
 /// 返回字体文件 `path` 的内容；无法读取时返回 `None`。
 pub(crate) fn load(path: &Path) -> Option<Arc<FontData>> {
-    if let Some(data) = web_font_data(path) {
+    let mut file = File::open(path).ok()?;
+    let metadata = file.metadata().ok()?;
+    let source = Source {
+        path: path.to_owned(),
+        len: metadata.len(),
+        modified: metadata.modified().ok(),
+    };
+    let lock = || LOADED.lock().unwrap_or_else(PoisonError::into_inner);
+    let in_use = |loaded: &[(Source, Weak<FontData>)]| {
+        let (_, data) = loaded.iter().find(|(known, _)| *known == source)?;
+        data.upgrade()
+    };
+    if let Some(data) = in_use(&lock()) {
         return Some(data);
     }
-    #[cfg(target_arch = "wasm32")]
-    {
-        None
+    let mut bytes = Vec::new();
+    std::io::Read::read_to_end(&mut file, &mut bytes).ok()?;
+    let data = Arc::new(bytes);
+    let mut loaded = lock();
+    loaded.retain(|(_, data)| data.strong_count() > 0);
+    if let Some(data) = in_use(&loaded) {
+        return Some(data);
     }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let file = File::open(path).ok()?;
-        let metadata = file.metadata().ok()?;
-        let source = Source {
-            path: path.to_owned(),
-            len: metadata.len(),
-            modified: metadata.modified().ok(),
-        };
-        let lock = || LOADED.lock().unwrap_or_else(PoisonError::into_inner);
-        let in_use = |loaded: &[(Source, Weak<FontData>)]| {
-            let (_, data) = loaded.iter().find(|(known, _)| *known == source)?;
-            data.upgrade()
-        };
-        if let Some(data) = in_use(&lock()) {
-            return Some(data);
-        }
-        let data = Arc::new(read(&file, &metadata)?);
-        let mut loaded = lock();
-        loaded.retain(|(_, data)| data.strong_count() > 0);
-        if let Some(data) = in_use(&loaded) {
-            return Some(data);
-        }
-        loaded.push((source, Arc::downgrade(&data)));
-        Some(data)
-    }
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn read(file: &File, metadata: &Metadata) -> Option<FontData> {
-    #[cfg(unix)]
-    let owned = modifiable(metadata);
-    #[cfg(not(unix))]
-    let owned = cfg!(windows);
-    if owned {
-        let mut bytes = Vec::new();
-        std::io::Read::read_to_end(&mut &*file, &mut bytes).ok()?;
-        return Some(FontData::Owned(bytes));
-    }
-    #[cfg(not(unix))]
-    let _ = metadata;
-    map(file).map(FontData::Mapped)
-}
-
-#[cfg(unix)]
-const WRITABLE_BY_OTHERS: u32 = 0o022;
-
-#[cfg(unix)]
-#[allow(unsafe_code)]
-fn modifiable(metadata: &Metadata) -> bool {
-    use std::os::unix::fs::MetadataExt;
-    // SAFETY: `geteuid` 没有参数，不访问内存，总是成功。
-    let user = unsafe { libc::geteuid() };
-    is_modifiable(metadata.uid(), metadata.mode(), user)
-}
-
-#[cfg(unix)]
-pub(super) fn is_modifiable(owner: u32, mode: u32, user: u32) -> bool {
-    let by_owner = owner != 0 && (owner == user || user == 0);
-    by_owner || mode & WRITABLE_BY_OTHERS != 0
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-#[allow(unsafe_code)]
-fn map(file: &File) -> Option<memmap2::Mmap> {
-    // SAFETY: `file` 是调用方持有的有效文件句柄，映射为只读；只映射当前用户不可修改的文件。
-    unsafe { memmap2::Mmap::map(file) }.ok()
+    loaded.push((source, Arc::downgrade(&data)));
+    Some(data)
 }

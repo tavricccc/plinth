@@ -3,7 +3,7 @@
 
 use std::fs;
 use std::sync::mpsc;
-use web_time::{Duration, Instant};
+use std::time::{Duration, Instant};
 
 use super::*;
 use crate::test_util::scratch;
@@ -47,8 +47,8 @@ fn changes_inside_the_folder_are_reported() {
     let want = [dir.join("old.txt"), dir.join("renamed.txt")];
     let want: Vec<&Path> = want.iter().map(PathBuf::as_path).collect();
     let seen = wait_for(&watcher, &woken, &want);
-    // 新目录中的文件：报文件本身，或者报新建的目录（Linux 的 inotify 要等目录建好以后才开始
-    // 监视它，随即写入的文件只体现为该目录的新建；刷新该目录时文件一并出现）。
+    // 新目录中的文件：报文件本身，或者报新建的目录（刷新该目录时文件
+    // 一并出现）。
     let mut seen = seen;
     let (file, folder) = (dir.join("src/new.rs"), dir.join("src"));
     let deadline = Instant::now() + Duration::from_secs(10);

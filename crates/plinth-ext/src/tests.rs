@@ -271,30 +271,6 @@ templates = "../escape"
     assert!(bad.is_none());
     assert!(!diag.passed());
 
-    #[cfg(unix)]
-    {
-        let link_ext = root.join("user.sym");
-        fs::create_dir_all(&link_ext).unwrap();
-        fs::write(
-            link_ext.join("plinth-extension.toml"),
-            r#"
-schema_version = 1
-id = "user.sym"
-name = "Sym"
-version = "1.0.0"
-author = "User"
-description = "Symlink"
-[contributes]
-templates = "templates"
-"#,
-        )
-        .unwrap();
-        std::os::unix::fs::symlink(ext.join("templates"), link_ext.join("templates")).unwrap();
-        let (bad, diag) = load_dir(&link_ext);
-        assert!(bad.is_none());
-        assert!(!diag.passed());
-    }
-
     let _ = fs::remove_dir_all(&root);
 }
 

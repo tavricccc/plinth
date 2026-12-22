@@ -2,8 +2,7 @@
 //!
 //! [`Renderer`] 负责字体加载、字形缓存和整帧的呈现；绘制通过 [`Frame`] 完成，所有坐标都是
 //! 逻辑像素，呈现时按 [`Renderer::scale_factor`] 换算成物理像素。颜色是未预乘的 sRGB 分量，
-//! 打包时使用 `0xAARRGGBB` 布局。macOS 用 `IOSurface` 呈现（`present/macos.rs`），
-//! 其他平台用软件缓冲（`present/soft.rs`）。
+//! 打包时使用 `0xAARRGGBB` 布局。呈现用软件缓冲（`present.rs`）。
 
 mod cache;
 mod draw;
@@ -15,10 +14,8 @@ mod text;
 
 use std::cell::RefCell;
 use std::rc::Rc;
-#[cfg(not(target_arch = "wasm32"))]
 use std::sync::Arc;
 
-#[cfg(not(target_arch = "wasm32"))]
 use winit::window::Window;
 
 pub use draw::canvas::{Covered, Stroke, rounded_outline};
@@ -27,11 +24,8 @@ pub use draw::gradient::{ColorStop, GradientShape};
 pub use draw::snap::snap_stroke_width;
 pub use draw::vector::{Corners, FillRule, LineCap, LineJoin, Path, StrokeStyle};
 pub use font_system::FontSystem;
-pub use text::antialias::{DesktopAntialias, DesktopTextSettings, SubpixelOrder, TextAntialias};
 pub use text::complex::{has_complex_line_breaks, line_breaks, needs_bidi, needs_shaping};
-pub use text::face::{WebFontRole, register_web_font};
-pub use text::font::{FontKind, set_cjk_language};
-#[cfg(not(target_arch = "wasm32"))]
+pub use text::font::FontKind;
 pub use text::font_list::font_file_families;
 pub use text::font_list::{
     FontError, FontFamily, FontSpec, find_installed_family, installed_fonts,
@@ -44,7 +38,6 @@ use draw::canvas::{Canvas, IRect};
 use draw::frame::Pending;
 use draw::stroke_cache::StrokeCache;
 use draw::vector::VectorScratch;
-#[cfg(not(target_arch = "wasm32"))]
 use present::Presenter;
 use region::{Change, HISTORY, Move, Region};
 use text::font::Fonts;
@@ -265,17 +258,6 @@ pub struct Faux {
     pub weight: Option<u16>,
 }
 
-/// 逻辑像素下的硬件光标浮层描述（仅 macOS 窗口呈现器消费）。
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct CaretOverlay {
-    /// 光标矩形（逻辑像素）。
-    pub rect: Rect,
-    /// 光标颜色。
-    pub color: Color,
-    /// 圆角半径（逻辑像素）。
-    pub radius: f32,
-}
-
 /// 渲染字体槽位的候选列表。
 #[derive(Default)]
 pub struct FontSet<'a> {
@@ -341,14 +323,8 @@ pub struct Renderer {
     stale: bool,
     /// `parallel::move_rows` 复用的接缝行缓冲。
     seam: Vec<u32>,
-    /// 上一次成功呈现的帧是否使用了硬件光标层。
-    has_hardware_carets: bool,
     /// 最近一次成功呈现的帧是否执行了局部像素搬运。
     last_frame_moved: bool,
-    /// 当前硬件光标层是否应当显示。
-    caret_visible: bool,
-    /// 文字抗锯齿模式（默认为跟随系统）。
-    antialias: TextAntialias,
 }
 
 /// 脏区面积达到窗口总像素的 6/10 时直接整帧重绘。
@@ -371,7 +347,6 @@ pub type SharedGlyphs = FontSystem;
 
 /// 绘制目标：窗口，或内存中的一组离屏图像（用于测试截图与多缓冲模拟，无需创建窗口）。
 enum Target {
-    #[cfg(not(target_arch = "wasm32"))]
     Window(Arc<Window>, Presenter),
     Image(Images),
 }
@@ -441,7 +416,6 @@ impl Renderer {
     ///
     /// 字体文件不存在、无法读取或格式不支持时返回错误描述；
     /// 创建平台呈现缓冲失败时同样返回错误描述。
-    #[cfg(not(target_arch = "wasm32"))]
     pub fn new(
         window: Arc<Window>,
         background: Color,
@@ -457,7 +431,6 @@ impl Renderer {
     /// # Errors
     ///
     /// 创建平台呈现缓冲失败时返回错误描述。
-    #[cfg(not(target_arch = "wasm32"))]
     pub fn with_font_system(
         window: Arc<Window>,
         background: Color,
@@ -487,10 +460,7 @@ impl Renderer {
             history: [None; HISTORY],
             stale: true,
             seam: Vec::new(),
-            has_hardware_carets: false,
             last_frame_moved: false,
-            caret_visible: true,
-            antialias: TextAntialias::System,
         })
     }
 
@@ -500,7 +470,6 @@ impl Renderer {
     /// # Errors
     ///
     /// 创建平台呈现缓冲失败时返回错误描述。
-    #[cfg(not(target_arch = "wasm32"))]
     pub fn with_glyphs(
         window: Arc<Window>,
         background: Color,
@@ -577,10 +546,7 @@ impl Renderer {
             history: [None; HISTORY],
             stale: true,
             seam: Vec::new(),
-            has_hardware_carets: false,
             last_frame_moved: false,
-            caret_visible: true,
-            antialias: TextAntialias::System,
         }
     }
 
@@ -613,7 +579,6 @@ impl Renderer {
                 });
                 images.drawn = vec![0; images.images.len()];
             }
-            #[cfg(not(target_arch = "wasm32"))]
             Target::Window(..) => {}
         }
         self
@@ -653,33 +618,9 @@ impl Renderer {
     /// 离屏渲染时返回最近绘制完成的一帧；呈现到窗口时返回 `None`。
     pub fn image(&self) -> Option<&Image> {
         match &self.target {
-            #[cfg(not(target_arch = "wasm32"))]
             Target::Window(..) => None,
             Target::Image(images) => Some(&images.images[images.last]),
         }
-    }
-
-    /// 设置文字抗锯齿方式（见 [`TextAntialias`]）；模式改变时标记下一帧整帧重绘。
-    pub fn set_text_antialias(&mut self, antialias: TextAntialias) {
-        if self.antialias != antialias {
-            self.antialias = antialias;
-            self.stale = true;
-        }
-    }
-
-    /// 返回当前生效的文字抗锯齿策略。
-    pub fn text_antialias(&self) -> TextAntialias {
-        self.antialias
-    }
-
-    /// 更新桌面环境上报的文字渲染偏好（仅在 [`TextAntialias::System`] 下生效）；
-    /// 若设置变化则返回 `true` 并触发整帧重绘。
-    pub fn set_desktop_text_settings(&mut self, settings: DesktopTextSettings) -> bool {
-        let changed = self.glyphs.borrow_mut().set_desktop_settings(settings);
-        if changed {
-            self.stale = true;
-        }
-        changed
     }
 
     /// 设置背景色并重新计算覆盖率映射表，例如切换深浅主题时。
@@ -820,7 +761,6 @@ impl Renderer {
     /// 不同缩放的结果互不冲突；字形缓存由各窗口共用，按旧缩放光栅化的条目不再使用后按代淘汰。
     /// 离屏渲染时不做处理。
     pub fn resize(&mut self) {
-        #[cfg(not(target_arch = "wasm32"))]
         if let Target::Window(window, presenter) = &mut self.target {
             let size = window.inner_size();
             let scale = window.scale_factor();
@@ -831,48 +771,41 @@ impl Renderer {
             // 呈现缓冲的像素密度取决于屏幕，与界面缩放无关。
             presenter.resize(size.width, size.height, scale);
             self.stale |= (presenter.size(), self.scale) != before;
-            self.has_hardware_carets = false;
         }
     }
 
-    /// 调整离屏画布尺寸与缩放系数（供网页 Canvas 尺寸变化时原地复用渲染器与字形缓存）。
+    /// 调整离屏画布的尺寸与缩放系数，沿用渲染器和已缓存的字形。
     pub fn resize_offscreen(&mut self, width: f32, height: f32, scale: f32) {
         let base_scale = scale.max(1.0);
         self.base_scale = base_scale;
         self.scale = base_scale * self.zoom;
         let w = (width * base_scale).round().max(1.0) as u32;
         let h = (height * base_scale).round().max(1.0) as u32;
-        match &mut self.target {
-            Target::Image(images) => {
-                for image in &mut images.images {
-                    image.width = w;
-                    image.height = h;
-                    image.pixels.resize((w * h) as usize, self.background);
-                }
-                images.drawn.fill(0);
-                self.stale = true;
+        if let Target::Image(images) = &mut self.target {
+            for image in &mut images.images {
+                image.width = w;
+                image.height = h;
+                image.pixels.resize((w * h) as usize, self.background);
             }
-            #[cfg(not(target_arch = "wasm32"))]
-            Target::Window(..) => {}
+            images.drawn.fill(0);
+            self.stale = true;
         }
     }
 
-    /// 返回应处理空闲呈现缓冲的时刻：macOS 上标记为可清除，其他平台上释放（Wayland 除外）；
-    /// 均已处理或离屏渲染时为 `None`。
+    /// 返回应处理空闲呈现缓冲的时刻：停止绘制一段时间后释放；已释放或离屏渲染时为 `None`。
     ///
     /// 停止绘制后可能不再绘制新的一帧，因此调用方按该时刻安排唤醒，到时调用
     /// [`Self::make_idle_purgeable`]。
-    pub fn purgeable_at(&self) -> Option<web_time::Instant> {
-        #[cfg(not(target_arch = "wasm32"))]
+    pub fn purgeable_at(&self) -> Option<std::time::Instant> {
         if let Target::Window(_, presenter) = &self.target {
             return presenter.purgeable_at();
         }
         None
     }
 
-    /// 最近一次成功呈现的帧是否使用了硬件光标层。
+    /// 最近一次成功呈现的帧是否使用了硬件光标层：没有这样的层，恒为 `false`。
     pub fn has_hardware_carets(&self) -> bool {
-        self.has_hardware_carets
+        false
     }
 
     /// 最近一次成功呈现的帧是否执行了局部像素搬运（`scroll_next_frame` 未退化为全量重绘）。
@@ -880,88 +813,49 @@ impl Renderer {
         self.last_frame_moved
     }
 
-    /// 当前窗口呈现路径是否支持逐像素透明通道（例如 Linux Wayland 下的 `Argb8888`）。
+    /// 当前窗口呈现路径是否支持逐像素透明通道：软件缓冲始终不透明，恒为 `false`。
     pub fn supports_window_alpha(&self) -> bool {
-        #[cfg(not(target_arch = "wasm32"))]
-        if let Target::Window(_, presenter) = &self.target {
-            return presenter.supports_window_alpha();
-        }
         false
     }
 
-    /// 切换硬件光标层的显隐（macOS 窗口呈现器下直接切换 `CALayer.hidden`，无需重画画面）。
-    pub fn set_hardware_caret_visible(&mut self, visible: bool) {
-        self.caret_visible = visible;
-        #[cfg(target_os = "macos")]
-        if let Target::Window(_, presenter) = &mut self.target {
-            presenter.set_caret_visible(visible);
-        }
-    }
+    /// 切换硬件光标层的显隐：没有这样的层，什么也不做。
+    pub fn set_hardware_caret_visible(&mut self, _visible: bool) {}
 
-    /// 记录下一帧提交时硬件光标层应处于的显隐状态，但不立即修改当前显示中的 `CALayer`。
-    ///
-    /// 在整帧绘制前调用，使显隐状态与新一帧收集到的光标几何在同一个 `CATransaction` 中原子提交，
-    /// 避免跳帧时把旧位置上的光标层提前显示出来。
-    pub fn prepare_hardware_caret_visible(&mut self, visible: bool) {
-        self.caret_visible = visible;
-    }
+    /// 记录下一帧硬件光标层的显隐状态：没有这样的层，什么也不做。
+    pub fn prepare_hardware_caret_visible(&mut self, _visible: bool) {}
 
-    /// 处理空闲的呈现缓冲：macOS 上把当前显示的缓冲以外的缓冲标记为可清除（不计入进程内存，系统
-    /// 可以回收），其他平台上释放窗口缓冲，下一帧重建；距上次绘制未到规定时长时不做处理。
+    /// 处理空闲的呈现缓冲：释放窗口缓冲，下一帧重建；距上次绘制未到规定时长时不做处理。
     pub fn make_idle_purgeable(&mut self) {
         self.seam = Vec::new();
         self.row = Vec::new();
         self.vector.trim();
-        #[cfg(not(target_arch = "wasm32"))]
         if let Target::Window(_, presenter) = &mut self.target {
             presenter.make_idle_purgeable();
         }
     }
 
-    /// 返回上次调用之后取用时内容已被系统收回的呈现缓冲的块数，并清零；仅 macOS 不为 0。
+    /// 返回内容已被系统收回的呈现缓冲的块数：系统不收回软件缓冲，恒为 0。
     pub fn take_reclaimed(&mut self) -> u32 {
-        #[cfg(not(target_arch = "wasm32"))]
-        if let Target::Window(_, presenter) = &mut self.target {
-            return presenter.take_reclaimed();
-        }
         0
     }
 
-    /// 设置窗口是否在前台（有焦点且没有被完全遮挡）。
-    ///
-    /// 转入后台时立即把当前显示的缓冲以外的呈现缓冲标记为可清除。
-    pub fn set_foreground(&mut self, foreground: bool) {
-        #[cfg(not(target_arch = "wasm32"))]
-        if let Target::Window(_, presenter) = &mut self.target {
-            presenter.set_foreground(foreground);
-        }
-        #[cfg(target_arch = "wasm32")]
-        let _ = foreground;
-    }
+    /// 设置窗口是否在前台：软件缓冲不区分前后台，什么也不做。
+    pub fn set_foreground(&mut self, _foreground: bool) {}
 
-    /// 设置窗口是否完全不可见（被遮挡、最小化、位于其他桌面）：不可见时当前显示的呈现缓冲也
-    /// 标记为可清除，重新可见时恢复为不可清除。
+    /// 设置窗口是否完全不可见（被遮挡、最小化、位于其他桌面）：不可见时释放绘制用的临时缓冲。
     ///
-    /// 调用方在不可见期间不绘制，重新可见后立即重绘一帧（内容可能已被系统回收）。
-    /// 离屏渲染时不做处理。
+    /// 窗口缓冲由 [`Self::make_idle_purgeable`] 释放。
     pub fn set_occluded(&mut self, occluded: bool) {
         if occluded {
             self.seam = Vec::new();
             self.row = Vec::new();
             self.vector.trim();
         }
-        #[cfg(not(target_arch = "wasm32"))]
-        if let Target::Window(_, presenter) = &mut self.target {
-            self.stale |= presenter.set_occluded(occluded);
-        }
-        #[cfg(target_arch = "wasm32")]
-        let _ = occluded;
     }
 
     /// 返回窗口（离屏渲染时为图像）的尺寸（逻辑像素）。
     pub fn logical_size(&self) -> (f32, f32) {
         let (w, h) = match &self.target {
-            #[cfg(not(target_arch = "wasm32"))]
             Target::Window(_, presenter) => presenter.size(),
             Target::Image(images) => (images.images[0].width, images.images[0].height),
         };
@@ -1026,12 +920,11 @@ impl Renderer {
     /// [`Self::draw`] 与 [`Self::draw_timed`] 的共同实现；`timed` 为假时不触发时钟读取。
     fn draw_inner(
         &mut self,
-        #[cfg_attr(target_arch = "wasm32", allow(unused_variables))] timed: bool,
+        timed: bool,
         mut paint: impl FnMut(&mut Frame<'_>),
     ) -> Option<std::time::Duration> {
         // 画面内容未变化且呈现系统保留了上一帧时直接跳过重绘与提交。
         let retained = match &self.target {
-            #[cfg(not(target_arch = "wasm32"))]
             Target::Window(_, presenter) => presenter.retains(),
             Target::Image(_) => true,
         };
@@ -1048,7 +941,7 @@ impl Renderer {
         glyphs.new_frame();
         let glyphs = &mut *glyphs;
         let (strokes, gamma, dark) = (&mut self.strokes, &self.gamma, self.dark);
-        let (scale, background, antialias) = (self.scale, self.background, self.antialias);
+        let (scale, background) = (self.scale, self.background);
         let cover = self.cover.take().map(|rect| {
             let mut area = rect.to_pixels(scale);
             (area.x0, area.y0, area.x1, area.y1) =
@@ -1070,10 +963,7 @@ impl Renderer {
             &mut self.seam,
         );
         let mut moved_this_frame = false;
-        let mut paint_frame = |mut canvas: Canvas<'_>,
-                               age: Option<u32>,
-                               mut hardware_carets: Option<&mut Vec<CaretOverlay>>|
-         -> Option<Region> {
+        let mut paint_frame = |mut canvas: Canvas<'_>, age: Option<u32>| -> Option<Region> {
             let all = IRect::new(0, 0, canvas.width as i32, canvas.height as i32);
             let total = i64::from(all.x1) * i64::from(all.y1);
             let plan = requested
@@ -1111,12 +1001,9 @@ impl Renderer {
                         opacity: 1.0,
                         toward: None,
                         background,
-                        antialias,
-                        opaque: true,
                         based,
                         pending: (sub_threads > 1).then_some(&mut *pending),
                         vector: &mut *vector,
-                        hardware_carets: hardware_carets.take(),
                     };
                     paint(&mut frame);
                     frame.flush();
@@ -1144,37 +1031,18 @@ impl Renderer {
                 opacity: 1.0,
                 toward: None,
                 background,
-                antialias,
-                opaque: true,
                 based,
                 pending: (full_threads > 1).then_some(pending),
                 vector,
-                hardware_carets,
             };
             paint(&mut frame);
             frame.flush();
             None
         };
 
-        let mut collected_carets: Vec<CaretOverlay> = Vec::new();
-        let zoom = self.zoom;
-        let caret_visible = self.caret_visible;
         let present = match &mut self.target {
-            #[cfg(target_os = "macos")]
-            Target::Window(window, presenter) => presenter.frame(
-                timed,
-                &mut collected_carets,
-                zoom,
-                caret_visible,
-                |canvas, age, carets| {
-                    let painted = paint_frame(canvas, age, Some(carets));
-                    window.pre_present_notify();
-                    painted
-                },
-            ),
-            #[cfg(all(not(target_os = "macos"), not(target_arch = "wasm32")))]
             Target::Window(window, presenter) => presenter.frame(timed, |canvas, age| {
-                let painted = paint_frame(canvas, age, None);
+                let painted = paint_frame(canvas, age);
                 window.pre_present_notify();
                 painted
             }),
@@ -1184,7 +1052,7 @@ impl Renderer {
                 let age = (drawn != 0).then(|| (images.serial + 1 - drawn) as u32);
                 let image = &mut images.images[k];
                 let (iw, ih) = (image.width as usize, image.height as usize);
-                let _ = paint_frame(Canvas::new(&mut image.pixels, iw, ih, iw), age, None);
+                let _ = paint_frame(Canvas::new(&mut image.pixels, iw, ih, iw), age);
                 images.serial += 1;
                 (images.drawn[k], images.last) = (images.serial, k);
                 Some(std::time::Duration::ZERO)
@@ -1195,16 +1063,6 @@ impl Renderer {
             self.history[0] = requested.map(|damage| Change { damage, moved });
             self.stale = false;
             self.last_frame_moved = moved_this_frame;
-            #[cfg(target_os = "macos")]
-            {
-                self.has_hardware_carets = !collected_carets.is_empty();
-            }
-            #[cfg(not(target_os = "macos"))]
-            {
-                let _ = &mut collected_carets;
-                let _ = (zoom, caret_visible);
-                self.has_hardware_carets = false;
-            }
         } else {
             // 跳帧后历史与各槽位状态失步，下一帧强制全量重绘以规避局部脏区漏画（cpui#402）。
             self.stale = true;
@@ -1246,12 +1104,9 @@ impl Renderer {
                 opacity: 1.0,
                 toward: None,
                 background,
-                antialias: self.antialias,
-                opaque: false,
                 based: &[],
                 pending: None,
                 vector: &mut self.vector,
-                hardware_carets: None,
             });
             px
         };

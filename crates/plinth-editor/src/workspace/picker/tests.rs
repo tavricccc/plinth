@@ -233,21 +233,3 @@ fn changes_wait_for_the_running_job_and_are_applied_after_it() {
 
     let _ = std::fs::remove_dir_all(&root);
 }
-
-#[cfg(unix)]
-#[test]
-fn links_to_files_are_listed_and_links_to_directories_are_not_entered() {
-    use std::os::unix::fs::symlink;
-
-    let dir = crate::test_util::scratch("index-links");
-    std::fs::create_dir_all(dir.join("lib")).unwrap();
-    std::fs::write(dir.join("lib/a.rs"), "x").unwrap();
-    symlink(dir.join("lib/a.rs"), dir.join("link.rs")).unwrap();
-    symlink(dir.join("lib"), dir.join("lib-link")).unwrap();
-    symlink(dir.join("missing.rs"), dir.join("broken.rs")).unwrap();
-
-    let idx = FileIndex::collect_now(&dir);
-    assert_eq!(paths(&idx), ["lib/a.rs", "link.rs"]);
-
-    let _ = std::fs::remove_dir_all(&dir);
-}

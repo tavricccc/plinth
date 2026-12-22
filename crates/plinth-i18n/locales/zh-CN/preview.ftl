@@ -174,7 +174,6 @@ preview-tool-link = 链接
 
 preview-mermaid-unsupported = 无法绘制这张 Mermaid 图
 
-
 ## Obsidian Bases（.base 数据库）
 
 base-new-note = + 新建

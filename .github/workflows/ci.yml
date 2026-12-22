@@ -1,12 +1,11 @@
-# Build checks: rustfmt, and clippy (warnings fail), the tests, and the documentation build
-# (warnings fail). Pull requests into `dev` default to a fast Linux path (format, Linux/Windows
-# clippy, docs, and Linux tests on affected crates) and skip heavy builds while Draft. Pull
-# requests that change platform-specific paths, build manifests, or carry the `ci: full` label
-# run the full macOS, Linux, and Windows test matrix.
+# Build checks on Windows, the desktop platform: rustfmt, clippy (warnings fail), the tests, and the
+# documentation build (warnings fail). The iOS app and its Rust core are built by `ios.yml`.
 #
-# Pushes to `dev`, `main`, and `release/*` always run the full three-platform workspace suite and
-# save dependency caches (`release.yml` waits on the push CI status for the approved `main` merge
-# commit). Pull requests into `main` are skipped because `dev` pushes already verified that code.
+# Pull requests test only the affected crates and skip the builds while Draft; the `ci: full` label
+# tests the whole workspace. Pushes to `dev`, `main`, and `release/*` always test the whole
+# workspace and save dependency caches (`release.yml` waits on the push CI status for the approved
+# `main` merge commit). Pull requests into `main` are skipped because `dev` pushes already verified
+# that code.
 #
 # Caches: a pull request can read caches saved by its own branch or by `dev`/`main`, but not by
 # other pull requests. Pushes to `dev` and `main` save the dependency cache and pull requests only
@@ -53,10 +52,8 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       code: ${{ steps.diff.outputs.code }}
-      platform: ${{ steps.diff.outputs.platform }}
       test_args: ${{ steps.diff.outputs.test_args }}
       doc_args: ${{ steps.diff.outputs.doc_args }}
-      test_matrix: ${{ steps.diff.outputs.test_matrix }}
     steps:
       - if: github.event_name == 'pull_request'
         uses: actions/checkout@v7
@@ -74,24 +71,17 @@ jobs:
           HAS_FULL_LABEL: >-
             ${{ contains(github.event.pull_request.labels.*.name, 'ci: full') }}
         run: |
-          FULL_MATRIX='[{"name":"macOS","os":"macos-15"},{"name":"Linux","os":"ubuntu-24.04"},{"name":"Windows","os":"windows-2022"}]'
-          FAST_MATRIX='[{"name":"Linux","os":"ubuntu-24.04"}]'
-
           if [[ "$GITHUB_EVENT_NAME" != pull_request ]]; then
             echo "code=true" >> "$GITHUB_OUTPUT"
-            echo "platform=true" >> "$GITHUB_OUTPUT"
             echo "test_args=--workspace" >> "$GITHUB_OUTPUT"
             echo "doc_args=--workspace" >> "$GITHUB_OUTPUT"
-            echo "test_matrix=${FULL_MATRIX}" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
           if [[ "${IS_DRAFT}" == "true" ]]; then
             echo "code=false" >> "$GITHUB_OUTPUT"
-            echo "platform=false" >> "$GITHUB_OUTPUT"
             echo "test_args=--workspace" >> "$GITHUB_OUTPUT"
             echo "doc_args=--workspace" >> "$GITHUB_OUTPUT"
-            echo "test_matrix=${FAST_MATRIX}" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
@@ -100,31 +90,13 @@ jobs:
             ':!.github/workflows/commits.yml')"
           if [[ -z "${code}" ]]; then
             code="$(git diff --name-only "${BASE}...${HEAD}" -- \
-              crates/ testdata/ docs/public/example/ docs/public/example-zh/ \
+              crates/ testdata/ \
               CHANGELOG.md CHANGELOG.zh-CN.md skills/plinth/SKILL.md)"
           fi
           has_code=$([[ -n "${code}" ]] && echo true || echo false)
           echo "code=${has_code}" >> "$GITHUB_OUTPUT"
 
-          platform_files="$(git diff --name-only "${BASE}...${HEAD}" -- \
-            crates/plinth-app/src/macos/ \
-            crates/plinth-app/src/windows/ \
-            crates/plinth/ \
-            release/ \
-            Cargo.toml \
-            Cargo.lock \
-            rust-toolchain.toml \
-            .cargo/ \
-            .github/workflows/ci.yml)"
-          if [[ "${HAS_FULL_LABEL}" == "true" || -n "${platform_files}" ]]; then
-            echo "platform=true" >> "$GITHUB_OUTPUT"
-            echo "test_matrix=${FULL_MATRIX}" >> "$GITHUB_OUTPUT"
-          else
-            echo "platform=false" >> "$GITHUB_OUTPUT"
-            echo "test_matrix=${FAST_MATRIX}" >> "$GITHUB_OUTPUT"
-          fi
-
-          if [[ "${has_code}" == "true" ]]; then
+          if [[ "${has_code}" == "true" && "${HAS_FULL_LABEL}" != "true" ]]; then
             test_args="$(python3 scripts/affected-crates.py --base "${BASE}" --head "${HEAD}")"
             doc_args="$(python3 scripts/affected-crates.py --base "${BASE}" --head "${HEAD}" --doc)"
           else
@@ -135,19 +107,10 @@ jobs:
           echo "doc_args=${doc_args}" >> "$GITHUB_OUTPUT"
 
   lint:
-    name: lint (${{ matrix.name }})
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-2022
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Linux
-            os: ubuntu-24.04
-          - name: Windows
-            os: windows-2022
     steps:
       # On Windows, Git converts line endings to CRLF by default, which changes the language
       # bundles, shell scripts, and test samples; the tests compare LF.
@@ -157,16 +120,13 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Release metadata
-        if: runner.os == 'Linux'
         run: node release/common/check-release.mjs
 
       # Installs the version and components named in rust-toolchain.toml.
       - name: Install Rust
         run: rustup toolchain install
 
-      # Formatting is the same on every platform, so it is checked once, on Linux.
       - name: rustfmt
-        if: runner.os == 'Linux'
         run: cargo fmt --all --check
 
       - uses: Swatinem/rust-cache@v2
@@ -179,30 +139,20 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
       - name: Docs
-        if: runner.os == 'Linux'
         run: cargo doc --workspace --no-deps --locked
         env:
           RUSTDOCFLAGS: -D warnings
 
-      - name: Check WASM target
-        if: runner.os == 'Linux'
-        run: |
-          rustup target add wasm32-unknown-unknown
-          RUSTFLAGS="-D warnings" cargo check -p plinth-web --target wasm32-unknown-unknown --locked
-
   test:
-    name: test (${{ matrix.name }})
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-2022
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.changes.outputs.test_matrix) }}
+    defaults:
+      run:
+        shell: bash
     steps:
-      # On Windows, Git converts line endings to CRLF by default, which changes the language
-      # bundles, shell scripts, and test samples; the tests compare LF.
+      # See `lint`.
       - name: Keep LF line endings
         run: git config --global core.autocrlf false
 
@@ -217,88 +167,19 @@ jobs:
           cache-on-failure: true
           save-if: ${{ github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main' }}
 
-      # The font tests need a monospace font and a CJK font.
-      #
-      # The package files are cached for each runner image: the CJK font is 61 MB, and the Ubuntu
-      # mirror at times serves it at about 100 kB/s, which held this step for ten minutes. With the
-      # files restored, nothing is downloaded.
-      - name: Runner image version
-        if: runner.os == 'Linux'
-        id: image
-        run: echo "version=${ImageVersion}" >> "$GITHUB_OUTPUT"
-
-      - name: Restore Linux packages
-        if: runner.os == 'Linux'
-        id: packages
-        uses: actions/cache@v6
-        with:
-          path: ~/linux-packages
-          key: linux-packages-${{ steps.image.outputs.version }}-zsh-fish-dejavu-noto-cjk-lld
-
-      # The restored files go back to the archive directory of apt, which then installs them
-      # without the network: apt reads package files as an unprivileged user that has no access
-      # to the home directory, so files named there are downloaded again instead. Restored files
-      # that no longer install (they are missing a dependency, say) are replaced by a fresh
-      # download.
-      - name: Install Linux packages
-        if: runner.os == 'Linux'
-        env:
-          RESTORED: ${{ steps.packages.outputs.cache-hit }}
-          PACKAGES: zsh fish fonts-dejavu-core fonts-noto-cjk lld
-        run: |
-          if [[ "${RESTORED}" == true ]] \
-            && sudo cp ~/linux-packages/*.deb /var/cache/apt/archives/ \
-            && sudo env DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1 apt-get install -y -o Dpkg::Options::="--force-unsafe-io" --no-install-recommends --no-download ${PACKAGES}; then
-            exit 0
-          fi
-          sudo apt-get clean
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends --download-only ${PACKAGES}
-          rm -rf ~/linux-packages
-          mkdir -p ~/linux-packages
-          cp /var/cache/apt/archives/*.deb ~/linux-packages/
-          sudo env DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1 apt-get install -y -o Dpkg::Options::="--force-unsafe-io" --no-install-recommends ${PACKAGES}
-
-      - name: Configure Linux linker
-        if: runner.os == 'Linux'
-        run: echo "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS=-C link-arg=-fuse-ld=lld" >> "$GITHUB_ENV"
-
-      - name: Clippy
-        if: runner.os == 'macOS'
-        run: cargo clippy --workspace --all-targets --locked -- -D warnings
-
       - name: Install nextest
         uses: taiki-e/install-action@nextest
 
       - name: Test
-        if: runner.os != 'Windows'
         env:
           TEST_ARGS: ${{ needs.changes.outputs.test_args }}
         run: cargo nextest run ${TEST_ARGS} --locked --no-fail-fast
 
-      - name: Test
-        if: runner.os == 'Windows'
-        shell: pwsh
-        env:
-          TEST_ARGS: ${{ needs.changes.outputs.test_args }}
-        run: |
-          $argsList = $env:TEST_ARGS.Split(' ', [System.StringSplitOptions]::RemoveEmptyEntries)
-          cargo nextest run @argsList --locked --no-fail-fast
-
       - name: Doc tests
-        if: runner.os != 'Windows' && needs.changes.outputs.doc_args != ''
+        if: needs.changes.outputs.doc_args != ''
         env:
           DOC_ARGS: ${{ needs.changes.outputs.doc_args }}
         run: cargo test ${DOC_ARGS} --locked --doc
-
-      - name: Doc tests
-        if: runner.os == 'Windows' && needs.changes.outputs.doc_args != ''
-        shell: pwsh
-        env:
-          DOC_ARGS: ${{ needs.changes.outputs.doc_args }}
-        run: |
-          $argsList = $env:DOC_ARGS.Split(' ', [System.StringSplitOptions]::RemoveEmptyEntries)
-          cargo test @argsList --locked --doc
 
   result:
     name: >-

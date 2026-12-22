@@ -5,15 +5,15 @@ use super::*;
 
 use plinth_backend::fs::{Metadata, SaveError, SaveOptions, Stamp};
 use plinth_i18n::t;
+use sha2::{Digest as _, Sha256};
 
 use super::progress::{Counted, ReadProgress};
 
 mod append;
 pub(crate) mod hash;
-#[cfg(not(target_arch = "wasm32"))]
 mod legacy_large;
 mod save_job;
-pub use save_job::{HandedSave, SaveJob, Saved};
+pub use save_job::{SaveJob, Saved};
 
 /// 自动三方合并磁盘改动的尝试结果。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -170,7 +170,7 @@ pub struct DiskTaken {
     changes: Option<Vec<plinth_core::Change>>,
 }
 
-/// 后台读好的一个文件，见 [`Document::read_any`]。
+/// 后台读好的一个文件，由 `Document::read` 读入。
 pub struct Opened {
     config: FileConfig,
     content: OpenedContent,
@@ -879,24 +879,7 @@ impl Document {
         self.path = Some(path);
     }
 
-    /// 打开文件：图片作为预览打开，其余文件作为文本打开。
-    ///
-    /// 图片的解码由界面交给后台线程，见 [`PictureState::Loading`]。无法打开的文件也返回文档，
-    /// 由 `unsupported` 字段说明原因。就在调用的线程上读；界面线程上在后台
-    /// [`Document::read_any`]，再 [`Document::from_opened`]。
-    pub fn open_any(id: DocumentId, path: PathBuf) -> Self {
-        let opened = Document::read_any(&path);
-        Document::from_opened(id, path, opened)
-    }
-
-    /// 读文件 `path`，供 [`Document::from_opened`] 建文档（耗时和文件大小成正比，在后台线程上
-    /// 调用）：图片、xlsx 工作簿、docx 和 PDF 只读修改时间（解码、读取另由界面交给后台），其余按
-    /// 文本读；同时读适用的 `.editorconfig`。
-    pub fn read_any(path: &Path) -> Opened {
-        Self::read(path, false, None, None)
-    }
-
-    /// 与 [`Document::read_any`] 相同；`as_text` 为 `true` 时图片和二进制文件也按文本读入
+    /// 在后台读入一个文件，不建文档；`as_text` 为 `true` 时图片和二进制文件也按文本读入
     /// （「以文本方式打开」），读过的字节计入 `progress`。
     pub(crate) fn read(
         path: &Path,
@@ -936,8 +919,7 @@ impl Document {
         Opened { config, content }
     }
 
-    /// 用后台读好的 `opened`（[`Document::read_any`]）建文档，自身不访问磁盘；结果和
-    /// [`Document::open_any`] 相同。
+    /// 用后台读好的 `opened`（`Document::read`）建文档，自身不访问磁盘。
     pub fn from_opened(id: DocumentId, path: PathBuf, opened: Opened) -> Self {
         let mut document = Document::empty(id);
         document.set_path_with(path, opened.config);
@@ -1055,7 +1037,6 @@ fn load_as(path: &Path, encoding: Encoding) -> Result<Loaded, OpenError> {
             };
             return Ok(loaded_large(large, encoding, mtime, size));
         }
-        #[cfg(not(target_arch = "wasm32"))]
         if let Some(codec) = legacy_large::supported(encoding) {
             let size = opened.metadata.len;
             let (large, damaged) = legacy_large::decode(opened, codec, None)?;
@@ -1148,7 +1129,6 @@ fn load_with(
             (true, true) => Encoding::Utf8Bom,
             (true, false) => Encoding::Utf8,
         };
-        #[cfg(not(target_arch = "wasm32"))]
         if encoding == Encoding::Lossy {
             let mut raw = plinth_backend::fs::open(path, 0)?;
             if raw.metadata.len == size && raw.metadata.modified == mtime {
@@ -1168,7 +1148,7 @@ fn load_with(
     // 合法的 UTF-8 边读边建 rope，内存中不会同时存在整个文件的另一份副本；BOM 的处理与
     // `decode` 相同。只有非 UTF-8（GBK、UTF-16 等）才把整个文件读入内存，交给 `decode` 识别编码。
     // 不带 BOM 的 UTF-16 也可能是合法的 UTF-8（夹着 NUL）：直接整个读入识别编码。
-    let mut utf8_hasher = hash::Sha256::new();
+    let mut utf8_hasher = Sha256::new();
     let read = match utf16_unmarked(&head) {
         Some(_) => Err(io::ErrorKind::InvalidData.into()),
         None => {
@@ -1190,7 +1170,7 @@ fn load_with(
             } else {
                 Encoding::Utf8
             };
-            (rope, encoding, utf8_hasher.finalize_hex())
+            (rope, encoding, hash::hex(utf8_hasher))
         }
         Err(e) if e.kind() == io::ErrorKind::InvalidData => {
             let mut bytes = Vec::with_capacity(size as usize);
@@ -1275,10 +1255,7 @@ fn large_encoding(encoding: Encoding) -> bool {
     if matches!(encoding, Encoding::Utf8 | Encoding::Utf8Bom) {
         return true;
     }
-    #[cfg(not(target_arch = "wasm32"))]
-    return legacy_large::supported(encoding).is_some();
-    #[cfg(target_arch = "wasm32")]
-    return false;
+    legacy_large::supported(encoding).is_some()
 }
 
 fn loaded_large(large: LargeText, encoding: Encoding, mtime: Option<Stamp>, len: u64) -> Loaded {
@@ -1332,7 +1309,6 @@ fn write_large(
         ..SaveOptions::default()
     };
     save_with_options(target, &options, |out| {
-        #[cfg(not(target_arch = "wasm32"))]
         if let Some(codec) = legacy_large::supported(encoding) {
             return large.write_chunks(|chunk| legacy_large::encode(out, codec, chunk));
         }

@@ -1,6 +1,5 @@
-//! 应用内更新（macOS 以外的平台）：以 AppImage 运行时（`appimage`）、由安装包安装时
-//! （`installer`）检查新版本，下载核对后安装。其他安装方式（deb、rpm、Arch 包、Windows 便携版）
-//! 同样检查，找到新版本时只提醒，由下载页或包管理器取得（[`Delivery`]）。
+//! 应用内更新：由安装包安装时（`installer`）检查新版本，下载核对后安装。便携版同样检查，找到
+//! 新版本时只提醒，由下载页或 Scoop 取得（[`Delivery`]）。
 //!
 //! 更新通道和 EdDSA 公钥在构建时由 `PLINTH_UPDATE_CHANNELS`、`PLINTH_UPDATE_PUBLIC_KEY` 给出，两者
 //! 都有才启用；应用在启动后 [`FIRST_CHECK`]、之后每隔 [`CHECK_INTERVAL`] 检查一次。用户选择
@@ -17,11 +16,7 @@ use ed25519_dalek::{Signature, VerifyingKey};
 
 use crate::plinth::UpdateState;
 use crate::web::{Failure, curl, fetch, wget};
-#[cfg(unix)]
-use appimage as platform;
-#[cfg(windows)]
-use installer as platform;
-pub use platform::FEED_FILE;
+pub use installer::FEED_FILE;
 
 /// 启动后第一次检查前的等待时间。
 ///
@@ -72,13 +67,11 @@ struct Hooks {
 /// 找到新版本以后怎样取得它。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Delivery {
-    /// 由应用下载、核对后安装：AppImage 和 Windows 的安装包。
+    /// 由应用下载、核对后安装。
     Install,
-    /// 由 pacman 从 Plinth 的软件源更新：Arch 包。
-    Pacman,
-    /// 由 Scoop 更新：Scoop 装的 Windows 便携版。
+    /// 由 Scoop 更新：Scoop 装的便携版。
     Scoop,
-    /// 只提醒，从下载页取得：deb、rpm 和 Windows 便携版。
+    /// 只提醒，从下载页取得：便携版。
     Download,
 }
 
@@ -112,7 +105,7 @@ struct Updater {
     feeds: ChannelFeeds,
     /// 核对签名用的公钥。
     key: VerifyingKey,
-    /// 由应用自己更新的安装路径：AppImage 文件，或安装包安装的 `plinth.exe`；其他安装方式为
+    /// 由应用自己更新的安装路径：安装包安装的 `plinth.exe`；其他安装方式为
     /// `None`，只提醒。
     target: Option<PathBuf>,
     /// 找到新版本以后怎样取得它。
@@ -127,7 +120,7 @@ struct Work {
     busy: bool,
     /// 上次检查找到的更新包。
     item: Option<Item>,
-    /// 已核对签名、等待进程退出后运行的程序：替换完成的 AppImage 或下载完成的安装包。
+    /// 已核对签名、等待进程退出后运行的程序：下载完成的安装包。
     ready: Option<PathBuf>,
 }
 
@@ -202,13 +195,10 @@ pub fn start(
     if feeds.is_empty() {
         return false;
     }
-    let target = platform::locate();
+    let target = installer::locate();
     let delivery = match &target {
         Some(_) => Delivery::Install,
-        None if from_pacman() => Delivery::Pacman,
-        None if cfg!(windows) && std::env::current_exe().is_ok_and(|exe| from_scoop(&exe)) => {
-            Delivery::Scoop
-        }
+        None if std::env::current_exe().is_ok_and(|exe| from_scoop(&exe)) => Delivery::Scoop,
         None => Delivery::Download,
     };
     let hooks = Hooks {
@@ -239,21 +229,6 @@ pub fn start(
 /// 找到新版本以后怎样取得它；没有启用更新检查时返回 `None`。
 pub fn delivery() -> Option<Delivery> {
     UPDATER.get().map(|updater| updater.delivery)
-}
-
-/// 是否由 Arch 的 pacman 安装：程序是 `/usr/bin/plinth`，pacman 的本地数据库里有 plinth 包。
-#[allow(
-    clippy::disallowed_methods,
-    reason = "只访问本机：程序自身和 pacman 的数据库在本机"
-)]
-fn from_pacman() -> bool {
-    cfg!(unix)
-        && std::env::current_exe().is_ok_and(|exe| exe == Path::new("/usr/bin/plinth"))
-        && std::fs::read_dir("/var/lib/pacman/local").is_ok_and(|entries| {
-            entries
-                .flatten()
-                .any(|entry| entry.file_name().to_string_lossy().starts_with("plinth-"))
-        })
 }
 
 /// 程序 `exe` 是否由 Scoop 安装：Scoop 在所装程序的目录里留下安装记录，新版叫
@@ -335,7 +310,7 @@ pub fn install() {
                 report(UpdateState::Downloading(item.version.clone(), percent));
             }
         };
-        let result = platform::prepare(&item, target, &updater.key, &progress);
+        let result = installer::prepare(&item, target, &updater.key, &progress);
         work(|w| {
             w.busy = false;
             if let Ok(program) = &result {
@@ -362,11 +337,11 @@ pub fn cancel_restart() {
     RELAUNCH.store(false, Ordering::Relaxed);
 }
 
-/// 事件循环结束、进程退出前调用：把准备好的更新交给 `platform::after_exit`。
+/// 事件循环结束、进程退出前调用：把准备好的更新交给 `installer::after_exit`。
 /// 该函数在要求过重新启动时于本进程结束后启动新版本。
 pub fn after_exit() {
     if let Some(program) = work(|w| w.ready.take()) {
-        platform::after_exit(&program, RELAUNCH.load(Ordering::Relaxed));
+        installer::after_exit(&program, RELAUNCH.load(Ordering::Relaxed));
     }
 }
 
@@ -610,10 +585,7 @@ fn verify(item: &Item, bytes: &[u8], key: &VerifyingKey) -> Result<(), String> {
 /// 每项一个 `enclosure`：`sparkle:os` 为本平台（`platform` 模块的 `OS`），`arch` 为架构，
 /// `length` 和 `sparkle:edSignature`。
 pub fn newest(xml: &str, arch: &str) -> Option<Item> {
-    #[cfg(windows)]
-    let installer = platform::current_kind().map(|kind| kind.name());
-    #[cfg(not(windows))]
-    let installer = None;
+    let installer = installer::current_kind().map(|kind| kind.name());
     newest_for_installer(xml, arch, installer)
 }
 
@@ -631,7 +603,7 @@ fn newest_for_installer(xml: &str, arch: &str, installer: Option<&str>) -> Optio
         let version = text("shortVersionString").or_else(|| text("version"))?;
         let enclosure = node.children().find(|c| {
             c.has_tag_name("enclosure")
-                && c.attribute((SPARKLE, "os")) == Some(platform::OS)
+                && c.attribute((SPARKLE, "os")) == Some(installer::OS)
                 && c.attribute("arch") == Some(arch)
                 && installer.is_none_or(|kind| c.attribute("installer") == Some(kind))
         })?;
@@ -654,9 +626,6 @@ pub fn offer_update(candidate: &str, current: &str, channel: plinth_config::Upda
     plinth_config::compare_versions_for_channel(current, candidate, channel).is_lt()
 }
 
-#[cfg(unix)]
-mod appimage;
-#[cfg(windows)]
 mod installer;
 #[cfg(test)]
 mod tests;

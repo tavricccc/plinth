@@ -36,13 +36,7 @@ pub enum TargetOs {
 impl TargetOs {
     /// 返回当前编译目标对应的平台。
     pub const fn current() -> Self {
-        if cfg!(target_os = "macos") {
-            Self::Macos
-        } else if cfg!(windows) {
-            Self::Windows
-        } else {
-            Self::Linux
-        }
+        Self::Windows
     }
 
     /// 判断可选平台限制列表是否覆盖当前平台；为空时表示全平台可用。

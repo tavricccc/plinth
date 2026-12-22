@@ -52,7 +52,7 @@ pub use button::{
 pub use filter_pill::FilterPill;
 pub use list_item::ListItem;
 pub use overlay::{Dialog, Popover};
-pub use search::{SearchBox, SearchChromeState, paint_search_chrome, search_box};
+pub use search::{SearchBox, SearchChromeState, paint_search_chrome};
 pub use segmented::{Segmented, paint_segment_track, paint_segmented, segmented};
 pub use select::{Select, SelectState, paint_select, select};
 pub use stepper::{Stepper, StepperParts, StepperState, paint_stepper_chrome, stepper};
@@ -60,7 +60,7 @@ pub use surface::{
     Badge, BadgeTone, Card, Keycap, badge, card_surface, chip, paint_badge, paint_card_surface,
     paint_inset_surface, paint_keycap,
 };
-pub use switch::{Switch, SwitchState, paint_switch, switch, switch_row};
+pub use switch::{Switch, SwitchState, paint_switch, switch};
 pub use tabs::{TabBar, TabItem};
 pub use traits::{
     ButtonVariant, ButtonVariants, Disableable, Elevation, FluentBuilder, Selectable, Sizable,
@@ -216,28 +216,6 @@ impl Theme {
             Elevation::Base => self.element_bg,
             Elevation::Surface => self.surface,
             Elevation::Elevated => self.surface_elevated,
-        }
-    }
-
-    /// 返回中性交互元件在给定状态下的填充色（`active` 优先于 `hovered`）。
-    pub fn element_fill(&self, hovered: bool, active: bool) -> Color {
-        if active {
-            self.element_active
-        } else if hovered {
-            self.element_hover
-        } else {
-            self.element_bg
-        }
-    }
-
-    /// 返回幽灵 / 透明控件在交互态下的填充色。
-    pub fn ghost_fill(&self, hovered: bool, active: bool) -> Color {
-        if active {
-            self.ghost_active
-        } else if hovered {
-            self.ghost_hover
-        } else {
-            Color::hex(0x000000).alpha(0.0)
         }
     }
 

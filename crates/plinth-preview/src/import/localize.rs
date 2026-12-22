@@ -424,7 +424,6 @@ pub fn validate_remote_image_url_with_dns(url: &str) -> Result<(), String> {
     let (host, port) = parse_http_host_port(url)?;
     validate_host(&host)?;
 
-    #[cfg(not(target_arch = "wasm32"))]
     {
         use std::net::ToSocketAddrs;
 
@@ -444,8 +443,6 @@ pub fn validate_remote_image_url_with_dns(url: &str) -> Result<(), String> {
             }
         }
     }
-    #[cfg(target_arch = "wasm32")]
-    let _ = port;
 
     Ok(())
 }
@@ -625,7 +622,6 @@ fn parse_ip_component(part: &str) -> Option<u32> {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn is_public_ip(ip: std::net::IpAddr) -> bool {
     match ip {
         std::net::IpAddr::V4(v4) => is_public_ipv4(v4),

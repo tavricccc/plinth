@@ -19,7 +19,6 @@ use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::thread;
 
 use crate::background;
-#[cfg(not(target_arch = "wasm32"))]
 use crate::workspace::tree::walker;
 use crate::workspace::tree::{HIDDEN, folder_prefixes, is_listed_file};
 use crate::workspace::watch::Changes;
@@ -76,7 +75,7 @@ struct Files {
 /// 一组字符串首尾相接存放在一个 `String` 里，每条记下字节范围。
 ///
 /// 遍历目录时用它收集路径：20 万个路径只占两块内存，而不是 20 万个各自分配的 `String`。大量
-/// 小块内存即使用完释放，macOS 的分配器也不会还给系统，进程占用的内存会一直停在高位。
+/// 小块内存即使用完释放，分配器也不一定还给系统。
 #[derive(Debug, Default, Clone)]
 struct Packed {
     text: String,

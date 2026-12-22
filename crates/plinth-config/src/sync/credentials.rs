@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-#[cfg(not(unix))]
+#[cfg(windows)]
 use crate::files::write_atomic_bytes;
 use crate::files::{canonicalize, config_dir};
 use crate::json::Json;
@@ -166,7 +166,6 @@ fn write_secret_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
             std::fs::set_permissions(&temp, std::fs::Permissions::from_mode(0o600))?;
             crate::files::replace_file(&temp, path)?;
             std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
-            crate::files::sync_dir(parent);
             Ok(())
         })();
         if result.is_err() {
@@ -174,7 +173,7 @@ fn write_secret_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         }
         result
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
     {
         write_atomic_bytes(path, bytes)
     }

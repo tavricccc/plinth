@@ -1,7 +1,4 @@
-//! 按名字查字体文件：向各平台的字体系统查询，取回字体文件路径。
-//!
-//! macOS 用 CoreText 查询；Windows 和 Linux 在常见字体目录中按文件名查找。`unsafe` 调用集中在
-//! `macos` 模块，每处的 `// SAFETY:` 注释写明了所依赖的前提。
+//! 按名字查字体文件：在系统和当前用户的字体目录中按文件名查找。
 
 use std::path::PathBuf;
 
@@ -29,38 +26,10 @@ impl FontFile {
     }
 }
 
-/// 返回按名字 `name` 精确查到的字体文件：先问 CoreText，再查 CoreText 不列出的系统字体。
-#[cfg(target_os = "macos")]
-pub(super) fn exact_font(name: &str) -> Option<FontFile> {
-    macos::resolve(name).or_else(|| {
-        let path = match name.to_ascii_lowercase().as_str() {
-            "sf mono" => "/System/Library/Fonts/SFNSMono.ttf",
-            "sf pro" => "/System/Library/Fonts/SFNS.ttf",
-            "sf pro rounded" => "/System/Library/Fonts/SFNSRounded.ttf",
-            "sf compact" => "/System/Library/Fonts/SFCompact.ttf",
-            "new york" => "/System/Library/Fonts/NewYork.ttf",
-            _ => return None,
-        };
-        let path = PathBuf::from(path);
-        path.is_file().then(|| FontFile::first(path))
-    })
-}
-
-/// 返回 CoreText 列出的字族名。
-#[cfg(target_os = "macos")]
-pub(super) fn macos_families() -> Vec<String> {
-    macos::families()
-}
-
-#[cfg(target_os = "macos")]
-pub(super) fn fallback_for(c: char) -> Option<FontFile> {
-    macos::fallback_for(c)
-}
-
 /// 字族中匹配到的字体，以及实际取到的变体。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct FaceMatch {
-    /// 字体所在的文件；非 macOS 平台不知道 PostScript 名，取文件中的第一个字体。
+    /// 字体所在的文件。
     pub file: FontFile,
     /// 实际取到的字体是否为粗体；字族里没有粗体时取到常规体，此时为假。
     pub bold: bool,
@@ -69,24 +38,10 @@ pub(crate) struct FaceMatch {
 }
 
 /// 按字族名和粗体、斜体查找字体文件；字族不存在时返回 `None`。
-#[cfg(target_os = "macos")]
-pub(crate) fn resolve_face(family: &str, bold: bool, italic: bool) -> Option<FaceMatch> {
-    macos::resolve_face(family, bold, italic)
-        .or_else(|| super::font_list::find_family(family).map(|found| FaceMatch::of(found.file)))
-}
-
-/// 按字族名和粗体、斜体查找字体文件；字族不存在时返回 `None`。
 ///
-/// Linux 上优先通过 libfontconfig 查询；无 fontconfig 时尝试「字族 Bold Italic」等文件名。
+/// 尝试「字族 Bold Italic」等文件名。
 /// 返回的实际样式读取自打开的字体文件。
-#[cfg(all(not(target_os = "macos"), not(target_arch = "wasm32")))]
 pub(crate) fn resolve_face(family: &str, bold: bool, italic: bool) -> Option<FaceMatch> {
-    if let Some(found) = super::fontconfig::lookup(family, bold, italic) {
-        return Some(FaceMatch::of(found.file));
-    }
-    if super::fontconfig::available() {
-        return None;
-    }
     let styled = match (bold, italic) {
         (true, true) => Some(format!("{family} Bold Italic")),
         (true, false) => Some(format!("{family} Bold")),
@@ -99,12 +54,6 @@ pub(crate) fn resolve_face(family: &str, bold: bool, italic: bool) -> Option<Fac
         .map(FaceMatch::of)
 }
 
-#[cfg(target_arch = "wasm32")]
-pub(crate) fn resolve_face(_family: &str, _bold: bool, _italic: bool) -> Option<FaceMatch> {
-    None
-}
-
-#[cfg(not(target_arch = "wasm32"))]
 impl FaceMatch {
     /// 从字体文件自身读取实际的粗体、斜体属性；打不开时按常规体处理。
     fn of(file: FontFile) -> FaceMatch {
@@ -117,7 +66,6 @@ impl FaceMatch {
 ///
 /// 字体目录只在第一次调用时遍历一遍并建立索引，之后都使用这份索引。程序运行期间新安装的字体
 /// 需要重启后才能找到。
-#[cfg(all(not(target_os = "macos"), not(target_arch = "wasm32")))]
 pub(super) fn font_index() -> &'static [(String, PathBuf)] {
     static INDEX: std::sync::OnceLock<Vec<(String, PathBuf)>> = std::sync::OnceLock::new();
     INDEX.get_or_init(|| {
@@ -133,7 +81,6 @@ pub(super) fn font_index() -> &'static [(String, PathBuf)] {
 
 /// 返回文件名匹配字体名 `name` 的字体文件；优先打开字族内最接近常规体（400）的可绘制字面，
 /// 结果按规范化名字缓存。
-#[cfg(all(not(target_os = "macos"), not(target_arch = "wasm32")))]
 pub(super) fn resolve_file_name(name: &str) -> Option<FontFile> {
     use std::collections::HashMap;
     use std::sync::{Mutex, PoisonError};
@@ -153,7 +100,6 @@ pub(super) fn resolve_file_name(name: &str) -> Option<FontFile> {
 
 /// 从 `index` 中文件名前缀匹配 `name` 的可绘制字面里，选出同族且最接近常规体（400）的字面
 /// （见 [`regular_rank`](super::font_list::regular_rank)）。
-#[cfg(all(not(target_os = "macos"), not(target_arch = "wasm32")))]
 fn by_file_name(index: &[(String, PathBuf)], name: &str) -> Option<FontFile> {
     use super::face::{font_count, fonts, load, postscript_name, select};
     use super::font_list::{family_name, regular_rank};
@@ -195,7 +141,6 @@ fn by_file_name(index: &[(String, PathBuf)], name: &str) -> Option<FontFile> {
 }
 
 /// 路径是否为 TrueType / OpenType 字体或集合文件。
-#[cfg(all(not(target_os = "macos"), not(target_arch = "wasm32")))]
 pub(super) fn is_font_file(path: &std::path::Path) -> bool {
     path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
         ["ttf", "otf", "ttc", "otc"]
@@ -204,7 +149,6 @@ pub(super) fn is_font_file(path: &std::path::Path) -> bool {
     })
 }
 
-#[cfg(all(not(target_os = "macos"), not(target_arch = "wasm32")))]
 fn matching_file_name<'a>(name: &str, files: &'a [(String, PathBuf)]) -> Option<&'a PathBuf> {
     let target = normalize(name);
     if target.is_empty() {
@@ -244,38 +188,12 @@ pub(crate) fn windows_fonts() -> PathBuf {
 }
 
 /// 返回要查找的字体目录，包括系统的和当前用户的。
-#[cfg(not(target_arch = "wasm32"))]
 pub(super) fn font_dirs() -> Vec<PathBuf> {
-    if cfg!(target_os = "macos") {
-        let mut dirs = vec![
-            PathBuf::from("/System/Library/Fonts"),
-            PathBuf::from("/System/Library/Fonts/Supplemental"),
-            PathBuf::from("/Library/Fonts"),
-        ];
-        if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
-            dirs.push(home.join("Library/Fonts"));
-        }
-        return dirs;
+    let mut dirs = vec![windows_fonts()];
+    // 仅为当前用户安装的字体。
+    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+        dirs.push(PathBuf::from(local).join("Microsoft\\Windows\\Fonts"));
     }
-    if cfg!(target_os = "windows") {
-        let mut dirs = vec![windows_fonts()];
-        // 仅为当前用户安装的字体。
-        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
-            dirs.push(PathBuf::from(local).join("Microsoft\\Windows\\Fonts"));
-        }
-        return dirs;
-    }
-    // `/usr/share/fonts` 已经包含 `truetype` 等子目录，不再单独列出。
-    let mut dirs = vec![
-        PathBuf::from("/usr/share/fonts"),
-        PathBuf::from("/usr/local/share/fonts"),
-    ];
-    let home = std::env::var_os("HOME").map(PathBuf::from);
-    let data = std::env::var_os("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .or_else(|| home.as_ref().map(|home| home.join(".local/share")));
-    dirs.extend(data.map(|data| data.join("fonts")));
-    dirs.extend(home.map(|home| home.join(".fonts")));
     dirs
 }
 
@@ -289,7 +207,6 @@ pub(super) fn normalize(name: &str) -> String {
 /// 递归遍历 `dir`，把每个文件的（规范化文件名，路径）收集到 `out`。
 ///
 /// 目录深度超过 6 层时停止遍历，以限制开销。
-#[cfg(not(target_arch = "wasm32"))]
 pub(super) fn walk(dir: &std::path::Path, out: &mut Vec<(String, PathBuf)>, depth: usize) {
     if depth > 6 {
         return;
@@ -311,140 +228,6 @@ pub(super) fn walk(dir: &std::path::Path, out: &mut Vec<(String, PathBuf)>, dept
         };
         let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
         out.push((normalize(stem), path));
-    }
-}
-
-/// CoreText 调用的封装。
-///
-/// CoreText 是外部函数与外部类型，使用约束和字体对象的生命周期都由系统管理。本模块只把字体
-/// 对象当作句柄传递，不复制其内部数据；每个 `unsafe` 块上方的 `// SAFETY:` 注释写明前提。
-#[cfg(target_os = "macos")]
-// 本模块的 `unsafe` 仅用于调用 CoreText，不扩散到其他模块。
-#[allow(unsafe_code)]
-mod macos {
-    use objc2_core_foundation::{CFArray, CFRange, CFRetained, CFString, CFURL};
-    use objc2_core_text::{
-        CTFont, CTFontDescriptor, CTFontManagerCopyAvailableFontFamilyNames, CTFontSymbolicTraits,
-        kCTFontNameAttribute, kCTFontURLAttribute,
-    };
-
-    use super::{FaceMatch, FontFile};
-
-    pub(super) fn fallback_for(c: char) -> Option<FontFile> {
-        let base = CFString::from_str("Helvetica");
-        let mut utf8 = [0; 4];
-        let text = CFString::from_str(c.encode_utf8(&mut utf8));
-        let range = CFRange {
-            location: 0,
-            length: c.len_utf16() as isize,
-        };
-        // SAFETY: The font name and UTF-16 range are valid for the retained string.
-        let descriptor = unsafe {
-            CTFont::with_name(&base, 13.0, std::ptr::null())
-                .for_string(&text, range)
-                .font_descriptor()
-        };
-        font_file(&descriptor).filter(|file| {
-            !file
-                .path
-                .file_stem()
-                .is_some_and(|name| name.eq_ignore_ascii_case("LastResort"))
-        })
-    }
-
-    /// 在字族存在的前提下，按粗体、斜体请求变体；字族不存在时返回 `None`。
-    ///
-    /// 同时要求粗体和斜体而找不到时，依次退为只要粗体、只要斜体。
-    pub(super) fn resolve_face(family: &str, bold: bool, italic: bool) -> Option<FaceMatch> {
-        let matched = lookup(family)?;
-        // SAFETY: `matched` 是 `lookup` 返回的有效描述符，调用期间保持存活；矩阵参数传 null
-        // 表示使用单位矩阵，`CTFontCreateWithFontDescriptor` 接受该值。
-        let base = unsafe { CTFont::with_font_descriptor(&matched, 13.0, std::ptr::null()) };
-        let want = |b: bool, i: bool| {
-            let mut traits = CTFontSymbolicTraits::empty();
-            if b {
-                traits |= CTFontSymbolicTraits::TraitBold;
-            }
-            if i {
-                traits |= CTFontSymbolicTraits::TraitItalic;
-            }
-            traits
-        };
-        let mut font = base.clone();
-        for (b, i) in [(bold, italic), (bold, false), (false, italic)] {
-            let traits = want(b, i);
-            if traits.is_empty() {
-                continue;
-            }
-            // SAFETY: `base` 是上文创建的有效 `CTFont`，整个调用期间保持存活；矩阵为 null 时
-            // 使用单位矩阵。找不到变体时返回 `None`，返回值判空后才使用。
-            let styled =
-                unsafe { base.copy_with_symbolic_traits(0.0, std::ptr::null(), traits, traits) };
-            if let Some(styled) = styled {
-                font = styled;
-                break;
-            }
-        }
-        // SAFETY: 只读查询。`font` 在上面的循环里得到，在本函数内保持存活。
-        let traits = unsafe { font.symbolic_traits() };
-        // SAFETY: 只读查询。`font` 在本函数内保持存活；返回的描述符由调用方持有。
-        let descriptor = unsafe { font.font_descriptor() };
-        Some(FaceMatch {
-            file: font_file(&descriptor)?,
-            bold: traits.contains(CTFontSymbolicTraits::TraitBold),
-            italic: traits.contains(CTFontSymbolicTraits::TraitItalic),
-        })
-    }
-
-    /// 返回系统中已安装的字族名，名称可能是本地化的。
-    pub(super) fn families() -> Vec<String> {
-        // SAFETY: 该函数没有前提条件，返回的数组由调用方持有。文档写明元素都是 `CFString`，
-        // 因此可以按 `CFArray<CFString>` 使用。
-        let names: CFRetained<CFArray<CFString>> =
-            unsafe { CFRetained::cast_unchecked(CTFontManagerCopyAvailableFontFamilyNames()) };
-        names.iter().map(|name| name.to_string()).collect()
-    }
-
-    /// 用 CoreText 按名字查找字体文件；系统里没有该名字的字体时返回 `None`。
-    pub(super) fn resolve(name: &str) -> Option<FontFile> {
-        lookup(name).and_then(|descriptor| font_file(&descriptor))
-    }
-
-    /// 返回 CoreText 按名字选中的字体描述符；系统里没有该名字时返回 `None`。
-    ///
-    /// 名字可以是字族名（取常规体）、PostScript 名或本地化名称（如 `苹方-简`）。按名字创建字体
-    /// （`CTFontCreateWithName`）在找不到时静默换成 Helvetica，匹配描述符则直接返回空，因此用
-    /// 后者判断字体是否存在。以 `.` 开头的名字为系统保留，直接视为不存在。
-    fn lookup(name: &str) -> Option<CFRetained<CTFontDescriptor>> {
-        if name.is_empty() || name.starts_with('.') {
-            return None;
-        }
-        let requested = CFString::from_str(name);
-        // SAFETY: `requested` 是有效的 `CFString`，调用期间保持存活；字号为 0 时描述符中不含
-        // 字号属性，`CTFontDescriptorCreateWithNameAndSize` 接受该值。
-        let descriptor = unsafe { CTFontDescriptor::with_name_and_size(&requested, 0.0) };
-        // SAFETY: `descriptor` 是上一行创建的有效描述符；不指定必须匹配的属性时传 null，
-        // `CTFontDescriptorCreateMatchingFontDescriptor` 接受该值。
-        unsafe { descriptor.matching_font_descriptor(None) }
-    }
-
-    /// 返回描述符对应的字体文件和 PostScript 名；文件不存在或没有该属性时返回 `None`。
-    fn font_file(descriptor: &CTFontDescriptor) -> Option<FontFile> {
-        // SAFETY: 只读查询；`descriptor` 在调用期间保持存活，属性缺失时返回 `None`。
-        let url = unsafe { descriptor.attribute(kCTFontURLAttribute) }?;
-        // 取文件系统路径，不取 URL 的路径部分：后者带百分号转义，含空格的文件名（例如
-        // `Hiragino Sans GB.ttc`）会变成 `Hiragino%20Sans%20GB.ttc`，找不到文件。
-        let path = url.downcast::<CFURL>().ok()?.to_file_path()?;
-        // SAFETY: 只读查询；`descriptor` 在调用期间保持存活，属性缺失时 `attribute` 返回 `None`，
-        // 返回的 `CFType` 由本函数持有并立即转成 `CFString`。
-        let postscript = unsafe { descriptor.attribute(kCTFontNameAttribute) }
-            .and_then(|name| name.downcast::<CFString>().ok())
-            .map(|name| name.to_string());
-        path.is_file().then_some(FontFile {
-            path,
-            postscript,
-            index: None,
-        })
     }
 }
 

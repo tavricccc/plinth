@@ -23,8 +23,6 @@ mod snapshot;
 pub(crate) mod status;
 pub(crate) mod sync;
 pub(crate) mod tickets;
-#[cfg(target_arch = "wasm32")]
-pub(crate) mod wasm_host;
 pub(crate) mod workspace;
 
 pub use animation::Clock;

@@ -17,8 +17,8 @@ std::thread_local! {
     static SCRATCH_DIRS: RefCell<ScratchDirs> = const { RefCell::new(ScratchDirs(Vec::new())) };
 }
 
-/// 在系统临时目录下新建一个空目录（已有的先清空），返回规范化后的路径（macOS 的临时目录位于
-/// `/private` 之下，打开的文件记录的是真实路径）。
+/// 在系统临时目录下新建一个空目录（已有的先清空），返回规范化后的路径：
+/// 打开的文件记录的是真实路径。
 ///
 /// 目录名带调用处的源文件、`name` 和进程号，不同模块的测试用同一个 `name` 也不会撞在一起。
 /// 测试线程结束时自动删除，失败时也会清理。

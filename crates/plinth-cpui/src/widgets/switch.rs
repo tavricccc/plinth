@@ -1,12 +1,10 @@
-//! 滑动开关（Toggle Switch）及开关行组件。
-
-use std::borrow::Cow;
+//! 滑动开关（Toggle Switch）。
 
 use plinth_render::{Color, Frame, Rect, rounded_outline};
 
 use super::Theme;
 use super::traits::{Disableable, Selectable, UiCtx, Widget};
-use crate::node::{Node, custom, hstack, spacer, text};
+use crate::node::{Node, custom, hstack};
 
 /// 声明式滑动开关 Builder（零 `hovered: bool` 参数，自动解析悬停与键盘焦点态）。
 pub struct Switch<A> {
@@ -236,27 +234,4 @@ pub fn switch<'a, A>(
     })
     .flex_shrink(0.0)
     .hit(action)
-}
-
-/// 构造「左侧标签 + 右侧开关」整行声明式控件节点。
-pub fn switch_row<'a, A>(
-    theme: &Theme,
-    font_size: f32,
-    label: impl Into<Cow<'a, str>>,
-    state: SwitchState,
-    action: A,
-) -> Node<'a, A> {
-    let color = if state.enabled {
-        theme.title_color()
-    } else {
-        theme.text_dim
-    };
-    hstack()
-        .w_full()
-        .min_h(theme.control_height)
-        .items_center()
-        .gap(12.0)
-        .child(text(label).min_w(0.0).text_size(font_size).color(color))
-        .child(spacer())
-        .child(switch(theme, 34.0, 20.0, state, action))
 }

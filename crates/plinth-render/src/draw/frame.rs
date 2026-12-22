@@ -7,7 +7,6 @@ use std::sync::Arc;
 use super::*;
 use crate::draw::canvas::BLEND_COST;
 use crate::draw::vector::VectorScratch;
-use crate::text::antialias::Raster;
 use crate::text::complex::{Cluster, needs_shaping};
 use plinth_emoji as sequence;
 use unicode_segmentation::UnicodeSegmentation;
@@ -78,18 +77,12 @@ pub struct Frame<'a> {
     pub(crate) toward: Option<(Color, f32)>,
     /// 背景色，`0xAARRGGBB`。
     pub(crate) background: u32,
-    /// 文字抗锯齿策略。
-    pub(crate) antialias: TextAntialias,
-    /// 画布是否不透明（透明离屏画布退回灰度文字抗锯齿）。
-    pub(crate) opaque: bool,
     /// 已随背景色绘制的底色矩形（物理像素），见 [`Frame::base`]。
     pub(crate) based: &'a [(IRect, u32)],
     /// 待并发混合的字形队列；单线程或透明离屏帧为 `None`。
     pub(crate) pending: Option<&'a mut Pending>,
     /// 复用的矢量与渐变光栅化工作区。
     pub(crate) vector: &'a mut VectorScratch,
-    /// macOS 窗口帧上的硬件光标列表；为 `None` 时走软件绘制。
-    pub(crate) hardware_carets: Option<&'a mut Vec<CaretOverlay>>,
 }
 
 impl<'a> Frame<'a> {
@@ -137,7 +130,7 @@ impl<'a> Frame<'a> {
         let visible = area.intersect(clip).intersect(self.canvas.region);
         let transparent = match format {
             GlyphFormat::Color => packed_color == 0,
-            GlyphFormat::Coverage | GlyphFormat::Subpixel => (packed_color >> 24) == 0,
+            GlyphFormat::Coverage => (packed_color >> 24) == 0,
         };
         if visible.is_empty() || transparent {
             return;
@@ -167,21 +160,9 @@ impl<'a> Frame<'a> {
         self.bounds
     }
 
-    /// 尝试登记一枚硬件光标层（仅 macOS 窗口渲染器可用）；成功登记返回 `true`，
-    /// 调用方无需再向画布软件绘制光标。
-    pub fn push_hardware_caret(&mut self, rect: Rect, color: Color, radius: f32) -> bool {
-        let Some(list) = &mut self.hardware_carets else {
-            return false;
-        };
-        let clipped = rect.intersect(self.limit);
-        if clipped.w > 0.0 && clipped.h > 0.0 {
-            list.push(CaretOverlay {
-                rect: clipped,
-                color,
-                radius,
-            });
-        }
-        true
+    /// 尝试登记一枚硬件光标层：没有这样的层，恒返回 `false`，调用方自己画光标。
+    pub fn push_hardware_caret(&mut self, _rect: Rect, _color: Color, _radius: f32) -> bool {
+        false
     }
 
     /// 在 `clip` 之内执行 `paint`，结束后恢复调用前的裁剪区域，返回 `paint` 的结果。
@@ -297,8 +278,7 @@ impl<'a> Frame<'a> {
 
     /// 与 [`Self::snapshot`] 相同，但保存到已有的 `snapshot` 并复用其像素缓冲。
     ///
-    /// 用于每帧都要保存的场景。每帧新分配数 MB 的副本再释放时，macOS 的分配器会保留释放的大块
-    /// 内存而不归还系统，打开 `⌘P` 面板时物理内存会多占用三十多 MB。
+    /// 用于每帧都要保存的场景。避免每帧分配和释放数 MB 的副本。
     pub fn snapshot_into(&mut self, rect: Rect, snapshot: &mut Snapshot) {
         self.flush();
         snapshot.area = self
@@ -722,9 +702,7 @@ impl<'a> Frame<'a> {
             ..
         } = self.glyphs.lookup_faux(kind, faux, size, c);
         let s = self.scale;
-        let (_, hinted) = self
-            .glyphs
-            .raster_for(slot, size * s, self.antialias, self.opaque);
+        let hinted = self.glyphs.hinting;
         let key = GlyphKey {
             slot,
             glyph,
@@ -734,7 +712,6 @@ impl<'a> Frame<'a> {
             bold: faux_bold,
             dark: self.dark,
             squeeze: 0,
-            raster: Raster::Grayscale,
             hinted,
         };
         let glyph = self.glyphs.get(key, size * s, self.gamma)?;
@@ -826,19 +803,9 @@ impl<'a> Frame<'a> {
                     };
                     let snapped = (quarters / 4.0).floor();
                     let subpixel = (quarters - snapped * 4.0) as u8;
-                    let (raster, hinted) = self.glyphs.raster_for(
-                        0,
-                        size * s,
-                        if self.antialias == TextAntialias::System {
-                            TextAntialias::Grayscale
-                        } else {
-                            self.antialias
-                        },
-                        self.opaque,
-                    );
+                    let hinted = self.glyphs.hinting;
                     if let Some(glyph) = self.glyphs.preview.rasterize(
                         hinted,
-                        raster,
                         id,
                         family,
                         glyph_id,
@@ -1358,9 +1325,7 @@ impl<'a> Frame<'a> {
             return;
         }
 
-        let (raster, hinted) = self
-            .glyphs
-            .raster_for(slot, size * s, self.antialias, self.opaque);
+        let hinted = self.glyphs.hinting;
         let key = GlyphKey {
             slot,
             glyph,
@@ -1372,7 +1337,6 @@ impl<'a> Frame<'a> {
             bold: faux_bold,
             dark: self.dark,
             squeeze: 0,
-            raster,
             hinted,
         };
         let Some(glyph) = self.glyphs.get(key, size * s, self.gamma) else {

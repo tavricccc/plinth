@@ -11,8 +11,8 @@ use skrifa::{DrawMemory, ScalerFont};
 use zeno::{Command, PathData, Point};
 
 use crate::text::face::{Face, glyph};
-use crate::text::font_path::{FaceMatch, FontFile, resolve_face};
-use crate::text::system_outline::GlyphPath;
+use crate::text::font_path::resolve_face;
+use crate::text::glyph_path::GlyphPath;
 
 /// 一个字形：轮廓和前进宽度。
 ///
@@ -241,18 +241,13 @@ impl Inner {
             Command::Close => Command::Close,
         };
         // 轮廓坐标以字体单位计（1 em = `upem`），`y` 向上。
-        let outline: Option<Arc<[Command]>> = match face.system_outline(id, upem) {
-            Some(path) => Some(path.data().commands().map(transform).collect()),
-            None => {
-                let mut path = GlyphPath::default();
-                ScalerFont::unhinted(font, Some(upem))
-                    .outline(GlyphId::new(id.into()))?
-                    .draw(DrawMemory::Scratch, &mut path)
-                    .ok()?;
-                Some(path.data().commands().map(transform).collect())
-            }
-        };
-        let glyph = outline.map(|outline| OutlineGlyph { outline, advance });
+        let mut path = GlyphPath::default();
+        ScalerFont::unhinted(font, Some(upem))
+            .outline(GlyphId::new(id.into()))?
+            .draw(DrawMemory::Scratch, &mut path)
+            .ok()?;
+        let outline = path.data().commands().map(transform).collect();
+        let glyph = Some(OutlineGlyph { outline, advance });
         let size = std::mem::size_of::<Option<OutlineGlyph>>()
             + glyph
                 .as_ref()
@@ -269,19 +264,7 @@ impl Inner {
 
 /// 返回字族 `family`（按 `bold`、`italic` 请求变体）对应的字体；找不到时返回 `None`。
 fn open_face(family: &str, bold: bool, italic: bool) -> Option<OutlineFace> {
-    let found = match family {
-        // 系统界面字体：这四个通用名无法通过 CoreText 按名字查到文件，直接使用系统字体文件。
-        "system-ui" | "-apple-system" | "BlinkMacSystemFont" | "ui-sans-serif"
-            if cfg!(target_os = "macos") =>
-        {
-            Some(FaceMatch {
-                file: FontFile::first("/System/Library/Fonts/SFNS.ttf"),
-                bold: false,
-                italic: false,
-            })
-        }
-        name => resolve_face(name, bold, italic),
-    }?;
+    let found = resolve_face(family, bold, italic)?;
     let face = Face::open_with(&found.file, false)?;
     Some(OutlineFace {
         has_weight_axis: face.has_weight_axis(),
@@ -328,64 +311,13 @@ fn generic(family: &str) -> Option<&'static [&'static str]> {
     })
 }
 
-// 每个平台各有一组常量：`SERIF`、`SANS`、`MONO`、`CURSIVE`、`FANTASY` 是 CSS 通用字族名对应的
-// 字体列表，`FALLBACKS` 是所请求的字体缺字时依次尝试的后备字体；都按优先级排列。
-#[cfg(target_os = "macos")]
-const SERIF: &[&str] = &["Times", "Songti SC"];
-#[cfg(target_os = "macos")]
-const SANS: &[&str] = &[
-    "Helvetica",
-    "PingFang SC",
-    "STHeitiSC-Light",
-    "HiraginoSansGB-W3",
-];
-#[cfg(target_os = "macos")]
-const MONO: &[&str] = &["Courier", "Menlo"];
-#[cfg(target_os = "macos")]
-const CURSIVE: &[&str] = &["Apple Chancery"];
-#[cfg(target_os = "macos")]
-const FANTASY: &[&str] = &["Papyrus"];
-#[cfg(target_os = "macos")]
-const FALLBACKS: &[&str] = &[
-    "Helvetica",
-    "PingFang SC",
-    "STHeitiSC-Light",
-    "HiraginoSansGB-W3",
-    "Apple SD Gothic Neo",
-    "Apple Symbols",
-    "Arial Unicode MS",
-];
-
-#[cfg(target_os = "windows")]
+// CSS 通用字族名对应的字体列表，`FALLBACKS` 是所请求的字体缺字时依次尝试的后备字体；都按优先级排列。
 const SERIF: &[&str] = &["Times New Roman", "SimSun"];
-#[cfg(target_os = "windows")]
 const SANS: &[&str] = &["Arial", "Microsoft YaHei"];
-#[cfg(target_os = "windows")]
 const MONO: &[&str] = &["Courier New", "Consolas"];
-#[cfg(target_os = "windows")]
 const CURSIVE: &[&str] = &["Comic Sans MS"];
-#[cfg(target_os = "windows")]
 const FANTASY: &[&str] = &["Impact"];
-#[cfg(target_os = "windows")]
 const FALLBACKS: &[&str] = &["Segoe UI", "Microsoft YaHei", "Segoe UI Symbol"];
-
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
-const SERIF: &[&str] = &["DejaVu Serif", "Noto Serif", "Noto Serif CJK SC"];
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
-const SANS: &[&str] = &["DejaVu Sans", "Noto Sans", "Noto Sans CJK SC"];
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
-const MONO: &[&str] = &["DejaVu Sans Mono", "Noto Sans Mono"];
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
-const CURSIVE: &[&str] = &["DejaVu Sans"];
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
-const FANTASY: &[&str] = &["DejaVu Sans"];
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
-const FALLBACKS: &[&str] = &[
-    "DejaVu Sans",
-    "Noto Sans",
-    "Noto Sans CJK SC",
-    "WenQuanYi Micro Hei",
-];
 
 #[cfg(test)]
 mod tests;

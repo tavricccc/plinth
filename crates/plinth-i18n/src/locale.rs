@@ -41,15 +41,6 @@ impl Locale {
         }
     }
 
-    /// 返回以该语言自身书写的名称，在语言选项中显示，不随界面语言变化。
-    pub const fn native_name(self) -> &'static str {
-        match self {
-            Locale::ZhCn => "简体中文",
-            Locale::ZhTw => "繁體中文",
-            Locale::EnUs => "English",
-        }
-    }
-
     /// 是否为中文界面（简体中文或繁體中文）。
     pub const fn is_chinese(self) -> bool {
         matches!(self, Locale::ZhCn | Locale::ZhTw)
@@ -83,14 +74,6 @@ impl Locale {
             "en" => Some(Locale::EnUs),
             _ => None,
         }
-    }
-
-    /// 返回系统首选语言的 POSIX 区域名（如 `zh_CN`）；系统给出的标签不含地区时返回 `None`。
-    pub fn system_posix() -> Option<String> {
-        let tag = sys_locale::get_locales().next()?;
-        let tag = tag.split('@').next().unwrap_or(&tag).replace('_', "-");
-        let langid: LanguageIdentifier = tag.parse().ok()?;
-        Some(format!("{}_{}", langid.language, langid.region?))
     }
 
     /// 按系统的首选语言顺序，返回第一种受支持的语言；都不受支持时返回 [`Locale::FALLBACK`]。

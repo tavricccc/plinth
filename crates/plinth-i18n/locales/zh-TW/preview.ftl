@@ -174,7 +174,6 @@ preview-tool-link = 連結
 
 preview-mermaid-unsupported = 無法繪製這張 Mermaid 圖
 
-
 ## Obsidian Bases（.base 資料庫）
 
 base-new-note = + 新增

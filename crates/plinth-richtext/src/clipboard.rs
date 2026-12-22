@@ -3,7 +3,7 @@
 //! 本模块不依赖系统剪贴板 IO 或窗口状态，仅基于只读原文（[`Rope`]）、解析结构（[`Markdown`]）
 //! 与当前选区计算：
 //! - 粘贴处上下文（[`prose_spot`]）与智能改写（[`plan_paste_text`]、[`plan_paste_html`]）；
-//! - 隐藏 Markdown 语法的选区扩展（[`operation_range`]）与跨行强调修复（[`plan_repair_emphasis`]）；
+//! - 隐藏 Markdown 语法的选区扩展（[`operation_range`]）；
 //! - 富文本/纯文本剪贴板复制载荷（[`plan_copy`]）。
 
 use std::borrow::Cow;
@@ -512,29 +512,6 @@ pub fn plan_paste_html_action(
         replace_before: 0,
         text: spot.block(&converted.text, end_in_prose),
     })
-}
-
-/// 跨行（或插入含换行的内容）替换/删除选区时，修复两端未被完全覆盖的简单强调标记
-/// （`*` / `**` / `~~`），避免留下残缺语法。
-pub fn plan_repair_emphasis(
-    rope: &Rope,
-    selection: Selection,
-    range: Range<usize>,
-    replace: &str,
-    prose_at: impl Fn(usize) -> Option<bool>,
-) -> Option<Transaction> {
-    let (a, b, inserted, caret) = compute_emphasis_repair(rope, range, replace, prose_at)?;
-    let start_char = rope.byte_to_char(a);
-    Some(Transaction::new(
-        vec![Change {
-            start: start_char,
-            removed: rope.byte_slice(a..b).to_string(),
-            inserted,
-        }],
-        selection,
-        Selection::point(start_char + caret),
-        EditKind::Other,
-    ))
 }
 
 /// 规划跨结构选区替换/删除事务：

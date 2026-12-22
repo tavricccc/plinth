@@ -13,7 +13,6 @@ plinth-emoji.workspace = true
 ropey.workspace = true
 unicode-segmentation.workspace = true
 unicode-width.workspace = true
-web-time.workspace = true
 
 [lints]
 workspace = true

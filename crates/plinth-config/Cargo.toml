@@ -16,9 +16,7 @@ plinth-syntax.workspace = true
 plinth-i18n.workspace = true
 unicode-normalization.workspace = true
 getrandom.workspace = true
-
-[target.'cfg(target_arch = "wasm32")'.dependencies]
-getrandom = { workspace = true, features = ["js"] }
+sha2.workspace = true
 
 [lints]
 workspace = true

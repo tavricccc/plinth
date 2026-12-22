@@ -51,53 +51,6 @@ fn font_family_matches_localized_aliases_and_normalized_queries() {
     assert!(family.matches_name("sourcehansanssc"));
 }
 
-#[cfg(target_os = "macos")]
-#[test]
-fn scanning_font_files_reads_families_and_prefers_the_regular_face() {
-    let paths = ["/System/Library/Fonts/Menlo.ttc", "/etc/hosts"].map(std::path::PathBuf::from);
-    let families = scan(paths.iter());
-    assert_eq!(families.len(), 1);
-    assert_eq!(families[0].name, "Menlo");
-    assert!(families[0].monospace);
-    assert_eq!(
-        families[0].file.postscript.as_deref(),
-        Some("Menlo-Regular")
-    );
-}
-
-#[cfg(target_os = "macos")]
-#[test]
-fn installed_families_report_latin_cjk_traits_and_index_lookup() {
-    let fonts = installed_fonts();
-    let helvetica_idx = find_installed_family("helvetica").unwrap();
-    assert_eq!(fonts[helvetica_idx].name, "Helvetica");
-    assert!(fonts[helvetica_idx].latin);
-    assert!(!fonts[helvetica_idx].cjk);
-
-    let pingfang_idx = find_installed_family("PingFang SC").unwrap();
-    assert!(fonts[pingfang_idx].latin);
-    assert!(fonts[pingfang_idx].cjk);
-    assert_eq!(
-        find_installed_family("苹方-简"),
-        Some(pingfang_idx),
-        "localized Chinese family name should resolve to PingFang SC"
-    );
-    if std::path::Path::new("/System/Library/Fonts/Supplemental/Iowan Old Style.ttc").is_file() {
-        let iowan = find_installed_family("Iowan Old Style").unwrap();
-        assert!(fonts[iowan].serif);
-        assert!(fonts[iowan].system);
-    }
-    assert!(
-        find_installed_family("Apple Braille").is_none(),
-        "non-text symbol/braille utility fonts should be filtered from installed catalog"
-    );
-    assert!(
-        find_installed_family("Abyssinica SIL").is_none(),
-        "single-script supplemental fallback fonts should be excluded from default catalog"
-    );
-    assert_eq!(find_installed_family("plinth-no-such-font"), None);
-}
-
 #[test]
 fn prefilters_reject_non_text_and_supplemental_fonts_before_loading() {
     use std::path::Path;

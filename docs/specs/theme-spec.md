@@ -9,10 +9,8 @@ Plinth 用 `theme.toml` 声明窗口配色、Markdown 排版和字体。桌面�
 
 | 平台 | 目录 |
 | --- | --- |
-| macOS | `~/Library/Application Support/plinth/themes/` |
 | Windows | `%APPDATA%\plinth\themes\` |
 | Windows 便携版 | `<exe_dir>\data\themes\` |
-| Linux | `$XDG_CONFIG_HOME/plinth/themes/`，默认 `~/.config/plinth/themes/` |
 
 包内必需文件为 `theme.toml`。字体通常放在 `fonts/`，预览图为可选的 `cover.webp`，
 建议 5:4。ID 由小写字母、数字、连字符和点组成，每段以字母或数字开头，至少两段，

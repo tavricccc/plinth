@@ -105,13 +105,6 @@ pub struct LeafAnalysis {
 }
 
 impl LeafAnalysis {
-    /// 命中位于 `byte` 内的隐藏或原子区间（若落在一组相邻的零宽定界符内，返回覆盖的单个区间）。
-    pub fn hidden_at(&self, byte: usize) -> Option<&HiddenSpan> {
-        self.hidden
-            .iter()
-            .find(|h| h.range.start < byte && byte < h.range.end)
-    }
-
     /// 返回包含或紧邻光标位置 `byte`（位于 `[open.end, close.start]` 内）的配对行内格式，由外到内排序。
     pub fn marks_covering(&self, byte: usize) -> Vec<&MarkSpan> {
         let mut out: Vec<&MarkSpan> = self

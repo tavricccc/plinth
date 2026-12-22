@@ -5,12 +5,11 @@
 //! 映射文件。候选路径按平台给出，用户配置的字体排在最前面。
 
 use std::ops::Range;
-use std::path::PathBuf;
 
 use skrifa::raw::types::NameId;
 
 use crate::FontSpec;
-use crate::cache::{FastMap, FastSet};
+use crate::cache::FastMap;
 use crate::text::face::{Face, REGULAR, name, postscript_name};
 use crate::text::font_path::FontFile;
 
@@ -27,7 +26,7 @@ pub enum FontKind {
     ///
     /// 字体没有斜体或斜体的字宽与正体不同时，把正体斜切代替。
     MonoItalic,
-    /// 数学字体（Markdown 预览里的公式）：macOS 自带的 STIX Two Math 这类，字母、数字、
+    /// 数学字体（Markdown 预览里的公式）：Windows 自带的 Cambria Math，字母、数字、
     /// 运算符风格一致。
     ///
     /// 系统没有时用界面字体。
@@ -48,11 +47,6 @@ impl FontKind {
     }
 }
 
-/// macOS 系统自带的苹方所在的文件（macOS 15 起）。
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-const PINGFANG: &str =
-    "/System/Library/PrivateFrameworks/FontServices.framework/Resources/Reserved/PingFangUI.ttc";
-
 /// 可以设置的最小字重。
 pub(crate) const WEIGHT_MIN: u16 = 100;
 /// 可以设置的最大字重。
@@ -61,7 +55,7 @@ pub(crate) const WEIGHT_MAX: u16 = 900;
 /// 字体槽位的状态。
 enum Slot {
     /// 尚未映射，值是候选字体。
-    Pending(Choices),
+    Pending(Vec<FontFile>),
     /// 已映射，附带打开该槽位的字体文件（用于按需加载同族真粗体）。
     Ready(Face, Option<FontFile>),
     /// 候选文件都无法打开。
@@ -132,13 +126,6 @@ fn resolved_key(kind: FontKind, c: char) -> u64 {
     ((kind as u64) << 32) | u64::from(c as u32)
 }
 
-/// 最多记录的系统后备未命中码点数，防止极端全字符扫描场景下集合无限膨胀。
-const FALLBACK_MISS_ENTRIES: usize = 4096;
-/// 同一 256 码点块内连续触发系统后备未命中的上限：超过后直接跳过外部字体查询。
-const FALLBACK_BLOCK_MISS_LIMIT: u8 = 3;
-/// 最多记录的无法打开的系统后备字体文件数，避免重复打开坏文件或受限路径。
-const FALLBACK_UNOPENABLE_ENTRIES: usize = 512;
-
 /// 全部字体槽位及字符解析缓存。
 pub(crate) struct Fonts {
     /// 字体槽位，顺序见模块文档。
@@ -159,16 +146,6 @@ pub(crate) struct Fonts {
     ascii_bold: [[Option<(u8, u16, bool)>; 128]; FontKind::COUNT],
     /// 平台后备字体的槽位范围。
     fallbacks: Range<u8>,
-    /// 从系统按字符补齐的后备槽位，排在配置与平台默认字体之后。
-    system_fallbacks: Vec<u8>,
-    /// 系统后备查询未命中的码点负缓存（跨字体种类共享）。
-    fallback_misses: FastSet<u32>,
-    /// 按 256 码点块（`cp >> 8`）累计的系统后备未命中次数，用于对缺失整块脚本限流。
-    fallback_miss_blocks: FastMap<u32, u8>,
-    /// 已通过系统后备加载进 `system_fallbacks` 的字体文件集合，避免重复打开。
-    fallback_loaded_files: FastSet<FontFile>,
-    /// 已尝试打开但失败的系统后备字体文件集合，避免重复探测。
-    fallback_unopenable_files: FastSet<FontFile>,
     /// 彩色 emoji 字体所在的后备槽位；默认按 emoji 显示的字符先在这里找。
     emoji: u8,
     /// 等宽字体、界面字体、正文字体、标题字体和强调字体的列表中写在主字体之后的字体所在的槽位范围，依次尝试。
@@ -256,7 +233,7 @@ impl Fonts {
             Slot::Ready(mono, Some(mono_file.clone())),
             Slot::Ready(ui, Some(ui_file.clone())),
             body_slot,
-            Slot::Pending(Choices::files(italic)),
+            Slot::Pending(italic),
             math,
             heading_slot,
             pending_font(&listed[4]),
@@ -277,7 +254,7 @@ impl Fonts {
             let start = slots.len() as u8;
             if chosen[i].is_some() {
                 let rest = listed[i].iter().filter(|file| Some(*file) != chosen[i]);
-                slots.extend(rest.map(|file| Slot::Pending(Choices::files(vec![file.clone()]))));
+                slots.extend(rest.map(|file| Slot::Pending(vec![file.clone()])));
             }
             start..slots.len() as u8
         });
@@ -285,7 +262,7 @@ impl Fonts {
             let start = slots.len();
             let room = usize::from(u8::MAX).saturating_sub(start);
             for file in cjk_resolved[i].iter().take(room) {
-                slots.push(Slot::Pending(Choices::files(vec![file.clone()])));
+                slots.push(Slot::Pending(vec![file.clone()]));
             }
             (start as u8)..(slots.len() as u8)
         });
@@ -300,11 +277,6 @@ impl Fonts {
             ascii: [[None; 128]; FontKind::COUNT],
             ascii_bold: [[None; 128]; FontKind::COUNT],
             fallbacks,
-            system_fallbacks: Vec::new(),
-            fallback_misses: FastSet::default(),
-            fallback_miss_blocks: FastMap::default(),
-            fallback_loaded_files: FastSet::default(),
-            fallback_unopenable_files: FastSet::default(),
             emoji,
             emphasis_slots: listed[4].clone(),
             weighted: FastMap::default(),
@@ -547,77 +519,8 @@ impl Fonts {
             }
         }
 
-        if result.1 == 0
-            && !c.is_control()
-            && let Some(found) = self.system_fallback(c)
-        {
-            result = found;
-        }
-
         self.resolved.insert(key, result);
         result
-    }
-
-    fn system_fallback(&mut self, c: char) -> Option<(u8, u16)> {
-        #[cfg(target_os = "macos")]
-        return self.system_fallback_with(c, |ch| super::font_path::fallback_for(ch).into_iter());
-        #[cfg(all(unix, not(target_os = "macos"), not(target_arch = "wasm32")))]
-        return self.system_fallback_with(c, |ch| {
-            super::fontconfig::for_char("sans-serif", ch).into_iter()
-        });
-        #[cfg(any(windows, target_arch = "wasm32"))]
-        return self.system_fallback_with(c, |_| std::iter::empty::<FontFile>());
-    }
-
-    fn system_fallback_with<I: IntoIterator<Item = FontFile>>(
-        &mut self,
-        c: char,
-        query: impl FnOnce(char) -> I,
-    ) -> Option<(u8, u16)> {
-        for &slot in &self.system_fallbacks {
-            if let Some(face) = self.face(slot) {
-                let id = face.glyph(c);
-                if id != 0 {
-                    return Some((slot, id));
-                }
-            }
-        }
-        let cp = c as u32;
-        let block = cp >> 8;
-        if self.fallback_misses.contains(&cp)
-            || self.fallback_miss_blocks.get(&block).copied().unwrap_or(0)
-                >= FALLBACK_BLOCK_MISS_LIMIT
-        {
-            return None;
-        }
-        let slot = u8::try_from(self.slots.len()).ok()?;
-        for file in query(c) {
-            if self.fallback_loaded_files.contains(&file)
-                || self.fallback_unopenable_files.contains(&file)
-            {
-                continue;
-            }
-            let Some(face) = Face::open_at(&file, self.shift) else {
-                if self.fallback_unopenable_files.len() < FALLBACK_UNOPENABLE_ENTRIES {
-                    self.fallback_unopenable_files.insert(file);
-                }
-                continue;
-            };
-            let id = face.glyph(c);
-            if id != 0 {
-                self.slots.push(Slot::Ready(face, Some(file.clone())));
-                self.bold_of.push(BoldSlot::Pending);
-                self.system_fallbacks.push(slot);
-                self.fallback_loaded_files.insert(file);
-                return Some((slot, id));
-            }
-        }
-        if self.fallback_misses.len() < FALLBACK_MISS_ENTRIES {
-            self.fallback_misses.insert(cp);
-        }
-        let misses = self.fallback_miss_blocks.entry(block).or_insert(0);
-        *misses = misses.saturating_add(1);
-        None
     }
 
     /// 返回粗体字符 `c` 对应的（槽位，字形 id，是否需要模拟加粗）。
@@ -759,8 +662,8 @@ impl Fonts {
             return;
         };
 
-        if let Slot::Pending(choices) = entry {
-            *entry = match choices.open(self.shift) {
+        if let Slot::Pending(files) = entry {
+            *entry = match first_opened(files, self.shift) {
                 Some((face, file)) => Slot::Ready(face, Some(file)),
                 None => Slot::Missing,
             };
@@ -772,7 +675,7 @@ fn pending_font(files: &[FontFile]) -> Slot {
     if files.is_empty() {
         Slot::Missing
     } else {
-        Slot::Pending(Choices::files(files.to_vec()))
+        Slot::Pending(files.to_vec())
     }
 }
 
@@ -802,11 +705,8 @@ fn first_opened(files: &[FontFile], shift: i16) -> Option<(Face, FontFile)> {
 ///
 /// 先在同一目录下按常见的命名找文件，只做几次 `stat`：`X-Regular.ttf` → `X-Italic.ttf`，
 /// `X[wght].ttf` → `X-Italic[wght].ttf`，`consola.ttf` → `consolai.ttf`，`.ttc` 集合中
-/// `Menlo-Regular` → `Menlo-Italic`。都没有时才按字族名向系统查询（macOS 上一次约几毫秒）。
+/// `Menlo-Regular` → `Menlo-Italic`。都没有时才按字族名向系统查询。
 fn italic_candidates(file: &FontFile, face: &Face) -> Vec<FontFile> {
-    if file.path.to_str() == Some("web-font://mono") {
-        return vec![FontFile::first("web-font://mono-italic")];
-    }
     let mut out = Vec::new();
     let path = &file.path;
     let (Some(stem), Some(ext)) = (
@@ -868,73 +768,14 @@ struct Candidates {
     /// 数学字体的候选，按优先级排列。
     math: Vec<FontFile>,
     /// 每一项是一个后备槽位的候选。
-    fallbacks: Vec<Choices>,
+    fallbacks: Vec<Vec<FontFile>>,
     /// 彩色 emoji 字体在 `fallbacks` 中的下标（从 0 起）。
     emoji: usize,
-}
-
-/// 一个后备槽位的候选：先按序尝试 fontconfig 的查询结果（有查询时），再按优先级尝试固定的字体
-/// 文件。
-///
-/// 后备槽位在第一次用到时才打开，fontconfig 也在那时查询。
-struct Choices {
-    /// 交给 fontconfig 的查询，如 `sans-serif:lang=zh-cn`。
-    #[cfg_attr(
-        any(target_os = "macos", windows, target_arch = "wasm32"),
-        allow(dead_code)
-    )]
-    query: Option<String>,
-    /// 固定的候选字体文件，按优先级排列。
-    files: Vec<FontFile>,
-    /// 槽位要显示的代表字符；不为 `None` 时选用第一个含有该字符的字体。
-    probe: Option<char>,
-}
-
-impl Choices {
-    /// 只有固定字体文件的候选。
-    fn files(files: Vec<FontFile>) -> Choices {
-        Choices {
-            query: None,
-            files,
-            probe: None,
-        }
-    }
-
-    /// 打开第一个含有 [`Self::probe`] 的候选字体及其文件；没有 `probe` 时打开第一个能打开的。
-    ///
-    /// 都不含 `probe` 时返回第一个能打开的字体，都打不开时返回 `None`。`shift` 是字重的偏移。
-    fn open(&self, shift: i16) -> Option<(Face, FontFile)> {
-        #[cfg(all(unix, not(target_os = "macos"), not(target_arch = "wasm32")))]
-        let asked = self
-            .query
-            .as_deref()
-            .map_or_else(Vec::new, super::fontconfig::sorted);
-        #[cfg(not(all(unix, not(target_os = "macos"), not(target_arch = "wasm32"))))]
-        let asked: Vec<FontFile> = Vec::new();
-        let mut first = None;
-        let faces = asked.iter().chain(&self.files);
-        for (face, file) in
-            faces.filter_map(|file| Face::open_at(file, shift).map(|f| (f, file.clone())))
-        {
-            let Some(probe) = self.probe else {
-                return Some((face, file));
-            };
-            if face.glyph(probe) != 0 {
-                return Some((face, file));
-            }
-            first.get_or_insert((face, file));
-        }
-        first
-    }
 }
 
 impl Candidates {
     /// 返回各槽位的候选字体：用户配置的字体排在最前面，其后是平台默认字体。
     fn for_platform(mono: &[FontFile], ui: &[FontFile]) -> Candidates {
-        let home = std::env::var_os("HOME")
-            .map(PathBuf::from)
-            .unwrap_or_default();
-
         // `PLINTH_FONT` 环境变量指定的字体排在最前面，其次是用户配置的字体，便于临时试用其他字体。
         let mut mono = mono.to_vec();
         if let Some(font) = std::env::var_os("PLINTH_FONT") {
@@ -942,219 +783,39 @@ impl Candidates {
         }
         let mut ui_paths = ui.to_vec();
 
-        let user_fonts = |name: &str| -> Vec<FontFile> {
-            vec![
-                FontFile::first(home.join("Library/Fonts").join(name)),
-                FontFile::first(PathBuf::from("/Library/Fonts").join(name)),
-            ]
+        let fonts = crate::text::font_path::windows_fonts();
+        let system = |list: &[&str]| -> Vec<FontFile> {
+            list.iter()
+                .map(|name| FontFile::first(fonts.join(name)))
+                .collect()
         };
-        let paths = |list: &[&str]| -> Vec<FontFile> {
-            list.iter().copied().map(FontFile::first).collect()
-        };
-        if cfg!(target_arch = "wasm32") {
-            let paths = |list: &[&str]| -> Vec<FontFile> {
-                list.iter().copied().map(FontFile::first).collect()
-            };
-            mono.extend(paths(&["web-font://mono"]));
-            ui_paths.extend(paths(&["web-font://ui"]));
-            Candidates {
-                mono,
-                ui: ui_paths,
-                math: paths(&["web-font://math"]),
-                fallbacks: vec![Choices::files(paths(&["web-font://cjk"]))],
-                emoji: usize::MAX,
-            }
-        } else if cfg!(target_os = "macos") {
-            mono.extend(user_fonts("JetBrainsMono-Regular.ttf"));
-            mono.extend(user_fonts("JetBrainsMono[wght].ttf"));
-            mono.extend(paths(&[
-                "/System/Library/Fonts/SFNSMono.ttf",
-                "/System/Library/Fonts/Menlo.ttc",
-                "/System/Library/Fonts/Monaco.ttf",
-            ]));
+        mono.extend(system(&["CascadiaMono.ttf", "consola.ttf"]));
 
-            Candidates {
-                mono,
-                ui: {
-                    ui_paths.extend(paths(&[
-                        "/System/Library/Fonts/SFNS.ttf",
-                        "/System/Library/Fonts/Helvetica.ttc",
-                    ]));
-                    ui_paths
-                },
-                math: paths(&["/System/Library/Fonts/Supplemental/STIXTwoMath.otf"]),
-                fallbacks: vec![
-                    // 中文先用苹方（系统界面的中文字体）。macOS 15 起它的字形只在 `hvgl` 表中，
-                    // 由系统提供轮廓；文件不存在时（更早的系统）用冬青黑体。
-                    std::iter::once(FontFile {
-                        path: PINGFANG.into(),
-                        postscript: Some("PingFangSC-Regular".to_owned()),
-                        index: None,
-                    })
-                    .chain(paths(&[
-                        "/System/Library/Fonts/Hiragino Sans GB.ttc",
-                        "/System/Library/Fonts/STHeiti Medium.ttc",
-                        "/System/Library/Fonts/STHeiti Light.ttc",
-                    ]))
-                    .collect(),
-                    paths(&["/System/Library/Fonts/Menlo.ttc"]),
-                    paths(&["/System/Library/Fonts/Apple Symbols.ttf"]),
-                    paths(&["/System/Library/Fonts/Apple Color Emoji.ttc"]),
-                    paths(&["/System/Library/Fonts/AppleSDGothicNeo.ttc"]),
-                ]
-                .into_iter()
-                .map(Choices::files)
-                .collect(),
-                emoji: 3,
-            }
-        } else if cfg!(target_os = "windows") {
-            let fonts = crate::text::font_path::windows_fonts();
-            let system = |list: &[&str]| -> Vec<FontFile> {
-                list.iter()
-                    .map(|name| FontFile::first(fonts.join(name)))
-                    .collect()
-            };
-            mono.extend(system(&["CascadiaMono.ttf", "consola.ttf"]));
-
-            Candidates {
-                mono,
-                ui: {
-                    ui_paths.extend(system(&["segoeui.ttf"]));
-                    ui_paths
-                },
-                math: vec![FontFile {
-                    path: fonts.join("cambria.ttc"),
-                    postscript: Some("CambriaMath".to_owned()),
-                    index: None,
-                }],
-                fallbacks: vec![
-                    system(&["msyh.ttc", "simsun.ttc"]),
-                    system(&["seguisym.ttf"]),
-                    system(&["seguiemj.ttf"]),
-                    system(&["tahoma.ttf"]),
-                    system(&["nirmala.ttf"]),
-                    system(&["leelawui.ttf"]),
-                    system(&["khmerui.ttf"]),
-                    system(&["mmrtext.ttf"]),
-                    system(&["ebrima.ttf"]),
-                    system(&["malgun.ttf"]),
-                ]
-                .into_iter()
-                .map(Choices::files)
-                .collect(),
-                emoji: 2,
-            }
-        } else {
-            #[cfg(all(unix, not(target_os = "macos"), not(target_arch = "wasm32")))]
-            {
-                let language =
-                    app_language().map_or_else(String::new, |lang| format!(":lang={lang}"));
-                let (asked_mono, asked_ui) = std::thread::scope(|scope| {
-                    let ui = scope.spawn(|| {
-                        super::fontconfig::best(&format!("sans-serif{language}")).map(|m| m.file)
-                    });
-                    (
-                        super::fontconfig::best(&format!("monospace{language}")).map(|m| m.file),
-                        ui.join().ok().flatten(),
-                    )
-                });
-                mono.extend(asked_mono);
-                ui_paths.extend(asked_ui);
-            }
-            mono.extend(paths(&[
-                "/usr/share/fonts/truetype/jetbrains-mono/JetBrainsMono-Regular.ttf",
-                "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
-                "/usr/share/fonts/TTF/DejaVuSansMono.ttf",
-                "/usr/share/fonts/liberation/LiberationMono-Regular.ttf",
-            ]));
-            ui_paths.extend(paths(&[
-                "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-                "/usr/share/fonts/TTF/DejaVuSans.ttf",
-                "/usr/share/fonts/noto/NotoSans-Regular.ttf",
-            ]));
-
-            Candidates {
-                mono,
-                ui: ui_paths,
-                math: paths(&[
-                    "/usr/share/fonts/opentype/stix/STIXTwoMath-Regular.otf",
-                    "/usr/share/fonts/opentype/lmodern/latinmodern-math.otf",
-                    "/usr/share/fonts/texlive-lm-math/latinmodern-math.otf",
-                ]),
-                fallbacks: vec![
-                    Choices {
-                        query: Some(format!("sans-serif:lang={}", cjk_language())),
-                        files: paths(&[
-                            "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
-                            "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
-                            "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
-                        ]),
-                        probe: Some('中'),
-                    },
-                    Choices {
-                        query: Some("emoji".to_owned()),
-                        files: paths(&["/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf"]),
-                        probe: Some('😀'),
-                    },
-                ],
-                emoji: 1,
-            }
+        Candidates {
+            mono,
+            ui: {
+                ui_paths.extend(system(&["segoeui.ttf"]));
+                ui_paths
+            },
+            math: vec![FontFile {
+                path: fonts.join("cambria.ttc"),
+                postscript: Some("CambriaMath".to_owned()),
+                index: None,
+            }],
+            fallbacks: vec![
+                system(&["msyh.ttc", "simsun.ttc"]),
+                system(&["seguisym.ttf"]),
+                system(&["seguiemj.ttf"]),
+                system(&["tahoma.ttf"]),
+                system(&["nirmala.ttf"]),
+                system(&["leelawui.ttf"]),
+                system(&["khmerui.ttf"]),
+                system(&["mmrtext.ttf"]),
+                system(&["ebrima.ttf"]),
+                system(&["malgun.ttf"]),
+            ],
+            emoji: 2,
         }
-    }
-}
-
-/// 应用指定的、选日韩文字体用的语言；为 `None` 时按系统语言选。见 [`set_cjk_language`]。
-static CJK_LANGUAGE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
-
-/// 设置选日韩文字体用的语言（如 `zh-cn`），使汉字按该语言的字形显示；`None` 表示按系统语言选。
-///
-/// 应用的界面语言是中文时传入对应的语言，使界面文字与字形一致。只有之后加载的字体（新建
-/// 渲染器、[`crate::Renderer::set_fonts`]）按新语言选。返回语言是否改变，改变时调用方应重新
-/// 加载字体。目前只有 Linux 按语言选字体，其他平台的中文字体是固定的。
-pub fn set_cjk_language(language: Option<&str>) -> bool {
-    let mut current = CJK_LANGUAGE
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let changed = current.as_deref() != language;
-    *current = language.map(str::to_owned);
-    changed
-}
-
-/// 返回应用指定的、选日韩文字体用的语言；没有指定时返回 `None`。
-fn app_language() -> Option<String> {
-    CJK_LANGUAGE
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .clone()
-}
-
-/// 返回选日韩文字体用的语言：应用指定了就用它，否则按系统语言（`LC_ALL`、`LC_CTYPE`、
-/// `LANG`）选，见 [`cjk_language_of`]。
-fn cjk_language() -> String {
-    if let Some(language) = app_language() {
-        return language;
-    }
-    let locale = ["LC_ALL", "LC_CTYPE", "LANG"]
-        .iter()
-        .find_map(|name| std::env::var(name).ok().filter(|value| !value.is_empty()))
-        .unwrap_or_default();
-    cjk_language_of(&locale)
-}
-
-/// 返回选日韩文字体用的语言：系统语言 `locale`（如 `zh_TW.UTF-8`）是中文、日文或韩文时用它
-/// （`zh-tw`），汉字按该地区的字形显示；其他语言用简体中文 `zh-cn`。
-fn cjk_language_of(locale: &str) -> String {
-    let tag = locale
-        .split(['.', '@'])
-        .next()
-        .unwrap_or_default()
-        .to_ascii_lowercase()
-        .replace('_', "-");
-    let language = tag.split('-').next().unwrap_or_default();
-    if matches!(language, "ja" | "ko") || (language == "zh" && tag != "zh") {
-        tag
-    } else {
-        "zh-cn".to_owned()
     }
 }
 

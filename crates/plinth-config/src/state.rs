@@ -26,18 +26,6 @@ pub const BADGE_COLORS: usize = 10;
 /// 记住的提交信息的条数上限，与输入框的输入历史相同。
 pub const MAX_COMMIT_MESSAGES: usize = 50;
 
-impl State {
-    /// 把提交过的信息 `message` 记为最新的一条：相同的旧条目移到最前，超过上限时丢掉最旧的。
-    pub fn remember_commit_message(&mut self, message: &str) {
-        if message.is_empty() {
-            return;
-        }
-        self.commit_messages.retain(|m| m != message);
-        self.commit_messages.insert(0, message.to_owned());
-        self.commit_messages.truncate(MAX_COMMIT_MESSAGES);
-    }
-}
-
 /// 由程序维护的运行状态：最近目录、各目录的现场和项目工具选择。
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct State {
@@ -1173,7 +1161,6 @@ impl State {
     ///
     /// 写回失败时返回对应的 `std::io::Error`。
     pub fn update(path: &Path, change: impl FnOnce(&mut State)) -> (State, std::io::Result<()>) {
-        #[cfg(not(target_arch = "wasm32"))]
         let lock = path.parent().and_then(|dir| {
             std::fs::create_dir_all(dir).ok()?;
             let file = std::fs::OpenOptions::new()
@@ -1188,7 +1175,6 @@ impl State {
         let mut state = State::load_from(path);
         change(&mut state);
         let result = state.save_to(path);
-        #[cfg(not(target_arch = "wasm32"))]
         drop(lock);
         (state, result)
     }
@@ -1208,11 +1194,6 @@ impl State {
         remember_recent_path(&mut self.recent_files, file);
     }
 
-    /// 记录一次成功保存的笔记修改；打开或浏览笔记时不调用。
-    pub fn remember_note_edit(&mut self, file: &Path) {
-        remember_recent_path(&mut self.recent_note_edits, file);
-    }
-
     /// 从最近列表中移除文件 `file`（文件已不存在）。
     pub fn forget_file(&mut self, file: &Path) {
         self.recent_files.retain(|p| p != file);
@@ -1229,38 +1210,6 @@ impl State {
             self.last = None;
         }
         self.assign_badges();
-    }
-
-    /// 返回 `folder` 中项目自带格式化工具的上次选择：运行该目录中的程序（`true`），
-    /// 或使用系统安装的程序（`false`）；没有记录时返回 `None`。
-    pub fn tool_choice(&self, folder: &Path) -> Option<bool> {
-        self.tool_choices
-            .iter()
-            .find(|(p, _)| p == folder)
-            .map(|&(_, run)| run)
-    }
-
-    /// 记录对 `folder` 中项目自带工具的选择并移到最前面，超出 `MAX_TOOL_CHOICES` 的从末尾移除。
-    pub fn set_tool_choice(&mut self, folder: &Path, run: bool) {
-        self.tool_choices.retain(|(p, _)| p != folder);
-        self.tool_choices.insert(0, (folder.to_path_buf(), run));
-        self.tool_choices.truncate(MAX_TOOL_CHOICES);
-    }
-
-    /// 返回用户信任 Git 仓库 `root` 的配置时记下的指纹；没有信任过时返回 `None`。
-    pub fn trusted_repo(&self, root: &Path) -> Option<u64> {
-        self.trusted_repos
-            .iter()
-            .find(|(p, _)| p == root)
-            .map(|&(_, fingerprint)| fingerprint)
-    }
-
-    /// 记下用户信任了指纹为 `fingerprint` 的 Git 仓库 `root` 配置，移到最前面。
-    pub fn trust_repo(&mut self, root: &Path, fingerprint: u64) {
-        self.trusted_repos.retain(|(p, _)| p != root);
-        self.trusted_repos
-            .insert(0, (root.to_path_buf(), fingerprint));
-        self.trusted_repos.truncate(MAX_TOOL_CHOICES);
     }
 
     /// 返回目录 `folder` 的徽章颜色（值在 `0..BADGE_COLORS` 之内）；不在最近列表的前
@@ -1338,13 +1287,7 @@ fn remember_recent_path(paths: &mut Vec<PathBuf>, file: &Path) {
 
 /// 返回状态文件的路径；无法确定用户目录时返回 `None`。
 ///
-/// 各平台按自己的约定：
-///
-/// - macOS：`~/Library/Application Support/plinth/state.json`
-/// - Linux：`$XDG_STATE_HOME/plinth/state.json`，未设置时为 `~/.local/state/plinth/state.json`
-/// - Windows：`%LOCALAPPDATA%\plinth\state.json`（不随账户漫游：内容都是本机路径）
-///
-/// 便携版放在便携数据目录中（见 [`crate::files::portable_dir`]）。
+/// Windows 上是 `%LOCALAPPDATA%\plinth\state.json`（不随账户漫游：内容都是本机路径），便携版放在便携数据目录中（见 [`crate::files::portable_dir`]）。
 pub fn state_path() -> Option<PathBuf> {
     let dir = crate::files::portable_dir().or_else(crate::files::user_state_dir)?;
     Some(dir.join("state.json"))

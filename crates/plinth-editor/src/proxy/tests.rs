@@ -2,62 +2,26 @@
 
 use super::*;
 
-const SCUTIL: &str = "<dictionary> {
-  ExceptionsList : <array> {
-    0 : *example.com
-    1 : *.local
-    2 : localhost
-    3 : 10.*
-    4 : 169.254/16
-  }
-  FTPPassive : 1
-  HTTPEnable : 1
-  HTTPPort : 7890
-  HTTPProxy : 127.0.0.1
-  HTTPSEnable : 1
-  HTTPSPort : 7891
-  HTTPSProxy : 127.0.0.1
-  ProxyAutoConfigEnable : 0
-  SOCKSEnable : 0
-  SOCKSPort : 7892
-  SOCKSProxy : 127.0.0.1
-}
-";
-
-#[test]
-fn the_macos_proxy_settings_become_environment_variables() {
-    let proxy = parse_scutil(SCUTIL);
-    assert_eq!(proxy.http.as_deref(), Some("127.0.0.1:7890"));
-    assert_eq!(proxy.https.as_deref(), Some("127.0.0.1:7891"));
-    // 没开着的不算。
-    assert_eq!(proxy.socks, None);
-    assert_eq!(
-        proxy.vars(),
-        [
-            ("http_proxy", "http://127.0.0.1:7890".to_owned()),
-            ("https_proxy", "http://127.0.0.1:7891".to_owned()),
-            // 通配符去掉成为后缀；地址前缀和不完整的网段补成完整的网段。
-            (
-                "no_proxy",
-                "example.com,.local,localhost,10.0.0.0/8,169.254.0.0/16".to_owned()
-            ),
-        ]
-    );
-}
-
 #[test]
 fn the_windows_registry_settings_are_read_in_both_forms() {
     let one = "
 HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings
     ProxyEnable    REG_DWORD    0x1
     ProxyServer    REG_SZ    127.0.0.1:7890
-    ProxyOverride    REG_SZ    localhost;*.corp.example;<local>
+    ProxyOverride    REG_SZ    localhost;*.corp.example;*.local;10.*;169.254/16;<local>
 ";
     let proxy = parse_registry(one);
     assert_eq!(proxy.http.as_deref(), Some("127.0.0.1:7890"));
     assert_eq!(proxy.https.as_deref(), Some("127.0.0.1:7890"));
     let vars = proxy.vars();
-    assert_eq!(vars[2], ("no_proxy", "localhost,.corp.example".to_owned()));
+    // 通配符去掉成为后缀；地址前缀和不完整的网段补成完整的网段。
+    assert_eq!(
+        vars[2],
+        (
+            "no_proxy",
+            "localhost,.corp.example,.local,10.0.0.0/8,169.254.0.0/16".to_owned()
+        )
+    );
 
     let each = one.replace("127.0.0.1:7890", "http=a:1;https=b:2;socks=c:3");
     let proxy = parse_registry(&each);
@@ -85,9 +49,9 @@ fn a_proxy_already_in_the_environment_is_left_alone() {
     assert_eq!(command.get_envs().count(), 0);
 
     // 关掉跟随以后什么都不设。
-    follow_system_proxy(false);
+    set_proxy_mode(ProxyMode::Direct);
     let mut command = Command::new("git");
     apply(&mut command);
     assert_eq!(command.get_envs().count(), 0);
-    follow_system_proxy(true);
+    set_proxy_mode(ProxyMode::System);
 }

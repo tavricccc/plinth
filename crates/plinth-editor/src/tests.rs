@@ -3,30 +3,6 @@
 
 use super::*;
 
-#[cfg(unix)]
-#[test]
-fn documents_under_a_symlinked_folder_follow_a_rename_in_the_tree() {
-    let base = crate::test_util::scratch("moved-link");
-    std::fs::create_dir_all(base.join("shared/docs")).unwrap();
-    std::fs::create_dir_all(base.join("ws")).unwrap();
-    std::fs::write(base.join("shared/docs/a.md"), "x").unwrap();
-    std::os::unix::fs::symlink(base.join("shared/docs"), base.join("ws/docs")).unwrap();
-
-    // 经文件树打开：树中的路径经过符号链接，文档的路径是链接指向的规范路径。
-    let mut editor = Editor::default();
-    editor.open(&base.join("ws/docs/a.md"));
-    std::fs::rename(base.join("ws/docs/a.md"), base.join("ws/docs/b.md")).unwrap();
-    editor.moved(&base.join("ws/docs/a.md"), &base.join("ws/docs/b.md"));
-
-    let real = plinth_config::files::canonicalize(base.join("shared/docs/b.md")).unwrap();
-    assert_eq!(
-        editor.active().unwrap().path.as_deref(),
-        Some(real.as_path())
-    );
-
-    let _ = std::fs::remove_dir_all(&base);
-}
-
 #[test]
 fn open_deduplicates_by_canonical_path() {
     let dir = crate::test_util::scratch("editor");

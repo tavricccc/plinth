@@ -1,4 +1,4 @@
-//! 基准（`cargo xtask bench`）：构建 release，测启动时间、空载内存和滚动帧耗时，对照预算。
+//! 基准（`cargo xtask bench`）：构建 release，测启动时间和滚动帧耗时，对照预算。
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -39,11 +39,6 @@ impl BenchOptions {
 /// 取自调参：把各样本文件的实测启动中位数向上整到 200 ms，超出即视为启动变慢。
 /// 作用范围是 `bench` 对启动中位数的判定；样本或构建方式变化后需重新标定。
 const BUDGET_STARTUP_MS: f64 = 200.0;
-/// 空载物理内存预算（MB）。
-///
-/// 取自调参：各样本文件空载时的物理内存为 40–48 MB（M4 Pro，2× 缩放，120 Hz 显示器）。
-/// 作用范围是 `bench` 对空载物理内存的判定；样本或缓存策略变化后需重新标定。
-const BUDGET_IDLE_MB: f64 = 50.0;
 /// 滚动单帧耗时的 p95 预算（毫秒）。
 ///
 /// 取 120 Hz 下一帧间隔（8.3 ms）的四分之一，其余时间留给同一帧内的输入处理与合成器。
@@ -123,15 +118,11 @@ impl FrameStats {
 ///
 /// 构建 release、生成样本、读写历史记录或启动被测程序失败时返回错误描述。
 pub fn bench(options: BenchOptions) -> Result<bool, String> {
-    build_release(&[])?;
+    build_release()?;
 
     samples().map_err(|e| e.to_string())?;
 
-    let exe = root().join("target/release").join(if cfg!(windows) {
-        "plinth.exe"
-    } else {
-        "plinth"
-    });
+    let exe = root().join("target/release").join("plinth.exe");
     let dir = samples_dir();
     let large = dir.join("large.rs");
     let runs = options.runs.max(1);
@@ -365,43 +356,6 @@ pub fn bench(options: BenchOptions) -> Result<bool, String> {
         println!("{name:<34} {ms:>8.1}ms  {frames:.0} 帧");
     }
 
-    for (name, key) in [
-        ("large.rs", "idle_large_rs_mb"),
-        ("minified.js", "idle_minified_js_mb"),
-        ("huge.txt", "idle_huge_txt_mb"),
-        ("huge.rs", "idle_huge_rs_mb"),
-    ] {
-        if let Some((footprint, rss)) = memory_once(&exe, &dir.join(name), "idle")? {
-            ok &= report(
-                &format!("空载物理内存（{name}）"),
-                footprint,
-                BUDGET_IDLE_MB,
-                "MB",
-            );
-            println!("{:<34} {:>8.0}MB", format!("RSS（{name}，仅供参考）"), rss);
-            push_metric(key, footprint, "MB", Some(BUDGET_IDLE_MB));
-        }
-    }
-
-    // 长文档预览空载物理内存（参考指标，用于跟踪 Markdown 长文档内存增长趋势）。
-    if let Some((footprint, _)) = memory_once(&exe, &dir.join("long.md"), "idle")? {
-        println!(
-            "{:<34} {:>8.1}MB",
-            "长文档物理内存（long.md，仅供参考）", footprint
-        );
-        push_metric("idle_long_md_mb", footprint, "MB", None);
-    }
-
-    // 打开本仓库后在全部文件中搜索、建立 ⌘P 的文件表：仓库会变大，只列出，不对照预算。
-    for (name, mode) in [
-        ("搜索「fn」后物理内存（本仓库，仅供参考）", "search:fn"),
-        ("建好 ⌘P 文件表后物理内存（本仓库，仅供参考）", "picker"),
-    ] {
-        if let Some((footprint, _)) = memory_once(&exe, &root(), mode)? {
-            println!("{name:<34} {footprint:>8.1}MB");
-        }
-    }
-
     let record = BenchRecord {
         commit: git_short_head(),
         timestamp_s: (epoch_ms() / 1000.0) as u64,
@@ -533,63 +487,6 @@ fn progress_once(exe: &Path, file: &Path, mode: &str) -> Result<(f64, f64), Stri
     let ms = field(&stdout, "progress_ms").ok_or("plinth 没有输出耗时")?;
     let frames = field(&stdout, "progress_frames").ok_or("plinth 没有输出帧数")?;
     Ok((ms, frames))
-}
-
-/// 以测量模式 `mode`（即传给 `PLINTH_BENCH` 的值）打开 `path`，等 2.5 秒后采样。
-///
-/// 返回（物理内存 MB，RSS MB）；不在 macOS 上时返回 `None`。
-///
-/// # Errors
-///
-/// 进程启动失败，或 `footprint`、`ps` 的输出无法解析时返回错误描述。
-fn memory_once(exe: &Path, path: &Path, mode: &str) -> Result<Option<(f64, f64)>, String> {
-    if !cfg!(target_os = "macos") {
-        return Ok(None);
-    }
-
-    let mut child = Command::new(exe)
-        .arg(path)
-        .env("PLINTH_BENCH", mode)
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|e| e.to_string())?;
-    std::thread::sleep(Duration::from_millis(2500));
-
-    let pid = child.id().to_string();
-    let footprint = Command::new("footprint")
-        .args(["-p", &pid])
-        .output()
-        .map_err(|e| e.to_string())?;
-    let rss = Command::new("ps")
-        .args(["-o", "rss=", "-p", &pid])
-        .output()
-        .map_err(|e| e.to_string())?;
-    let _ = child.kill();
-    let _ = child.wait();
-
-    let footprint = parse_footprint(&String::from_utf8_lossy(&footprint.stdout))
-        .ok_or("无法解析 footprint 输出")?;
-    let rss_kb: f64 = String::from_utf8_lossy(&rss.stdout)
-        .trim()
-        .parse()
-        .map_err(|_| "无法解析 ps 输出")?;
-    Ok(Some((footprint, rss_kb / 1024.0)))
-}
-
-/// 解析 `footprint` 的一行输出，把内存量换算为 MB。
-///
-/// 输入形如 `plinth [123]: 64-bit    Footprint: 49 MB (16384 bytes per page)`。
-fn parse_footprint(output: &str) -> Option<f64> {
-    let rest = output.split("Footprint:").nth(1)?.trim_start();
-    let mut parts = rest.split_whitespace();
-    let value: f64 = parts.next()?.parse().ok()?;
-    match parts.next()? {
-        "KB" => Some(value / 1024.0),
-        "MB" => Some(value),
-        "GB" => Some(value * 1024.0),
-        _ => None,
-    }
 }
 
 #[cfg(test)]

@@ -41,9 +41,9 @@ pub struct Config {
     pub ui_zoom: Option<u16>,
     /// 是否用系统的标题栏（配置中的 `"titleBarStyle": "native"`）。
     ///
-    /// 写成 `"custom"` 或没写时，窗口按钮在 plinth 的顶栏中绘制。只影响 macOS 以外的平台。
+    /// 写成 `"custom"` 或没写时，窗口按钮在 plinth 的顶栏中绘制。
     pub ui_native_title_bar: Option<bool>,
-    /// 是否在顶栏左上角显示主菜单按钮（`☰`，默认显示；仅影响 macOS 以外的桌面平台）。
+    /// 是否在顶栏左上角显示主菜单按钮（`☰`，默认显示）。
     ///
     /// 隐藏后仍可单按 `Alt` 键临时呼出主菜单。
     pub ui_menu_button: Option<bool>,
@@ -420,8 +420,6 @@ impl Config {
     pub const TAB_WIDTH_RANGE: std::ops::RangeInclusive<f32> = 1.0..=16.0;
     /// Markdown 编辑器字体大小的合法范围（逻辑像素）。
     pub const MARKDOWN_FONT_SIZE_RANGE: std::ops::RangeInclusive<f32> = 12.0..=28.0;
-    /// Markdown 编辑器默认字号（逻辑像素）。
-    pub const MARKDOWN_FONT_SIZE: f32 = 16.0;
     /// Markdown 正文行高倍数的合法范围。
     pub const LINE_HEIGHT_RANGE: std::ops::RangeInclusive<f32> = 1.0..=2.8;
     /// Markdown 内容宽度的合法范围（逻辑像素）。
@@ -584,10 +582,8 @@ pub struct Saved {
 
 /// 返回用户级配置文件的路径；无法确定用户目录时返回 `None`。
 ///
-/// - macOS：`~/Library/Application Support/plinth/config.json`
-/// - Linux：`$XDG_CONFIG_HOME/plinth/config.json`，未设置时为 `~/.config/plinth/config.json`
-/// - Windows：`%APPDATA%\plinth\config.json`，未设置时使用 `HOME` 环境变量指向的目录；便携版放在
-///   便携数据目录中（见 [`crate::files::portable_dir`]）
+/// Windows 上是 `%APPDATA%\plinth\config.json`，未设置时使用 `HOME` 环境变量指向的目录；便携版放在
+/// 便携数据目录中（见 [`crate::files::portable_dir`]）。
 ///
 /// 不读取系统级配置（如 `/etc/plinth/config.json`）：只支持用户级配置。
 pub fn config_path() -> Option<PathBuf> {

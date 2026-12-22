@@ -3,7 +3,6 @@
 //! 规范见 `docs/specs/workspace-spec.md`：`.md` 正文保持纯净，工作区数据按共享配置（`config.json`）和本机缓存隔离。
 //! 进程间并发写锁保存在本机状态目录的 `locks/` 中，不写入工作区目录。
 
-#[cfg(not(target_arch = "wasm32"))]
 use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{Error, ErrorKind};
 use std::path::{Component, Path, PathBuf};
@@ -55,11 +54,6 @@ impl WorkspaceLayout {
     /// 返回工作区忽略文件 `.plinth/.gitignore` 的路径。
     pub fn gitignore_path(&self) -> PathBuf {
         self.plinth_dir().join(".gitignore")
-    }
-
-    /// 返回本机可丢弃缓存目录 `.plinth/cache/` 的路径。
-    pub fn cache_dir(&self) -> PathBuf {
-        self.plinth_dir().join("cache")
     }
 
     /// 返回当前工作区的稳定标识（16 位小写十六进制 `FNV-1a` 哈希）。
@@ -163,19 +157,12 @@ impl WorkspaceLayout {
     ///
     /// 创建锁文件或加锁失败时返回 `std::io::Error`。
     pub fn acquire_lock_at(path: &Path) -> std::io::Result<WorkspaceLock> {
-        #[cfg(target_arch = "wasm32")]
-        return Ok(WorkspaceLock {
+        let file = open_lock_file(path)?;
+        file.lock()?;
+        Ok(WorkspaceLock {
+            file,
             path: path.to_path_buf(),
-        });
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            let file = open_lock_file(path)?;
-            file.lock()?;
-            Ok(WorkspaceLock {
-                file,
-                path: path.to_path_buf(),
-            })
-        }
+        })
     }
 
     /// 在指定锁文件路径上尝试非阻塞获取独占写锁；已被占用时返回 `Ok(None)`。
@@ -184,21 +171,14 @@ impl WorkspaceLayout {
     ///
     /// 创建锁文件或加锁发生非争用错误时返回 `std::io::Error`。
     pub fn try_acquire_lock_at(path: &Path) -> std::io::Result<Option<WorkspaceLock>> {
-        #[cfg(target_arch = "wasm32")]
-        return Ok(Some(WorkspaceLock {
-            path: path.to_path_buf(),
-        }));
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            let file = open_lock_file(path)?;
-            match file.try_lock() {
-                Ok(()) => Ok(Some(WorkspaceLock {
-                    file,
-                    path: path.to_path_buf(),
-                })),
-                Err(TryLockError::WouldBlock) => Ok(None),
-                Err(TryLockError::Error(err)) => Err(err),
-            }
+        let file = open_lock_file(path)?;
+        match file.try_lock() {
+            Ok(()) => Ok(Some(WorkspaceLock {
+                file,
+                path: path.to_path_buf(),
+            })),
+            Err(TryLockError::WouldBlock) => Ok(None),
+            Err(TryLockError::Error(err)) => Err(err),
         }
     }
 }
@@ -206,7 +186,6 @@ impl WorkspaceLayout {
 /// 持有的本机工作区独占写锁，作用域结束时自动释放。
 #[derive(Debug)]
 pub struct WorkspaceLock {
-    #[cfg(not(target_arch = "wasm32"))]
     file: File,
     path: PathBuf,
 }
@@ -218,7 +197,6 @@ impl WorkspaceLock {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 impl Drop for WorkspaceLock {
     fn drop(&mut self) {
         let _ = self.file.unlock();
@@ -231,7 +209,6 @@ fn hex_fnv(bytes: &[u8]) -> String {
 }
 
 /// 打开或创建锁文件，不截断原有内容。
-#[cfg(not(target_arch = "wasm32"))]
 fn open_lock_file(path: &Path) -> std::io::Result<File> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;

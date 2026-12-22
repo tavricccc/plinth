@@ -5,7 +5,7 @@ use std::path::PathBuf;
 /// 解析用户填写的字体设置，返回按字体名还是按文件路径加载。
 ///
 /// 含路径分隔符（`/` 或 `\`），或扩展名为 `.ttf`、`.ttc`、`.otf`（不区分大小写）时按文件路径，
-/// 其余按字体名交给系统查找（macOS 用 CoreText，Windows 用 DirectWrite，Linux 用 fontconfig）。
+/// 其余按字体名交给系统查找（DirectWrite）。
 /// `font` 为 `None` 或只有空白时使用 `fallback`。
 pub fn resolve_font(font: Option<&str>, fallback: &str) -> FontRequest {
     let Some(text) = font.map(str::trim).filter(|t| !t.is_empty()) else {

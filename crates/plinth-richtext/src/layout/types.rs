@@ -71,7 +71,7 @@ pub struct Later<'a> {
     /// 必须按当前条件重排的块，即视口内的块。
     pub window: std::ops::Range<usize>,
     /// 截止时刻：此后 `window` 之外的块沿用旧结果。
-    pub deadline: web_time::Instant,
+    pub deadline: std::time::Instant,
 }
 
 /// 需要保留排版结果的块：内容坐标在 `rows` 范围内的块，以及序号在 `blocks` 范围内的块（光标和

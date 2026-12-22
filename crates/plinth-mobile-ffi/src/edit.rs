@@ -6,6 +6,7 @@ use plinth_markdown::note_links::WIKI_TARGET;
 use plinth_markdown::{enter, format, paragraph, parse, task_markers};
 use serde::Serialize;
 
+use crate::last;
 use crate::utf16::Utf16Index;
 
 /// Replace `start..end` with `text`, then select `select_start..select_end` (UTF-16 offsets).
@@ -73,16 +74,20 @@ pub fn edit(text: &str, start: usize, end: usize, command: &str) -> Option<Edit>
         _ => None,
     }?;
 
-    let mut next = String::with_capacity(text.len() + plan.text.len());
-    next.push_str(&text[..plan.range.start]);
-    next.push_str(&plan.text);
-    next.push_str(&text[plan.range.end..]);
-    let after = Utf16Index::new(&next);
+    let (start, end) = (index.utf16(plan.range.start), index.utf16(plan.range.end));
+    let inserted = Utf16Index::new(&plan.text);
+    let after = |at: usize| match at.checked_sub(plan.range.start) {
+        None => index.utf16(at),
+        Some(at) => match at.checked_sub(plan.text.len()) {
+            None => start + inserted.utf16(at),
+            Some(at) => index.utf16(plan.range.end + at) - end + start + inserted.utf16(usize::MAX),
+        },
+    };
     Some(Edit {
-        start: index.utf16(plan.range.start),
-        end: index.utf16(plan.range.end),
-        select_start: after.utf16(plan.select.start),
-        select_end: after.utf16(plan.select.end),
+        start,
+        end,
+        select_start: after(plan.select.start),
+        select_end: after(plan.select.end),
         text: plan.text,
     })
 }
@@ -463,13 +468,14 @@ fn toggle_task(text: &str, selection: &Range<usize>) -> Option<Plan> {
 
 /// Whether `at` lies in prose, where Return and Delete follow the block structure.
 fn in_prose(text: &str, at: usize) -> bool {
-    let doc = parse(text);
-    let body = doc.properties.as_ref().map_or(0, |(end, _)| *end);
-    at >= body
-        && !doc
-            .leaves
-            .iter()
-            .any(|leaf| !leaf.prose && leaf.range.start < at && at <= leaf.range.end)
+    last::with(text, |last::Note { doc, .. }| {
+        let body = doc.properties.as_ref().map_or(0, |(end, _)| *end);
+        at >= body
+            && !doc
+                .leaves
+                .iter()
+                .any(|leaf| !leaf.prose && leaf.range.start < at && at <= leaf.range.end)
+    })
 }
 
 fn line_break(text: &str, selection: Range<usize>) -> Option<Plan> {

@@ -11,8 +11,6 @@ ROOT = Path(__file__).resolve().parents[1]
 CODE_MD_PREFIXES = (
     "crates/",
     "testdata/",
-    "docs/public/example/",
-    "docs/public/example-zh/",
 )
 CODE_MD_FILES = {
     "CHANGELOG.md",
@@ -131,7 +129,6 @@ def run_self_test() -> None:
         "plinth-cpui",
         "plinth-richtext",
         "plinth-typeset",
-        "plinth-web",
         "xtask",
     }
     assert expected_render.issubset(render_crates), f"Missing expected crates: {expected_render - render_crates}"
@@ -142,7 +139,7 @@ def run_self_test() -> None:
     assert compute_test_args(members, [".github/workflows/ci.yml"]) == "--workspace"
     assert compute_test_args(members, ["crates/plinth-cli/src/main.rs", "README.md"]) == "-p plinth-cli"
     assert compute_test_args(members, ["README.md"]) == "--workspace"
-    assert compute_test_args(members, ["xtask/src/sparkle.rs"], doc_only=True) == ""
+    assert compute_test_args(members, ["xtask/src/main.rs"], doc_only=True) == ""
     assert compute_test_args(members, ["crates/plinth-cli/src/main.rs"], doc_only=True) == ""
     render_doc = compute_test_args(members, ["crates/plinth-render/src/lib.rs"], doc_only=True).split()
     assert "plinth-render" in render_doc and "plinth-app" in render_doc
