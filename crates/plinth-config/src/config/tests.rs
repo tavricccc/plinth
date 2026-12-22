@@ -74,6 +74,15 @@ fn retired_sections_are_ignored_quietly() {
     assert!(problems.is_empty(), "{problems:?}");
 }
 
+/// 已移除的图片目录设置还在旧配置里时不提示。
+#[test]
+fn retired_keys_are_ignored_quietly() {
+    let text = r#"{"markdown": {"imageFolder": "media", "imagePathStyle": "absolute"}}"#;
+    let (config, problems) = Config::parse(text);
+    assert_eq!(config, Config::default());
+    assert!(problems.is_empty(), "{problems:?}");
+}
+
 #[test]
 fn round_trips_through_json() {
     let config = Config {
@@ -204,10 +213,7 @@ fn round_trips_through_json() {
         markdown_hide_syntax: Some(true),
         markdown_auto_pair: Some(false),
         markdown_tab_escape: Some(false),
-        markdown_image_folder: Some("${filename}.assets".to_string()),
         markdown_image_name: Some("${date}".to_string()),
-        markdown_image_insert_action: Some(ImageInsertAction::CopyAlways),
-        markdown_image_path_style: Some(ImagePathStyle::DotSlash),
         markdown_escape_image_url: Some(true),
         markdown_image_localize_remote: Some(true),
         markdown_drop_file_action: Some(DropFileAction::InsertLink),

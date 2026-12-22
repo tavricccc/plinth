@@ -107,14 +107,6 @@ impl App {
                 plinth_config::MathAlign::Center => 0,
                 plinth_config::MathAlign::Left => 1,
             },
-            Setting::ImageInsertAction => plinth_config::ImageInsertAction::ALL
-                .iter()
-                .position(|&a| a == self.image_insert_action())
-                .unwrap_or(0),
-            Setting::ImageRelativePath => plinth_config::ImagePathStyle::ALL
-                .iter()
-                .position(|&s| s == self.image_path_style())
-                .unwrap_or(0),
             Setting::ExportPdfPageSize => {
                 match self.config.export_pdf_page_size.unwrap_or_default() {
                     plinth_config::PdfPageSize::A4 => 0,
@@ -288,16 +280,6 @@ impl App {
             Setting::MarkdownMathAlign => {
                 if let Some(&choice) = plinth_config::MathAlign::ALL.get(index) {
                     self.set_markdown_math_align(choice);
-                }
-            }
-            Setting::ImageInsertAction => {
-                if let Some(&choice) = plinth_config::ImageInsertAction::ALL.get(index) {
-                    self.set_image_insert_action(choice);
-                }
-            }
-            Setting::ImageRelativePath => {
-                if let Some(&choice) = plinth_config::ImagePathStyle::ALL.get(index) {
-                    self.set_image_path_style(choice);
                 }
             }
             Setting::ExportPdfPageSize => {

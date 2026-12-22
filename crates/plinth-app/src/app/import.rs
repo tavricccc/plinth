@@ -114,7 +114,7 @@ impl App {
 
         let localize_images = self.config.import_localize_images.unwrap_or(true);
         let open_after = self.config.import_open_after.unwrap_or(true);
-        let assets_dir = resolve_import_assets_dir(self.effective_image_folder_setting());
+        let assets_dir = plinth_editor::paste::ASSETS.to_owned();
 
         if let Some(proxy) = self.link.proxy.clone() {
             self.tasks.importing = true;
@@ -193,26 +193,6 @@ impl App {
             }
         }
         self.request_redraw();
-    }
-}
-
-#[cfg(not(target_arch = "wasm32"))]
-fn resolve_import_assets_dir(configured: Option<&str>) -> String {
-    let Some(raw) = configured else {
-        return "assets".to_owned();
-    };
-    let trimmed = raw
-        .trim()
-        .trim_start_matches("./")
-        .trim_matches(['/', '\\']);
-    if trimmed.is_empty()
-        || trimmed == "."
-        || trimmed.contains("${filename}")
-        || trimmed.contains("..")
-    {
-        "assets".to_owned()
-    } else {
-        trimmed.replace('\\', "/")
     }
 }
 

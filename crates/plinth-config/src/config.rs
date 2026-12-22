@@ -301,16 +301,9 @@ pub struct Config {
     pub markdown_text_replacements: Option<bool>,
     /// Whether common English spelling typos are automatically corrected on word boundaries, default off.
     pub markdown_spell_auto_correct: Option<bool>,
-    /// 粘贴、拖入 Markdown 的图片的目录，相对文档所在的目录，`${filename}` 表示文档主名；未设置
-    /// 时为文档所在的目录。
-    pub markdown_image_folder: Option<String>,
     /// 粘贴图片的文件名（不含扩展名），`${filename}` 表示文档主名，`${date}` 表示粘贴时刻，
     /// 未设置时为 `image`。
     pub markdown_image_name: Option<String>,
-    /// 拖入或粘贴本地图片时的默认复制与引用策略，默认为仅复制工作区外图片。
-    pub markdown_image_insert_action: Option<ImageInsertAction>,
-    /// 插入图片链接时使用的路径风格（相对路径 / `./` 前缀 / 绝对路径），默认为紧凑相对路径。
-    pub markdown_image_path_style: Option<ImagePathStyle>,
     /// 插入图片或附件链接时，是否对空格、`%`、`#`、`()` 等 URL 敏感字符进行百分号编码，默认为否。
     pub markdown_escape_image_url: Option<bool>,
     /// 粘贴含网络图片的网页或 Markdown 时是否自动下载到附件目录并改写为本地链接，默认为否。
@@ -587,61 +580,6 @@ impl Config {
             config: Config::parse(&text).0,
             backup,
         })
-    }
-
-    /// 把工作区 `.plinth/config.json` 中的 `markdown.imageFolder` 设为 `folder`（`None` 或空串时移除），
-    /// 同时保留 `format`、`attribution` 等其他配置节与键值。
-    ///
-    /// # Errors
-    ///
-    /// 初始化 `.plinth/` 目录或读取、原子写回 `.plinth/config.json` 失败时返回 `std::io::Error`。
-    pub fn save_project_image_folder(root: &Path, folder: Option<&str>) -> std::io::Result<()> {
-        let layout = crate::WorkspaceLayout::new(root);
-        layout.ensure_initialized()?;
-        let path = layout.config_path();
-        let old = match plinth_backend::fs::read(&path) {
-            Ok(bytes) => bytes,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-            Err(e) => return Err(e),
-        };
-        let parsed = if old.trim_ascii().is_empty() {
-            Some((Json::Object(BTreeMap::new()), false))
-        } else {
-            std::str::from_utf8(&old).ok().and_then(Json::parse_jsonc)
-        };
-        let mut root_map = parsed
-            .as_ref()
-            .and_then(|(root, _)| root.as_object())
-            .cloned()
-            .unwrap_or_default();
-        if parsed.is_none() || parsed.as_ref().is_some_and(|&(_, comments)| comments) {
-            let backup = path.with_extension("json.bak");
-            write_atomic(&backup, &String::from_utf8_lossy(&old))?;
-        }
-
-        let clean = folder.map(str::trim).filter(|s| !s.is_empty());
-        let mut markdown_map = root_map
-            .get("markdown")
-            .and_then(Json::as_object)
-            .cloned()
-            .unwrap_or_default();
-        match clean {
-            Some(value) => {
-                markdown_map.insert("imageFolder".to_owned(), Json::String(value.to_owned()));
-            }
-            None => {
-                markdown_map.remove("imageFolder");
-            }
-        }
-        if markdown_map.is_empty() {
-            root_map.remove("markdown");
-        } else {
-            root_map.insert("markdown".to_owned(), Json::Object(markdown_map));
-        }
-
-        let mut text = Json::Object(root_map).write(0);
-        text.push('\n');
-        write_atomic(&path, &text)
     }
 }
 

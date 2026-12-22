@@ -83,23 +83,75 @@ fn writing_commands_edit_the_markdown_source() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// 粘贴的图片按设置的目录和名字保存，链接写成相对文档的路径。
+/// 粘贴的图片存进 `assets`，按设置的名字保存，链接写成相对文档的路径。
 #[test]
-fn pasted_images_follow_the_folder_and_name_settings() {
+fn pasted_images_go_to_assets_and_follow_the_name_setting() {
     let (mut app, dir) = source_doc("md-paste-image", "");
     app.paste_image(b"one");
-    assert_eq!(marked(&app), "![[image]](image.png)");
-    assert!(dir.join("image.png").is_file());
+    assert_eq!(marked(&app), "![[image]](assets/image.png)");
+    assert!(dir.join("assets/image.png").is_file());
 
-    app.config.markdown_image_folder = Some("${filename}.assets".into());
     app.config.markdown_image_name = Some("${filename}-shot".into());
     put_caret(&mut app, "png)", true);
     app.run(plinth_editor::Command::Insert("\n".into()));
     app.paste_image(b"two");
-    let pasted = "![image](image.png)\n![[NOTES-shot]](NOTES.assets/NOTES-shot.png)";
+    let pasted = "![image](assets/image.png)\n![[NOTES-shot]](assets/NOTES-shot.png)";
     assert_eq!(marked(&app), pasted);
-    let saved = dir.join("NOTES.assets/NOTES-shot.png");
+    let saved = dir.join("assets/NOTES-shot.png");
     assert_eq!(std::fs::read(saved).unwrap(), b"two");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 右键菜单「存入筆記庫」把已下载的网络图片存进 `assets`，链接改为库内文件，一步可撤销。
+#[test]
+fn remote_images_are_saved_to_the_library_from_the_menu() {
+    use crate::app::input::context_menu::MenuCommand;
+    let url = format!("https://img.example/{}/cover.png", std::process::id());
+    let png = plinth_editor::paste::encode_png(200, 120, &[90; 200 * 120 * 4]).unwrap();
+    let cached = crate::app::preview::markdown::image_path(None, &url, true).unwrap();
+    std::fs::create_dir_all(cached.parent().unwrap()).unwrap();
+    std::fs::write(&cached, &png).unwrap();
+
+    let dir = sample_folder("md-image-to-library");
+    std::fs::create_dir_all(dir.join("sub")).unwrap();
+    let path = dir.join("sub/LIVE.md");
+    let before = format!("前文\n\n![图]({url} \"題\")\n\n后文\n");
+    std::fs::write(&path, &before).unwrap();
+    let mut app = blank_app(false);
+    app.open_path(&dir);
+    app.open_path(&path);
+    app.set_preview_mode(PreviewMode::Preview);
+    settle(&mut app);
+    // 网络图片在后台线程读取，等它画出来。
+    let mut found = None;
+    for _ in 0..200 {
+        paint(&mut app);
+        found = app.hits.markdown_images.first().copied();
+        if found.is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let image = found.expect("画出了网络图片").rect;
+    let at = (image.x + 20.0, image.y + 20.0);
+    right_click(&mut app, at);
+    assert!(menu_commands(&app).contains(&(MenuCommand::SaveImageToVault, true)));
+    app.run_menu_command(MenuCommand::SaveImageToVault);
+    settle(&mut app);
+    assert_eq!(doc_text(&app), before.replace(&url, "../assets/cover.png"));
+    assert_eq!(std::fs::read(dir.join("assets/cover.png")).unwrap(), png);
+
+    // 已经是库内的图片，不再提供这一项。
+    let (image, _) = app.hits.markdown_pictures[0].clone();
+    right_click(&mut app, (image.x + 20.0, image.y + 20.0));
+    let commands = menu_commands(&app);
+    assert!(commands.contains(&(MenuCommand::OpenImage, true)));
+    assert!(!commands.contains(&(MenuCommand::SaveImageToVault, true)));
+    app.overlays.context_menu = None;
+
+    app.run(plinth_editor::Command::Undo);
+    assert_eq!(doc_text(&app), before);
+    let _ = std::fs::remove_file(&cached);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

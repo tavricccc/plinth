@@ -287,8 +287,8 @@ pub enum Setting {
     MarkdownShortcuts,
     MarkdownTabEscape,
     OpenFolder,
-    WorkspaceImageFolder,
-    ImageFolder,
+    /// 图片与附件页：图片在库内的存放位置和写进笔记的链接，只供查看。
+    ImageStorage,
     ImageName,
     MarkdownDropFileAction,
     /// 在 Plinth 数据目录下新建独立托管工作区并自动生成 `Welcome.md`。
@@ -560,16 +560,14 @@ pub enum Setting {
     ClearRecentFiles,
     /// 文件与工作区页：移动或重命名笔记时自动或确认更新双链与相对 Markdown 链接。
     AutoUpdateLinksOnRename,
-    /// 图像与附件页：拖入或粘贴本地图片时的默认复制策略（复制外部 / 始终复制 / 保留路径）。
-    ImageInsertAction,
-    /// 图像与附件页：图片链接路径格式（相对路径 / `./` 前缀 / 绝对路径）。
-    ImageRelativePath,
     /// 图像与附件页：写入图片链接时对空格、`%`、`#` 等字符做百分号编码（`markdown.escapeImageUrl`）。
     ImageEscapeUrl,
     /// 图像与附件页：粘贴含网络图片的网页或 Markdown 时自动下载并本地化。
     ImageLocalizeRemote,
     /// 图像与附件页：扫描工作区并安全清理未被任何笔记引用的本地图片。
     CleanUnusedImages,
+    /// 图像与附件页：把笔记中位于库外的本机图片复制进库，并改写链接。
+    ImportOutsideImages,
     /// 同步页：打开「同步通道配置」表单二级页面。
     CloudServer,
     /// 导入与导出页：导出完成后的后置动作（仅提示 / 显示所在目录 / 打开文件）。
@@ -782,18 +780,6 @@ const LINK_UPDATE_POLICY_LABELS: [Label; 3] = [
     || t!("settings-auto-update-links-never"),
 ];
 
-const IMAGE_INSERT_ACTION_LABELS: [Label; 3] = [
-    || t!("settings-image-insert-external"),
-    || t!("settings-image-insert-always"),
-    || t!("settings-image-insert-keep"),
-];
-
-const IMAGE_PATH_STYLE_LABELS: [Label; 3] = [
-    || t!("settings-image-path-relative"),
-    || t!("settings-image-path-dot-slash"),
-    || t!("settings-image-path-absolute"),
-];
-
 const MARKDOWN_FOCUS_LABELS: [Label; 3] = [
     || t!("settings-markdown-focus-off"),
     || t!("settings-markdown-focus-sentence"),
@@ -910,8 +896,6 @@ impl Setting {
             Setting::DefaultFileExtension => Some(&DEFAULT_FILE_EXT_LABELS),
             Setting::DefaultFileName => Some(&DEFAULT_FILE_NAME_LABELS),
             Setting::AutoUpdateLinksOnRename => Some(&LINK_UPDATE_POLICY_LABELS),
-            Setting::ImageInsertAction => Some(&IMAGE_INSERT_ACTION_LABELS),
-            Setting::ImageRelativePath => Some(&IMAGE_PATH_STYLE_LABELS),
             Setting::DefaultLineEnding => Some(&DEFAULT_LINE_ENDING_LABELS),
             Setting::MarkdownFocus => Some(&MARKDOWN_FOCUS_LABELS),
             Setting::MarkdownLinkClick => Some(&MARKDOWN_LINK_CLICK_LABELS),

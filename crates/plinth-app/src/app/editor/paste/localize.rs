@@ -1,10 +1,12 @@
-//! 粘贴 Markdown 中的网络图片本地化下载与链接改写。
+//! 把 Markdown 中的网络图片存进库，并把链接改为本地文件。
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use plinth_editor::paste;
+use plinth_markdown::resize::readdress_images;
 
-/// 将 Markdown 文本中引用的 `http(s)://` 网络图片拉取并保存到 `folder`，按 `style` 与 `escape_url` 改写本地链接。
+/// 将 Markdown 文本中引用的 `http(s)://` 网络图片拉取并保存到 `folder`，按 `escape_url` 改写本地链接。
 ///
 /// 跳过代码块与行内代码；单个 URL 下载失败时保留原链接；同一 URL 在一次粘贴内复用同一本地副本。
 pub(crate) fn localize_remote_markdown_with_options(
@@ -12,313 +14,40 @@ pub(crate) fn localize_remote_markdown_with_options(
     doc_dir: &Path,
     root: Option<&Path>,
     folder: &Path,
-    style: plinth_config::ImagePathStyle,
     escape_url: bool,
     fetch: &dyn Fn(&str) -> Result<Vec<u8>, String>,
 ) -> (String, Vec<PathBuf>) {
-    let mut cached: std::collections::HashMap<String, PathBuf> = std::collections::HashMap::new();
-    let mut created = Vec::new();
-    let mut out = String::with_capacity(text.len());
-    let mut fence: Option<(char, usize)> = None;
-
-    for line in text.split_inclusive('\n') {
-        let (body, ending) = if let Some(b) = line.strip_suffix("\r\n") {
-            (b, "\r\n")
-        } else if let Some(b) = line.strip_suffix('\n') {
-            (b, "\n")
-        } else {
-            (line, "")
-        };
-
-        if let Some((fc, flen)) = fence {
-            out.push_str(line);
-            if is_closing_fence_line(body, fc, flen) {
-                fence = None;
-            }
-            continue;
+    let mut saved: HashMap<String, Option<PathBuf>> = HashMap::new();
+    let rewritten = readdress_images(text, &mut |url| {
+        if !crate::app::preview::markdown::is_remote(url) {
+            return None;
         }
-        if let Some((fc, flen)) = opening_fence_line(body) {
-            fence = Some((fc, flen));
-            out.push_str(line);
-            continue;
-        }
-
-        let rewritten = localize_line_outside_code(
-            body,
-            doc_dir,
-            root,
-            folder,
-            style,
-            escape_url,
-            fetch,
-            &mut cached,
-            &mut created,
-        );
-        out.push_str(&rewritten);
-        out.push_str(ending);
-    }
-
-    (out, created)
+        let path = saved.entry(url.to_owned()).or_insert_with(|| {
+            let bytes = fetch(url).ok()?;
+            paste::save_image(folder, &remote_image_name(url, &bytes), &bytes).ok()
+        });
+        Some(image_link(doc_dir, root, path.as_deref()?, escape_url))
+    });
+    (rewritten, saved.into_values().flatten().collect())
 }
 
-fn opening_fence_line(line: &str) -> Option<(char, usize)> {
-    let trimmed = line.trim_start_matches(' ');
-    if line.len() - trimmed.len() > 3 {
-        return None;
-    }
-    let ch = trimmed.chars().next()?;
-    if ch != '`' && ch != '~' {
-        return None;
-    }
-    let count = trimmed.chars().take_while(|&c| c == ch).count();
-    if count < 3 {
-        return None;
-    }
-    let rest = &trimmed[count * ch.len_utf8()..];
-    if ch == '`' && rest.contains('`') {
-        return None;
-    }
-    Some((ch, count))
-}
-
-fn is_closing_fence_line(line: &str, ch: char, min_len: usize) -> bool {
-    let trimmed = line.trim_start_matches(' ');
-    if line.len() - trimmed.len() > 3 {
-        return false;
-    }
-    let count = trimmed.chars().take_while(|&c| c == ch).count();
-    count >= min_len && trimmed[count * ch.len_utf8()..].trim().is_empty()
-}
-
-#[allow(clippy::too_many_arguments)]
-fn localize_line_outside_code(
-    line: &str,
+/// 返回写进图片链接的地址：`file` 相对 `doc_dir` 的路径，`escape_url` 为真时做百分号编码。
+pub(crate) fn image_link(
     doc_dir: &Path,
     root: Option<&Path>,
-    folder: &Path,
-    style: plinth_config::ImagePathStyle,
+    file: &Path,
     escape_url: bool,
-    fetch: &dyn Fn(&str) -> Result<Vec<u8>, String>,
-    cached: &mut std::collections::HashMap<String, PathBuf>,
-    created: &mut Vec<PathBuf>,
 ) -> String {
-    let bytes = line.as_bytes();
-    let mut out = String::with_capacity(line.len());
-    let mut i = 0usize;
-    let mut plain_start = 0usize;
-
-    while i < bytes.len() {
-        if bytes[i] == b'\\' && i + 1 < bytes.len() {
-            i += 2;
-            continue;
-        }
-        if bytes[i] == b'`' {
-            let tick_len = bytes[i..].iter().take_while(|&&b| b == b'`').count();
-            let search_from = i + tick_len;
-            if let Some(close_rel) = find_closing_ticks(&bytes[search_from..], tick_len) {
-                out.push_str(&localize_plain_images(
-                    &line[plain_start..i],
-                    doc_dir,
-                    root,
-                    folder,
-                    style,
-                    escape_url,
-                    fetch,
-                    cached,
-                    created,
-                ));
-                let code_end = search_from + close_rel + tick_len;
-                out.push_str(&line[i..code_end]);
-                i = code_end;
-                plain_start = code_end;
-                continue;
-            }
-            i += tick_len;
-            continue;
-        }
-        i += 1;
-    }
-
-    if plain_start < line.len() {
-        out.push_str(&localize_plain_images(
-            &line[plain_start..],
-            doc_dir,
-            root,
-            folder,
-            style,
-            escape_url,
-            fetch,
-            cached,
-            created,
-        ));
-    }
-
-    out
-}
-
-fn find_closing_ticks(bytes: &[u8], tick_len: usize) -> Option<usize> {
-    let mut i = 0usize;
-    while i < bytes.len() {
-        if bytes[i] == b'`' {
-            let run = bytes[i..].iter().take_while(|&&b| b == b'`').count();
-            if run == tick_len {
-                return Some(i);
-            }
-            i += run;
-        } else {
-            i += 1;
-        }
-    }
-    None
-}
-
-#[allow(clippy::too_many_arguments)]
-fn localize_plain_images(
-    text: &str,
-    doc_dir: &Path,
-    root: Option<&Path>,
-    folder: &Path,
-    style: plinth_config::ImagePathStyle,
-    escape_url: bool,
-    fetch: &dyn Fn(&str) -> Result<Vec<u8>, String>,
-    cached: &mut std::collections::HashMap<String, PathBuf>,
-    created: &mut Vec<PathBuf>,
-) -> String {
-    let mut out = String::with_capacity(text.len());
-    let mut i = 0usize;
-    let bytes = text.as_bytes();
-
-    while i < bytes.len() {
-        if bytes[i] == b'\\' && i + 1 < bytes.len() {
-            let next_len = text[i + 1..].chars().next().map_or(1, char::len_utf8);
-            out.push_str(&text[i..i + 1 + next_len]);
-            i += 1 + next_len;
-            continue;
-        }
-        if bytes[i..].starts_with(b"![")
-            && let Some((alt_end, paren_end)) = parse_image_link(&text[i + 1..])
-        {
-            let full_end = i + 1 + paren_end;
-            let alt = &text[i..=i + 1 + alt_end];
-            let inside = &text[i + 1 + alt_end + 2..full_end];
-            if let Some(updated_inside) = rewrite_remote_image_dest(
-                inside, doc_dir, root, folder, style, escape_url, fetch, cached, created,
-            ) {
-                out.push_str(alt);
-                out.push('(');
-                out.push_str(&updated_inside);
-                out.push(')');
-            } else {
-                out.push_str(&text[i..=full_end]);
-            }
-            i = full_end + 1;
-            continue;
-        }
-        let ch_len = text[i..].chars().next().map_or(1, char::len_utf8);
-        out.push_str(&text[i..i + ch_len]);
-        i += ch_len;
-    }
-
-    out
-}
-
-fn parse_image_link(s: &str) -> Option<(usize, usize)> {
-    let bytes = s.as_bytes();
-    if bytes.first().copied() != Some(b'[') {
-        return None;
-    }
-    let mut i = 1usize;
-    let mut bracket_depth = 1usize;
-    while i < bytes.len() {
-        if bytes[i] == b'\\' {
-            i += 2;
-            continue;
-        }
-        match bytes[i] {
-            b'[' => bracket_depth += 1,
-            b']' => {
-                bracket_depth -= 1;
-                if bracket_depth == 0 {
-                    break;
-                }
-            }
-            _ => {}
-        }
-        i += 1;
-    }
-    if bracket_depth != 0 || i + 1 >= bytes.len() || bytes[i + 1] != b'(' {
-        return None;
-    }
-    let alt_end = i;
-    let mut j = i + 2;
-    let mut paren_depth = 1usize;
-    while j < bytes.len() {
-        if bytes[j] == b'\\' {
-            j += 2;
-            continue;
-        }
-        match bytes[j] {
-            b'(' => paren_depth += 1,
-            b')' => {
-                paren_depth -= 1;
-                if paren_depth == 0 {
-                    return Some((alt_end, j));
-                }
-            }
-            _ => {}
-        }
-        j += 1;
-    }
-    None
-}
-
-#[allow(clippy::too_many_arguments)]
-fn rewrite_remote_image_dest(
-    inside_paren: &str,
-    doc_dir: &Path,
-    root: Option<&Path>,
-    folder: &Path,
-    style: plinth_config::ImagePathStyle,
-    escape_url: bool,
-    fetch: &dyn Fn(&str) -> Result<Vec<u8>, String>,
-    cached: &mut std::collections::HashMap<String, PathBuf>,
-    created: &mut Vec<PathBuf>,
-) -> Option<String> {
-    let lead_ws_len = inside_paren.len() - inside_paren.trim_start().len();
-    let trimmed = &inside_paren[lead_ws_len..];
-    if trimmed.is_empty() {
-        return None;
-    }
-    let lead_ws = &inside_paren[..lead_ws_len];
-
-    let (raw_url, rest_suffix) = if let Some(after_lt) = trimmed.strip_prefix('<') {
-        let end = after_lt.find('>')?;
-        (&after_lt[..end], &after_lt[end + 1..])
+    let path = paste::raw_link_path(Some(doc_dir), root, file);
+    if escape_url {
+        paste::percent_encode_link_path(&path)
     } else {
-        let end = trimmed.find(char::is_whitespace).unwrap_or(trimmed.len());
-        (&trimmed[..end], &trimmed[end..])
-    };
-
-    if !raw_url.starts_with("http://") && !raw_url.starts_with("https://") {
-        return None;
-    }
-
-    let saved = if let Some(existing) = cached.get(raw_url) {
-        existing.clone()
-    } else {
-        let bytes = fetch(raw_url).ok()?;
-        let filename = inferred_remote_image_name(raw_url, &bytes);
-        let path = paste::save_image(folder, &filename, &bytes).ok()?;
-        cached.insert(raw_url.to_owned(), path.clone());
-        created.push(path.clone());
         path
-    };
-
-    let target = paste::format_link_target_escaped(Some(doc_dir), root, &saved, style, escape_url);
-    Some(format!("{lead_ws}{target}{rest_suffix}"))
+    }
 }
 
-fn inferred_remote_image_name(url: &str, bytes: &[u8]) -> String {
+/// 返回保存网络图片 `url` 时用的文件名，扩展名取自网址，没有时按内容 `bytes` 判断。
+pub(crate) fn remote_image_name(url: &str, bytes: &[u8]) -> String {
     let no_frag = url.split('#').next().unwrap_or(url);
     let no_query = no_frag.split('?').next().unwrap_or(no_frag);
     let last_seg = no_query.rsplit('/').next().unwrap_or("");
@@ -379,7 +108,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn localize_remote_markdown_downloads_dedups_and_respects_path_style_and_code() {
+    fn localize_remote_markdown_downloads_dedups_and_respects_code() {
         let dir =
             std::env::temp_dir().join(format!("plinth-localize-remote-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -414,7 +143,6 @@ mod tests {
             &docs,
             Some(&root),
             &assets,
-            plinth_config::ImagePathStyle::DotSlash,
             false,
             &fetcher,
         );
@@ -423,15 +151,15 @@ mod tests {
         assert_eq!(calls.get(), 3);
         assert_eq!(created.len(), 2);
         assert!(
-            rewritten.contains("![图一](./assets/hero.png \"封面\")"),
+            rewritten.contains("![图一](assets/hero.png \"封面\")"),
             "{rewritten}"
         );
         assert!(
-            rewritten.contains("![图二](./assets/hero.png)"),
+            rewritten.contains("![图二](assets/hero.png)"),
             "{rewritten}"
         );
         assert!(
-            rewritten.contains("![写真](./assets/photo.jpg)"),
+            rewritten.contains("![写真](assets/photo.jpg)"),
             "{rewritten}"
         );
         assert!(

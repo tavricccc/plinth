@@ -628,6 +628,10 @@ impl App {
                 }
             }
             UserEvent::Delete(paths, permanent) => self.delete_entries(&paths, permanent),
+            UserEvent::ImportOutsideImages(images) => self.copy_outside_images(images),
+            UserEvent::OutsideImagesCopied(root, copied, failed) => {
+                self.link_copied_images(&root, copied, failed);
+            }
             UserEvent::ApplyLinkRewrites(plan) => self.apply_link_rewrites(*plan),
             UserEvent::DropFileChoice(path, insert_link, remember) => {
                 self.finish_drop_file_choice(&path, insert_link, remember);

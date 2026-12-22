@@ -171,8 +171,7 @@ fn cross_doc_markdown_rewrites_relative_links_and_preserves_code_and_urls() {
         "![围栏内](assets/fig.png)\n",
         "```\n",
     );
-    let (rewritten, created) =
-        rewrite_cross_doc_markdown(input, &src, &dst, None, false, Some(&dir));
+    let (rewritten, created) = rewrite_cross_doc_markdown(input, &src, &dst, None, Some(&dir));
     assert!(created.is_empty());
     assert!(
         rewritten.contains("![图](../a/sub/assets/fig.png)"),
@@ -207,8 +206,7 @@ fn cross_doc_markdown_rewrites_relative_links_and_preserves_code_and_urls() {
         "![图](assets/fig.png)",
         &src,
         &src,
-        Some(&dir.join("a/sub/src.assets")),
-        true,
+        Some(&dir.join("assets")),
         Some(&dir),
     );
     assert_eq!(same_doc_out, "![图](assets/fig.png)");
@@ -239,25 +237,15 @@ fn percent_encode_and_markdown_links_with_options_handle_special_chars() {
     let img = assets.join("shot (1) #a.png");
     fs::write(&img, b"png").unwrap();
 
-    let unescaped = markdown_links_with_options(
-        Some(&dir),
-        Some(&dir),
-        std::slice::from_ref(&img),
-        plinth_config::ImagePathStyle::Relative,
-        false,
-    );
+    let unescaped =
+        markdown_links_with_options(Some(&dir), Some(&dir), std::slice::from_ref(&img), false);
     assert_eq!(unescaped.text, "![shot (1) #a](<assets/shot (1) #a.png>)");
 
-    let escaped = markdown_links_with_options(
-        Some(&dir),
-        Some(&dir),
-        std::slice::from_ref(&img),
-        plinth_config::ImagePathStyle::DotSlash,
-        true,
-    );
+    let escaped =
+        markdown_links_with_options(Some(&dir), Some(&dir), std::slice::from_ref(&img), true);
     assert_eq!(
         escaped.text,
-        "![shot (1) #a](./assets/shot%20%281%29%20%23a.png)"
+        "![shot (1) #a](assets/shot%20%281%29%20%23a.png)"
     );
 
     let _ = fs::remove_dir_all(&dir);

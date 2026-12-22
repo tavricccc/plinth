@@ -12,7 +12,6 @@ use plinth_editor::paste::{self, CopyError, Snippet};
 use plinth_editor::{DocumentId, Workspace, display_name};
 use plinth_i18n::t;
 
-#[cfg(not(target_arch = "wasm32"))]
 mod localize;
 
 use super::*;
@@ -20,6 +19,7 @@ use crate::app::UserEvent;
 use crate::app::workspace::copying::copy_outcome;
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
 use localize::localize_remote_markdown_with_options;
+pub(crate) use localize::{image_link, remote_image_name};
 
 pub(crate) struct PasteLocalizeResult {
     doc_id: DocumentId,
@@ -345,20 +345,12 @@ impl App {
             return;
         };
 
-        let root = self.editor.root().map(Path::to_path_buf);
+        let root = self.active_library().map(Path::to_path_buf);
         let folder = self.markdown_image_folder();
-        let insert_action = self.effective_image_insert_action();
-        let path_style = self.effective_image_path_style();
         let escape_url = self.effective_image_escape_url();
         let targets = match (&doc_dir, &folder) {
             (Some(dir), Some(folder)) => {
-                match paste::bring_images_with_policy(
-                    dir,
-                    folder,
-                    root.as_deref(),
-                    files,
-                    insert_action,
-                ) {
+                match paste::bring_images(dir, folder, root.as_deref(), files) {
                     Ok(targets) => targets,
                     Err(CopyError { path, error, done }) => {
                         self.notify(
@@ -390,7 +382,6 @@ impl App {
             doc_dir.as_deref(),
             root.as_deref(),
             &targets,
-            path_style,
             escape_url,
         );
         self.insert_snippet(snippet);
@@ -426,14 +417,12 @@ impl App {
         let name = paste::image_name(&doc, setting, local_stamp);
         match paste::save_image(&folder, &name, png) {
             Ok(path) => {
-                let root = self.editor.root().map(Path::to_path_buf);
-                let path_style = self.effective_image_path_style();
+                let root = self.active_library().map(Path::to_path_buf);
                 let escape_url = self.effective_image_escape_url();
                 let snippet = paste::markdown_links_with_options(
                     Some(&dir),
                     root.as_deref(),
                     std::slice::from_ref(&path),
-                    path_style,
                     escape_url,
                 );
                 self.insert_snippet(snippet);
@@ -448,27 +437,49 @@ impl App {
         }
     }
 
-    /// 返回当前生效的图片目录原始配置：工作区设置优先于全局设置。
-    pub(crate) fn effective_image_folder_setting(&self) -> Option<&str> {
-        self.panels
-            .project_image_folder
-            .as_deref()
-            .or(self.config.markdown_image_folder.as_deref())
+    /// 返回当前文档所在的库（窗口中打开的文件夹之一）；文档不在其中时为窗口的根目录。
+    pub(in crate::app) fn active_library(&self) -> Option<&Path> {
+        let doc = self.editor.active().and_then(|doc| doc.path.as_deref());
+        (self.editor.workspace.as_ref().zip(doc))
+            .and_then(|(workspace, doc)| workspace.folder_of(doc))
+            .or_else(|| self.editor.root())
     }
 
-    /// 返回当前文档的图片目录（优先工作区 `.plinth/config.json`，其次全局 `markdown.imageFolder`）；
-    /// 文档尚未保存时为 `None`。
+    /// 返回当前文档的图片目录（见 [`paste::assets_folder`]）；文档尚未保存时为 `None`。
     pub(in crate::app) fn markdown_image_folder(&self) -> Option<PathBuf> {
         let doc = self.editor.active()?.path.as_deref()?;
-        if let Some(folder) = self.panels.project_image_folder.as_deref() {
-            return Some(paste::workspace_image_folder(
-                self.editor.root(),
-                doc,
-                folder,
-            ));
-        }
-        let setting = self.config.markdown_image_folder.as_deref();
-        Some(paste::image_folder(doc, setting))
+        Some(paste::assets_folder(self.active_library(), doc))
+    }
+
+    /// 返回粘贴一张图片时的存放位置（相对库的根目录）和写进笔记的链接，供设置中预览。
+    ///
+    /// 以当前的 Markdown 文档为例，没有时以根目录中的一篇笔记为例。
+    pub(crate) fn image_storage_preview(&self) -> (String, String) {
+        let example = self
+            .active_library()
+            .unwrap_or(Path::new(""))
+            .join("note.md");
+        let doc = (self.editor.active())
+            .filter(|doc| doc.preview_kind() == Some(plinth_editor::PreviewKind::Markdown))
+            .and_then(|doc| doc.path.clone())
+            .unwrap_or(example);
+        let dir = doc.parent().unwrap_or(Path::new(""));
+        let root = self.active_library().unwrap_or(dir);
+        let image = paste::assets_folder(Some(root), &doc).join(paste::image_name(
+            &doc,
+            self.effective_image_name(),
+            local_stamp,
+        ));
+        let link = paste::markdown_links_with_options(
+            Some(dir),
+            Some(root),
+            std::slice::from_ref(&image),
+            self.effective_image_escape_url(),
+        );
+        (
+            paste::raw_link_path(Some(root), Some(root), &image),
+            link.text,
+        )
     }
 
     /// 在光标处插入 `snippet`，并选中其中的占位文字（有时）。
@@ -501,18 +512,13 @@ impl App {
         }) else {
             return text;
         };
-        let setting = self.effective_image_folder_setting().unwrap_or("");
-        let copy_images_to_folder = setting.contains("${filename}")
-            || setting.starts_with("./")
-            || setting.starts_with(".\\");
         let dst_image_folder = self.markdown_image_folder();
         let (rewritten, created) = paste::rewrite_cross_doc_markdown(
             &text,
             src,
             &dst_doc,
             dst_image_folder.as_deref(),
-            copy_images_to_folder,
-            self.editor.root(),
+            self.active_library(),
         );
         if !created.is_empty() {
             self.files_created(created);
@@ -550,8 +556,7 @@ impl App {
             if !original.contains("http://") && !original.contains("https://") {
                 return;
             }
-            let root = self.editor.root().map(Path::to_path_buf);
-            let style = self.effective_image_path_style();
+            let root = self.active_library().map(Path::to_path_buf);
             let escape_url = self.effective_image_escape_url();
             let (tx, rx) = mpsc::channel();
             self.tasks.paste_localize_rxs.push(rx);
@@ -561,7 +566,6 @@ impl App {
                     &doc_dir,
                     root.as_deref(),
                     &folder,
-                    style,
                     escape_url,
                     &crate::app::import::curl_fetch_image,
                 );

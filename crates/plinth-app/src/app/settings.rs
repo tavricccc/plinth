@@ -293,11 +293,6 @@ impl App {
             {
                 None
             }
-            SettingsPart::Field(Setting::WorkspaceImageFolder)
-                if self.workspace_config_root().is_none() =>
-            {
-                None
-            }
             SettingsPart::Field(s) | SettingsPart::Switch(s) | SettingsPart::Segment(s, _)
                 if s.is_sync_form_input() && !self.sync_form_can_edit() =>
             {
@@ -357,6 +352,9 @@ impl App {
 
     /// 返回 `SettingControl::CopyValue` 行右侧展示的动态摘要文本。
     pub(crate) fn settings_copy_text(&self, setting: Setting) -> Option<String> {
+        if setting == Setting::ImageStorage {
+            return Some(self.image_storage_preview().0);
+        }
         crate::layout::about_value(setting)
     }
 
@@ -700,6 +698,11 @@ impl App {
         self.settings.selected = setting;
         if setting == Setting::Tribute {
             self.set_clipboard(t!("settings-tribute-value").to_owned(), false);
+            self.flash_done(t!("settings-copied"));
+            return;
+        }
+        if setting == Setting::ImageStorage {
+            self.set_clipboard(self.image_storage_preview().0, false);
             self.flash_done(t!("settings-copied"));
             return;
         }

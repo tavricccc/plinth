@@ -625,6 +625,8 @@ workspace-picker-path-not-found = The file does not exist at that path
 menu-open-default-app = Open with Default App
 
 menu-copy-image-pixels = Copy Image
+menu-save-image-to-vault = Save to Library
+menu-image-saved-to-vault = Saved the image to the library
 menu-copy-link-text = Copy Link Text
 menu-copy-link-address = Copy Link Address
 menu-image-pixels-copied = Image copied
@@ -664,6 +666,17 @@ workspace-unused-images-detail = Total size: { $size }
 
     { $list }
 workspace-unused-images-more = and { $count } more
+
+workspace-outside-images-none = No notes use local images from outside the library
+workspace-outside-images-confirm = Copy outside images into the library? (images: { $images }, notes: { $notes })
+workspace-outside-images-detail = Images are copied to the assets folder and links are updated. The original files stay where they are.
+
+    { $list }
+workspace-outside-images-more = and { $count } more notes
+workspace-outside-images-unreadable = { $count } notes couldn’t be read and weren’t checked ({ $name })
+workspace-outside-images-button = Copy and Update Links
+workspace-outside-images-done = Saved { $images } images to the library and updated { $notes } notes
+workspace-outside-images-failed = Saved { $images } images; { $failed } failed: { $error }
 
 workspace-picker-themes = { $count ->
         [one] { $count } theme

@@ -190,6 +190,14 @@ pub enum UserEvent {
     DesktopMenuAction(crate::keymap::Action),
     /// 删除确认框中确认了删除，参数是要删除的各个路径，以及是否不经废纸篓直接删除。
     Delete(Vec<PathBuf>, bool),
+    /// 确认框中确认了把这些库外图片复制进库。
+    ImportOutsideImages(std::collections::BTreeSet<PathBuf>),
+    /// 库外图片已在后台复制进库：库的根目录、复制好的图片和失败的原因。
+    OutsideImagesCopied(
+        PathBuf,
+        crate::app::workspace::outside_images::CopiedImages,
+        Vec<String>,
+    ),
     /// 重命名确认框中确认了跨笔记内部链接改写计划。
     ApplyLinkRewrites(Box<crate::app::workspace::link_rewrite::LinkRewritePlan>),
     /// 「要保存修改吗」提示框中的一个按钮被点击。

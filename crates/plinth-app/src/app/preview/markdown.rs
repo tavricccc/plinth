@@ -29,9 +29,9 @@ pub(crate) mod block_ops;
 mod book;
 mod decorations;
 mod images;
-pub(crate) use images::image_path;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 pub(in crate::app) use images::{CACHE_AGE, clean_cache};
+pub(crate) use images::{image_path, is_remote};
 mod interaction;
 pub(crate) mod laid;
 pub(crate) mod links;

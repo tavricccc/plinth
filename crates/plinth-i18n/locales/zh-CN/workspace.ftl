@@ -506,6 +506,8 @@ workspace-picker-path-not-found = 该路径下没有文件
 menu-open-default-app = 使用默认应用打开
 
 menu-copy-image-pixels = 复制图片内容
+menu-save-image-to-vault = 存入笔记库
+menu-image-saved-to-vault = 已将图片存入笔记库
 menu-copy-link-text = 复制链接文字
 menu-copy-link-address = 复制链接地址
 menu-image-pixels-copied = 已复制图片
@@ -538,6 +540,17 @@ workspace-unused-images-detail = 共计 { $size }：
 
     { $list }
 workspace-unused-images-more = 另有 { $count } 张
+
+workspace-outside-images-none = 笔记中没有库外的本地图片
+workspace-outside-images-confirm = 要将 { $notes } 篇笔记中的 { $images } 张库外图片复制进笔记库吗？
+workspace-outside-images-detail = 图片会复制到 assets 文件夹并更新链接，原文件保留在原处。
+
+    { $list }
+workspace-outside-images-more = 还有 { $count } 篇笔记
+workspace-outside-images-unreadable = 有 { $count } 篇笔记无法读取，未检查（{ $name }）
+workspace-outside-images-button = 复制并更新链接
+workspace-outside-images-done = 已将 { $images } 张图片存入笔记库，更新了 { $notes } 篇笔记
+workspace-outside-images-failed = 已存入 { $images } 张图片，{ $failed } 项失败：{ $error }
 
 workspace-picker-themes = { $count } 个主题
 workspace-picker-themes-placeholder = 输入主题名称…

@@ -29,8 +29,7 @@ impl Setting {
             Setting::MarkdownShortcuts => t!("settings-markdown-shortcuts"),
             Setting::MarkdownTabEscape => t!("settings-markdown-tab-escape"),
             Setting::OpenFolder => t!("settings-open-folder"),
-            Setting::WorkspaceImageFolder => t!("settings-workspace-image-folder"),
-            Setting::ImageFolder => t!("settings-image-folder"),
+            Setting::ImageStorage => t!("settings-image-storage"),
             Setting::ImageName => t!("settings-image-name"),
             Setting::MarkdownDropFileAction => t!("settings-drop-file-action"),
             #[cfg(not(target_arch = "wasm32"))]
@@ -180,11 +179,10 @@ impl Setting {
             Setting::FileTreeSortOrder => t!("settings-tree-sort-order"),
             Setting::ClearRecentFiles => t!("settings-clear-recent"),
             Setting::AutoUpdateLinksOnRename => t!("settings-auto-update-links"),
-            Setting::ImageInsertAction => t!("settings-image-insert-action"),
-            Setting::ImageRelativePath => t!("settings-image-path-style"),
             Setting::ImageEscapeUrl => t!("settings-image-escape-url"),
             Setting::ImageLocalizeRemote => t!("settings-image-localize-remote"),
             Setting::CleanUnusedImages => t!("settings-clean-unused-images"),
+            Setting::ImportOutsideImages => t!("settings-import-outside-images"),
             Setting::CloudServer => t!("cloud-server"),
             Setting::ExportAfterAction => t!("settings-export-after-action"),
             Setting::ExportPdfOutline => t!("settings-export-pdf-outline"),
@@ -237,8 +235,7 @@ impl Setting {
                 Some(t!("settings-markdown-preserve-line-breaks-desc"))
             }
             Setting::OpenFolder => Some(t!("settings-open-folder-desc")),
-            Setting::ImageFolder => Some(t!("settings-image-folder-desc")),
-            Setting::WorkspaceImageFolder => Some(t!("settings-workspace-image-folder-desc")),
+            Setting::ImageStorage => Some(t!("settings-image-storage-desc")),
             Setting::ImageName => Some(t!("settings-image-name-desc")),
             Setting::MarkdownDropFileAction => Some(t!("settings-drop-file-action-desc")),
             #[cfg(not(target_arch = "wasm32"))]
@@ -371,11 +368,10 @@ impl Setting {
             Setting::FileTreeSortOrder => Some(t!("settings-tree-sort-order-desc")),
             Setting::ClearRecentFiles => Some(t!("settings-clear-recent-desc")),
             Setting::AutoUpdateLinksOnRename => Some(t!("settings-auto-update-links-desc")),
-            Setting::ImageInsertAction => Some(t!("settings-image-insert-action-desc")),
-            Setting::ImageRelativePath => Some(t!("settings-image-path-style-desc")),
             Setting::ImageEscapeUrl => Some(t!("settings-image-escape-url-desc")),
             Setting::ImageLocalizeRemote => Some(t!("settings-image-localize-remote-desc")),
             Setting::CleanUnusedImages => Some(t!("settings-clean-unused-images-desc")),
+            Setting::ImportOutsideImages => Some(t!("settings-import-outside-images-desc")),
             Setting::ExportAfterAction => Some(t!("settings-export-after-action-desc")),
             Setting::ExportPdfOutline => Some(t!("settings-export-pdf-outline-desc")),
             Setting::ExportPdfHeaderFooter => Some(t!("settings-export-pdf-header-footer-desc")),
@@ -447,9 +443,7 @@ impl Setting {
             | Setting::LineHeight
             | Setting::ParagraphSpacing
             | Setting::LetterSpacing => SettingControl::Stepper,
-            Setting::WorkspaceImageFolder
-            | Setting::ImageFolder
-            | Setting::ImageName
+            Setting::ImageName
             | Setting::FilesExclude
             | Setting::SpellCheckDictionary
             | Setting::ExportSubpageName
@@ -474,8 +468,6 @@ impl Setting {
             | Setting::DefaultFileExtension
             | Setting::DefaultFileName
             | Setting::AutoUpdateLinksOnRename
-            | Setting::ImageInsertAction
-            | Setting::ImageRelativePath
             | Setting::ExportAfterAction
             | Setting::ExportPdfPageSize
             | Setting::ExportImageScale
@@ -585,7 +577,9 @@ impl Setting {
             | Setting::ExportPreset
             | Setting::ExportSubpagePreset => SettingControl::Choice,
             Setting::KeySearch => SettingControl::Search,
-            Setting::Version | Setting::Tribute => SettingControl::CopyValue,
+            Setting::Version | Setting::Tribute | Setting::ImageStorage => {
+                SettingControl::CopyValue
+            }
             Setting::ReleaseNotes
             | Setting::Website
             | Setting::Repository
@@ -608,6 +602,7 @@ impl Setting {
             | Setting::FinderService
             | Setting::WorkspaceConfig
             | Setting::CleanUnusedImages
+            | Setting::ImportOutsideImages
             | Setting::ClearRecentFiles
             | Setting::AgentInstallSkill
             | Setting::AgentSetupPrompt

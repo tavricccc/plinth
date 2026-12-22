@@ -51,17 +51,10 @@ impl App {
                 self.config.tab_width.unwrap_or(self.editor.tab_width)
             )),
             Setting::NetworkProxy => self.config.network_proxy.clone(),
-            Setting::WorkspaceImageFolder => {
-                if self.workspace_config_root().is_none() {
-                    return;
-                }
-                self.panels.project_image_folder.clone()
-            }
             setting if setting.is_sync_form_input() && !self.sync_form_can_edit() => return,
             Setting::ExportSubpageName | Setting::SyncFormRemoteUrl | Setting::SyncFormToken => {
                 self.detail_subpage_field_raw(setting)
             }
-            Setting::ImageFolder => self.config.markdown_image_folder.clone(),
             Setting::ImageName => self.config.markdown_image_name.clone(),
             Setting::FilesExclude => (!self.config.files_exclude.is_empty())
                 .then(|| self.config.files_exclude.join(", ")),
@@ -190,23 +183,8 @@ impl App {
             return;
         }
         match setting {
-            Setting::WorkspaceImageFolder => {
-                if let Some(root) = self.workspace_config_root().map(Path::to_path_buf)
-                    && let Err(e) = Config::save_project_image_folder(&root, value.as_deref())
-                {
-                    self.settings.error = Some((setting, e.to_string()));
-                    self.request_redraw();
-                    return;
-                }
-                self.panels.project_image_folder = value;
-                self.finish_setting_edit();
-            }
-            Setting::ImageFolder | Setting::ImageName => {
-                if setting == Setting::ImageFolder {
-                    self.config.markdown_image_folder = value;
-                } else {
-                    self.config.markdown_image_name = value;
-                }
+            Setting::ImageName => {
+                self.config.markdown_image_name = value;
                 self.finish_setting_edit();
                 self.save_config();
             }

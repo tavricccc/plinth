@@ -381,6 +381,7 @@ pub enum MenuCommand {
     /// 在新标签中打开右键点击的本地图片。
     OpenImage,
     CopyImagePixels,
+    SaveImageToVault,
     CopyLinkText,
     CopyLinkAddress,
     /// 粘贴为 AI 生成内容。
@@ -711,6 +712,7 @@ impl MenuCommand {
             MenuCommand::PropertyOption(_) => t!("properties-options"),
             MenuCommand::OpenImage => t!("menu-open-image"),
             MenuCommand::CopyImagePixels => t!("menu-copy-image-pixels"),
+            MenuCommand::SaveImageToVault => t!("menu-save-image-to-vault"),
             MenuCommand::CopyLinkText => t!("menu-copy-link-text"),
             MenuCommand::CopyLinkAddress => t!("menu-copy-link-address"),
             MenuCommand::ImageWidth(percent) => match percent {

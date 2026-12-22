@@ -89,23 +89,19 @@ impl App {
         }
     }
 
-    /// 重新读取当前工作区 `.plinth/config.json` 中的项目级配置缓存（`attribution` 与附件目录）。
+    /// 重新读取当前工作区 `.plinth/config.json` 中的项目级配置缓存（`attribution` 与 `markdown` 的覆盖项）。
     pub(in crate::app) fn refresh_project_attribution(&mut self) {
         let Some(root) = self.workspace_config_root() else {
             self.attribution.project_enabled = None;
             self.attribution.project_show_highlights = None;
-            self.panels.project_image_folder = None;
             self.panels.project_markdown = Default::default();
             return;
         };
         if let Some((project, _)) = Config::load_project(root) {
             self.attribution.project_enabled = project.attribution_enabled;
             self.attribution.project_show_highlights = project.attribution_show_highlights;
-            self.panels.project_image_folder = project.markdown_image_folder;
             self.panels.project_markdown = crate::app::workspace::ProjectMarkdownOverrides {
                 image_name: project.markdown_image_name,
-                image_insert_action: project.markdown_image_insert_action,
-                image_path_style: project.markdown_image_path_style,
                 escape_image_url: project.markdown_escape_image_url,
                 localize_remote_images: project.markdown_image_localize_remote,
                 drop_file_action: project.markdown_drop_file_action,
@@ -113,7 +109,6 @@ impl App {
         } else {
             self.attribution.project_enabled = None;
             self.attribution.project_show_highlights = None;
-            self.panels.project_image_folder = None;
             self.panels.project_markdown = Default::default();
         }
     }

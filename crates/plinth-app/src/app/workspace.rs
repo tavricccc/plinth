@@ -29,6 +29,7 @@ pub(crate) mod note_links;
 pub(crate) mod note_search;
 pub(crate) mod notebook;
 pub(crate) mod outline;
+pub(crate) mod outside_images;
 pub(crate) mod panes;
 pub(crate) mod picker;
 pub(super) mod recent;
@@ -172,12 +173,10 @@ pub(crate) struct History {
     pub(crate) local_history_root: Option<PathBuf>,
 }
 
-/// 当前工作区 `.plinth/config.json` 中的 Markdown 局部覆盖项（除已在 `Panels::project_image_folder` 中维护的目录配置外）。
+/// 当前工作区 `.plinth/config.json` 中的 Markdown 局部覆盖项。
 #[derive(Debug, Default, Clone)]
 pub(crate) struct ProjectMarkdownOverrides {
     pub image_name: Option<String>,
-    pub image_insert_action: Option<plinth_config::ImageInsertAction>,
-    pub image_path_style: Option<plinth_config::ImagePathStyle>,
     pub escape_image_url: Option<bool>,
     pub localize_remote_images: Option<bool>,
     pub drop_file_action: Option<plinth_config::DropFileAction>,
@@ -195,9 +194,7 @@ pub(crate) struct Panels {
     pub(in crate::app) file_hover: Option<DropZone>,
     pub(in crate::app) file_hover_directory: bool,
     pub(in crate::app) file_hover_image: bool,
-    /// 当前工作区 `.plinth/config.json` 中缓存的 `markdown.imageFolder`。
-    pub(crate) project_image_folder: Option<String>,
-    /// 当前工作区 `.plinth/config.json` 中缓存的其余 `markdown.*` 覆盖项。
+    /// 当前工作区 `.plinth/config.json` 中缓存的 `markdown.*` 覆盖项。
     pub(crate) project_markdown: ProjectMarkdownOverrides,
     /// 侧栏搜索面板的状态。
     pub global: GlobalSearch,

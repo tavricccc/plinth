@@ -59,20 +59,7 @@ macro_rules! enum_field {
     };
 }
 
-const IMAGE_FOLDER_FIELD: Field<Config> = string_field!("imageFolder", markdown_image_folder);
 const IMAGE_NAME_FIELD: Field<Config> = string_field!("imageName", markdown_image_name);
-const IMAGE_INSERT_ACTION_FIELD: Field<Config> = enum_field!(
-    "imageInsertAction",
-    markdown_image_insert_action,
-    ImageInsertAction,
-    |name| t!("config-image-insert-action-invalid", name = name)
-);
-const IMAGE_PATH_STYLE_FIELD: Field<Config> = enum_field!(
-    "imagePathStyle",
-    markdown_image_path_style,
-    ImagePathStyle,
-    |name| t!("config-image-path-style-invalid", name = name)
-);
 const ESCAPE_IMAGE_URL_FIELD: Field<Config> =
     bool_field!("escapeImageUrl", markdown_escape_image_url);
 const LOCALIZE_REMOTE_IMAGES_FIELD: Field<Config> =
@@ -106,6 +93,14 @@ impl Config {
 
     /// 已经移除的功能留下的节：旧配置里还有时不报告，写回时原样保留。
     pub(super) const RETIRED: &[&str] = &["terminal"];
+
+    /// 已经移除的单项设置，处理方式同 [`Config::RETIRED`]：图片固定存放在库内的 `assets`，
+    /// 链接固定写相对路径。
+    const RETIRED_KEYS: &[&str] = &[
+        "markdown.imageFolder",
+        "markdown.imageInsertAction",
+        "markdown.imagePathStyle",
+    ];
 
     const FILES: &[Field<Self>] = &[
         Field {
@@ -697,10 +692,7 @@ impl Config {
         bool_field!("newDocumentDefaultH1", markdown_new_doc_default_h1),
         bool_field!("collapseTallBlocks", markdown_collapse_tall_blocks),
         bool_field!("typoraHeadingShortcuts", markdown_heading_shortcuts_typora),
-        IMAGE_FOLDER_FIELD,
         IMAGE_NAME_FIELD,
-        IMAGE_INSERT_ACTION_FIELD,
-        IMAGE_PATH_STYLE_FIELD,
         ESCAPE_IMAGE_URL_FIELD,
         LOCALIZE_REMOTE_IMAGES_FIELD,
         DROP_FILE_ACTION_FIELD,
@@ -820,10 +812,7 @@ impl Config {
 
     /// 项目配置 `.plinth/config.json` 允许覆盖的 `markdown` 字段。
     pub(super) const PROJECT_MARKDOWN: &[Field<Self>] = &[
-        IMAGE_FOLDER_FIELD,
         IMAGE_NAME_FIELD,
-        IMAGE_INSERT_ACTION_FIELD,
-        IMAGE_PATH_STYLE_FIELD,
         ESCAPE_IMAGE_URL_FIELD,
         LOCALIZE_REMOTE_IMAGES_FIELD,
         DROP_FILE_ACTION_FIELD,
@@ -947,9 +936,11 @@ impl Config {
             return;
         };
         for (key, value) in values {
+            let path = format!("{name}.{key}");
             match Self::find(fields, key) {
-                Some(field) => (field.read)(config, value, &format!("{name}.{key}"), problems),
-                None => problems.push(t!("config-unknown-key", key = format!("{name}.{key}"))),
+                Some(field) => (field.read)(config, value, &path, problems),
+                None if Self::RETIRED_KEYS.contains(&path.as_str()) => {}
+                None => problems.push(t!("config-unknown-key", key = path)),
             }
         }
     }

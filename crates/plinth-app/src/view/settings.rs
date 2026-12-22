@@ -558,7 +558,13 @@ fn draw_row(
                 }
                 // 说明按布局时的宽度折行，最后一行仍放不下时在末尾截短。
                 setting => {
+                    let image_link;
                     let text = match setting {
+                        Setting::ImageStorage => {
+                            let label = setting.description().unwrap_or_default();
+                            image_link = format!("{label}{}", app.image_storage_preview().1);
+                            &image_link
+                        }
                         Setting::AgentInstallCli => {
                             if crate::shell_command::agent_cli_installed() {
                                 t!("settings-agent-install-cli-done")
@@ -567,9 +573,6 @@ fn draw_row(
                             } else {
                                 t!("settings-agent-install-cli-missing")
                             }
-                        }
-                        Setting::WorkspaceImageFolder if app.workspace_config_root().is_none() => {
-                            t!("settings-workspace-image-folder-no-workspace")
                         }
                         Setting::WorkspaceConfig if app.settings_workspace_config().is_none() => {
                             t!("settings-workspace-config-no-folder")
@@ -703,7 +706,7 @@ fn draw_link(app: &App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect) {
     let right = area.right() - SETTINGS_GLYPH_PAD;
     let center = (right - 4.5, area.y + area.h / 2.0);
     match row.setting {
-        Setting::Version => icons::copy(frame, center, p.text_dim, clip),
+        Setting::Version | Setting::ImageStorage => icons::copy(frame, center, p.text_dim, clip),
         Setting::ReleaseNotes => {
             icons::chevron(frame, center, 6.5, Direction::Right, p.text_dim, clip)
         }
@@ -730,9 +733,7 @@ fn two_lines(row: Rect) -> (Rect, Rect) {
 fn draw_field(app: &mut App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect) -> Option<Rect> {
     let editing = matches!(&app.settings.editing, Some((s, _)) if *s == row.setting);
     let font_combo = row.setting.control() == SettingControl::Font;
-    let enabled = !(row.setting == Setting::WorkspaceImageFolder
-        && app.workspace_config_root().is_none())
-        && !(row.setting.is_sync_form_input() && !app.sync_form_can_edit());
+    let enabled = !(row.setting.is_sync_form_input() && !app.sync_form_can_edit());
     let has_error = matches!(&app.settings.error, Some((s, _)) if *s == row.setting);
     let menu_open = app.settings_menu_open(row.setting);
 
@@ -743,11 +744,6 @@ fn draw_field(app: &mut App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect
         | Setting::ContentWidth
         | Setting::ParagraphSpacing => (None, t!("settings-follow-theme")),
         Setting::NetworkProxy => (None, t!("settings-network-proxy-placeholder")),
-        Setting::WorkspaceImageFolder => (
-            app.panels.project_image_folder.clone(),
-            t!("settings-workspace-image-folder-placeholder"),
-        ),
-        Setting::ImageFolder => (app.config.markdown_image_folder.clone(), "."),
         Setting::ImageName => (app.config.markdown_image_name.clone(), "image"),
         Setting::FilesExclude => (
             (!app.config.files_exclude.is_empty()).then(|| app.config.files_exclude.join(", ")),

@@ -448,16 +448,8 @@ impl SettingsPage {
                 group(
                     t!("settings-section-attachments"),
                     vec![
-                        Setting::WorkspaceImageFolder,
-                        Setting::ImageFolder,
+                        Setting::ImageStorage,
                         Setting::ImageName,
-                    ],
-                ),
-                group(
-                    t!("settings-section-image-insert"),
-                    vec![
-                        Setting::ImageInsertAction,
-                        Setting::ImageRelativePath,
                         Setting::ImageEscapeUrl,
                     ],
                 ),
@@ -466,6 +458,7 @@ impl SettingsPage {
                     vec![
                         Setting::RemoteImages,
                         Setting::ImageLocalizeRemote,
+                        Setting::ImportOutsideImages,
                         Setting::CleanUnusedImages,
                     ],
                 ),

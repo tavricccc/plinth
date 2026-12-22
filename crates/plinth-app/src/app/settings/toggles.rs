@@ -211,16 +211,6 @@ impl App {
         self.request_redraw();
     }
 
-    /// 返回拖入/粘贴本地图片时的默认复制策略。
-    pub(crate) fn image_insert_action(&self) -> plinth_config::ImageInsertAction {
-        self.config.markdown_image_insert_action.unwrap_or_default()
-    }
-
-    /// 返回插入图片链接时的路径格式风格（相对路径 / `./` 前缀 / 绝对路径）。
-    pub(crate) fn image_path_style(&self) -> plinth_config::ImagePathStyle {
-        self.config.markdown_image_path_style.unwrap_or_default()
-    }
-
     /// 返回粘贴含网络图片的 Markdown/HTML 时是否自动下载并本地化。
     pub(crate) fn image_localize_remote_on(&self) -> bool {
         self.config.markdown_image_localize_remote == Some(true)
@@ -233,24 +223,6 @@ impl App {
             .image_name
             .as_deref()
             .or(self.config.markdown_image_name.as_deref())
-    }
-
-    /// 返回当前生效的插入本地图片策略（工作区 `.plinth/config.json` 优先于全局配置）。
-    pub(crate) fn effective_image_insert_action(&self) -> plinth_config::ImageInsertAction {
-        self.panels
-            .project_markdown
-            .image_insert_action
-            .or(self.config.markdown_image_insert_action)
-            .unwrap_or_default()
-    }
-
-    /// 返回当前生效的图片链接路径风格（工作区 `.plinth/config.json` 优先于全局配置）。
-    pub(crate) fn effective_image_path_style(&self) -> plinth_config::ImagePathStyle {
-        self.panels
-            .project_markdown
-            .image_path_style
-            .or(self.config.markdown_image_path_style)
-            .unwrap_or_default()
     }
 
     /// 返回当前生效的网络图片本地化开关（工作区 `.plinth/config.json` 优先于全局配置）。
@@ -283,23 +255,6 @@ impl App {
             .drop_file_action
             .or(self.config.markdown_drop_file_action)
             .unwrap_or_default()
-    }
-
-    /// 设定拖入/粘贴本地图片时的默认策略。
-    pub(in crate::app) fn set_image_insert_action(
-        &mut self,
-        action: plinth_config::ImageInsertAction,
-    ) {
-        self.config.markdown_image_insert_action = Some(action);
-        self.save_config();
-        self.request_redraw();
-    }
-
-    /// 设定图片链接路径风格。
-    pub(in crate::app) fn set_image_path_style(&mut self, style: plinth_config::ImagePathStyle) {
-        self.config.markdown_image_path_style = Some(style);
-        self.save_config();
-        self.request_redraw();
     }
 
     /// 返回当前生效的「导出 PDF 书签目录大纲」开关状态。

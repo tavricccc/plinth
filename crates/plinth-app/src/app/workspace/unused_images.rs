@@ -19,7 +19,7 @@ fn is_markdown_file(path: &Path) -> bool {
         .is_some_and(|ext| MARKDOWN_EXTS.iter().any(|m| ext.eq_ignore_ascii_case(m)))
 }
 
-fn canonical_or_lexical(path: &Path) -> PathBuf {
+pub(super) fn canonical_or_lexical(path: &Path) -> PathBuf {
     plinth_config::files::canonicalize(path).unwrap_or_else(|_| normalize_lexical(path))
 }
 
@@ -44,7 +44,7 @@ fn normalize_lexical(path: &Path) -> PathBuf {
     out
 }
 
-fn collect_dir(
+pub(super) fn collect_dir(
     root: &Path,
     collect_markdown: bool,
     visited_dirs: &mut HashSet<PathBuf>,
@@ -196,12 +196,11 @@ fn mark_referenced(
 /// 优先使用 `open_docs` 中的内存最新内容（含未保存草稿），避免误删尚未保存的新增引用。
 ///
 /// 安全保证：
-/// - 仅扫描位于 `scope_root` 目录内的图片，跳过扫描目录以外的附件目录，避免影响其他工作区。
+/// - 仅扫描位于 `scope_root` 目录内的图片，避免影响其他工作区。
 /// - 若存在无法完整读取的 Markdown 笔记，立即中止并返回该路径，避免漏检引用而误删图片。
 pub(crate) fn scan_unused_images_checked(
     scope_root: &Path,
     open_docs: &[(Option<PathBuf>, String)],
-    extra_image_dirs: &[PathBuf],
 ) -> Result<Vec<PathBuf>, PathBuf> {
     let mut visited_dirs = HashSet::new();
     let scope_canon = canonical_or_lexical(scope_root);
@@ -216,17 +215,6 @@ pub(crate) fn scan_unused_images_checked(
         &mut md_files,
         &mut images,
     );
-    for dir in extra_image_dirs {
-        let dir_canon = canonical_or_lexical(dir);
-        // 仅允许扫描位于 scope_root 内部的附加目录，跳过外部目录以保护其他工作区图片。
-        if dir_canon.starts_with(&scope_canon)
-            && visited_dirs.insert(dir_canon)
-            && plinth_backend::fs::is_dir(dir)
-        {
-            collect_dir(dir, false, &mut visited_dirs, &mut md_files, &mut images);
-        }
-    }
-
     let mut open_map: HashMap<PathBuf, &str> = HashMap::new();
     let mut unsaved_docs: Vec<&str> = Vec::new();
     let mut seen_md = HashSet::new();
@@ -307,20 +295,6 @@ pub(crate) fn scan_unused_images_checked(
     Ok(unused)
 }
 
-/// 兼容旧调用的未使用图片扫描入口（读取失败时返回空列表）。
-#[allow(dead_code)]
-pub(crate) fn scan_unused_images(
-    scope_root: &Path,
-    open_docs: &[(PathBuf, String)],
-    extra_image_dirs: &[PathBuf],
-) -> Vec<PathBuf> {
-    let wrapped: Vec<(Option<PathBuf>, String)> = open_docs
-        .iter()
-        .map(|(p, t)| (Some(p.clone()), t.clone()))
-        .collect();
-    scan_unused_images_checked(scope_root, &wrapped, extra_image_dirs).unwrap_or_default()
-}
-
 fn format_bytes(bytes: u64) -> String {
     if bytes < 1024 {
         format!("{bytes} B")
@@ -347,19 +321,14 @@ impl App {
             .editor
             .documents
             .iter()
+            // 尚未读入的标签页没有内容，以磁盘上的为准。
+            .filter(|doc| !doc.is_pending())
             .filter_map(|doc| {
                 let text = doc.text().rope()?.to_string();
                 Some((doc.path.clone(), text))
             })
             .collect();
-        let mut extra = Vec::new();
-        if let Some(folder) = self.markdown_image_folder() {
-            extra.push(folder);
-        }
-        Some(
-            scan_unused_images_checked(&scope_root, &open_docs, &extra)
-                .map(|unused| (scope_root, unused)),
-        )
+        Some(scan_unused_images_checked(&scope_root, &open_docs).map(|unused| (scope_root, unused)))
     }
 
     /// 扫描工作区（或当前保存笔记所在目录）内未被任何 Markdown 文档引用的本地图片。
@@ -458,8 +427,7 @@ mod tests {
             None,
             "See ![](draft-pic.png) in my unsaved draft".to_owned(),
         )];
-        let found =
-            scan_unused_images_checked(&scope, &open_docs, std::slice::from_ref(&outside)).unwrap();
+        let found = scan_unused_images_checked(&scope, &open_docs).unwrap();
 
         assert_eq!(found, vec![unused_in_scope]);
         let _ = std::fs::remove_dir_all(&root);

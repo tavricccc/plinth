@@ -506,6 +506,8 @@ workspace-picker-path-not-found = 該路徑下沒有檔案
 menu-open-default-app = 使用預設應用程式開啟
 
 menu-copy-image-pixels = 複製圖片內容
+menu-save-image-to-vault = 存入筆記庫
+menu-image-saved-to-vault = 已將圖片存入筆記庫
 menu-copy-link-text = 複製連結文字
 menu-copy-link-address = 複製連結網址
 menu-image-pixels-copied = 已複製圖片
@@ -538,6 +540,17 @@ workspace-unused-images-detail = 共計 { $size }：
 
     { $list }
 workspace-unused-images-more = 另有 { $count } 張
+
+workspace-outside-images-none = 筆記中沒有庫外的本機圖片
+workspace-outside-images-confirm = 要將 { $notes } 篇筆記中的 { $images } 張庫外圖片複製進筆記庫嗎？
+workspace-outside-images-detail = 圖片會複製到 assets 資料夾並更新連結，原檔保留在原處。
+
+    { $list }
+workspace-outside-images-more = 還有 { $count } 篇筆記
+workspace-outside-images-unreadable = 有 { $count } 篇筆記無法讀取，未檢查（{ $name }）
+workspace-outside-images-button = 複製並更新連結
+workspace-outside-images-done = 已將 { $images } 張圖片存入筆記庫，更新了 { $notes } 篇筆記
+workspace-outside-images-failed = 已存入 { $images } 張圖片，{ $failed } 項失敗：{ $error }
 
 workspace-picker-themes = { $count } 個主題
 workspace-picker-themes-placeholder = 輸入主題名稱…

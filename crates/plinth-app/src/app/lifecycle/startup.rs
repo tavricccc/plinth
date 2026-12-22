@@ -170,7 +170,6 @@ impl App {
                 file_hover: None,
                 file_hover_directory: false,
                 file_hover_image: false,
-                project_image_folder: None,
                 project_markdown: Default::default(),
                 name_input: None,
                 global: GlobalSearch::default(),

@@ -274,6 +274,7 @@ impl App {
                         self.copy_image_pixels(path);
                     }
                 }
+                MenuCommand::SaveImageToVault => self.save_menu_image_to_vault(),
                 MenuCommand::OpenImage => {
                     if let Some(path) = self.preview.markdown.menu_picture.take() {
                         self.open_path(&path);

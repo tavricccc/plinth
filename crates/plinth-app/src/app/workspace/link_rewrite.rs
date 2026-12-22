@@ -122,6 +122,77 @@ fn minimal_char_diff(old_text: &str, new_text: &str) -> Option<(usize, String, S
 }
 
 impl App {
+    /// 把一篇笔记的内容改为 `edit.next_text`，返回是否有改动：已打开的写入撤销历史，原本没有
+    /// 未保存修改的随即保存；没有打开的写回磁盘。
+    ///
+    /// # Errors
+    ///
+    /// 文档只读或写回磁盘失败时返回原因，内容不变。
+    pub(super) fn rewrite_note(&mut self, edit: LinkRewriteFile) -> std::io::Result<bool> {
+        let norm_edit = normalize_lexical(&edit.path);
+        let doc_id = self
+            .editor
+            .documents
+            .iter()
+            .find(|d| {
+                !d.is_pending()
+                    && d.path.as_deref().is_some_and(|p| {
+                        p == edit.path
+                            || normalize_lexical(p) == norm_edit
+                            || plinth_editor::canonical_path(p) == edit.path
+                    })
+            })
+            .map(|d| d.id);
+        let Some(id) = doc_id else {
+            plinth_config::files::write_atomic_bytes(&edit.path, edit.next_text.as_bytes())?;
+            return Ok(true);
+        };
+        let Some(doc) = self.editor.document_mut(id) else {
+            return Ok(false);
+        };
+        if doc.readonly || !doc.text_editable() {
+            return Err(std::io::ErrorKind::ReadOnlyFilesystem.into());
+        }
+        let was_dirty = doc.is_dirty();
+        let current_text = doc
+            .text()
+            .rope()
+            .map_or_else(String::new, |r| r.to_string());
+        let Some((start, removed, inserted)) = minimal_char_diff(&current_text, &edit.next_text)
+        else {
+            return Ok(false);
+        };
+        let inserted_chars = inserted.chars().count();
+        let end = start + removed.chars().count();
+        let map = |pos| {
+            if pos >= end {
+                pos + inserted_chars - (end - start)
+            } else if pos >= start {
+                start + inserted_chars
+            } else {
+                pos
+            }
+        };
+        let before = doc.selection;
+        let after = Selection::new(map(before.anchor), map(before.head));
+        let change = Change {
+            start,
+            removed,
+            inserted,
+        };
+        doc.collapse_selections();
+        doc.apply(Transaction::new(
+            vec![change],
+            before,
+            after,
+            EditKind::Other,
+        ));
+        if !was_dirty {
+            self.save_document(id, None);
+        }
+        Ok(true)
+    }
+
     /// 执行跨笔记双链与相对链接改写计划：已打开文档写入撤销历史，未打开文件写回磁盘。
     pub(in crate::app) fn apply_link_rewrites(&mut self, plan: LinkRewritePlan) {
         if plan.edits.is_empty() {
@@ -129,77 +200,11 @@ impl App {
         }
         let mut updated_files = 0usize;
         let mut updated_links = 0usize;
-
         for edit in plan.edits {
-            let norm_edit = normalize_lexical(&edit.path);
-            let doc_id = self
-                .editor
-                .documents
-                .iter()
-                .find(|d| {
-                    !d.is_pending()
-                        && d.path.as_deref().is_some_and(|p| {
-                            p == edit.path
-                                || normalize_lexical(p) == norm_edit
-                                || plinth_editor::canonical_path(p) == edit.path
-                        })
-                })
-                .map(|d| d.id);
-
-            if let Some(id) = doc_id {
-                let Some(doc) = self.editor.document_mut(id) else {
-                    continue;
-                };
-                if doc.readonly || !doc.text_editable() {
-                    continue;
-                }
-                let was_dirty = doc.is_dirty();
-                let current_text = doc
-                    .text()
-                    .rope()
-                    .map_or_else(String::new, |r| r.to_string());
-                if let Some((start, removed, inserted)) =
-                    minimal_char_diff(&current_text, &edit.next_text)
-                {
-                    let inserted_chars = inserted.chars().count();
-                    let end = start + removed.chars().count();
-                    let map = |pos| {
-                        if pos >= end {
-                            pos + inserted_chars - (end - start)
-                        } else if pos >= start {
-                            start + inserted_chars
-                        } else {
-                            pos
-                        }
-                    };
-                    let before = doc.selection;
-                    let after = Selection::new(map(before.anchor), map(before.head));
-                    let change = Change {
-                        start,
-                        removed,
-                        inserted,
-                    };
-                    doc.collapse_selections();
-                    doc.apply(Transaction::new(
-                        vec![change],
-                        before,
-                        after,
-                        EditKind::Other,
-                    ));
-                    if !was_dirty {
-                        self.save_document(id, None);
-                    }
-                    updated_files += 1;
-                    updated_links += edit.replacements;
-                }
-            } else if plinth_config::files::write_atomic_bytes(
-                &edit.path,
-                edit.next_text.as_bytes(),
-            )
-            .is_ok()
-            {
+            let replacements = edit.replacements;
+            if self.rewrite_note(edit).unwrap_or(false) {
                 updated_files += 1;
-                updated_links += edit.replacements;
+                updated_links += replacements;
             }
         }
 

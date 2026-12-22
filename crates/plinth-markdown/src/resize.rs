@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use pulldown_cmark::{Event, Parser, Tag, TagEnd};
+use pulldown_cmark::{Event, LinkType, Parser, Tag, TagEnd};
 
 use crate::convert::html_attr;
 
@@ -65,18 +65,7 @@ pub fn replace_src(text: &str, new_src: &str) -> Option<(Range<usize>, String)> 
                 _ => {}
             }
         }
-        let title = found?;
-        let raw_alt = alt_source(&text[range.clone()])?;
-        let mut new = format!(
-            "![{}]({}",
-            &text[range.start + raw_alt.start..range.start + raw_alt.end],
-            crate::convert::destination(new_src),
-        );
-        if !title.is_empty() {
-            let escaped = title.replace('\\', "\\\\").replace('"', "\\\"");
-            new.push_str(&format!(" \"{escaped}\""));
-        }
-        new.push(')');
+        let new = readdressed(&text[range.clone()], &found?, new_src)?;
         return (new != text[range.clone()]).then_some((range, new));
     }
     let tag = img_tags(text).next().filter(|at| at.start == 0)?;
@@ -100,6 +89,81 @@ pub fn replace_src(text: &str, new_src: &str) -> Option<(Range<usize>, String)> 
     }
     let new = format!("<img{kept}{}", close.trim_start());
     (new != raw).then_some((tag, new))
+}
+
+/// 把 Markdown 图片原文 `image` 的地址改为 `new_src`，替代文字保持原样；引用式图片改写成行内式。
+fn readdressed(image: &str, title: &str, new_src: &str) -> Option<String> {
+    let destination = crate::convert::destination(new_src);
+    let mut new = format!("![{}]({destination}", &image[alt_source(image)?]);
+    if !title.is_empty() {
+        let escaped = title.replace('\\', "\\\\").replace('"', "\\\"");
+        new.push_str(&format!(" \"{escaped}\""));
+    }
+    new.push(')');
+    Some(new)
+}
+
+/// 依次以 `text` 中各张图片（`![](…)`、引用式图片和 `<img src>`）的地址调用 `readdress`，返回
+/// 新地址时改写该图片，其余原文不变。代码块、行内代码中的不算图片，`![[…]]` 不处理。
+pub fn readdress_images(text: &str, readdress: &mut dyn FnMut(&str) -> Option<String>) -> String {
+    let mut edits: Vec<(Range<usize>, String)> = Vec::new();
+    for (event, at) in Parser::new_ext(text, super::options()).into_offset_iter() {
+        if edits.last().is_some_and(|(done, _)| at.start < done.end) {
+            continue;
+        }
+        match event {
+            Event::Start(Tag::Image {
+                link_type,
+                dest_url,
+                title,
+                ..
+            }) if !matches!(link_type, LinkType::WikiLink { .. }) => {
+                if let Some(new) = readdress(&dest_url)
+                    .and_then(|new| readdressed(&text[at.clone()], &title, &new))
+                {
+                    edits.push((at, new));
+                }
+            }
+            Event::Start(Tag::HtmlBlock) | Event::InlineHtml(_) => {
+                for tag in img_tags(&text[at.clone()]) {
+                    let tag = at.start + tag.start..at.start + tag.end;
+                    if let Some((_, new)) = image_src(&text[tag.clone()])
+                        .and_then(|src| readdress(&src))
+                        .and_then(|new| replace_src(&text[tag.clone()], &new))
+                    {
+                        edits.push((tag, new));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out = text.to_owned();
+    for (at, new) in edits.into_iter().rev() {
+        out.replace_range(at, &new);
+    }
+    out
+}
+
+/// 返回 `text` 开头图片的地址；`text` 不以图片开头时返回 `None`。
+pub fn image_src(text: &str) -> Option<String> {
+    if text.starts_with("![") {
+        return Parser::new_ext(text, super::options())
+            .into_offset_iter()
+            .find_map(|(event, at)| match event {
+                Event::Start(Tag::Image { dest_url, .. }) if at.start == 0 => {
+                    Some(dest_url.into_string())
+                }
+                _ => None,
+            });
+    }
+    let tag = img_tags(text).next().filter(|at| at.start == 0)?;
+    let inner = text[tag].strip_suffix('>')?;
+    attributes(&inner[4..])
+        .into_iter()
+        .find(|attr| attr.name.eq_ignore_ascii_case("src"))
+        .and_then(|attr| attr.value)
+        .map(|src| super::html::decode_entities(&src))
 }
 
 /// 计算从全文 `full` 中删除位于 `img_start`（所属块结尾为 `block_end`）的图片时

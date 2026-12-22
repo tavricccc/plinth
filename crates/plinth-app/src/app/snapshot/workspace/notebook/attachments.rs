@@ -3,7 +3,7 @@
 use super::*;
 
 #[test]
-fn workspace_image_folder_and_image_drag_drop_embed_preserve_sources() {
+fn dropped_images_go_to_the_library_assets_and_preserve_sources() {
     let dir = sample_folder("ws-image-drop");
     let root = dir.join("note-root");
     let sub = root.join("notes");
@@ -24,45 +24,25 @@ fn workspace_image_folder_and_image_drag_drop_embed_preserve_sources() {
     app.open_path(&note);
     paint(&mut app);
 
-    // Set workspace attachments folder in .plinth/config.json via settings.
-    app.open_settings();
-    app.settings_show_page(crate::layout::SettingsPage::Images);
-    paint(&mut app);
-    let settings_layout = app.settings_layout();
-    let row_y = settings_layout
-        .row(crate::layout::Setting::WorkspaceImageFolder)
-        .unwrap()
-        .control
-        .y;
-    let max_scroll = app.settings_scroll_area().1;
-    app.settings.scroll = (row_y - settings_layout.body.y - 40.0).clamp(0.0, max_scroll);
-    paint(&mut app);
-    click_part(
-        &mut app,
-        crate::layout::SettingsPart::Field(crate::layout::Setting::WorkspaceImageFolder),
-    );
-    app.edit_field(|f| {
-        f.select_all();
-        f.insert("attachments")
-    });
-    app.settings_commit_field();
-    app.close_settings();
-    paint(&mut app);
+    // 设置页写明存放位置和写进笔记的链接。
     assert_eq!(
-        app.panels.project_image_folder.as_deref(),
-        Some("attachments")
+        app.image_storage_preview(),
+        (
+            "assets/image.png".to_owned(),
+            "![image](../assets/image.png)".to_owned()
+        )
     );
 
     let editor = app.layout.editor;
     let center = (editor.x + editor.w / 2.0, editor.y + editor.h / 2.0);
     app.on_mouse_move(center.0, center.1);
 
-    // Hovering & dropping an external image embeds it into workspace attachments folder without deleting original.
+    // Hovering & dropping an external image embeds it into the library assets folder without deleting original.
     app.hover_file(&external_img);
     assert_eq!(app.file_hover(), Some(&crate::app::DropZone::EmbedImage));
     app.drop_file_at(&external_img, center.0, center.1);
     assert!(external_img.exists());
-    assert!(root.join("attachments/cover.png").exists());
+    assert!(root.join("assets/cover.png").exists());
     assert!(
         app.editor
             .active()
@@ -71,7 +51,7 @@ fn workspace_image_folder_and_image_drag_drop_embed_preserve_sources() {
             .rope()
             .unwrap()
             .to_string()
-            .contains("![cover](../attachments/cover.png)")
+            .contains("![cover](../assets/cover.png)")
     );
     assert_eq!(app.editor.documents.len(), 1);
 
@@ -79,7 +59,7 @@ fn workspace_image_folder_and_image_drag_drop_embed_preserve_sources() {
     app.run(Command::Insert("\n".into()));
     app.drop_file_at(&internal_img, center.0, center.1);
     assert!(internal_img.exists());
-    assert!(!root.join("attachments/local.png").exists());
+    assert!(!root.join("assets/local.png").exists());
     assert!(
         app.editor
             .active()
@@ -92,6 +72,66 @@ fn workspace_image_folder_and_image_drag_drop_embed_preserve_sources() {
     );
     assert_eq!(app.editor.documents.len(), 1);
 
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 库外图片经确认后复制进库：已打开、没有打开的笔记都改写，原图和代码块不动，未确认的不处理。
+#[test]
+fn outside_images_are_copied_into_the_library_and_relinked() {
+    use crate::app::workspace::local_history::list_snapshots;
+    use crate::app::workspace::outside_images::scan_outside_images;
+    let dir = sample_folder("ws-outside-images");
+    let (root, outside) = (dir.join("vault"), dir.join("pictures"));
+    std::fs::create_dir_all(root.join("sub")).unwrap();
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::write(outside.join("a b.png"), b"one").unwrap();
+    std::fs::write(outside.join("late.png"), b"late").unwrap();
+    std::fs::write(root.join("in.png"), b"in").unwrap();
+    let absolute = outside.join("a b.png").to_string_lossy().replace('\\', "/");
+    let closed = root.join("sub/closed.md");
+    let closed_text = format!(
+        "![x](<{absolute}>) ![y](../in.png) ![z](../../pictures/gone.png)\n\n```\n![x](<{absolute}>)\n```\n"
+    );
+    std::fs::write(&closed, &closed_text).unwrap();
+    let opened = root.join("opened.md");
+    std::fs::write(
+        &opened,
+        "<img src=\"../pictures/a%20b.png\" width=\"40\">\n",
+    )
+    .unwrap();
+
+    let mut app = blank_app(false);
+    app.history.local_history_root = Some(dir.join("history"));
+    app.open_path(&root);
+    app.open_path(&opened);
+    paint(&mut app);
+
+    let found = scan_outside_images(&root, &Default::default());
+    assert_eq!(found.notes.len(), 2, "{found:?}");
+    let images: std::collections::BTreeSet<_> =
+        found.notes.iter().flat_map(|n| n.images.clone()).collect();
+    assert_eq!(images.len(), 1);
+
+    // 确认之后才加进来的图片不在这次处理之内。
+    std::fs::write(root.join("later.md"), "![l](../pictures/late.png)\n").unwrap();
+    app.copy_outside_images(images);
+    paint(&mut app);
+
+    assert_eq!(std::fs::read(root.join("assets/a b.png")).unwrap(), b"one");
+    assert!(outside.join("a b.png").is_file());
+    assert!(!root.join("assets/late.png").exists());
+    assert_eq!(
+        std::fs::read_to_string(&closed).unwrap(),
+        closed_text.replacen(&absolute, "../assets/a%20b.png", 1)
+    );
+    assert_eq!(
+        std::fs::read_to_string(&opened).unwrap(),
+        "<img src=\"assets/a b.png\" width=\"40\">\n"
+    );
+    let kept = list_snapshots(&dir.join("history"), &closed);
+    assert_eq!(std::fs::read_to_string(&kept[0].path).unwrap(), closed_text);
+    let left = scan_outside_images(&root, &Default::default());
+    assert_eq!(left.notes.len(), 1, "{left:?}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

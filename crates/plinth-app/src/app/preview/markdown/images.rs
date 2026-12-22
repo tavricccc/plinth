@@ -1114,7 +1114,7 @@ const REMOTE_TIMEOUT: &str = "20";
 const REMOTE_MAX: &str = "20000000";
 
 /// `url` 是否为需要联网的地址。
-fn is_remote(url: &str) -> bool {
+pub(crate) fn is_remote(url: &str) -> bool {
     let lower = url.get(..8).unwrap_or(url).to_ascii_lowercase();
     lower.starts_with("https://") || lower.starts_with("http://")
 }

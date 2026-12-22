@@ -61,3 +61,42 @@ fn delete_range_handles_inline_standalone_and_html_blocks() {
         "<p align=\"center\">\n  <img src=\"b.png\">\n</p>\n"
     );
 }
+
+#[test]
+fn readdress_images_keeps_everything_but_the_address() {
+    let text = concat!(
+        "![甲|120](C:/pics/a.png \"題\") 與 `![碼](C:/pics/a.png)`\n\n",
+        "- <img src='C:/pics/a&amp;b.png' width=\"40\">\n\n",
+        "<p>\n<img src=\"C:/pics/a.png\">\n</p>\n\n",
+        "![引用][圖] ![留著](x.png) ![[C:/pics/a.png]]\n\n",
+        "```\n![碼](C:/pics/a.png)\n```\n\n",
+        "[圖]: C:/pics/a.png\n",
+    );
+    let mut seen = Vec::new();
+    let out = readdress_images(text, &mut |src| {
+        seen.push(src.to_owned());
+        src.strip_prefix("C:/pics/")
+            .map(|name| format!("assets/my {name}"))
+    });
+    assert_eq!(
+        seen,
+        [
+            "C:/pics/a.png",
+            "C:/pics/a&b.png",
+            "C:/pics/a.png",
+            "C:/pics/a.png",
+            "x.png"
+        ]
+    );
+    assert_eq!(
+        out,
+        concat!(
+            "![甲|120](<assets/my%20a.png> \"題\") 與 `![碼](C:/pics/a.png)`\n\n",
+            "- <img src=\"assets/my a&amp;b.png\" width=\"40\">\n\n",
+            "<p>\n<img src=\"assets/my a.png\">\n</p>\n\n",
+            "![引用](<assets/my%20a.png>) ![留著](x.png) ![[C:/pics/a.png]]\n\n",
+            "```\n![碼](C:/pics/a.png)\n```\n\n",
+            "[圖]: C:/pics/a.png\n",
+        )
+    );
+}

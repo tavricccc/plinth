@@ -101,44 +101,16 @@ fn free_path(dir: &Path, name: &OsStr, is_dir: bool, naming: Naming) -> PathBuf 
         .expect("候选名字无穷多，总有一个未被占用")
 }
 
-/// 按设置 `folder`（`markdown.imageFolder`）返回文档 `doc` 的图片目录。
-///
-/// 相对路径以文档所在的目录为基准，`${filename}` 替换为文档主名；未设置时为文档所在的目录。
-pub fn image_folder(doc: &Path, folder: Option<&str>) -> PathBuf {
-    let dir = doc.parent().unwrap_or(Path::new(""));
-    match folder.map(str::trim).filter(|f| !f.is_empty()) {
-        Some(folder) => dir.join(folder.replace(FILENAME, &doc_stem(doc))),
-        None => dir.to_path_buf(),
-    }
-}
+/// 笔记中的图片存放的文件夹，位于库的根目录，Windows 和 iPhone 相同。
+pub const ASSETS: &str = "assets";
 
-/// Resolve per-workspace attachment folder (`folder` in `.plinth/config.json`) relative to workspace
-/// `root` when it is a plain path (e.g. `assets/images`), or relative to `doc`'s directory when it
-/// starts with `./`, `../`, is `.` / `..`, or expands `${filename}`.
-pub fn workspace_image_folder(root: Option<&Path>, doc: &Path, folder: &str) -> PathBuf {
-    let trimmed = folder.trim();
-    if trimmed.is_empty() {
-        return doc.parent().unwrap_or(Path::new("")).to_path_buf();
-    }
-    let expanded = trimmed.replace(FILENAME, &doc_stem(doc));
-    let expanded_path = Path::new(&expanded);
-    if expanded_path.is_absolute() {
-        return expanded_path.to_path_buf();
-    }
-    let doc_relative = trimmed == "."
-        || trimmed == ".."
-        || trimmed.starts_with("./")
-        || trimmed.starts_with("../")
-        || trimmed.starts_with(".\\")
-        || trimmed.starts_with("..\\")
-        || trimmed.contains(FILENAME);
-    if doc_relative {
-        doc.parent().unwrap_or(Path::new("")).join(expanded_path)
-    } else {
-        root.or_else(|| doc.parent())
-            .unwrap_or(Path::new(""))
-            .join(expanded_path)
-    }
+/// 返回文档 `doc` 的图片目录：库 `root` 之内的文档用根目录下的 [`ASSETS`]，没有打开库或文档在库
+/// 之外时用文档旁边的 [`ASSETS`]。
+pub fn assets_folder(root: Option<&Path>, doc: &Path) -> PathBuf {
+    root.filter(|root| inside(doc, root))
+        .or_else(|| doc.parent())
+        .unwrap_or(Path::new(""))
+        .join(ASSETS)
 }
 
 /// 按设置 `name`（`markdown.imageName`）返回粘贴图片的文件名（含扩展名 `.png`）。
@@ -385,45 +357,9 @@ pub fn bring_images(
     root: Option<&Path>,
     files: &[PathBuf],
 ) -> Result<Vec<PathBuf>, CopyError> {
-    bring_images_with_policy(
-        doc_dir,
-        into,
-        root,
-        files,
-        plinth_config::ImageInsertAction::CopyExternal,
-    )
-}
-
-/// 按插入策略 `action` 准备粘贴到 Markdown 文档中的本地图片，返回最终写入链接的路径列表。
-///
-/// - `CopyExternal`：仅复制工作区根目录 `root`（无工作区时为 `doc_dir`）之外的图片到 `into`；
-/// - `CopyAlways`：把所有尚未位于 `into` 目录内的图片都复制到 `into`；
-/// - `KeepPath`：不复制任何图片，保留原始文件路径。
-///
-/// # Errors
-///
-/// 复制某张图片失败时停止，返回失败的那一项和原因，先前复制好的图片保留。
-pub fn bring_images_with_policy(
-    doc_dir: &Path,
-    into: &Path,
-    root: Option<&Path>,
-    files: &[PathBuf],
-    action: plinth_config::ImageInsertAction,
-) -> Result<Vec<PathBuf>, CopyError> {
-    if action == plinth_config::ImageInsertAction::KeepPath {
-        return Ok(files.to_vec());
-    }
     let home = root.unwrap_or(doc_dir);
     each_until_error(files, |file| {
-        if !is_markdown_image(file) {
-            return Ok(file.to_path_buf());
-        }
-        let already_in_place = match action {
-            plinth_config::ImageInsertAction::CopyExternal => inside(file, home),
-            plinth_config::ImageInsertAction::CopyAlways => inside(file, into),
-            plinth_config::ImageInsertAction::KeepPath => true,
-        };
-        if already_in_place {
+        if !is_markdown_image(file) || inside(file, home) {
             return Ok(file.to_path_buf());
         }
         plinth_backend::fs::create_dir_all(into)?;
@@ -449,30 +385,14 @@ pub struct Snippet {
 /// 目录 `doc_dir` 之内的文件写成相对 `doc_dir` 的路径，其余（以及文档尚未保存时）写成绝对路径；
 /// 含空白、控制字符或括号不配对时用 `<…>` 括起来。
 pub fn markdown_links(doc_dir: Option<&Path>, root: Option<&Path>, files: &[PathBuf]) -> Snippet {
-    markdown_links_with_style(
-        doc_dir,
-        root,
-        files,
-        plinth_config::ImagePathStyle::Relative,
-    )
+    markdown_links_with_options(doc_dir, root, files, false)
 }
 
-/// 把文件 `files` 写成 Markdown 链接；本地图片按 `style` 格式化路径，其余文件沿用相对路径策略。
-pub fn markdown_links_with_style(
-    doc_dir: Option<&Path>,
-    root: Option<&Path>,
-    files: &[PathBuf],
-    style: plinth_config::ImagePathStyle,
-) -> Snippet {
-    markdown_links_with_options(doc_dir, root, files, style, false)
-}
-
-/// 把文件 `files` 写成 Markdown 链接；本地图片按 `style` 格式化路径，`escape_url` 为真时对图片/附件路径做百分号编码。
+/// 同 [`markdown_links`]，`escape_url` 为真时对路径做百分号编码。
 pub fn markdown_links_with_options(
     doc_dir: Option<&Path>,
     root: Option<&Path>,
     files: &[PathBuf],
-    style: plinth_config::ImagePathStyle,
     escape_url: bool,
 ) -> Snippet {
     let mut text = String::new();
@@ -495,9 +415,7 @@ pub fn markdown_links_with_options(
         text.push_str(&label);
         placeholder = Some(start..start + label.chars().count());
         text.push_str("](");
-        let target = if image {
-            format_link_target_escaped(doc_dir, root, file, style, escape_url)
-        } else if escape_url {
+        let target = if escape_url {
             percent_encode_link_path(&link_path(doc_dir, root, file))
         } else {
             escape_link_path(&link_path(doc_dir, root, file))
@@ -514,32 +432,6 @@ pub fn markdown_links_with_options(
 /// 链接、图片里指向 `file` 的地址：写法同 [`markdown_links`]，需要时用 `<…>` 括起来。
 pub fn link_target(doc_dir: Option<&Path>, root: Option<&Path>, file: &Path) -> String {
     escape_link_path(&link_path(doc_dir, root, file))
-}
-
-/// 按路径风格 `style` 格式化并转义图片或附件链接目标（必要时附带 `<…>`）。
-pub fn format_link_target(
-    doc_dir: Option<&Path>,
-    root: Option<&Path>,
-    file: &Path,
-    style: plinth_config::ImagePathStyle,
-) -> String {
-    format_link_target_escaped(doc_dir, root, file, style, false)
-}
-
-/// 按路径风格 `style` 格式化图片或附件链接目标；`escape_url` 为真时以 `%XX` 百分号编码敏感字符。
-pub fn format_link_target_escaped(
-    doc_dir: Option<&Path>,
-    root: Option<&Path>,
-    file: &Path,
-    style: plinth_config::ImagePathStyle,
-    escape_url: bool,
-) -> String {
-    let raw = format_link_path(doc_dir, root, file, style);
-    if escape_url {
-        percent_encode_link_path(&raw)
-    } else {
-        escape_link_path(&raw)
-    }
 }
 
 /// 对相对或绝对文件路径中的空格、控制字符及 URL 敏感分隔符做 `%XX` 百分号编码。
@@ -584,36 +476,6 @@ pub fn percent_encode_link_path(path: &str) -> String {
         }
     }
     out
-}
-
-/// 按路径风格 `style` 返回原始路径字符串（不含尖括号转义）。
-pub fn format_link_path(
-    doc_dir: Option<&Path>,
-    root: Option<&Path>,
-    file: &Path,
-    style: plinth_config::ImagePathStyle,
-) -> String {
-    match style {
-        plinth_config::ImagePathStyle::Relative => link_path(doc_dir, root, file),
-        plinth_config::ImagePathStyle::DotSlash => {
-            let rel = link_path(doc_dir, root, file);
-            let is_windows_drive = rel.as_bytes().get(1) == Some(&b':');
-            if rel.starts_with('/')
-                || rel.starts_with("./")
-                || rel.starts_with("../")
-                || is_windows_drive
-            {
-                rel
-            } else {
-                format!("./{rel}")
-            }
-        }
-        plinth_config::ImagePathStyle::Absolute => {
-            let abs =
-                plinth_config::files::canonicalize(file).unwrap_or_else(|_| file.to_path_buf());
-            slash_components(&abs)
-        }
-    }
 }
 
 /// 返回写入 Markdown / HTML 图片 `src` 的原始相对（或绝对）路径，不含尖括号转义。

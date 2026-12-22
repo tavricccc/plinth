@@ -666,6 +666,9 @@ impl App {
                         menu.push(MenuEntry::Item(MenuCommand::CopyImagePixels, true));
                     }
                 }
+                if self.menu_remote_image().is_some() {
+                    menu.push(MenuEntry::Item(MenuCommand::SaveImageToVault, true));
+                }
                 if image {
                     use crate::app::preview::markdown::resize::PRESETS;
                     let sizes = PRESETS.map(|p| MenuEntry::Item(MenuCommand::ImageWidth(p), true));

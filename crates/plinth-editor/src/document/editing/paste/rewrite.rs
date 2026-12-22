@@ -1,4 +1,4 @@
-//! 跨文档复制粘贴时按目标文档所在目录重算相对链接与图片路径（并在配置独立附件目录时拷贝图片）。
+//! 跨文档复制粘贴时按目标文档所在目录重算相对链接与图片路径，并把工作区外的图片复制进来。
 
 use std::path::{Component, Path, PathBuf};
 
@@ -86,7 +86,6 @@ struct RewriteCtx<'a> {
     src_dir: &'a Path,
     dst_dir: &'a Path,
     dst_image_folder: Option<&'a Path>,
-    copy_images_to_folder: bool,
     root: Option<&'a Path>,
     created: Vec<PathBuf>,
 }
@@ -115,7 +114,7 @@ impl RewriteCtx<'_> {
         let treat_as_image = is_image_ctx || is_markdown_image(&resolved);
         let should_copy = is_image_ctx
             && treat_as_image
-            && (self.copy_images_to_folder || self.root.is_some_and(|r| !inside(&resolved, r)))
+            && self.root.is_some_and(|r| !inside(&resolved, r))
             && self
                 .dst_image_folder
                 .is_some_and(|folder| !inside(&resolved, folder))
@@ -129,9 +128,6 @@ impl RewriteCtx<'_> {
             self.created.push(copied.clone());
             copied
         } else {
-            if same(self.src_dir, self.dst_dir) {
-                return None;
-            }
             resolved
         };
 
@@ -415,19 +411,18 @@ fn rewrite_line(line: &str, ctx: &mut RewriteCtx<'_>) -> String {
 }
 
 /// 将从 `src_doc` 复制的 Markdown 片段按目标文档 `dst_doc` 的目录重算相对链接与图片路径；
-/// 当启用了按文档分目录存放图片或源图在工作区外时拷贝图片到 `dst_image_folder` 并返回新建文件列表。
+/// 源图在工作区外时拷贝图片到 `dst_image_folder` 并返回新建文件列表。
 pub fn rewrite_cross_doc_markdown(
     text: &str,
     src_doc: &Path,
     dst_doc: &Path,
     dst_image_folder: Option<&Path>,
-    copy_images_to_folder: bool,
     root: Option<&Path>,
 ) -> (String, Vec<PathBuf>) {
     let (Some(src_dir), Some(dst_dir)) = (src_doc.parent(), dst_doc.parent()) else {
         return (text.to_owned(), Vec::new());
     };
-    if same(src_doc, dst_doc) || (same(src_dir, dst_dir) && !copy_images_to_folder) {
+    if same(src_dir, dst_dir) {
         return (text.to_owned(), Vec::new());
     }
 
@@ -435,7 +430,6 @@ pub fn rewrite_cross_doc_markdown(
         src_dir,
         dst_dir,
         dst_image_folder,
-        copy_images_to_folder,
         root,
         created: Vec::new(),
     };

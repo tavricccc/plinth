@@ -1,7 +1,7 @@
 //! 可编辑与只读预览中的图片交互：悬停操作浮条（编辑源码 / 替换 / 大图预览 / 删除）、
 //! 右侧拖拽调整宽度与右键菜单「图片大小」。改写原文占一步撤销，光标状态按原逻辑保持。
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use plinth_editor::paste::CopyError;
 use plinth_editor::{DocumentId, display_name};
@@ -73,6 +73,17 @@ pub(crate) struct ImageOverlay {
     pub(crate) pill: Rect,
     pub(crate) pill_buttons: Vec<(Rect, ImageAction)>,
     pub(crate) delete: Option<Rect>,
+}
+
+/// 右键菜单所在的网络图片。
+pub(in crate::app) struct RemoteImage {
+    url: String,
+    /// 预览时下载好的缓存文件。
+    cached: PathBuf,
+    /// 原文的开头（字节偏移）。
+    start: usize,
+    /// 从图片开头到所在块结尾的原文。
+    text: String,
 }
 
 /// 上一帧绘制的图片及其原文索引。
@@ -372,24 +383,16 @@ impl App {
                 .as_deref()
                 .and_then(Path::parent)
                 .map(Path::to_path_buf);
-            let root = self.editor.root().map(Path::to_path_buf);
+            let root = self.active_library().map(Path::to_path_buf);
             let text = rope.byte_slice(start..end).to_string();
             (doc_dir, root, text, rope.len_bytes())
         };
         let _ = rope_len;
         let folder = self.markdown_image_folder();
-        let insert_action = self.image_insert_action();
-        let path_style = self.image_path_style();
         let files = [picked.to_path_buf()];
         let (target, copied) = match (&doc_dir, &folder) {
             (Some(dir), Some(folder)) => {
-                match plinth_editor::paste::bring_images_with_policy(
-                    dir,
-                    folder,
-                    root.as_deref(),
-                    &files,
-                    insert_action,
-                ) {
+                match plinth_editor::paste::bring_images(dir, folder, root.as_deref(), &files) {
                     Ok(mut targets) => {
                         let target = targets.pop().unwrap_or_else(|| picked.to_path_buf());
                         let mut copied = if target != picked {
@@ -418,12 +421,8 @@ impl App {
             }
             _ => (picked.to_path_buf(), Vec::new()),
         };
-        let rel_src = plinth_editor::paste::format_link_path(
-            doc_dir.as_deref(),
-            root.as_deref(),
-            &target,
-            path_style,
-        );
+        let rel_src =
+            plinth_editor::paste::raw_link_path(doc_dir.as_deref(), root.as_deref(), &target);
         let Some((range, new)) = resize::replace_src(&text, &rel_src) else {
             self.files_created(copied);
             return;
@@ -434,6 +433,73 @@ impl App {
             self.preview.markdown.image_hover = None;
         }
         self.files_created(copied);
+    }
+
+    /// 返回右键菜单所在的网络图片；不是网络图片、尚未下载好或不可改写时返回 `None`。
+    pub(in crate::app) fn menu_remote_image(&self) -> Option<RemoteImage> {
+        use crate::app::preview::markdown::{image_path, is_remote};
+        let image = (self.preview.markdown.menu_image).filter(|image| image.editable)?;
+        let (start, end, _) = self.image_source(image)?;
+        let rope = self.editor.active()?.text().rope()?;
+        let end = end.min(rope.len_bytes());
+        let text = rope.byte_slice(start.min(end)..end).to_string();
+        let url = resize::image_src(&text).filter(|url| is_remote(url))?;
+        let cached =
+            image_path(None, &url, true).filter(|path| plinth_backend::fs::is_file(path))?;
+        Some(RemoteImage {
+            url,
+            cached,
+            start,
+            text,
+        })
+    }
+
+    /// 把右键点中的网络图片存进库，链接改为库内的文件；预览时已经下载过，不再联网。
+    pub(in crate::app) fn save_menu_image_to_vault(&mut self) {
+        let Some(RemoteImage {
+            url,
+            cached,
+            start,
+            text,
+        }) = self.menu_remote_image()
+        else {
+            return;
+        };
+        self.preview.markdown.menu_image = None;
+        let doc = self.editor.active().and_then(|doc| doc.path.clone());
+        let (Some(doc), Some(folder)) = (doc, self.markdown_image_folder()) else {
+            self.flash(t!("editor-paste-image-save-first"));
+            return;
+        };
+        let saved = plinth_backend::fs::read(&cached).and_then(|bytes| {
+            let name = crate::app::editor::paste::remote_image_name(&url, &bytes);
+            plinth_editor::paste::save_image(&folder, &name, &bytes)
+        });
+        let path = match saved {
+            Ok(path) => path,
+            Err(error) => {
+                self.notify(
+                    NoticeKind::Error,
+                    t!("editor-paste-image-save-failed", error = error.to_string()),
+                );
+                return;
+            }
+        };
+        let link = crate::app::editor::paste::image_link(
+            doc.parent().unwrap_or(Path::new("")),
+            self.active_library(),
+            &path,
+            self.effective_image_escape_url(),
+        );
+        let changed = resize::replace_src(&text, &link).is_some_and(|(range, new)| {
+            self.apply_image_source_patch(start + range.start..start + range.end, new)
+        });
+        if changed {
+            self.files_created(vec![path, folder]);
+            self.flash_done(t!("menu-image-saved-to-vault"));
+        } else {
+            let _ = plinth_backend::fs::remove_file(&path);
+        }
     }
 
     /// 从文档删除 `image`（独占一行或单图 `<p>` 时连带清理多余空行），支持一步撤销。
