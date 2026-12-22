@@ -25,6 +25,7 @@ struct FolderCard: View {
                         .shadow(color: .black.opacity(theme.dark ? 0.4 : 0.1), radius: 14, y: 8)
                 }
                 .contentShape(.contextMenuPreview, .rect(cornerRadius: 18))
+                .alignmentGuide(.cardEnd) { $0[.bottom] }
             CardLabel(name: name, detail: "\(count) 篇")
         }
         .contentShape(.rect)

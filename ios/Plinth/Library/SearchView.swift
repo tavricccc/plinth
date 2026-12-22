@@ -50,7 +50,7 @@ struct SearchView: View {
         }
         .padding(.horizontal, 14)
         // All of the bar that the back button leaves.
-        .frame(width: max(160, width - 92), height: 40)
+        .frame(idealWidth: width, maxWidth: .infinity, minHeight: 40)
         .background(theme.ink.opacity(theme.dark ? 0.12 : 0.06), in: .capsule)
     }
 

@@ -65,7 +65,7 @@ private struct NoteDestination: View {
         // Another day of the diary shows up in the same place.
         .onChange(of: library.document.map { ObjectIdentifier($0) }) {
             guard let next = library.document, next.id == document?.id else { return }
-            withAnimation(.easeInOut(duration: 0.2)) { document = next }
+            withAnimation(.quick) { document = next }
         }
     }
 }

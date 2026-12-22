@@ -7,6 +7,7 @@ struct PlinthApp: App {
     @State private var sync: SyncService
     @State private var appearance: Appearance
     @State private var capture: Capture
+    @State private var bars = Bars()
 
     init() {
         #if DEBUG
@@ -49,6 +50,7 @@ struct PlinthApp: App {
                 .environment(sync)
                 .environment(appearance)
                 .environment(capture)
+                .environment(bars)
                 .preferredColorScheme(appearance.colorScheme)
         }
     }

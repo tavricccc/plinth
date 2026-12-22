@@ -122,7 +122,7 @@ private struct BlockView: View {
                 if let at = item.taskUtf16 { toggleTask(at) }
             } label: {
                 TodoBox(isDone: checked, side: 18)
-                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + size * 0.36 }
+                    .besideFirstLine(of: size)
                     .contentShape(.rect.inset(by: -12))
             }
             .buttonStyle(.plain)
@@ -139,7 +139,7 @@ private struct BlockView: View {
             Circle()
                 .strokeBorder(theme.textMuted.color, lineWidth: depth.isMultiple(of: 2) ? 3 : 1)
                 .frame(width: 5.5, height: 5.5)
-                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + size * 0.36 }
+                .besideFirstLine(of: size)
                 .frame(width: 23)
                 .frame(width: ListMetrics.markerWidth, alignment: .leading)
                 .accessibilityHidden(true)

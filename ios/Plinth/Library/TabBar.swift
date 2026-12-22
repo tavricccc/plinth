@@ -6,8 +6,8 @@ struct FloatingBar<Leading: View, Trailing: View>: View {
     var maxWidth: CGFloat = 520
     @ViewBuilder let leading: Leading
     @ViewBuilder let trailing: Trailing
-    /// Space below for the home indicator.
-    @State private var inset: CGFloat = 0
+    /// Space below for the home indicator. Known from the start, so that the bar does not jump.
+    @State private var inset = UIWindow.current?.safeAreaInsets.bottom ?? 0
 
     var body: some View {
         HStack {
@@ -19,9 +19,15 @@ struct FloatingBar<Leading: View, Trailing: View>: View {
         .frame(maxWidth: maxWidth)
         .padding(.top, 34)
         // Lower than the safe area, but never at the very edge.
-        .padding(.bottom, inset > 20 ? -12 : 10)
+        .padding(.bottom, inset > 0 ? max(-12, 16 - inset) : 10)
         .frame(maxWidth: .infinity)
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { inset = $0 }
+    }
+}
+
+private extension UIWindow {
+    static var current: UIWindow? {
+        UIApplication.shared.connectedScenes.lazy.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
     }
 }
 

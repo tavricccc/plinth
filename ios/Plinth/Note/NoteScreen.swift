@@ -15,6 +15,7 @@ struct NoteScreen: View {
     @Environment(Library.self) private var library
     @Environment(Appearance.self) private var appearance
     @Environment(Capture.self) private var capture
+    @Environment(Bars.self) private var bars
     @Environment(\.theme) private var theme
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -101,7 +102,7 @@ struct NoteScreen: View {
             }
         }
         .background { theme.frameBg.color.ignoresSafeArea() }
-        .animation(.easeInOut(duration: 0.18), value: showsThoughts)
+        .animation(.quick, value: showsThoughts)
         .overlay(alignment: .bottom) { bar }
         .overlay(alignment: .bottom) { selectionBar }
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -148,6 +149,7 @@ struct NoteScreen: View {
         .photosPicker(
             isPresented: $isPickingPhotos, selection: $photos, maxSelectionCount: 10, matching: .images)
         .onChange(of: photos) { insertPhotos() }
+        .onChange(of: bars[state.showsFormat ? .format : .blocks], initial: true) { editor.blocks.barHeight = $1 }
         .onChange(of: document.revision) {
             if reading != nil { reading = readingNote }
         }
@@ -189,7 +191,7 @@ struct NoteScreen: View {
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .principal) {
             Text(title)
-                .font(.interface(15, bold: true, style: .subheadline))
+                .interfaceFont(15, bold: true, style: .subheadline)
                 .foregroundStyle(theme.text.color)
                 .lineLimit(1)
                 .contentTransition(.numericText())
@@ -312,7 +314,7 @@ struct NoteScreen: View {
     @ViewBuilder private var banner: some View {
         if let problem = document.problem {
             Text(problem)
-                .font(.interface(13, bold: true, style: .footnote))
+                .interfaceFont(13, bold: true, style: .footnote)
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 10)
@@ -331,7 +333,7 @@ struct NoteScreen: View {
                 .foregroundStyle(theme.ink)
                 .frame(minWidth: 44, minHeight: 44)
             }
-            .font(.interface(15, style: .subheadline))
+            .interfaceFont(15, style: .subheadline)
             .padding(.horizontal, 16)
             .background(theme.popupBg.color, in: .rect(cornerRadius: 14))
             .padding(.horizontal, 12)
@@ -344,13 +346,13 @@ struct NoteScreen: View {
             ZStack(alignment: .bottom) {
                 if state.showsFormat {
                     FormatPanel(state: state) { editor.blocks.format($0) } close: { editor.blocks.endFormatting() }
+                        .padding(.bottom, 4).measured(as: .format, in: bars)
                         .transition(barTransition)
                 } else {
-                    blockActions.transition(barTransition)
+                    blockActions.padding(.bottom, 4).measured(as: .blocks, in: bars).transition(barTransition)
                 }
             }
             .padding(.horizontal, 10)
-            .padding(.bottom, 4)
             .frame(maxWidth: 520)
             .transition(barTransition)
         }
@@ -455,9 +457,9 @@ struct NoteScreen: View {
             editor.textView.findInteraction?.dismissFindNavigator()
             editor.textView.resignFirstResponder()
             let note = readingNote
-            withAnimation(.easeInOut(duration: 0.22)) { reading = note }
+            withAnimation(.quick) { reading = note }
         } else {
-            withAnimation(.easeInOut(duration: 0.22)) { reading = nil }
+            withAnimation(.quick) { reading = nil }
         }
     }
 

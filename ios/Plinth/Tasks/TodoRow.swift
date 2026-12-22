@@ -10,6 +10,7 @@ struct TodoRow: View {
     @Environment(Library.self) private var library
     @Environment(Capture.self) private var capture
     @Environment(\.theme) private var theme
+    @ScaledMetric(relativeTo: .body) private var textSize: CGFloat = 15
 
     private var date: Date? {
         todo.day.flatMap { date in day.map { Day.isSame($0, date) } == true ? nil : date }
@@ -22,21 +23,23 @@ struct TodoRow: View {
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 0) {
+        HStack(alignment: .firstTextBaseline, spacing: 0) {
             Button(action: toggle) {
-                TodoBox(isDone: todo.isDone).frame(width: 44, height: 44).contentShape(.rect)
+                TodoBox(isDone: todo.isDone, side: min(textSize * 1.4, 30)).frame(width: 44, height: 44)
+                    .contentShape(.rect)
             }
             .buttonStyle(PressStyle(scale: 0.86))
+            .besideFirstLine(of: textSize)
             .accessibilityLabel(todo.isDone ? "已完成" : "未完成")
             .accessibilityValue(todo.text)
             Button { capture.open(todo) } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(todo.text).strikethrough(todo.isDone)
-                            .font(.interface(15))
+                            .interfaceFont(15)
                             .foregroundStyle(todo.isDone ? theme.textDim.color : theme.text.color)
                         if let date {
-                            Text(Day.label(of: date)).font(.interface(13, style: .subheadline))
+                            Text(Day.label(of: date)).interfaceFont(13, style: .subheadline)
                                 .foregroundStyle(dateColor)
                         }
                     }
@@ -85,7 +88,7 @@ private struct TagLabels: View {
 
     private func label(_ text: String) -> some View {
         Text(text)
-            .font(.interface(12, style: .footnote))
+            .interfaceFont(12, style: .footnote)
             .foregroundStyle(theme.textMuted.color)
             .lineLimit(1)
             .frame(maxWidth: 110)

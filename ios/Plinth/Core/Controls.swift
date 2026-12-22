@@ -13,6 +13,13 @@ struct PressStyle: ButtonStyle {
     }
 }
 
+extension View {
+    /// Centers this on the first line of the text beside it, in a stack that is aligned to that line.
+    func besideFirstLine(of textSize: CGFloat) -> some View {
+        alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + textSize * Rhythm.middle }
+    }
+}
+
 /// One action of a floating bar.
 struct ActionTile: View {
     var title: String
@@ -50,7 +57,7 @@ struct ActionLabel<Icon: View>: View {
     var body: some View {
         VStack(spacing: 5) {
             icon.font(.system(size: 18, weight: .medium)).frame(height: 24)
-            Text(title).font(.interface(11, style: .caption2)).lineLimit(1).minimumScaleFactor(0.8)
+            Text(title).interfaceFont(11, style: .caption2).lineLimit(1).minimumScaleFactor(0.8)
         }
         .foregroundStyle(isOn ? theme.accent.text.color : isDestructive ? theme.error.color : theme.ink)
         .frame(maxWidth: .infinity, minHeight: 58)
@@ -83,7 +90,7 @@ struct SegmentButton: View {
                 Text(title)
                 if count > 0 { Text(count.formatted()).opacity(0.62) }
             }
-            .font(.interface(14, bold: isOn, style: .subheadline))
+            .interfaceFont(14, bold: isOn, style: .subheadline)
             .foregroundStyle(isOn ? theme.accent.text.color : theme.textMuted.color)
             .lineLimit(1)
             .fixedSize()
@@ -157,7 +164,7 @@ struct Chip: View {
     var body: some View {
         HStack(spacing: 6) {
             if let symbol { Image(systemName: symbol).font(.system(size: 14, weight: .medium)) }
-            if let title { Text(title).font(.interface(14, bold: isOn, style: .subheadline)) }
+            if let title { Text(title).interfaceFont(14, bold: isOn, style: .subheadline) }
         }
         .lineLimit(1)
         .foregroundStyle(isOn ? theme.accent.text.color : theme.text.color)

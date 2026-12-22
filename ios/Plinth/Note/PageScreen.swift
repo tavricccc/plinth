@@ -68,7 +68,7 @@ struct PageScreen: View {
                 showsSource ? "預覽" : "原始碼",
                 systemImage: showsSource ? "eye" : "chevron.left.forwardslash.chevron.right"
             ) {
-                withAnimation(.easeInOut(duration: 0.22)) { showsSource.toggle() }
+                withAnimation(.quick) { showsSource.toggle() }
             }
             .contentTransition(.symbolEffect(.replace))
             Menu("更多", systemImage: "ellipsis") {

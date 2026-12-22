@@ -9,7 +9,7 @@ struct NoteCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
-            page.zoomSource(note.id, in: zoom).paperShadow(theme)
+            page.zoomSource(note.id, in: zoom).paperShadow(theme).alignmentGuide(.cardEnd) { $0[.bottom] }
             if let day = Day.date(of: note.id) {
                 // The day of the week is in the name already.
                 CardLabel(name: Day.name(of: day), detail: Day.relativeLabel(of: day))
@@ -61,6 +61,7 @@ struct TodayCard: View {
                 .flatPaper(theme)
                 .zoomSource(Day.path(for: .now), in: zoom)
                 .paperShadow(theme)
+                .alignmentGuide(.cardEnd) { $0[.bottom] }
             CardLabel(name: Day.name(of: .now), detail: "今天")
         }
         .contentShape(.rect)

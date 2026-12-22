@@ -22,6 +22,9 @@ enum Rhythm {
     /// A heading belongs to what follows it: more space above, hardly any below.
     static let aboveHeading: CGFloat = 0.6
     static let belowHeading: CGFloat = 0.2
+    /// From the middle of the letters down to their baseline. What stands beside a line is centered on
+    /// that middle, which is the same for Latin and Chinese.
+    static let middle: CGFloat = 0.36
 }
 
 /// Space between the columns of a nested list item and its text.

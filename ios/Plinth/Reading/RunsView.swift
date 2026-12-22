@@ -167,7 +167,7 @@ private struct WordColorRenderer: TextRenderer {
                     continue
                 }
                 let bounds = run.typographicBounds
-                let middle = bounds.origin.y - size * 0.36
+                let middle = bounds.origin.y - size * Rhythm.middle
                 let rect = CGRect(
                     x: bounds.rect.minX - 2, y: middle - size * 0.65, width: bounds.width + 4, height: size * 1.3)
                 if isOpen, let last = chips.last, last.color == chip.color {

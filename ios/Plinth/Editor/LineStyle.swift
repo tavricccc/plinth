@@ -69,5 +69,5 @@ final class LineStyle: NSObject {
 
     /// Distance from the top of a line to its baseline. Measured from the text size rather than
     /// from the font, so that Latin and Chinese lines sit at the same height.
-    var baseline: CGFloat { height / 2 + textSize * 0.36 - lift }
+    var baseline: CGFloat { height / 2 + textSize * Rhythm.middle - lift }
 }
