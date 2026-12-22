@@ -803,3 +803,7 @@ cloud-network-error = 无法连接
 cloud-server-error = 服务器错误
 cloud-local-error = 同步失败
 cloud-oversized = 文件过大，未同步：{ $names }。其他内容已同步
+
+settings-font-own = 自己的字体
+settings-font-add-file = 添加字体文件
+settings-font-invalid-file = 无法使用此字体文件

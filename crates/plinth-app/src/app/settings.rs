@@ -15,6 +15,7 @@ pub(crate) mod font_subpage;
 mod menus;
 mod navigation;
 pub(crate) mod note_font;
+mod own_fonts;
 mod segmented;
 pub(super) mod shortcuts;
 mod store;

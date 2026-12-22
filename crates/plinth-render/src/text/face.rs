@@ -815,7 +815,10 @@ pub(crate) fn load(path: &Path) -> Option<Arc<FontData>> {
 #[cfg(not(target_arch = "wasm32"))]
 fn read(file: &File, metadata: &Metadata) -> Option<FontData> {
     #[cfg(unix)]
-    if modifiable(metadata) {
+    let owned = modifiable(metadata);
+    #[cfg(not(unix))]
+    let owned = cfg!(windows);
+    if owned {
         let mut bytes = Vec::new();
         std::io::Read::read_to_end(&mut &*file, &mut bytes).ok()?;
         return Some(FontData::Owned(bytes));

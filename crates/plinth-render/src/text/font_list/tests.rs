@@ -5,6 +5,7 @@ use super::*;
 #[test]
 fn families_are_sorted_and_deduplicated_ignoring_how_names_are_written() {
     let family = |name: &str| FontFamily {
+        imported: false,
         name: name.to_owned(),
         localized_name: None,
         aliases: Vec::new(),
@@ -30,6 +31,7 @@ fn families_are_sorted_and_deduplicated_ignoring_how_names_are_written() {
 #[test]
 fn font_family_matches_localized_aliases_and_normalized_queries() {
     let family = FontFamily {
+        imported: false,
         name: "Source Han Sans SC".to_owned(),
         localized_name: Some("思源黑体".to_owned()),
         aliases: vec!["SourceHanSansSC-Regular".to_owned()],

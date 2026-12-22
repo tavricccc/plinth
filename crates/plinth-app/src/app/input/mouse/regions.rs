@@ -60,6 +60,8 @@ impl App {
                 self.click_field(x, y);
             }
             Some(SettingsPart::FontCatalogSearchClear) => self.font_subpage_clear_search(),
+            Some(SettingsPart::FontImport) => self.import_font(),
+            Some(SettingsPart::FontDelete(idx)) => self.delete_font(idx),
             Some(SettingsPart::FontCatalogRefresh) => self.font_subpage_refresh_catalog(),
             Some(SettingsPart::FontCatalogFilter(filter)) => {
                 self.font_subpage_set_filter(filter);

@@ -22,6 +22,9 @@ pub(super) fn draw(
     let clip = sub.scroll_body;
     let mut caret = frame.within(clip, |frame| {
         draw_chain_section(app, frame, sub, &chain, clip);
+        if sub.own_card.h > 0.0 {
+            draw_own_fonts(app, frame, sub, clip);
+        }
         draw_catalog_section(app, frame, sub, clip)
     });
 
@@ -255,6 +258,77 @@ fn draw_chain_icon_btn(
         p.text_muted
     };
     icon(frame, center(rect), color, clip);
+}
+
+fn draw_own_fonts(app: &App, frame: &mut Frame<'_>, sub: &FontSubpageLayout, clip: Rect) {
+    let p = &app.palette;
+    let card = sub.own_card;
+    widgets::card_surface(frame, p, card, clip);
+    let x = card.x + SETTINGS_INSET;
+    ui_text_small(
+        frame,
+        app,
+        x,
+        Rect::new(card.x, card.y, card.w, sub.import.h),
+        t!("settings-font-own"),
+        p.text_muted,
+        clip,
+    );
+    let fonts = installed_fonts();
+    for &(idx, row, delete) in &sub.own_rows {
+        let Some(family) = fonts.get(idx) else {
+            continue;
+        };
+        let selected = app.active_font_chain_position(&family.name).is_some();
+        if widgets::hovered_rect(app, row, clip, None) {
+            frame.rect_clipped(row, p.hover, RADIUS_ROW, clip);
+        }
+        let label = family.localized_name.as_deref().unwrap_or(&family.name);
+        draw_family_label(
+            app,
+            frame,
+            label,
+            family.latin,
+            x,
+            row,
+            delete.x - x - 8.0,
+            if selected {
+                p.accent
+            } else {
+                widgets::title_color(p)
+            },
+            clip,
+        );
+        draw_chain_icon_btn(
+            app,
+            frame,
+            delete,
+            true,
+            clip,
+            |frame, center, color, clip| {
+                icons::ui(
+                    frame,
+                    crate::icons::UiIcon::Trash2,
+                    center,
+                    16.0,
+                    color,
+                    clip,
+                )
+            },
+        );
+    }
+    if widgets::hovered_rect(app, sub.import, clip, None) {
+        frame.rect_clipped(sub.import, p.hover, RADIUS_ROW, clip);
+    }
+    ui_text_small(
+        frame,
+        app,
+        x,
+        sub.import,
+        t!("settings-font-add-file"),
+        p.accent,
+        clip,
+    );
 }
 
 fn draw_catalog_section(

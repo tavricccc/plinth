@@ -316,3 +316,66 @@ fn appearance_typography_accent_and_font_picker_ux() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[cfg(windows)]
+#[test]
+fn own_font_import_select_and_delete() {
+    // Isolate the process-wide font catalog and the user's local settings.
+    let Some(root) = std::env::var_os("PLINTH_FONT_TEST_ROOT") else {
+        let dir = sample_folder("own-fonts");
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .arg("own_font_import_select_and_delete")
+            .arg("--nocapture")
+            .env("APPDATA", &dir)
+            .env("LOCALAPPDATA", &dir)
+            .env("PLINTH_FONT_TEST_ROOT", &dir)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        std::fs::remove_dir_all(dir).unwrap();
+        return;
+    };
+    let dir = PathBuf::from(root);
+    let local = plinth_config::files::fonts_dir().unwrap();
+    assert!(local.starts_with(&dir));
+    let mut app = app_with(&dir, false);
+    app.open_settings_page(Some(SettingsPage::Appearance));
+    app.open_font_subpage(Setting::UiFont);
+    let source = PathBuf::from(std::env::var_os("WINDIR").unwrap()).join("Fonts/arial.ttf");
+    app.import_font_file(&source).unwrap();
+    assert!(app.import_font_file(&source).is_err());
+    let copy = local.join("arial.ttf");
+    let fonts = plinth_render::installed_fonts();
+    let idx = fonts
+        .iter()
+        .position(|f| f.imported_path() == Some(copy.as_path()))
+        .unwrap();
+    assert!(!app.filtered_catalog_indices().contains(&idx));
+    paint(&mut app);
+    click_part(&mut app, SettingsPart::FontCatalogRow(idx));
+    assert_eq!(app.active_font_chain_position(&fonts[idx].name), Some(0));
+    for slot in [Setting::BodyFont, Setting::HeadingFont, Setting::EditorFont] {
+        app.apply_font_chain(slot, vec![fonts[idx].name.clone()])
+            .unwrap();
+    }
+    paint(&mut app);
+    click_part(&mut app, SettingsPart::FontDelete(idx));
+    assert!(!copy.exists());
+    assert!(source.exists());
+    for slot in [
+        Setting::UiFont,
+        Setting::BodyFont,
+        Setting::HeadingFont,
+        Setting::EditorFont,
+    ] {
+        assert!(app.font_chain_for(slot).is_empty());
+    }
+    paint(&mut app);
+    assert!(
+        app.settings_layout()
+            .font_subpage_layout
+            .unwrap()
+            .own_rows
+            .is_empty()
+    );
+}

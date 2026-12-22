@@ -807,3 +807,7 @@ cloud-network-error = Offline
 cloud-server-error = Server error
 cloud-local-error = Sync failed
 cloud-oversized = Too large to sync: { $names }. Everything else is synced
+
+settings-font-own = My fonts
+settings-font-add-file = Add font file
+settings-font-invalid-file = Unsupported font file

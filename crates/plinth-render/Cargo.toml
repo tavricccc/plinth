@@ -10,6 +10,7 @@ homepage.workspace = true
 
 [dependencies]
 plinth-theme.workspace = true
+plinth-config.workspace = true
 plinth-emoji.workspace = true
 winit.workspace = true
 harfrust.workspace = true

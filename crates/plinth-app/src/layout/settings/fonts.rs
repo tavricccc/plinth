@@ -40,6 +40,9 @@ pub struct FontSubpageLayout {
     pub chain_rows: Vec<FontChainRowLayout>,
     pub chain_separators: Vec<Rect>,
     /// 统一已安装字库容器卡片（顶部内嵌搜索栏 + 三路筛选胶囊 + 下方字体列表）。
+    pub own_card: Rect,
+    pub own_rows: Vec<(usize, Rect, Rect)>,
+    pub import: Rect,
     pub catalog_card: Rect,
     pub search: Rect,
     pub search_clear: Option<Rect>,
@@ -132,6 +135,32 @@ impl FontSubpageLayout {
         }
 
         // 统一字库卡片：第一行搜索栏 + 刷新按钮，第二行 5 段国际化筛选胶囊，下方实时字体列表。
+        let own_top = y;
+        let mut own_rows = Vec::new();
+        let mut import = Rect::default();
+        if cfg!(windows) {
+            y += FONT_CHAIN_ROW_H;
+            for (idx, family) in plinth_render::installed_fonts().iter().enumerate() {
+                if !family.is_imported() {
+                    continue;
+                }
+                let row = Rect::new(x, y, group_w, FONT_CHAIN_ROW_H);
+                let delete = Rect::new(
+                    row.right() - SETTINGS_INSET - ICON_BTN,
+                    y + (row.h - ICON_BTN) / 2.0,
+                    ICON_BTN,
+                    ICON_BTN,
+                );
+                own_rows.push((idx, row, delete));
+                y += row.h;
+            }
+            import = Rect::new(x, y, group_w, FONT_CHAIN_ROW_H);
+            y += import.h;
+        }
+        let own_card = Rect::new(x, own_top, group_w, y - own_top);
+        if cfg!(windows) {
+            y += 14.0;
+        }
         let catalog_top = y;
         let toolbar_y = y + TOOLBAR_PAD;
         let refresh_box_w = (refresh_w + 16.0).clamp(48.0, 96.0);
@@ -196,6 +225,9 @@ impl FontSubpageLayout {
             reset_button,
             chain_rows,
             chain_separators,
+            own_card,
+            own_rows,
+            import,
             catalog_card,
             search,
             search_clear,
@@ -236,6 +268,17 @@ impl FontSubpageLayout {
                 return Some(SettingsPart::FontChainDown(i));
             }
             return None;
+        }
+        if self.import.contains(x, y) {
+            return Some(SettingsPart::FontImport);
+        }
+        for &(idx, row, delete) in &self.own_rows {
+            if delete.contains(x, y) {
+                return Some(SettingsPart::FontDelete(idx));
+            }
+            if row.contains(x, y) {
+                return Some(SettingsPart::FontCatalogRow(idx));
+            }
         }
         if self.search_clear.is_some_and(|r| r.contains(x, y)) {
             return Some(SettingsPart::FontCatalogSearchClear);

@@ -31,6 +31,8 @@ pub use text::antialias::{DesktopAntialias, DesktopTextSettings, SubpixelOrder, 
 pub use text::complex::{has_complex_line_breaks, line_breaks, needs_bidi, needs_shaping};
 pub use text::face::{WebFontRole, register_web_font};
 pub use text::font::{FontKind, set_cjk_language};
+#[cfg(not(target_arch = "wasm32"))]
+pub use text::font_list::font_file_families;
 pub use text::font_list::{
     FontError, FontFamily, FontSpec, find_installed_family, installed_fonts,
     refresh_installed_fonts,
