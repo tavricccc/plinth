@@ -363,6 +363,7 @@ struct SyncOutcome: Decodable {
     var localChanged: Bool
     var conflicts: Int
     var oversized: [String] = []
+    var blocked: [String] = []
     var error: Failure?
     var message: String?
 }

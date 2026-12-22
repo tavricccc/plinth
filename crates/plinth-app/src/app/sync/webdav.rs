@@ -1,6 +1,7 @@
 //! Object transport for the personal cloud vault.
 
-use plinth_config::sync::{FolderSyncProfile, RemoteStore, SyncCredentials, TOO_LARGE};
+use plinth_config::sync::cloud;
+use plinth_config::sync::{FolderSyncProfile, RemoteStore, SyncCredentials};
 
 use super::curl::http_request;
 
@@ -44,16 +45,16 @@ impl RemoteStore for WebDavStore {
     }
 
     fn direct_upload_limit(&self) -> u64 {
-        plinth_config::sync::cloud::DIRECT_UPLOAD_LIMIT
+        cloud::DIRECT_UPLOAD_LIMIT
     }
 
     fn upload_limit(&self) -> u64 {
-        plinth_config::sync::cloud::UPLOAD_LIMIT
+        cloud::UPLOAD_LIMIT
     }
 
     fn get_object(&self, key: &str) -> Result<Option<(Vec<u8>, Option<String>)>, String> {
         let url = self.url_for(key);
-        plinth_config::sync::cloud::get(&self.base_url, key, |tag| {
+        cloud::get(&self.base_url, key, |tag| {
             let mut headers = self.headers(&[]);
             if let Some(tag) = tag {
                 headers.push(("If-None-Match".into(), format!("\"{tag}\"")));
@@ -68,7 +69,7 @@ impl RemoteStore for WebDavStore {
         match resp.status {
             200..=299 => Ok(true),
             404 => Ok(false),
-            code => Err(format!("Cloud HEAD {key} returned HTTP {code}")),
+            code => Err(cloud::refused(code, key)),
         }
     }
 
@@ -85,9 +86,7 @@ impl RemoteStore for WebDavStore {
         let resp = http_request("PUT", &self.url_for(key), &headers, Some(data))?;
         match resp.status {
             200..=299 => Ok(resp.etag),
-            412 => Err(format!("WebDAV conditional write conflict (412) on {key}")),
-            413 => Err(format!("{TOO_LARGE}: HTTP 413 on {key}")),
-            code => Err(format!("WebDAV PUT {key} returned HTTP {code}")),
+            code => Err(cloud::refused(code, key)),
         }
     }
 
@@ -95,7 +94,7 @@ impl RemoteStore for WebDavStore {
         let resp = http_request("DELETE", &self.url_for(key), &self.headers(&[]), None)?;
         match resp.status {
             200..=299 | 404 => Ok(()),
-            code => Err(format!("WebDAV DELETE {key} returned HTTP {code}")),
+            code => Err(cloud::refused(code, key)),
         }
     }
 }

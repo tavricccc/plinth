@@ -6,15 +6,11 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use plinth_config::SyncConflictPolicy;
+use plinth_config::sync::cloud::{self, Failure};
 use plinth_config::sync::e2ee::sha256_hex;
-use plinth_config::sync::{
-    LOCAL_CHANGED, RemoteStore, SyncOptions, SyncSummary, TOO_LARGE, sync_with_baseline,
-};
+use plinth_config::sync::{RemoteStore, SyncOptions, SyncSummary, sync_with_retries};
 use plinth_core::diff::{Merge3Result, merge3};
 use serde::Serialize;
-
-/// Rounds to try when a file or the remote changes while a sync is running.
-const ATTEMPTS: usize = 4;
 
 /// One request to the sync server, relative to the vault URL.
 #[derive(Debug, Clone, Copy)]
@@ -50,16 +46,13 @@ pub struct Outcome {
     pub conflicts: usize,
     /// Files that are too large for the server. The others were synced.
     pub oversized: Vec<String>,
+    /// Files that could not be synced for another reason of their own.
+    pub blocked: Vec<String>,
     /// `offline`, `unauthorized`, `busy`, `server` or `local`; absent on success.
     pub error: Option<&'static str>,
     /// Detail for `error`.
     pub message: Option<String>,
 }
-
-const OFFLINE: &str = "offline: ";
-const UNAUTHORIZED: &str = "unauthorized: ";
-const SERVER: &str = "server: ";
-const REMOTE_CHANGED: &str = "Remote changed during sync";
 
 struct HttpStore<F> {
     identity: String,
@@ -73,11 +66,8 @@ impl<F: Fn(Request<'_>) -> Reply> HttpStore<F> {
         match reply.status {
             200..=299 | 404 => Ok(reply),
             304 if request.method == "GET" => Ok(reply),
-            0 => Err(format!("{OFFLINE}{}", detail())),
-            401 | 403 => Err(format!("{UNAUTHORIZED}HTTP {}", reply.status)),
-            413 => Err(format!("{TOO_LARGE}: {}", detail())),
-            409 | 412 => Err(REMOTE_CHANGED.to_owned()),
-            status => Err(format!("{SERVER}HTTP {status} {}", detail())),
+            0 => Err(cloud::offline(&detail())),
+            status => Err(cloud::refused(status, &detail())),
         }
     }
 }
@@ -88,15 +78,15 @@ impl<F: Fn(Request<'_>) -> Reply> RemoteStore for HttpStore<F> {
     }
 
     fn direct_upload_limit(&self) -> u64 {
-        plinth_config::sync::cloud::DIRECT_UPLOAD_LIMIT
+        cloud::DIRECT_UPLOAD_LIMIT
     }
 
     fn upload_limit(&self) -> u64 {
-        plinth_config::sync::cloud::UPLOAD_LIMIT
+        cloud::UPLOAD_LIMIT
     }
 
     fn get_object(&self, key: &str) -> Result<Option<(Vec<u8>, Option<String>)>, String> {
-        plinth_config::sync::cloud::get(&self.identity, key, |tag| {
+        cloud::get(&self.identity, key, |tag| {
             let reply = self.request(Request {
                 method: "GET",
                 key,
@@ -130,7 +120,7 @@ impl<F: Fn(Request<'_>) -> Reply> RemoteStore for HttpStore<F> {
             body: data,
         })?;
         if reply.status == 404 {
-            return Err(format!("{SERVER}HTTP 404"));
+            return Err(cloud::refused(404, key));
         }
         Ok(reply.etag)
     }
@@ -188,23 +178,13 @@ pub fn sync(
     };
     // Counts every attempt: an aborted one may have written files and conflict copies already.
     let mut summary = SyncSummary::default();
-    let mut result = Ok(());
-    for _ in 0..ATTEMPTS {
-        result = sync_with_baseline(root, &baseline, &store, &options, &mut summary);
-        match &result {
-            Err(e) if e.starts_with(LOCAL_CHANGED) || e == REMOTE_CHANGED => {}
-            _ => break,
-        }
-    }
+    let result = sync_with_retries(root, &baseline, &store, &options, &mut summary);
     let (error, message) = result.err().map(|error| classify(&error)).unzip();
     Outcome {
-        local_changed: summary.downloaded
-            + summary.merged
-            + summary.deleted_local
-            + summary.conflicts
-            > 0,
+        local_changed: summary.local_changed(),
         conflicts: summary.conflicts,
         oversized: summary.oversized,
+        blocked: summary.blocked,
         error,
         message,
     }
@@ -212,18 +192,14 @@ pub fn sync(
 
 /// Kind and detail of a failure.
 fn classify(error: &str) -> (&'static str, String) {
-    let (kind, message) = [
-        (OFFLINE, "offline"),
-        (UNAUTHORIZED, "unauthorized"),
-        (SERVER, "server"),
-        (TOO_LARGE, "server"),
-    ]
-    .into_iter()
-    .find_map(|(prefix, kind)| Some((kind, error.strip_prefix(prefix)?)))
-    .unwrap_or_else(|| {
-        let busy = error.starts_with(LOCAL_CHANGED) || error == REMOTE_CHANGED;
-        (if busy { "busy" } else { "local" }, error)
-    });
+    let (kind, message) = cloud::classify(error);
+    let kind = match kind {
+        Failure::Offline => "offline",
+        Failure::Unauthorized => "unauthorized",
+        Failure::Busy => "busy",
+        Failure::Server => "server",
+        Failure::Local => "local",
+    };
     (kind, message.to_owned())
 }
 

@@ -105,6 +105,12 @@ struct SettingsView: View {
                         .foregroundStyle(theme.error.color)
                         .multilineTextAlignment(.leading)
                 }
+                if !sync.blocked.isEmpty {
+                    Text("無法同步：\(sync.blocked.joined(separator: "、"))")
+                        .interfaceFont(13, style: .footnote)
+                        .foregroundStyle(theme.error.color)
+                        .multilineTextAlignment(.leading)
+                }
             case .failed(let reason):
                 Text(reason)
                     .interfaceFont(13, style: .footnote)

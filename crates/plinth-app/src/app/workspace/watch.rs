@@ -191,6 +191,7 @@ impl App {
             return;
         }
         self.refresh_typst();
+        self.sync_soon((!changes.rescan).then_some(changes.paths.as_slice()));
 
         if let Some(ws) = &self.editor.workspace {
             let scan = ws.scan((!changes.rescan).then_some(changes.paths.as_slice()));

@@ -688,6 +688,7 @@ cloud-network-error = 無法連線
 cloud-server-error = 伺服器錯誤
 cloud-local-error = 同步失敗
 cloud-oversized = 檔案太大，未同步：{ $names }。其他內容已同步
+cloud-blocked = 無法同步：{ $names }。檔案可能正由其他程式使用，或名稱在這台裝置上不能用。其他內容已同步
 
 settings-font-own = 自己的字體
 settings-font-add-file = 加入字體檔

@@ -24,6 +24,8 @@ final class SyncService {
     @ObservationIgnored private var scheduled: Task<Void, Never>?
     /// Files that are too large for the server; everything else is synced.
     private(set) var oversized: [String] = []
+    /// Files that could not be synced for another reason of their own.
+    private(set) var blocked: [String] = []
 
     init(library: Library) {
         self.library = library
@@ -127,7 +129,10 @@ final class SyncService {
             if !Set(outcome.oversized).isSubset(of: oversized) {
                 library.notice = .init(text: "檔案太大，未同步：\(outcome.oversized.joined(separator: "、"))")
             }
-            oversized = outcome.oversized
+            if !Set(outcome.blocked).isSubset(of: blocked) {
+                library.notice = .init(text: "無法同步：\(outcome.blocked.joined(separator: "、"))")
+            }
+            (oversized, blocked) = (outcome.oversized, outcome.blocked)
         }
         guard let error = outcome.error else {
             state = .idle(.now)

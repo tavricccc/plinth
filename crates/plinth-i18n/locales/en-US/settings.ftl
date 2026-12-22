@@ -692,6 +692,7 @@ cloud-network-error = Offline
 cloud-server-error = Server error
 cloud-local-error = Sync failed
 cloud-oversized = Too large to sync: { $names }. Everything else is synced
+cloud-blocked = Could not sync: { $names }. The name may not be allowed here, or the file is in use. Everything else is synced
 
 settings-font-own = My fonts
 settings-font-add-file = Add font file

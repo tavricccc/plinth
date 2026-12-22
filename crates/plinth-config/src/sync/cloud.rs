@@ -1,14 +1,68 @@
-//! Conditional reads shared by the personal cloud clients.
+//! Conditional reads and failures shared by the personal cloud clients.
 
 use std::sync::{Arc, Mutex};
 
-use super::engine::RemoteObject;
+use super::engine::{REMOTE_CHANGED, RemoteObject, TOO_LARGE, is_busy};
 
 /// Avoid an existence check for small idempotent uploads.
 pub const DIRECT_UPLOAD_LIMIT: u64 = 64 * 1024;
 
 /// Largest file the sync worker accepts, `R2_LIMIT` in `store.mjs`.
 pub const UPLOAD_LIMIT: u64 = 50_000_000;
+
+const OFFLINE: &str = "offline: ";
+const UNAUTHORIZED: &str = "unauthorized: ";
+const SERVER: &str = "server: ";
+
+/// Why a sync failed, as far as the user can do something about it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Failure {
+    /// The server was not reached.
+    Offline,
+    /// The server does not accept the token.
+    Unauthorized,
+    /// Files kept changing; the next sync will do.
+    Busy,
+    /// The server failed.
+    Server,
+    /// Local files cannot be read or written.
+    Local,
+}
+
+/// The error for a server that was not reached.
+pub fn offline(reason: &str) -> String {
+    format!("{OFFLINE}{reason}")
+}
+
+/// The error for a reply with the HTTP status `status`.
+pub fn refused(status: u16, detail: &str) -> String {
+    match status {
+        401 | 403 => format!("{UNAUTHORIZED}HTTP {status}"),
+        409 | 412 => REMOTE_CHANGED.to_owned(),
+        413 => format!("{TOO_LARGE}: {detail}"),
+        _ => format!("{SERVER}HTTP {status} {detail}"),
+    }
+}
+
+/// Kind and detail of an error of the sync engine.
+pub fn classify(error: &str) -> (Failure, &str) {
+    [
+        (OFFLINE, Failure::Offline),
+        (UNAUTHORIZED, Failure::Unauthorized),
+        (SERVER, Failure::Server),
+        (TOO_LARGE, Failure::Server),
+    ]
+    .into_iter()
+    .find_map(|(prefix, kind)| Some((kind, error.strip_prefix(prefix)?)))
+    .unwrap_or_else(|| {
+        let kind = if is_busy(error) {
+            Failure::Busy
+        } else {
+            Failure::Local
+        };
+        (kind, error)
+    })
+}
 
 struct Snapshot {
     vault: String,
@@ -67,7 +121,7 @@ pub fn get(
             Ok(Some((snapshot.body.clone(), tag)))
         }
         404 => Ok(None),
-        code => Err(format!("Cloud GET {key} returned HTTP {code}")),
+        code => Err(refused(code, key)),
     }
 }
 

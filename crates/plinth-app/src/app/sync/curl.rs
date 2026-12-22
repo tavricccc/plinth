@@ -5,6 +5,8 @@ use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use plinth_config::sync::cloud::offline;
+
 static TEMP_SEQ: AtomicU64 = AtomicU64::new(1);
 
 pub(crate) struct HttpResponse {
@@ -65,8 +67,15 @@ pub(crate) fn http_request(
     cmd.args([
         "--silent",
         "--show-error",
-        "--max-time",
+        // A large attachment may take minutes. Only a transfer that stands still is given up.
+        "--connect-timeout",
+        "15",
+        "--speed-limit",
+        "1",
+        "--speed-time",
         "30",
+        // Or the reply of a proxy to CONNECT would be taken for that of the server.
+        "--suppress-connect-headers",
         "--dump-header",
         "-",
         "--config",
@@ -93,11 +102,11 @@ pub(crate) fn http_request(
         .map_err(|e| format!("Failed waiting for curl: {e}"))?;
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr).trim().to_owned();
-        return Err(if stderr.is_empty() {
+        return Err(offline(&if stderr.is_empty() {
             format!("curl exited with {}", output.status)
         } else {
             stderr
-        });
+        }));
     }
 
     parse_http_dump(&output.stdout)
@@ -124,7 +133,7 @@ fn parse_http_dump(raw: &[u8]) -> Result<HttpResponse, String> {
             .and_then(|line| line.split_whitespace().nth(1))
             .and_then(|code| code.parse::<u16>().ok())
             .unwrap_or(0);
-        if status == 100 || status == 101 {
+        if (100..200).contains(&status) {
             offset += hdr_len + sep_len;
             continue;
         }
@@ -133,7 +142,9 @@ fn parse_http_dump(raw: &[u8]) -> Result<HttpResponse, String> {
             if let Some((k, v)) = line.split_once(':')
                 && k.trim().eq_ignore_ascii_case("etag")
             {
-                etag = Some(v.trim().trim_matches('"').to_owned());
+                // Weak where the server compressed the reply; the version is the same.
+                let tag = v.trim().trim_start_matches("W/").trim_matches('"');
+                etag = Some(tag.to_owned());
             }
         }
         let body = slice[hdr_len + sep_len..].to_vec();
@@ -151,4 +162,18 @@ fn find_header_end(buf: &[u8]) -> Option<(usize, usize)> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn interim_replies_and_weak_tags_are_taken_apart() {
+        let raw = b"HTTP/1.1 100 Continue\r\n\r\nHTTP/2 103\r\nlink: x\r\n\r\n\
+            HTTP/2 200\r\nETag: W/\"12\"\r\n\r\nbody\r\n\r\nmore";
+        let reply = parse_http_dump(raw).unwrap();
+        assert_eq!((reply.status, reply.etag.as_deref()), (200, Some("12")));
+        assert_eq!(reply.body, b"body\r\n\r\nmore");
+    }
 }
