@@ -132,7 +132,7 @@ impl Cx<'_, '_> {
         flow
     }
 
-    /// 排一段引用：左侧一道竖线，内容缩进；`alert` 不为 `None` 时是提示块，带淡色底纹、彩色竖线与标题。
+    /// 排一段引用：左侧一道竖线，内容缩进；`alert` 不为 `None` 时是提示块，竖线与标题用提示的颜色，样式与 iOS 一致。
     #[allow(clippy::too_many_arguments)]
     pub(super) fn quote(
         &mut self,
@@ -151,15 +151,13 @@ impl Cx<'_, '_> {
             .quote_bar_width
             .unwrap_or_else(|| (base * 0.25).round());
         let has_bar = alert.is_some() || self.style.quote != plinth_theme::QuoteStyle::Plain;
-        let (bar_color, env, pad_x, pad_y) = match alert {
+        let (bar_color, env) = match alert {
             Some(alert) => (
                 self.colors.alert(self.dark, alert),
                 Env {
                     allow_first_line_indent: false,
                     ..env
                 },
-                base,
-                (base * 0.8).round(),
             ),
             None => (
                 self.colors.elements.quote_bar.unwrap_or(self.colors.border),
@@ -169,8 +167,6 @@ impl Cx<'_, '_> {
                     allow_first_line_indent: false,
                     ..env
                 },
-                0.0,
-                0.0,
             ),
         };
         let rtl = self.text_direction == TextDirection::Rtl;
@@ -178,15 +174,14 @@ impl Cx<'_, '_> {
             .style
             .quote_indent
             .unwrap_or((if has_bar { bar } else { 0.0 }) + base * 0.75);
-        let inner = if rtl { x + pad_x } else { x + inset };
-        let room = (width - inset - pad_x).max(1.0);
+        let inner = if rtl { x } else { x + inset };
+        let room = (width - inset).max(1.0);
         let background = self
             .colors
             .elements
             .quote_bg
             .unwrap_or_else(|| bar_color.alpha(if self.dark { 0.12 } else { 0.06 }));
-        let bg_index = (alert.is_some()
-            || self.style.quote == plinth_theme::QuoteStyle::Tinted
+        let bg_index = (self.style.quote == plinth_theme::QuoteStyle::Tinted
             || self.colors.elements.quote_bg.is_some())
         .then(|| {
             let idx = out.items.len();
@@ -197,10 +192,10 @@ impl Cx<'_, '_> {
             });
             idx
         });
-        let mut top = y + pad_y;
+        let mut top = y;
         let mut title_baseline = None;
         if let Some(alert) = alert {
-            let title = alert.title();
+            let title = alert_title(alert);
             let inline = Inline {
                 text: title.to_owned(),
                 runs: vec![plinth_markdown::Run {
@@ -209,34 +204,15 @@ impl Cx<'_, '_> {
                 }],
                 ..Inline::default()
             };
-            // Keep the small heading legible against the tinted paper.
-            let heading = bar_color.mix(self.colors.text, if self.dark { 0.82 } else { 0.68 });
             let para = Para {
                 bold: true,
                 strike: false,
-                color: heading,
+                color: bar_color,
                 ..para
             };
-            let icon_room = (base * 1.55).round();
-            let title_x = if rtl { inner } else { inner + icon_room };
-            let flow = self.flow(
-                &inline,
-                title_x,
-                top,
-                (room - icon_room).max(1.0),
-                para,
-                &mut out.items,
-            );
+            let flow = self.flow(&inline, inner, top, room, para, &mut out.items);
             title_baseline = flow.first_baseline;
-            let cy = title_baseline.map_or(top + base * 0.55, |b| b - base * 0.34);
-            let cx = if rtl {
-                inner + room - base * 0.42
-            } else {
-                inner + base * 0.42
-            };
-            out.items
-                .push(callout_icon(alert, cx, cy, base * 1.1, heading));
-            let title_w = self.frame.measure(FontKind::Body, base, title) + icon_room + 10.0;
+            let title_w = self.frame.measure(FontKind::Body, base, title) + 10.0;
             let rel_hint = first_block_source(blocks).unwrap_or(0);
             let link_w = title_w.min(room + 3.0);
             let link_x = if rtl {
@@ -267,7 +243,7 @@ impl Cx<'_, '_> {
             raw.quote_depth -= 1;
             raw.blank_quote_x = previous;
         }
-        let height = top + flow.height + pad_y - y;
+        let height = top + flow.height - y;
         let bar_x = if rtl { x + width - bar } else { x };
         if let Some(idx) = bg_index {
             out.items[idx] = Item::Fill {
@@ -275,8 +251,7 @@ impl Cx<'_, '_> {
                 color: background,
                 radius: self.style.quote_radius,
             };
-            // The icon and title carry the alert color. Keep the rule for ordinary quotations.
-            if has_bar && alert.is_none() {
+            if has_bar {
                 let r = self.style.quote_radius.min(bar);
                 let radii = if rtl {
                     [0.0, r, r, 0.0]
@@ -1410,48 +1385,16 @@ impl LaidBlock {
     }
 }
 
-/// 提示块标题（图标 + 标题文字）控件链接前缀，后接提示块内容在当前顶层块中的参考字节偏移。
+/// 提示块标题控件链接前缀，后接提示块内容在当前顶层块中的参考字节偏移。
 pub const CALLOUT: &str = "\u{1}callout:";
 
-fn callout_icon(alert: Alert, cx: f32, cy: f32, size: f32, color: Color) -> Item {
-    let r = size * 0.44;
-    let strokes = match alert {
-        Alert::Note => vec![
-            Stroke::Circle(cx, cy, r),
-            Stroke::Line(cx, cy - r * 0.42, cx, cy - r * 0.40),
-            Stroke::Line(cx, cy - r * 0.05, cx, cy + r * 0.48),
-        ],
-        Alert::Tip => vec![
-            Stroke::Arc(cx, cy - r * 0.25, r * 0.69, 2.26, 7.16),
-            Stroke::Line(cx - r * 0.44, cy + r * 0.28, cx - r * 0.28, cy + r * 0.57),
-            Stroke::Line(cx + r * 0.44, cy + r * 0.28, cx + r * 0.28, cy + r * 0.57),
-            Stroke::Line(cx - r * 0.28, cy + r * 0.57, cx + r * 0.28, cy + r * 0.57),
-            Stroke::Line(cx - r * 0.18, cy + r * 0.96, cx + r * 0.18, cy + r * 0.96),
-        ],
-        Alert::Important => vec![
-            Stroke::Circle(cx, cy, r),
-            Stroke::Line(cx, cy - r * 0.46, cx, cy + r * 0.12),
-            Stroke::Line(cx, cy + r * 0.42, cx, cy + r * 0.45),
-        ],
-        Alert::Warning => vec![
-            Stroke::Line(cx, cy - r, cx + r * 0.96, cy + r * 0.82),
-            Stroke::Line(cx + r * 0.96, cy + r * 0.82, cx - r * 0.96, cy + r * 0.82),
-            Stroke::Line(cx - r * 0.96, cy + r * 0.82, cx, cy - r),
-            Stroke::Line(cx, cy - r * 0.34, cx, cy + r * 0.22),
-            Stroke::Line(cx, cy + r * 0.5, cx, cy + r * 0.53),
-        ],
-        Alert::Caution => vec![
-            Stroke::Line(cx - r * 0.45, cy - r, cx + r * 0.45, cy - r),
-            Stroke::Line(cx + r * 0.45, cy - r, cx + r, cy - r * 0.45),
-            Stroke::Line(cx + r, cy - r * 0.45, cx + r, cy + r * 0.45),
-            Stroke::Line(cx + r, cy + r * 0.45, cx + r * 0.45, cy + r),
-            Stroke::Line(cx + r * 0.45, cy + r, cx - r * 0.45, cy + r),
-            Stroke::Line(cx - r * 0.45, cy + r, cx - r, cy + r * 0.45),
-            Stroke::Line(cx - r, cy + r * 0.45, cx - r, cy - r * 0.45),
-            Stroke::Line(cx - r, cy - r * 0.45, cx - r * 0.45, cy - r),
-            Stroke::Line(cx, cy - r * 0.46, cx, cy + r * 0.14),
-            Stroke::Line(cx, cy + r * 0.44, cx, cy + r * 0.47),
-        ],
-    };
-    Item::path(strokes, (size * 0.085).max(1.2), color)
+/// The heading of a callout, in the language of the interface.
+fn alert_title(alert: Alert) -> &'static str {
+    match alert {
+        Alert::Note => plinth_i18n::t!("menu-callout-note"),
+        Alert::Tip => plinth_i18n::t!("menu-callout-tip"),
+        Alert::Important => plinth_i18n::t!("menu-callout-important"),
+        Alert::Warning => plinth_i18n::t!("menu-callout-warning"),
+        Alert::Caution => plinth_i18n::t!("menu-callout-caution"),
+    }
 }
