@@ -50,6 +50,8 @@ pub(crate) struct FlatNotes {
     pub(crate) dirty: bool,
     pub(crate) show_hidden: bool,
     pub(crate) reverse: bool,
+    /// Whether notes in subfolders are listed too.
+    pub(crate) nested: bool,
 }
 
 impl Default for FlatNotes {
@@ -61,11 +63,18 @@ impl Default for FlatNotes {
             dirty: true,
             show_hidden: false,
             reverse: false,
+            nested: true,
         }
     }
 }
 
 impl FlatNotes {
+    /// Lists the subfolders too, or only the folder itself.
+    pub(crate) fn set_nested(&mut self, nested: bool) {
+        self.dirty |= self.nested != nested;
+        self.nested = nested;
+    }
+
     /// 标记需要重新扫描。
     pub(crate) fn invalidate(&mut self) {
         self.dirty = true;
@@ -106,7 +115,8 @@ impl FlatNotes {
         let pinned_set: std::collections::HashSet<&Path> =
             pinned_notes.iter().map(PathBuf::as_path).collect();
         let mut items = Vec::new();
-        collect_dir(root, root, 0, show_hidden, &pinned_set, &mut items);
+        let depth = if self.nested { 0 } else { MAX_DEPTH };
+        collect_dir(root, root, depth, show_hidden, &pinned_set, &mut items);
 
         items.sort_by(|a, b| {
             b.pinned

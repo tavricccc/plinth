@@ -239,6 +239,20 @@ impl App {
         self.panels.sidebar.view = SidebarView::Outline;
     }
 
+    /// Lists the notes beside the opened one, for a note opened from outside the app.
+    ///
+    /// The folder is only read: it does not become the workspace and nothing in it is synced.
+    pub(crate) fn browse_nearby_notes(&mut self) {
+        self.window.browse_nearby = true;
+        self.panels.sidebar.view = SidebarView::Files;
+        self.panels.sidebar.visible = self.nearby_notes_open();
+    }
+
+    /// Whether the nearby notes start open in this window.
+    pub(in crate::app) fn nearby_notes_open(&self) -> bool {
+        self.window.browse_nearby && self.active_is_markdown() && !self.state.nearby_notes_hidden
+    }
+
     /// 侧栏是否处于显示状态（动画的目标状态）。
     pub(crate) fn sidebar_open(&self) -> bool {
         self.panels.sidebar.visible
@@ -360,8 +374,12 @@ impl App {
     #[cfg(not(target_arch = "wasm32"))]
     pub(in crate::app) fn restore_sidebar_for_window(&mut self) {
         if self.window.standalone_doc {
-            self.panels.sidebar.visible = false;
-            self.panels.sidebar.view = SidebarView::Outline;
+            self.panels.sidebar.visible = self.nearby_notes_open();
+            self.panels.sidebar.view = if self.window.browse_nearby {
+                SidebarView::Files
+            } else {
+                SidebarView::Outline
+            };
             self.panels.sidebar.motion = None;
             return;
         }
@@ -565,10 +583,12 @@ impl App {
             return;
         }
         if self.window.standalone_doc {
-            self.panels.sidebar.view = SidebarView::Outline;
             let opening = !self.panels.sidebar.visible;
             self.set_sidebar(opening);
-            if opening {
+            if self.window.browse_nearby {
+                self.update_state(|state| state.nearby_notes_hidden = !opening);
+            }
+            if opening && self.panels.sidebar.view == SidebarView::Outline {
                 self.sync_outline(web_time::Instant::now());
                 self.focus = Focus::Outline;
             } else {

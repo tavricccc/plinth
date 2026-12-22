@@ -12,6 +12,8 @@ use crate::app::App;
 
 /// 窗口内容区的默认宽度（逻辑像素）。
 pub(super) const DEFAULT_WIDTH: f64 = 1280.0;
+/// The width of a window for one note with the notes beside it listed (logical pixels).
+pub(super) const NEARBY_WIDTH: f64 = 920.0;
 /// 窗口内容区的默认高度（逻辑像素）。
 pub(super) const DEFAULT_HEIGHT: f64 = 820.0;
 /// 窗口内容区的最小宽度（逻辑像素）。

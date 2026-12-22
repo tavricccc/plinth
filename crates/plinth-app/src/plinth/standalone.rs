@@ -1,4 +1,4 @@
-//! 无侧栏、无标签栏、无状态栏的纯净独立文档窗口管理。
+//! 无标签栏、无状态栏的独立文档窗口管理。
 
 use std::path::PathBuf;
 
@@ -86,11 +86,14 @@ impl Plinth {
             }
         }
     }
-    /// 在无侧栏、无标签栏、无状态栏的纯净独立窗口中打开单个文件；已打开同一文件的独立窗口直接聚焦。
+    /// 在无标签栏、无状态栏的独立窗口中打开单个文件；已打开同一文件的独立窗口直接聚焦。
+    ///
+    /// `browse` lists the notes beside it in the sidebar, see [`App::browse_nearby_notes`].
     pub(super) fn open_standalone_file(
         &mut self,
         event_loop: &ActiveEventLoop,
         path: PathBuf,
+        browse: bool,
     ) -> Option<WindowKey> {
         let path = plinth_config::files::canonicalize(&path).unwrap_or(path);
         if let Some(existing) = self.windows.iter().find(|slot| {
@@ -141,6 +144,9 @@ impl Plinth {
         self.active = Some(key);
         let app = self.by_key(key)?;
         app.open_path(&path);
+        if browse {
+            app.browse_nearby_notes();
+        }
         app.resumed(event_loop);
         let created = app.window_id().is_some();
         if created {

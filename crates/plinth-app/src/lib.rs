@@ -275,6 +275,7 @@ pub fn run() {
             == plinth_config::ExternalFileOpen::Standalone;
     if standalone_cold_launch {
         app.init_standalone_doc();
+        app.browse_nearby_notes();
     } else if !args.targets.is_empty()
         && args
             .targets

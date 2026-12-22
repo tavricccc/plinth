@@ -78,13 +78,10 @@ fn double_clicking_file_requests_standalone_window_with_minimal_chrome() {
     assert!(solo.sidebar_open());
     assert!(solo.sidebar_button_shown());
     assert_eq!(solo.panels.sidebar.view, SidebarView::Outline);
-    assert_eq!(solo.panels.sidebar.navigation.files_tab, Rect::default());
     assert!(solo.layout.outline.h > 100.0);
     assert!(solo.outline_list().h > 100.0);
     assert_eq!(solo.panels.outline.items.len(), 1);
     assert_eq!(solo.hits.outline.len(), 1);
-    assert!(!solo.run_action(Action::ShowFiles));
-    assert_eq!(solo.panels.sidebar.view, SidebarView::Outline);
 
     // 再次点击常驻大纲图标收起大纲侧栏，图标仍保持可见。
     let outline_btn = center(solo.layout.sidebar_button);
@@ -186,4 +183,69 @@ fn note_pinning_floats_in_tree_and_flat_list_relocates_prunes_and_persists_local
     assert!(app.state.session_for(&dir).unwrap().pinned_notes.is_empty());
 
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A note opened from outside the app shows the notes beside it, without making their folder the
+/// workspace.
+#[test]
+fn a_note_opened_from_outside_lists_the_notes_beside_it() {
+    let dir = plinth_config::files::canonicalize(sample_folder("nearby-notes"))
+        .unwrap()
+        .join("beside");
+    std::fs::create_dir_all(dir.join("deeper")).unwrap();
+    for name in ["first.md", "second.md", "third.md", "deeper/hidden.md"] {
+        std::fs::write(dir.join(name), format!("# {name}\n\nSome text here.\n")).unwrap();
+    }
+    let mut app = blank_app(false);
+    app.panels.sidebar.legacy_chrome = false;
+    app.init_standalone_doc();
+    app.open_path(&dir.join("first.md"));
+    app.browse_nearby_notes();
+    app.relayout();
+    paint(&mut app);
+
+    assert!(app.sidebar_open());
+    let mut names: Vec<_> = (app.panels.sidebar.flat_notes.items.iter())
+        .map(|item| item.stem.clone())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["first", "second", "third"]);
+    crate::app::snapshot::shoot(&mut app, "nearby-notes");
+
+    // A click opens the note in this window. The folder stays outside the workspace.
+    let row = (app.panels.sidebar.flat_notes.items.iter())
+        .position(|item| item.stem == "second")
+        .unwrap();
+    let tree = app.layout.tree;
+    let at = (
+        tree.x + 60.0,
+        tree.y + (row as f32 + 0.5) * crate::app::workspace::flat_list::FLAT_ROW,
+    );
+    click(&mut app, at);
+    paint(&mut app);
+    assert_eq!(
+        app.editor.active().unwrap().path.as_deref(),
+        Some(dir.join("second.md").as_path())
+    );
+    assert_eq!(app.editor.tab_count(), 1);
+    assert!(app.editor.workspace.is_none());
+
+    // The two tabs switch between the list and the headings.
+    let outline = center(app.panels.sidebar.navigation.outline);
+    click(&mut app, outline);
+    paint(&mut app);
+    assert_eq!(app.panels.sidebar.view, SidebarView::Outline);
+    assert!(app.layout.outline.h > 100.0);
+    let files = center(app.panels.sidebar.navigation.files_tab);
+    click(&mut app, files);
+    paint(&mut app);
+    assert!(app.nearby_notes_shown());
+
+    // Closing the list is remembered for the next note opened this way.
+    let toggle = center(app.layout.sidebar_button);
+    click(&mut app, toggle);
+    assert!(app.state.nearby_notes_hidden);
+    app.browse_nearby_notes();
+    assert!(!app.sidebar_open());
+    std::fs::remove_dir_all(&dir).unwrap();
 }

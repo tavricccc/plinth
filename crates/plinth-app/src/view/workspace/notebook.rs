@@ -23,24 +23,23 @@ pub(super) fn draw_top_tools(app: &App, frame: &mut Frame<'_>) {
         frame.rect_clipped(top_bar, crate::view::workspace_sidebar_bg(app), 0.0, clip);
     }
 
-    if nav.outline.w > 0.0 {
-        let outline = nav.outline;
-        let outline_active = app.panels.sidebar.view == SidebarView::Outline;
-        let hovered = app.shell_hovered(outline, clip);
-        draw_button(frame, p, outline, clip, hovered, outline_active);
-        let color = if outline_active || hovered {
+    let tabs = [
+        (nav.files_tab, SidebarView::Files, icons::UiIcon::Files),
+        (nav.outline, SidebarView::Outline, outline_tab_icon(app)),
+    ];
+    for (tab, view, icon) in tabs {
+        if tab.w <= 0.0 {
+            continue;
+        }
+        let active = app.panels.sidebar.view == view;
+        let hovered = app.shell_hovered(tab, clip);
+        draw_button(frame, p, tab, clip, hovered, active);
+        let color = if active || hovered {
             p.text
         } else {
             p.chrome_icon()
         };
-        icons::ui(
-            frame,
-            outline_tab_icon(app),
-            center(outline),
-            14.5,
-            color,
-            outline,
-        );
+        icons::ui(frame, icon, center(tab), 14.5, color, tab);
     }
 }
 

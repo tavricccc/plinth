@@ -711,7 +711,7 @@ impl Plinth {
                         self.new_window(event_loop, folder, None, true);
                     }
                     Request::OpenStandaloneFile(path) => {
-                        self.open_standalone_file(event_loop, path);
+                        self.open_standalone_file(event_loop, path, false);
                     }
                     Request::MoveTabToWindow(from, id) => {
                         self.move_tab_to_new_window(event_loop, from, id);
@@ -916,7 +916,9 @@ impl Plinth {
             }
             standalone::ExternalOpenPlan::Standalone => {
                 for target in targets {
-                    if let Some(key) = self.open_standalone_file(event_loop, target.path.clone()) {
+                    if let Some(key) =
+                        self.open_standalone_file(event_loop, target.path.clone(), true)
+                    {
                         self.active = Some(key);
                         if let Some(app) = self.by_key(key) {
                             if let Some(tok) = token.take() {

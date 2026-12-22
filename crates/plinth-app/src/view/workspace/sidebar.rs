@@ -52,6 +52,11 @@ pub(in crate::view) fn draw_sidebar(app: &mut App, frame: &mut Frame<'_>) {
         return;
     }
     if app.writing_workspace() {
+        if app.nearby_notes_shown() {
+            super::notebook::draw_top_tools(app, frame);
+            super::flat_list::draw_flat_list(app, frame);
+            return;
+        }
         if app.library_root().is_none() {
             super::notebook::draw_top_tools(app, frame);
             super::notebook::draw_empty_sidebar(app, frame);
@@ -94,7 +99,7 @@ pub(in crate::view) fn draw_app_menu_button(app: &App, frame: &mut Frame<'_>) {
     });
 }
 
-/// 绘制侧栏开关按钮（独立文档窗口绘制常驻大纲图标；普通工作区绘制侧栏收缩图标）。
+/// 绘制侧栏开关按钮。
 pub(in crate::view) fn draw_sidebar_button(app: &App, frame: &mut Frame<'_>) {
     if !app.sidebar_button_shown() {
         return;
@@ -103,36 +108,15 @@ pub(in crate::view) fn draw_sidebar_button(app: &App, frame: &mut Frame<'_>) {
     let button = app.layout.sidebar_button;
     let open = app.sidebar_open();
     let sheet_open = !open && app.panels.sidebar.peek;
-    let standalone = app.window.standalone_doc;
 
     let hovered = app.shell_hovered(button, app.layout.window);
-    draw_button(
-        frame,
-        p,
-        button,
-        app.layout.window,
-        hovered,
-        (standalone && open) || sheet_open,
-    );
-    let color = if hovered || (standalone && open) || sheet_open {
+    draw_button(frame, p, button, app.layout.window, hovered, sheet_open);
+    let color = if hovered || sheet_open {
         p.text
     } else if app.writing_workspace() {
         p.chrome_icon()
     } else {
         p.text_muted
     };
-    if standalone {
-        icons::with_emphasized(open, || {
-            icons::ui(
-                frame,
-                super::notebook::outline_tab_icon(app),
-                center(button),
-                15.0,
-                color,
-                button,
-            );
-        });
-    } else {
-        icons::sidebar(frame, center(button), open || sheet_open, color, button);
-    }
+    icons::sidebar(frame, center(button), open || sheet_open, color, button);
 }

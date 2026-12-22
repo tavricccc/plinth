@@ -616,6 +616,9 @@ pub struct WindowState {
     pub(in crate::app) always_on_top: bool,
     /// 是否为双击单篇文档打开的纯净独立文档窗口（默认隐藏侧栏、标签栏与状态栏）。
     pub(crate) standalone_doc: bool,
+    /// The window was opened from outside the app for one note, so its sidebar starts with the
+    /// notes beside it.
+    pub(crate) browse_nearby: bool,
     /// 纯净独立文档窗口内按当前窗口临时开关底部状态栏（不写入全局配置）。
     pub(crate) standalone_status_bar: bool,
     /// 是否由应用绘制标题栏和窗口按钮（见 `lifecycle::title_bar`）。
@@ -651,6 +654,7 @@ impl Default for WindowState {
             handle: None,
             always_on_top: false,
             standalone_doc: false,
+            browse_nearby: false,
             standalone_status_bar: false,
             controls: false,
             app_menu: false,

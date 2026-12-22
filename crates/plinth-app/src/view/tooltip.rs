@@ -83,9 +83,7 @@ pub(super) fn draw_tooltip(app: &App, frame: &mut Frame<'_>) {
                 t!("workspace-tip-menu").to_owned(),
             ),
             Hover::SidebarButton => {
-                let label = if app.window.standalone_doc {
-                    t!("cmd-show-outline")
-                } else if app.sidebar_open() {
+                let label = if app.sidebar_open() {
                     t!("workspace-tip-collapse")
                 } else {
                     t!("workspace-tip-expand")

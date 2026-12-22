@@ -283,11 +283,22 @@ impl App {
                 }
             }
             (false, SidebarView::Files | SidebarView::Outline) => {
+                use crate::theme::BUTTON_GAP;
                 if self.window.standalone_doc {
-                    self.layout.tree.h = 0.0;
+                    let toggle = self.layout.sidebar_button;
+                    let x = side.right() - 10.0 - toggle.w;
+                    nav.outline = Rect::new(x, toggle.y, toggle.w, toggle.h).intersect(side);
+                    nav.files_tab =
+                        Rect::new(x - BUTTON_GAP - toggle.w, toggle.y, toggle.w, toggle.h)
+                            .intersect(side);
+                    self.layout.tree = if self.panels.sidebar.view == SidebarView::Files {
+                        let top = TOP_BAR_END;
+                        Rect::new(side.x, top, side.w, (side.bottom() - top).max(0.0))
+                    } else {
+                        Rect::new(side.x, side.y, side.w, 0.0)
+                    };
                     return;
                 }
-                use crate::theme::BUTTON_GAP;
                 let toggle = self.layout.sidebar_button;
                 let x = (side.right() - 10.0 - toggle.w).max(toggle.right() + BUTTON_GAP);
                 if self.config.outline != Some(false)
@@ -438,9 +449,17 @@ impl App {
     }
 
     pub(crate) fn sidebar_flat_list(&self) -> bool {
-        self.notebook_sidebar()
+        self.nearby_notes_shown()
+            || (self.notebook_sidebar()
+                && self.panels.sidebar.view == SidebarView::Files
+                && self.panels.sidebar.file_mode == super::SidebarFileMode::FlatList)
+    }
+
+    /// Whether the sidebar lists the notes beside the one this window was opened for.
+    pub(crate) fn nearby_notes_shown(&self) -> bool {
+        self.writing_workspace()
+            && self.window.standalone_doc
             && self.panels.sidebar.view == SidebarView::Files
-            && self.panels.sidebar.file_mode == super::SidebarFileMode::FlatList
     }
 
     pub(crate) fn sidebar_footer_present(&self) -> bool {
@@ -461,9 +480,17 @@ impl App {
     }
 
     pub(crate) fn sync_flat_notes(&mut self) {
-        let Some(root) = self.library_root().map(Path::to_path_buf) else {
+        let nearby = self.nearby_notes_shown();
+        let root = if nearby {
+            let doc = self.editor.active().and_then(|doc| doc.path.as_deref());
+            doc.and_then(Path::parent)
+        } else {
+            self.library_root()
+        };
+        let Some(root) = root.map(Path::to_path_buf) else {
             return;
         };
+        self.panels.sidebar.flat_notes.set_nested(!nearby);
         let show_hidden = self.panels.sidebar.show_hidden_files;
         let reverse = self.panels.sidebar.reverse_name_order;
         let pinned_notes = self

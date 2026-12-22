@@ -5,7 +5,8 @@ use plinth_config::WindowFrame;
 
 #[cfg(not(target_arch = "wasm32"))]
 use super::placement::{
-    DEFAULT_HEIGHT, DEFAULT_WIDTH, MIN_HEIGHT, MIN_WIDTH, place, screens, window_position,
+    DEFAULT_HEIGHT, DEFAULT_WIDTH, MIN_HEIGHT, MIN_WIDTH, NEARBY_WIDTH, place, screens,
+    window_position,
 };
 use super::*;
 
@@ -74,6 +75,15 @@ impl ApplicationHandler<UserEvent> for App {
                 (side, side)
             } else {
                 placed.map_or((default_w, default_h), |p| (p.width, p.height))
+            };
+            // The list beside the note needs room of its own.
+            let width = if standalone_doc
+                && self.nearby_notes_open()
+                && width < f64::from(crate::theme::SIDEBAR_AUTO_HIDE_WIDTH)
+            {
+                NEARBY_WIDTH
+            } else {
+                width
             };
             let min = if settings {
                 (620.0, 410.0)

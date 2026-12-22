@@ -109,6 +109,8 @@ pub struct State {
     pub sidebar_outline: bool,
     /// 无文件夹（草稿）模式下侧栏是否展开；`None` 表示尚未手动切换，按默认规则决定。
     pub draft_sidebar_open: Option<bool>,
+    /// The user closed the list of nearby notes in a window opened for one file.
+    pub nearby_notes_hidden: bool,
     /// 侧栏宽度（逻辑像素）；`None` 表示没有调整过。所有视图、窗口和仓库共用，下次启动沿用。
     pub panel_width: Option<f32>,
     /// 各类能预览的文件打开时的显示方式：键为种类（`markdown`、`svg`、`table`、`json`），值为
@@ -643,6 +645,8 @@ impl State {
             root.get("markdownTocPinned").and_then(Json::as_bool) == Some(true);
         state.sidebar_outline = root.get("sidebarOutline").and_then(Json::as_bool) == Some(true);
         state.draft_sidebar_open = root.get("draftSidebarOpen").and_then(Json::as_bool);
+        state.nearby_notes_hidden =
+            root.get("nearbyNotesHidden").and_then(Json::as_bool) == Some(true);
         state.stay_outside_applications = root
             .get("stayOutsideApplications")
             .and_then(Json::as_bool)
@@ -959,6 +963,9 @@ impl State {
         }
         if let Some(open) = self.draft_sidebar_open {
             fields.push(("draftSidebarOpen", Json::Bool(open)));
+        }
+        if self.nearby_notes_hidden {
+            fields.push(("nearbyNotesHidden", Json::Bool(true)));
         }
         if self.stay_outside_applications {
             fields.push(("stayOutsideApplications", Json::Bool(true)));

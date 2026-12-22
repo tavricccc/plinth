@@ -935,11 +935,6 @@ impl App {
             {
                 return false;
             }
-            Action::AddFolder | Action::ShowFiles
-                if self.writing_workspace() && self.window.standalone_doc =>
-            {
-                return false;
-            }
             Action::AddFolder if self.writing_workspace() => return false,
             Action::TogglePreview if !self.preview_switch_available() => return false,
             Action::MarkdownSourceMode | Action::ToggleAttribution
@@ -1066,15 +1061,13 @@ impl App {
 
     /// 将焦点移到侧栏（`⌘0`）：侧栏已收起时先展开，焦点落在当前显示的视图上。
     fn focus_sidebar(&mut self) {
-        if self.window.standalone_doc {
-            self.panels.sidebar.view = SidebarView::Outline;
-        }
         if self.writing_workspace() {
             self.ensure_sidebar_open();
         } else if !self.panels.sidebar.visible {
             self.set_sidebar(true);
         }
         self.focus = match self.panels.sidebar.view {
+            SidebarView::Files if self.nearby_notes_shown() => Focus::Editor,
             SidebarView::Files => Focus::Tree,
             SidebarView::Outline => Focus::Outline,
             SidebarView::Search => Focus::GlobalQuery,
