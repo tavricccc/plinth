@@ -13,7 +13,6 @@ menu-import-group = 导入
 menu-export-group = 导出
 menu-theme-group = 主题
 menu-open-file = 打开文件…
-menu-command-palette = 命令面板…
 menu-sidebar = 侧边栏
 menu-status-bar = 状态栏
 menu-read-only = 只读

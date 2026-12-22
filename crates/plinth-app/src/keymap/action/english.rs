@@ -7,7 +7,6 @@ impl Action {
     pub fn english(self) -> &'static str {
         use Action::*;
         match self {
-            ShowCommands => "Show All Commands",
             QuickOpen => "Go to File",
             RecentFiles => "Recent Files in Workspace",
             GoToSymbol => "Go to Heading",

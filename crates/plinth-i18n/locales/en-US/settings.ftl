@@ -422,7 +422,6 @@ settings-extensions-empty-title = No Extensions Installed
 settings-extensions-empty-desc = Place extension folders containing plinth-extension.toml into the local extensions folder, then click Reload.
 settings-extensions-l1-pending = L1 command runtime coming in E2
 settings-extensions-unsupported-os = Not supported on this OS
-palette-template-label = Template · { $id }
 
 settings-letter-spacing = Letter Spacing
 settings-letter-spacing-desc = Adjust spacing between characters in formatted prose

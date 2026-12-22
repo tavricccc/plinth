@@ -46,7 +46,7 @@ fn recent_folders_are_listed_filtered_and_opened_from_the_keyboard() {
     // 输入 `>`、`@` 不会换成命令或符号列表。
     app.overlays.picker.input.set_text(">");
     app.picker_refresh();
-    assert!(app.overlays.picker.folders && !app.picker_lists_commands());
+    assert!(app.overlays.picker.folders);
     app.overlays.picker.input.set_text("@");
     app.picker_refresh();
     assert!(app.overlays.picker.folders && !app.picker_lists_symbols());

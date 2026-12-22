@@ -1,4 +1,4 @@
-//! 导航与键位的测试：命令面板（⇧⌘P）、转到符号、后退与前进、快捷键、编辑命令，以及粘滞滚动。
+//! 导航与键位的测试：快速打开、转到符号、后退与前进、快捷键、编辑命令，以及粘滞滚动。
 
 use super::*;
 
@@ -47,82 +47,14 @@ fn active_name(app: &App) -> String {
 }
 
 #[test]
-fn command_palette_runs_commands_and_remembers_them() {
-    let dir = navigation_folder("palette");
+fn quick_open_finds_files_after_editing_query() {
+    let dir = navigation_folder("quick-open");
     let mut app = app_with(&dir, false);
     app.open_path(&dir.join("main.py"));
 
-    // ⇧⌘P：复用快速打开的卡片，输入框预填 `>`，列出的是命令。
-    app.open_palette();
-    assert!(app.overlays.picker.open && app.picker_lists_commands());
-    assert_eq!(app.overlays.picker.input.text(), ">");
-    // 输入的字符接在 `>` 之后。
-    app.edit_field(|f| f.insert("撤"));
-    assert_eq!(app.overlays.picker.input.text(), ">撤");
-    assert_eq!(palette()[app.overlays.picker.hits[0]].title(), "撤销");
-    app.overlays.picker.input.set_text(">");
-    app.picker_refresh();
-    // 模块关闭时（Git）其命令不列出；开发构建没有要安装的 `plinth` 命令，同样不列出；Markdown 的
-    // Markdown 的写作命令只在编辑 Markdown 时列出。
-    let installable = |a: &&crate::keymap::Action| {
-        use crate::keymap::Action::{
-            CheckSpellingNow, ExportLastSettings, FormatCjkSpacing, InstallShellCommand,
-            MarkdownFocusParagraph, MarkdownFocusSentence, MarkdownSourceMode, MoveTabToWindow,
-            MoveToSplitDown, MoveToSplitRight, NewNoteFromSelection, NextPane, PreviousPane,
-            TogglePreview, UninstallShellCommand, Unsplit,
-        };
-        // Python 没有预览切换、Markdown 写作扩展命令；窗格与选区/导出命令也只在有对应对象时列出。
-        !a.markdown_only()
-            && !matches!(
-                a,
-                CheckSpellingNow
-                    | ExportLastSettings
-                    | FormatCjkSpacing
-                    | InstallShellCommand
-                    | MarkdownFocusParagraph
-                    | MarkdownFocusSentence
-                    | MarkdownSourceMode
-                    | MoveTabToWindow
-                    | MoveToSplitDown
-                    | MoveToSplitRight
-                    | NewNoteFromSelection
-                    | NextPane
-                    | PreviousPane
-                    | TogglePreview
-                    | UninstallShellCommand
-                    | Unsplit
-            )
-    };
-    let always = (palette().iter())
-        .filter(|a| a.available_in_build())
-        .filter(installable)
-        .count();
-    assert_eq!(app.overlays.picker.hits.len(), always);
-
-    // 中文名和英文名都能搜索；回车执行选中的命令。
-    app.overlays.picker.input.set_text(">toggle comment");
-    app.picker_refresh();
-    assert_eq!(palette()[app.overlays.picker.hits[0]].title(), "切换行注释");
-    app.picker_accept();
-    assert!(!app.overlays.picker.open);
-    assert!(
-        app.editor
-            .active()
-            .unwrap()
-            .text_range(0, usize::MAX)
-            .unwrap()
-            .starts_with("# from lib")
-    );
-
-    // 再次打开：最近执行过的命令排在最前面。
-    app.open_palette();
-    assert_eq!(palette()[app.overlays.picker.hits[0]].title(), "切换行注释");
-    assert_eq!(app.overlays.picker.recent, 1);
-
-    // 删除 `>`：回到文件列表。
+    app.open_picker();
     app.overlays.picker.input.set_text("util");
     app.picker_refresh();
-    assert!(!app.picker_lists_commands());
     let first = app
         .overlays
         .picker

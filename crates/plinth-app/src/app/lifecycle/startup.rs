@@ -229,7 +229,6 @@ impl App {
             },
             history: crate::app::workspace::History {
                 files: recent_files,
-                commands: Vec::new(),
                 closed: Vec::new(),
                 // 测试不写入用户自己的版本历史。
                 local_history_root: cfg!(test).then(|| {

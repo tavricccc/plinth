@@ -105,9 +105,7 @@ fn draw_search_bar(
     let text_x = bar.x + TEXT_OFFSET;
     let text_area = Rect::new(text_x, bar.y, (right_limit - text_x).max(0.0), bar.h);
 
-    let placeholder = if app.picker_lists_commands() {
-        t!("workspace-search-dialog-placeholder-empty").to_owned()
-    } else if let Some(ws) = app.workspace_display_name() {
+    let placeholder = if let Some(ws) = app.workspace_display_name() {
         t!("workspace-search-dialog-placeholder", workspace = ws)
     } else {
         t!("workspace-search-dialog-placeholder-empty").to_owned()
@@ -302,10 +300,6 @@ fn draw_results(app: &mut App, frame: &mut Frame<'_>, rect: Rect, parts: &Picker
 
     draw_selection_pill(app, frame, parts);
 
-    if app.picker_lists_commands() {
-        draw_palette_rows(app, frame, parts);
-        return;
-    }
     if app.picker_lists_symbols() {
         draw_symbol_rows(app, frame, parts);
         return;
@@ -548,7 +542,6 @@ fn draw_selection_pill(app: &App, frame: &mut Frame<'_>, parts: &PickerParts) {
     let picker = &app.overlays.picker;
     let empty_unified = !picker.folder_dropdown_open
         && picker.hits.is_empty()
-        && !app.picker_lists_commands()
         && !app.picker_lists_symbols()
         && !app.picker_lists_headings();
     if empty_unified || picker.hits.is_empty() || picker.selected >= picker.hits.len() {
@@ -583,7 +576,6 @@ fn draw_footer(app: &App, frame: &mut Frame<'_>, footer: Rect) {
         ("↑↓", t!("workspace-search-dialog-footer-select")),
         ("↵", t!("workspace-search-dialog-footer-open")),
         (new_tab, t!("workspace-search-dialog-footer-new-tab")),
-        (">", t!("workspace-search-dialog-footer-commands")),
     ];
     let mut row = crate::ui::hstack::<()>()
         .w(footer.w)

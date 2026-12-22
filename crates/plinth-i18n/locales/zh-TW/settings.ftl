@@ -418,7 +418,6 @@ settings-extensions-empty-title = 尚未安裝擴充功能
 settings-extensions-empty-desc = 將包含 plinth-extension.toml 的擴充功能資料夾放入本機擴充功能資料夾後，點選「重新載入」即可生效。
 settings-extensions-l1-pending = L1 外部指令執行時將在 E2 階段啟用
 settings-extensions-unsupported-os = 不適用於目前作業系統
-palette-template-label = 範本 · { $id }
 
 settings-letter-spacing = 字元間距
 settings-letter-spacing-desc = 調整正文文字之間的間距

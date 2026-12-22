@@ -1,4 +1,4 @@
-//! 命令：显示名、英文名、分组、所属模块、能否在差异里执行，以及是否在命令面板中列出。
+//! 命令：显示名、英文名、分组及能否在差异里执行。
 
 use plinth_i18n::t;
 
@@ -7,12 +7,11 @@ use super::*;
 mod english;
 mod groups;
 
-/// 可以用快捷键或命令面板执行的命令。
+/// 可以用快捷键执行的命令。
 ///
 /// 变体按所属分组（[`Group`]）依次排列；各命令的显示名见 [`Action::title`] 和 [`Action::english`]。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Action {
-    ShowCommands,
     QuickOpen,
     RecentFiles,
     GoToSymbol,
@@ -361,7 +360,6 @@ impl Action {
     pub fn title(self) -> &'static str {
         use Action::*;
         match self {
-            ShowCommands => t!("cmd-show-commands"),
             QuickOpen => t!("cmd-quick-open"),
             RecentFiles => t!("cmd-recent-files"),
             GoToSymbol => t!("cmd-go-to-symbol"),
@@ -807,50 +805,11 @@ impl Action {
                 | Action::ExportRtf
         )
     }
-
-    /// 是否在命令面板中列出。
-    ///
-    /// 不列出的命令：命令面板自身（`ShowCommands`）、`RecordKeys`、剪贴板命令、`Quit`，以及
-    /// 只在特定位置有意义、离开该位置就无法执行的命令（文件树中选中的项、查找条和搜索面板的
-    /// 开关与翻页）。
-    pub fn in_palette(self) -> bool {
-        use Action::*;
-        !matches!(
-            self,
-            ShowCommands
-                | RecordKeys
-                | Cut
-                | Copy
-                | Paste
-                | FindNext
-                | FindPrevious
-                | ReplaceOne
-                | ReplaceAll
-                | SelectAllMatches
-                | ColumnSelectUp
-                | ColumnSelectDown
-                | ColumnSelectLeft
-                | ColumnSelectRight
-                | ToggleCase
-                | ToggleWord
-                | ToggleRegex
-                | ReplaceAllInFiles
-                | NextResult
-                | PreviousResult
-                | RenameFile
-                | DeleteFile
-                | DeleteFilePermanently
-                | OpenSelected
-                | PreviewSelected
-                | FindInFolder
-                | Quit
-        )
-    }
 }
 
 /// 全部命令。
 ///
-/// 命令面板按此顺序列出（最常用的在前），「快捷键」页先分组、再按此顺序排列。
+/// 「快捷键」页先分组、再按此顺序排列。
 pub const ACTIONS: &[Action] = {
     use Action::*;
     &[
@@ -1089,7 +1048,6 @@ pub const ACTIONS: &[Action] = {
         RevealActiveFile,
         Quit,
         // 视图与窗口
-        ShowCommands,
         Settings,
         ToggleSidebar,
         ShowFiles,

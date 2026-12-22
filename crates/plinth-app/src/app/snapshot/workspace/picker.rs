@@ -134,9 +134,7 @@ fn workspace_excludes_update_the_tree_picker_and_search() {
 }
 
 #[test]
-fn commands_and_settings_are_found_only_in_the_command_palette() {
-    use crate::layout::Setting;
-
+fn quick_open_never_lists_commands_or_settings() {
     let dir = search_folder("picker-palette");
     let mut app = app_with(&dir, false);
     let root = app.editor.workspace.as_ref().unwrap().root.clone();
@@ -149,43 +147,10 @@ fn commands_and_settings_are_found_only_in_the_command_palette() {
     assert!(app.overlays.picker.hits.is_empty());
     app.close_picker();
 
-    // The palette lists the setting too, and accepting a switch flips it in place.
-    app.open_palette();
-    app.overlays.picker.input.set_text(">word wrap");
-    app.picker_refresh();
-    paint(&mut app);
-    let before = app.switch_on(Setting::WordWrap);
-    app.overlays.picker.selected = app
-        .overlays
-        .picker
-        .hits
-        .iter()
-        .position(|&hit| {
-            app.palette_setting(hit)
-                .is_some_and(|(_, setting)| setting == Setting::WordWrap)
-        })
-        .unwrap();
-    app.picker_accept();
-    assert!(!app.overlays.picker.open);
-    assert_eq!(app.switch_on(Setting::WordWrap), !before);
-
-    // Destructive commands need a second Enter.
     app.open_picker();
     app.overlays.picker.input.set_text(">Close All");
     app.picker_refresh();
-    assert!(app.picker_lists_commands());
-    let close_all_pos = app.overlays.picker.hits.iter().position(|&hi| {
-        crate::app::palette().get(hi) == Some(&crate::keymap::Action::CloseAllTabs)
-    });
-    if let Some(pos) = close_all_pos {
-        app.overlays.picker.selected = pos;
-        app.picker_accept();
-        assert_eq!(app.overlays.picker.armed_confirm, Some(pos));
-        assert!(app.overlays.picker.open);
-        app.picker_accept();
-        assert!(!app.overlays.picker.open);
-    }
-
+    assert!(app.overlays.picker.hits.is_empty());
     let _ = std::fs::remove_dir_all(&dir);
 }
 

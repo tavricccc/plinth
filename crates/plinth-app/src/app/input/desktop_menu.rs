@@ -226,7 +226,7 @@ impl App {
             })
             .collect();
         entries.push(MenuEntry::Separator);
-        for action in [Action::ShowCommands, Action::QuickOpen, Action::Settings] {
+        for action in [Action::QuickOpen, Action::Settings] {
             entries.push(MenuEntry::Item(
                 MenuCommand::DesktopAction(action),
                 self.desktop_menu_state(action).enabled,

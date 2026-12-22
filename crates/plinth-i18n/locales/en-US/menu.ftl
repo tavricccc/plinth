@@ -13,7 +13,6 @@ menu-import-group = Import
 menu-export-group = Export
 menu-theme-group = Theme
 menu-open-file = Open File…
-menu-command-palette = Command Palette…
 menu-sidebar = Sidebar
 menu-status-bar = Status Bar
 menu-read-only = Read-Only

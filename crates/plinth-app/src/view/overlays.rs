@@ -313,7 +313,6 @@ fn draw_picker_selected_pill(app: &App, frame: &mut Frame<'_>, parts: &PickerPar
         || picker.templates
         || picker.languages
         || picker.themes
-        || app.picker_lists_commands()
         || app.picker_lists_symbols();
     if !special_mode && (app.editor.root().is_none() || app.picker_indexing()) {
         return;
@@ -329,8 +328,6 @@ fn draw_picker_selected_pill(app: &App, frame: &mut Frame<'_>, parts: &PickerPar
         4
     } else if picker.themes {
         5
-    } else if app.picker_lists_commands() {
-        6
     } else if app.picker_lists_symbols() {
         7
     } else if app.picker_lists_headings() {
@@ -418,11 +415,6 @@ pub(super) fn draw_picker(app: &mut App, frame: &mut Frame<'_>) {
         } else if app_mut.overlays.picker.themes {
             t!(
                 "workspace-picker-themes",
-                count = app_mut.overlays.picker.hits.len()
-            )
-        } else if app_mut.picker_lists_commands() {
-            t!(
-                "workspace-picker-commands",
                 count = app_mut.overlays.picker.hits.len()
             )
         } else if app_mut.picker_lists_symbols() {
@@ -518,10 +510,6 @@ pub(super) fn draw_picker(app: &mut App, frame: &mut Frame<'_>) {
     }
     if app.overlays.picker.themes {
         draw_theme_rows(app, frame, &parts);
-        return;
-    }
-    if app.picker_lists_commands() {
-        draw_palette_rows(app, frame, &parts);
         return;
     }
     if app.picker_lists_symbols() {
@@ -742,117 +730,6 @@ pub(super) fn draw_heading_rows(app: &mut App, frame: &mut Frame<'_>, parts: &Pi
             app.overlays.picker.scroll,
             content,
         );
-    }
-}
-
-/// 绘制命令面板的结果列表：命令名，其后是淡色的英文名，右侧是快捷键；最近执行过的命令
-/// 分组的第一行标注「最近使用」。
-pub(super) fn draw_palette_rows(app: &App, frame: &mut Frame<'_>, parts: &PickerParts) {
-    let p = &app.palette;
-    let list = parts.list;
-    if app.overlays.picker.hits.is_empty() {
-        let row = Rect::new(list.x, list.y, list.w, list.h.min(PICKER_ROW));
-        ui_text(
-            frame,
-            app,
-            list.x + PICKER_TEXT_X,
-            row,
-            t!("workspace-picker-no-matching-commands"),
-            p.text_dim,
-            list,
-        );
-        return;
-    }
-
-    let scroll = drawn_scroll(app.overlays.picker.scroll);
-    let builtin_len = crate::app::palette().len();
-    for i in parts.visible(scroll, app.overlays.picker.hits.len()) {
-        let hit = app.overlays.picker.hits[i];
-        let Some(&action) = crate::app::palette().get(hit) else {
-            if let Some(setting) = app.palette_setting(hit) {
-                let row = parts.row(i, scroll);
-                let clip = row.intersect(list);
-                draw_pick_row(app, frame, row, i, clip);
-                let first = i == 0
-                    || app
-                        .palette_setting(app.overlays.picker.hits[i - 1])
-                        .is_none();
-                draw_setting_row(app, frame, row, setting, first, clip);
-                continue;
-            }
-            let Some(tpl) = app
-                .extensions
-                .templates
-                .get(hit.saturating_sub(builtin_len))
-            else {
-                continue;
-            };
-            let row = parts.row(i, scroll);
-            let clip = row.intersect(list);
-            draw_pick_row(app, frame, row, i, clip);
-            let marked = app.palette_matched(&tpl.title);
-            let at = (row.x + PICKER_TEXT_X, row);
-            let x = marked_label(
-                frame,
-                app,
-                app.fonts.ui,
-                at,
-                &tpl.title,
-                &marked,
-                p.text,
-                clip,
-            );
-            let sub = t!("palette-template-label", id = tpl.extension_id.as_str());
-            let room = (row.right() - 14.0 - x - 8.0).max(0.0);
-            if room > 20.0 {
-                let sub = ellipsize(frame, &sub, app.fonts.ui_small, room);
-                ui_text_small(frame, app, x + 8.0, row, &sub, p.text_muted, clip);
-            }
-            continue;
-        };
-        let row = parts.row(i, scroll);
-        let clip = row.intersect(list);
-        draw_pick_row(app, frame, row, i, clip);
-
-        let mut right = row.right() - 14.0;
-        if app.overlays.picker.armed_confirm == Some(i) {
-            right = draw_picker_badge(
-                frame,
-                app,
-                right,
-                row,
-                t!("workspace-picker-confirm-enter"),
-                (p.error, p.error.alpha(0.14)),
-                clip,
-            );
-            right -= 8.0;
-        } else if let Some(shortcut) = keymap::shortcut(action) {
-            right = draw_picker_keycap(frame, app, right, row, &shortcut, clip);
-            right -= 12.0;
-        }
-        if i == 0 && app.overlays.picker.recent > 0 {
-            let label = t!("workspace-picker-recently-used");
-            right -= frame.measure(FontKind::Ui, app.fonts.ui_small, label);
-            ui_text_small(frame, app, right, row, label, p.text_dim, clip);
-            right -= 16.0;
-        }
-
-        // 查询命中的字用强调色标出来：中文名、英文名谁命中标谁。
-        let title = action.title();
-        let marked = app.palette_matched(title);
-        let at = (row.x + PICKER_TEXT_X, row);
-        let x = marked_label(frame, app, app.fonts.ui, at, title, &marked, p.text, clip);
-        let room = (right - x - 8.0).max(0.0);
-        if room > 20.0 {
-            let english = ellipsize(frame, action.english(), app.fonts.ui_small, room);
-            let marked = if english.len() == action.english().len() {
-                app.palette_matched(&english)
-            } else {
-                Vec::new()
-            };
-            let (at, size) = ((x + 8.0, row), app.fonts.ui_small);
-            marked_label(frame, app, size, at, &english, &marked, p.text_muted, clip);
-        }
     }
 }
 

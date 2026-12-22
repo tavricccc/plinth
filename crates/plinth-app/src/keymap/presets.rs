@@ -236,7 +236,6 @@ pub(super) const DEFAULT: &[PresetRow] = &[
     row(PreviewSelected, Tree, &["space"], &["space"]),
     row(FindInFolder, Tree, &["shift+cmd+f"], &["ctrl+shift+f"]),
     // 视图与窗口
-    row(ShowCommands, Global, &["shift+cmd+p"], &["ctrl+shift+p"]),
     row(Settings, Global, &["cmd+,"], &["ctrl+,"]),
     row(ToggleSidebar, Global, &["cmd+\\"], &["ctrl+\\"]),
     row(ShowFiles, Global, &["shift+cmd+e"], &["ctrl+shift+e"]),

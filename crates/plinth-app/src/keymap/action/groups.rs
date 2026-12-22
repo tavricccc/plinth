@@ -215,8 +215,7 @@ impl Action {
             | CopyKeyPath
             | RevealActiveFile
             | Quit => Group::File,
-            ShowCommands
-            | Settings
+            Settings
             | ReleaseNotes
             | MarkdownReference
             | OpenImageSettings

@@ -418,7 +418,6 @@ settings-extensions-empty-title = 尚未安装扩展
 settings-extensions-empty-desc = 将包含 plinth-extension.toml 的扩展文件夹放入本地扩展目录后点击「重新加载」即可生效。
 settings-extensions-l1-pending = L1 外部命令运行时将在 E2 阶段启用
 settings-extensions-unsupported-os = 不适用于当前操作系统
-palette-template-label = 模板 · { $id }
 
 settings-letter-spacing = 字间距
 settings-letter-spacing-desc = 调整正文文字之间的间距

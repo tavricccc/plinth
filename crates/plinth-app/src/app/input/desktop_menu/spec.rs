@@ -61,7 +61,6 @@ pub(crate) enum MenuAnchorIcon {
     Forward,
     ZoomIn,
     ZoomOut,
-    CommandPalette,
     NewFolder,
     Bookmark,
     Close,
@@ -109,7 +108,6 @@ impl MenuAnchorIcon {
             Self::Forward => "chevron.right",
             Self::ZoomIn => "plus.magnifyingglass",
             Self::ZoomOut => "minus.magnifyingglass",
-            Self::CommandPalette => "command",
             Self::NewFolder => "folder.badge.plus",
             Self::Bookmark => "bookmark",
             Self::Close => "xmark",
@@ -157,7 +155,6 @@ impl MenuAnchorIcon {
             Self::Forward => UiIcon::ArrowRight,
             Self::ZoomIn => UiIcon::ZoomIn,
             Self::ZoomOut => UiIcon::ZoomOut,
-            Self::CommandPalette => UiIcon::Command,
             Self::NewFolder => UiIcon::FolderPlus,
             Self::Bookmark => UiIcon::Bookmark,
             Self::Close => UiIcon::X,
@@ -196,7 +193,6 @@ pub(crate) fn action_icon(action: Action) -> Option<MenuAnchorIcon> {
         GoForward => Some(MenuAnchorIcon::Forward),
         ZoomIn => Some(MenuAnchorIcon::ZoomIn),
         ZoomOut => Some(MenuAnchorIcon::ZoomOut),
-        ShowCommands => Some(MenuAnchorIcon::CommandPalette),
         Print => Some(MenuAnchorIcon::Print),
         _ => None,
     }
@@ -213,7 +209,6 @@ pub(crate) fn action_title(action: Action) -> &'static str {
     use Action::*;
     match action {
         OpenFile => t!("menu-open-file"),
-        ShowCommands => t!("menu-command-palette"),
         Settings => t!("menu-settings"),
         Quit => t!("menu-quit"),
         ToggleSidebar => t!("menu-sidebar"),
@@ -654,9 +649,6 @@ pub(crate) fn view_entries(include_window_items: bool) -> Vec<DesktopEntry> {
             None,
             window_tab_actions(),
         ));
-    } else {
-        items.push(Divider);
-        items.push(ShowCommands.into());
     }
     items
 }

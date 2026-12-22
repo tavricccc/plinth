@@ -9,7 +9,6 @@ pub(crate) mod desktop_menu;
 pub(super) mod keyboard;
 pub(super) mod mouse;
 pub(super) mod palette;
-pub(in crate::app) mod pinyin;
 pub(super) mod tap;
 pub(super) mod touch;
 
@@ -399,11 +398,9 @@ impl App {
         }
 
         match action {
-            ShowCommands => self.toggle_palette(),
             RecentFiles => self.open_recent_files(),
             QuickOpen => {
                 if self.overlays.picker.open
-                    && !self.picker_lists_commands()
                     && !self.picker_lists_symbols()
                     && !self.overlays.picker.folders
                     && !self.overlays.picker.languages
