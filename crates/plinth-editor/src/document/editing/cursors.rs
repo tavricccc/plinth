@@ -611,7 +611,6 @@ impl Document {
             moved.push(self.selection);
             moved_goals.push(self.goal_cell);
         }
-        self.grown.clear();
         self.set_selections_with_goals(moved, moved_goals, primary);
     }
 
@@ -624,7 +623,7 @@ impl Document {
             Command::Indent if scope == Scope::Lines => Command::IndentLines,
             command => command,
         };
-        let units = self.units(&all, primary, scope, &command);
+        let units = self.units(&all, primary, scope);
         let pieces = self.pieces(&command, all.len());
 
         let before = all[primary];
@@ -788,7 +787,6 @@ impl Document {
         all: &[Selection],
         primary: usize,
         scope: Scope,
-        command: &Command,
     ) -> Vec<Unit> {
         match scope {
             Scope::Each => (0..all.len()).map(|i| Unit { members: i..i + 1 }).collect(),
@@ -797,13 +795,11 @@ impl Document {
             }],
             Scope::Lines => {
                 // 行范围重叠的选区并成一组；相邻的也并成一组，使移动行、复制行时整块一起移动。
-                // 合并行例外：相邻的几组各自合并。
-                let touching = usize::from(!matches!(command, Command::JoinLines));
                 let mut units: Vec<(usize, Unit)> = Vec::new();
                 for (i, &selection) in all.iter().enumerate() {
                     let (first, last) = selected_lines(&self.text, selection);
                     match units.last_mut() {
-                        Some((end, unit)) if first <= *end + touching => {
+                        Some((end, unit)) if first <= *end + 1 => {
                             *end = (*end).max(last);
                             unit.members.end = i + 1;
                         }

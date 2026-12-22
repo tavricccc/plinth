@@ -94,51 +94,10 @@ fn sample_folder(name: &str) -> PathBuf {
 /// 为多光标、折叠和选区等底层编辑器内核测试安装兼容键位（测试结束后应调用 [`restore_default_keys`]）。
 fn install_editor_test_keys() {
     let mut map = std::collections::BTreeMap::new();
-    let (cmd, add_cursor, fold, expand, shrink, col_mods) = match crate::keymap::Os::CURRENT {
-        crate::keymap::Os::Mac => (
-            "cmd",
-            "alt+cmd+down",
-            "alt+cmd+[",
-            "ctrl+shift+cmd+right",
-            "ctrl+shift+cmd+left",
-            "shift+alt+cmd",
-        ),
-        crate::keymap::Os::Windows => (
-            "ctrl",
-            "ctrl+alt+down",
-            "ctrl+shift+[",
-            "shift+alt+right",
-            "shift+alt+left",
-            "ctrl+shift+alt",
-        ),
-        crate::keymap::Os::Linux => (
-            "ctrl",
-            "shift+alt+down",
-            "ctrl+shift+[",
-            "shift+alt+right",
-            "shift+alt+left",
-            "ctrl+shift+alt",
-        ),
+    let (cmd, fold, col_mods) = match crate::keymap::Os::CURRENT {
+        crate::keymap::Os::Mac => ("cmd", "alt+cmd+[", "shift+alt+cmd"),
+        _ => ("ctrl", "ctrl+shift+[", "ctrl+shift+alt"),
     };
-    map.insert("addCursorBelow".to_owned(), vec![add_cursor.to_owned()]);
-    map.insert(
-        "removeSecondaryCursors".to_owned(),
-        vec!["escape".to_owned()],
-    );
-    map.insert("addNextOccurrence".to_owned(), vec![format!("{cmd}+d")]);
-    map.insert(
-        "skipToNextOccurrence".to_owned(),
-        vec![format!("{cmd}+k {cmd}+d")],
-    );
-    map.insert(
-        "selectAllOccurrences".to_owned(),
-        vec![format!("shift+{cmd}+l")],
-    );
-    map.insert(
-        "addCursorsToLineEnds".to_owned(),
-        vec!["shift+alt+i".to_owned()],
-    );
-    map.insert("cursorUndo".to_owned(), vec![format!("{cmd}+u")]);
     map.insert(
         "columnSelectDown".to_owned(),
         vec![format!("{col_mods}+down")],
@@ -151,9 +110,6 @@ fn install_editor_test_keys() {
     map.insert("fold".to_owned(), vec![fold.to_owned()]);
     map.insert("foldAll".to_owned(), vec![format!("{cmd}+k {cmd}+0")]);
     map.insert("unfoldAll".to_owned(), vec![format!("{cmd}+k {cmd}+j")]);
-    map.insert("foldLevel2".to_owned(), vec![format!("{cmd}+k {cmd}+2")]);
-    map.insert("expandSelection".to_owned(), vec![expand.to_owned()]);
-    map.insert("shrinkSelection".to_owned(), vec![shrink.to_owned()]);
     map.insert(
         "trimTrailingWhitespace".to_owned(),
         vec![format!("{cmd}+k {cmd}+x")],

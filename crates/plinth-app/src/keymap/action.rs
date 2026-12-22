@@ -13,7 +13,6 @@ mod groups;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Action {
     QuickOpen,
-    RecentFiles,
     GoToSymbol,
     GoToLine,
     GoBack,
@@ -107,10 +106,8 @@ pub enum Action {
     CopyPath,
     CopyRelativePath,
     CopyReference,
-    CopyAbsoluteReference,
     RevealInFinder,
     CopyActivePath,
-    CopyKeyPath,
     RevealActiveFile,
     Quit,
 
@@ -231,16 +228,12 @@ pub enum Action {
     /// 整理全文中英文与数字间空格（跳过代码块、链接与公式）。
     FormatCjkSpacing,
     DeleteLine,
-    DeleteAllLeft,
     IndentLines,
     OutdentLines,
     MoveLinesUp,
     MoveLinesDown,
     CopyLinesUp,
     CopyLinesDown,
-    JoinLines,
-    ExpandSelection,
-    ShrinkSelection,
     AddCursorAbove,
     AddCursorBelow,
     AddNextOccurrence,
@@ -254,7 +247,6 @@ pub enum Action {
     ColumnSelectDown,
     ColumnSelectLeft,
     ColumnSelectRight,
-    JumpToBracket,
     TransformToUppercase,
     TransformToLowercase,
     TransformToTitlecase,
@@ -272,17 +264,8 @@ pub enum Action {
     Fold,
     Unfold,
     ToggleFold,
-    FoldRecursively,
-    UnfoldRecursively,
     FoldAll,
     UnfoldAll,
-    FoldLevel1,
-    FoldLevel2,
-    FoldLevel3,
-    FoldLevel4,
-    FoldLevel5,
-    FoldLevel6,
-    FoldLevel7,
     ToggleBookmark,
     NextBookmark,
     PreviousBookmark,
@@ -293,8 +276,6 @@ pub enum Action {
     Replace,
     FindNext,
     FindPrevious,
-    HighlightWord,
-    ClearWordHighlights,
     ReplaceOne,
     ReplaceAll,
     SelectAllMatches,
@@ -316,7 +297,6 @@ pub enum Action {
     FindInFolder,
 
     ToggleSidebar,
-    FocusSidebar,
     ShowFiles,
     ShowOutline,
     IncreaseFontSize,
@@ -361,7 +341,6 @@ impl Action {
         use Action::*;
         match self {
             QuickOpen => t!("cmd-quick-open"),
-            RecentFiles => t!("cmd-recent-files"),
             GoToSymbol => t!("cmd-go-to-symbol"),
             GoToLine => t!("cmd-go-to-line"),
             GoBack => t!("cmd-go-back"),
@@ -437,10 +416,8 @@ impl Action {
             CopyPath => t!("cmd-copy-path"),
             CopyRelativePath => t!("cmd-copy-relative-path"),
             CopyReference => t!("cmd-copy-reference"),
-            CopyAbsoluteReference => t!("cmd-copy-absolute-reference"),
             RevealInFinder => crate::system::reveal_label(),
             CopyActivePath => t!("cmd-copy-active-path"),
-            CopyKeyPath => t!("cmd-copy-key-path"),
             RevealActiveFile => {
                 if cfg!(target_os = "macos") {
                     t!("cmd-reveal-active-file-in-finder")
@@ -527,16 +504,12 @@ impl Action {
             MarkdownCopyRich => t!("cmd-markdown-copy-rich"),
             FormatCjkSpacing => t!("cmd-format-cjk-spacing"),
             DeleteLine => t!("cmd-delete-line"),
-            DeleteAllLeft => t!("cmd-delete-all-left"),
             IndentLines => t!("cmd-indent-lines"),
             OutdentLines => t!("cmd-outdent-lines"),
             MoveLinesUp => t!("cmd-move-lines-up"),
             MoveLinesDown => t!("cmd-move-lines-down"),
             CopyLinesUp => t!("cmd-copy-lines-up"),
             CopyLinesDown => t!("cmd-copy-lines-down"),
-            JoinLines => t!("cmd-join-lines"),
-            ExpandSelection => t!("cmd-expand-selection"),
-            ShrinkSelection => t!("cmd-shrink-selection"),
             AddCursorAbove => t!("cmd-add-cursor-above"),
             AddCursorBelow => t!("cmd-add-cursor-below"),
             AddNextOccurrence => t!("cmd-add-next-occurrence"),
@@ -550,7 +523,6 @@ impl Action {
             ColumnSelectDown => t!("cmd-column-select-down"),
             ColumnSelectLeft => t!("cmd-column-select-left"),
             ColumnSelectRight => t!("cmd-column-select-right"),
-            JumpToBracket => t!("cmd-jump-to-bracket"),
             TransformToUppercase => t!("cmd-transform-to-uppercase"),
             TransformToLowercase => t!("cmd-transform-to-lowercase"),
             TransformToTitlecase => t!("cmd-transform-to-titlecase"),
@@ -568,17 +540,8 @@ impl Action {
             Fold => t!("cmd-fold"),
             Unfold => t!("cmd-unfold"),
             ToggleFold => t!("cmd-toggle-fold"),
-            FoldRecursively => t!("cmd-fold-recursively"),
-            UnfoldRecursively => t!("cmd-unfold-recursively"),
             FoldAll => t!("cmd-fold-all"),
             UnfoldAll => t!("cmd-unfold-all"),
-            FoldLevel1 => t!("cmd-fold-level-1"),
-            FoldLevel2 => t!("cmd-fold-level-2"),
-            FoldLevel3 => t!("cmd-fold-level-3"),
-            FoldLevel4 => t!("cmd-fold-level-4"),
-            FoldLevel5 => t!("cmd-fold-level-5"),
-            FoldLevel6 => t!("cmd-fold-level-6"),
-            FoldLevel7 => t!("cmd-fold-level-7"),
             ToggleBookmark => t!("cmd-toggle-bookmark"),
             NextBookmark => t!("cmd-next-bookmark"),
             PreviousBookmark => t!("cmd-previous-bookmark"),
@@ -588,8 +551,6 @@ impl Action {
             Replace => t!("cmd-replace"),
             FindNext => t!("cmd-find-next"),
             FindPrevious => t!("cmd-find-previous"),
-            HighlightWord => t!("cmd-highlight-word"),
-            ClearWordHighlights => t!("cmd-clear-word-highlights"),
             ReplaceOne => t!("cmd-replace-one"),
             ReplaceAll => t!("cmd-replace-all"),
             SelectAllMatches => t!("cmd-select-all-matches"),
@@ -609,7 +570,6 @@ impl Action {
             PreviewSelected => t!("cmd-preview-selected"),
             FindInFolder => t!("cmd-find-in-folder"),
             ToggleSidebar => t!("cmd-toggle-sidebar"),
-            FocusSidebar => t!("cmd-focus-sidebar"),
             ShowFiles => t!("cmd-show-files"),
             ShowOutline => t!("cmd-show-outline"),
             IncreaseFontSize => t!("cmd-increase-font-size"),
@@ -730,17 +690,8 @@ impl Action {
             Fold
             | Unfold
             | ToggleFold
-            | FoldRecursively
-            | UnfoldRecursively
             | FoldAll
             | UnfoldAll
-            | FoldLevel1
-            | FoldLevel2
-            | FoldLevel3
-            | FoldLevel4
-            | FoldLevel5
-            | FoldLevel6
-            | FoldLevel7
             | ToggleBookmark
             | NextBookmark
             | PreviousBookmark
@@ -894,7 +845,6 @@ pub const ACTIONS: &[Action] = {
         Paste,
         SelectAll,
         DeleteLine,
-        DeleteAllLeft,
         IndentLines,
         OutdentLines,
         MoveLinesUp,
@@ -902,9 +852,6 @@ pub const ACTIONS: &[Action] = {
         CopyLinesUp,
         CopyLinesDown,
         ToggleComment,
-        JoinLines,
-        ExpandSelection,
-        ShrinkSelection,
         AddCursorAbove,
         AddCursorBelow,
         AddNextOccurrence,
@@ -918,7 +865,6 @@ pub const ACTIONS: &[Action] = {
         ColumnSelectDown,
         ColumnSelectLeft,
         ColumnSelectRight,
-        JumpToBracket,
         TransformToUppercase,
         TransformToLowercase,
         TransformToTitlecase,
@@ -936,17 +882,8 @@ pub const ACTIONS: &[Action] = {
         Fold,
         Unfold,
         ToggleFold,
-        FoldRecursively,
-        UnfoldRecursively,
         FoldAll,
         UnfoldAll,
-        FoldLevel1,
-        FoldLevel2,
-        FoldLevel3,
-        FoldLevel4,
-        FoldLevel5,
-        FoldLevel6,
-        FoldLevel7,
         ToggleBookmark,
         NextBookmark,
         PreviousBookmark,
@@ -954,7 +891,6 @@ pub const ACTIONS: &[Action] = {
         ClearBookmarks,
         // 查找与导航
         QuickOpen,
-        RecentFiles,
         GoToSymbol,
         GoToLine,
         GoBack,
@@ -973,8 +909,6 @@ pub const ACTIONS: &[Action] = {
         ReplaceAllInFiles,
         NextResult,
         PreviousResult,
-        HighlightWord,
-        ClearWordHighlights,
         SelectAllMatches,
         FilterLines,
         // 文件与工作区
@@ -1042,9 +976,7 @@ pub const ACTIONS: &[Action] = {
         CopyRelativePath,
         RevealInFinder,
         CopyReference,
-        CopyAbsoluteReference,
         CopyActivePath,
-        CopyKeyPath,
         RevealActiveFile,
         Quit,
         // 视图与窗口
@@ -1074,7 +1006,6 @@ pub const ACTIONS: &[Action] = {
         ToggleReadOnly,
         ToggleReadOnlyAll,
         AlwaysOnTop,
-        FocusSidebar,
         KeyboardShortcuts,
         ReleaseNotes,
         MarkdownReference,

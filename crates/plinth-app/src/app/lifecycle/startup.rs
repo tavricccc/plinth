@@ -210,7 +210,6 @@ impl App {
                 goto_input: None,
                 prompt_kind: PromptKind::GoTo,
             },
-            word_highlights: Vec::new(),
             source_spell: Default::default(),
             #[cfg(test)]
             last_print_pdf: None,

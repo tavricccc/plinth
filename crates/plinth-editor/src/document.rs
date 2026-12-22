@@ -549,8 +549,6 @@ pub struct Document {
     pub(crate) extra: editing::cursors::Extra,
     /// 撤销多光标操作的历史，以及键盘列选择正在框选的区域。
     pub(crate) cursor_memory: editing::cursors::CursorMemory,
-    /// 扩大选区时逐层记录的（扩大前，扩大后）选区；缩小选区时据此回退。
-    pub(crate) grown: Vec<(Selection, Selection)>,
     /// 已折叠的块。
     pub(crate) folds: Folds,
     /// 书签，按行号从小到大排列；文本变化时随之移动。
@@ -672,7 +670,6 @@ impl Document {
             scroll_x: 0.0,
             extra: Default::default(),
             cursor_memory: Default::default(),
-            grown: Vec::new(),
             folds: Folds::default(),
             bookmarks: Bookmarks::default(),
             parked: Parked::default(),

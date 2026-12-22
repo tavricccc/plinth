@@ -380,8 +380,6 @@ workspace-indent-detected = 已从内容中检测缩进方式：{ $indent }
 workspace-breadcrumb-read-failed = 无法读取：{ $error }
 workspace-breadcrumb-empty = 空目录
 workspace-breadcrumb-more = 还有 { $count } 项未列出
-workspace-key-path-copied = 已复制 { $path }
-workspace-key-path-none = 光标不在 JSON、YAML 或 TOML 的键中
 
 ## 比较文件
 

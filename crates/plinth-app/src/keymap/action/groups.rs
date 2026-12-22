@@ -85,16 +85,12 @@ impl Action {
             | SelectAll
             | ToggleComment
             | DeleteLine
-            | DeleteAllLeft
             | IndentLines
             | OutdentLines
             | MoveLinesUp
             | MoveLinesDown
             | CopyLinesUp
             | CopyLinesDown
-            | JoinLines
-            | ExpandSelection
-            | ShrinkSelection
             | AddCursorAbove
             | AddCursorBelow
             | AddNextOccurrence
@@ -108,7 +104,6 @@ impl Action {
             | ColumnSelectDown
             | ColumnSelectLeft
             | ColumnSelectRight
-            | JumpToBracket
             | TransformToUppercase
             | TransformToLowercase
             | TransformToTitlecase
@@ -126,27 +121,17 @@ impl Action {
             | Fold
             | Unfold
             | ToggleFold
-            | FoldRecursively
-            | UnfoldRecursively
             | FoldAll
             | UnfoldAll
-            | FoldLevel1
-            | FoldLevel2
-            | FoldLevel3
-            | FoldLevel4
-            | FoldLevel5
-            | FoldLevel6
-            | FoldLevel7
             | ToggleBookmark
             | NextBookmark
             | PreviousBookmark
             | ListBookmarks
             | ClearBookmarks => Group::Edit,
-            Find | Replace | FindNext | FindPrevious | HighlightWord | ClearWordHighlights
-            | ReplaceOne | ReplaceAll | SelectAllMatches | ToggleCase | ToggleWord
-            | ToggleRegex | FilterLines | FindInFiles | ReplaceInFiles | ReplaceAllInFiles
-            | NextResult | PreviousResult | QuickOpen | RecentFiles | GoToSymbol | GoToLine
-            | GoBack | GoForward => Group::Search,
+            Find | Replace | FindNext | FindPrevious | ReplaceOne | ReplaceAll
+            | SelectAllMatches | ToggleCase | ToggleWord | ToggleRegex | FilterLines
+            | FindInFiles | ReplaceInFiles | ReplaceAllInFiles | NextResult | PreviousResult
+            | QuickOpen | GoToSymbol | GoToLine | GoBack | GoForward => Group::Search,
             NewFile
             | NewFromTemplate
             | QuickCapture
@@ -209,10 +194,8 @@ impl Action {
             | CopyPath
             | CopyRelativePath
             | CopyReference
-            | CopyAbsoluteReference
             | RevealInFinder
             | CopyActivePath
-            | CopyKeyPath
             | RevealActiveFile
             | Quit => Group::File,
             Settings
@@ -225,7 +208,6 @@ impl Action {
             | UninstallShellCommand
             | AlwaysOnTop
             | ToggleSidebar
-            | FocusSidebar
             | ShowFiles
             | ShowOutline
             | IncreaseFontSize
@@ -319,23 +301,10 @@ impl Action {
         !matches!(
             self,
             ToggleComment
-                | JoinLines
-                | ExpandSelection
-                | ShrinkSelection
-                | AddCursorAbove
-                | AddCursorBelow
-                | AddNextOccurrence
-                | SkipToNextOccurrence
-                | SelectAllOccurrences
-                | RemoveSecondaryCursors
-                | AddCursorsToLineEnds
-                | CursorUndo
-                | CursorRedo
                 | ColumnSelectUp
                 | ColumnSelectDown
                 | ColumnSelectLeft
                 | ColumnSelectRight
-                | JumpToBracket
                 | TransformToUppercase
                 | TransformToLowercase
                 | TransformToTitlecase
@@ -352,24 +321,8 @@ impl Action {
                 | Fold
                 | Unfold
                 | ToggleFold
-                | FoldRecursively
-                | UnfoldRecursively
                 | FoldAll
                 | UnfoldAll
-                | FoldLevel1
-                | FoldLevel2
-                | FoldLevel3
-                | FoldLevel4
-                | FoldLevel5
-                | FoldLevel6
-                | FoldLevel7
-                | ToggleBookmark
-                | NextBookmark
-                | PreviousBookmark
-                | ListBookmarks
-                | ClearBookmarks
-                | HighlightWord
-                | ClearWordHighlights
                 | SelectAllMatches
                 | FilterLines
                 | ToggleStickyScroll
@@ -384,8 +337,6 @@ impl Action {
                 | SaveWithEncoding
                 | ReloadAll
                 | CopyReference
-                | CopyAbsoluteReference
-                | CopyKeyPath
                 | CopyActivePath
                 | RevealActiveFile
                 | InstallShellCommand
@@ -397,7 +348,6 @@ impl Action {
                 | AddFolder
                 | OpenRecent
                 | KeyboardShortcuts
-                | FocusSidebar
                 | MoveTabToWindow
                 | CloseFolder
         )

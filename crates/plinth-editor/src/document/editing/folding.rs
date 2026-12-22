@@ -806,16 +806,10 @@ pub enum FoldCommand {
     Unfold,
     /// 切换光标所在的最内层块：已折叠则展开，已展开则折叠（⌘K ⌘L）。
     Toggle,
-    /// 折叠光标所在的块及其内部的所有块（⌘K ⌘[）。
-    FoldRecursively,
-    /// 展开光标所在的块及其内部的所有块（⌘K ⌘]）。
-    UnfoldRecursively,
     /// 折叠所有块（⌘K ⌘0）。
     FoldAll,
     /// 展开所有块（⌘K ⌘J）。
     UnfoldAll,
-    /// 折叠第 `n` 层（从 1 起）的所有块，光标所在的块除外（⌘K ⌘1 到 ⌘K ⌘7）。
-    FoldLevel(usize),
 }
 
 impl Document {

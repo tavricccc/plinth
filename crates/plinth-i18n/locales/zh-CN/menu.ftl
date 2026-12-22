@@ -84,6 +84,7 @@ menu-spell-add-dictionary = 添加到词典
 menu-spell-no-suggestions = 无拼写建议
 menu-add-bookmark = 添加书签
 menu-remove-bookmark = 移除书签
+menu-cursors = 多光标
 menu-detect-language = 按文件名识别
 menu-search-dismiss = 从结果中移除
 

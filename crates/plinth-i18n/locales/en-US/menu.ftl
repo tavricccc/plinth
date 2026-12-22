@@ -84,6 +84,7 @@ menu-spell-add-dictionary = Add to Dictionary
 menu-spell-no-suggestions = No Spelling Suggestions
 menu-add-bookmark = Add Bookmark
 menu-remove-bookmark = Remove Bookmark
+menu-cursors = Multiple Cursors
 menu-detect-language = Detect from File Name
 menu-search-dismiss = Remove from Results
 

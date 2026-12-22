@@ -487,8 +487,6 @@ workspace-breadcrumb-more = { $count ->
         [one] { $count } more item not shown
        *[other] { $count } more items not shown
     }
-workspace-key-path-copied = Copied { $path }
-workspace-key-path-none = The cursor isn’t in a JSON, YAML, or TOML key
 
 ## Compare files
 

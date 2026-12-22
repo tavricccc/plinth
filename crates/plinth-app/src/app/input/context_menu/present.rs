@@ -562,25 +562,30 @@ impl App {
                     return;
                 };
                 let editable = doc.readonly_reason().is_none();
-                let selected = !doc.selection.is_empty();
                 let is_markdown = doc.preview_kind() == Some(PreviewKind::Markdown);
                 let bookmarked = doc
                     .bookmarks()
                     .lines()
                     .contains(&doc.text().line_of(doc.selection.head));
-                let mut menu = editor_menu(editable, selected, bookmarked);
-                self.prepend_spell_entries(editable, &mut menu);
+                let bookmarks = !doc.bookmarks().lines().is_empty();
+                let mut menu = editor_menu(editable, bookmarked, bookmarks, doc.has_cursors());
                 if is_markdown {
-                    menu.push(MenuEntry::Submenu(
-                        t!("menu-copy-as-group").into(),
-                        None,
-                        vec![
-                            MenuEntry::Item(MenuCommand::CopyRichText, true),
-                            MenuEntry::Item(MenuCommand::CopyPlainText, true),
-                            MenuEntry::Item(MenuCommand::CopyHtml, true),
-                        ],
-                    ));
+                    // The last of the first group, which cuts, copies and pastes.
+                    let end = (menu.iter()).position(|entry| *entry == MenuEntry::Separator);
+                    menu.insert(
+                        end.unwrap_or(menu.len()),
+                        MenuEntry::Submenu(
+                            t!("menu-copy-as-group").into(),
+                            None,
+                            vec![
+                                MenuEntry::Item(MenuCommand::CopyRichText, true),
+                                MenuEntry::Item(MenuCommand::CopyPlainText, true),
+                                MenuEntry::Item(MenuCommand::CopyHtml, true),
+                            ],
+                        ),
+                    );
                 }
+                self.prepend_spell_entries(editable, &mut menu);
                 menu
             }
             MenuTarget::NoteProperty(menu) => {

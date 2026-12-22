@@ -26,7 +26,6 @@ pub(crate) struct View {
     goal_cell: Option<usize>,
     extra: Extra,
     cursor_memory: CursorMemory,
-    grown: Vec<(Selection, Selection)>,
     scroll_line: f64,
     scroll_x: f32,
     wrap: Option<Wrap>,
@@ -70,7 +69,6 @@ impl Parked {
             view.selection =
                 Selection::new(moved(view.selection.anchor), moved(view.selection.head));
             view.extra = Extra::default();
-            view.grown.clear();
             if (first as f64) < view.scroll_line {
                 view.scroll_line = (view.scroll_line + delta as f64).max(first as f64);
             }
@@ -128,7 +126,6 @@ impl Document {
             goal_cell: self.goal_cell,
             extra: std::mem::take(&mut self.extra),
             cursor_memory: std::mem::take(&mut self.cursor_memory),
-            grown: std::mem::take(&mut self.grown),
             scroll_line: self.scroll_line,
             scroll_x: self.scroll_x,
             wrap: self.folds.take_wrap(),
@@ -161,7 +158,6 @@ impl Document {
         self.goal_cell = view.goal_cell;
         self.extra = view.extra;
         self.cursor_memory = view.cursor_memory;
-        self.grown = view.grown;
         let last = self.text.line_count().saturating_sub(1) as f64;
         self.scroll_line = view.scroll_line.clamp(0.0, last.max(0.0));
         self.scroll_x = view.scroll_x;

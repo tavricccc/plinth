@@ -10,12 +10,11 @@ mod dialog;
 mod headings;
 pub(crate) use headings::HeadingHit;
 
-/// 快速打开面板的结果筛选模式（用于「最近打开」及文件夹子列表模式）。
+/// 快速打开面板的结果筛选模式（用于文件夹子列表模式）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum PickerFilter {
     #[default]
     All,
-    Recent,
     Folders,
 }
 
@@ -208,17 +207,6 @@ impl App {
         }
     }
 
-    pub(in crate::app) fn open_recent_files(&mut self) {
-        if self.editor.root().is_none() {
-            self.flash(plinth_i18n::t!("workspace-open-folder-first"));
-            return;
-        }
-        self.start_picker(None, None);
-        self.overlays.picker.recent_only = true;
-        self.overlays.picker.filter = PickerFilter::Recent;
-        self.picker_refresh();
-    }
-
     pub(super) fn open_picker_mode(&mut self, notebook: Option<super::note_search::NoteSearch>) {
         if notebook.is_some() && self.editor.root().is_none() {
             self.flash(plinth_i18n::t!("workspace-open-folder-first"));
@@ -247,7 +235,6 @@ impl App {
         self.overlays.picker.languages = false;
         self.overlays.picker.themes = false;
         self.overlays.picker.theme_rows.clear();
-        self.overlays.picker.recent_only = false;
         self.overlays.picker.local_history = false;
         self.overlays.picker.history_entries.clear();
         self.overlays.picker.templates = false;
@@ -314,7 +301,6 @@ impl App {
         self.overlays.picker.languages = false;
         self.overlays.picker.themes = false;
         self.overlays.picker.theme_rows.clear();
-        self.overlays.picker.recent_only = false;
         self.overlays.picker.local_history = false;
         self.overlays.picker.history_entries.clear();
         self.overlays.picker.templates = false;
@@ -669,22 +655,6 @@ impl App {
                 self.overlays.picker.hits = (0..len).collect();
                 return;
             }
-            if self.overlays.picker.recent_only
-                || self.overlays.picker.filter == PickerFilter::Recent
-            {
-                let mut file_hits = self.overlays.picker.index.search(&query);
-                let index = &self.overlays.picker.index;
-                file_hits = self
-                    .history
-                    .files
-                    .iter()
-                    .filter_map(|p| index.position_of(p))
-                    .filter(|i| query.trim().is_empty() || file_hits.contains(i))
-                    .collect();
-                self.overlays.picker.recent = file_hits.len();
-                self.overlays.picker.hits = file_hits;
-                return;
-            }
         }
 
         self.refresh_file_picker(&query);
@@ -910,25 +880,23 @@ impl App {
             return;
         }
         let input = self.overlays.picker.input.text().trim();
-        if !self.overlays.picker.recent_only {
-            let (path, goto) = split_goto(input);
-            let direct = absolute_picker_path(input)
-                .filter(|p| self.may_be_file(p))
-                .map(|path| (path, None))
-                .or_else(|| absolute_picker_path(path).map(|path| (path, goto.map(str::to_owned))));
-            if let Some((path, goto)) = direct {
-                if self.may_be_file(&path) {
-                    self.close_picker();
-                    self.open_path_then(&path, move |app| {
-                        if let Some(goto) = goto {
-                            app.goto_line(&goto);
-                        }
-                    });
-                } else {
-                    self.flash(plinth_i18n::t!("workspace-picker-path-not-found"));
-                }
-                return;
+        let (path, goto) = split_goto(input);
+        let direct = absolute_picker_path(input)
+            .filter(|p| self.may_be_file(p))
+            .map(|path| (path, None))
+            .or_else(|| absolute_picker_path(path).map(|path| (path, goto.map(str::to_owned))));
+        if let Some((path, goto)) = direct {
+            if self.may_be_file(&path) {
+                self.close_picker();
+                self.open_path_then(&path, move |app| {
+                    if let Some(goto) = goto {
+                        app.goto_line(&goto);
+                    }
+                });
+            } else {
+                self.flash(plinth_i18n::t!("workspace-picker-path-not-found"));
             }
+            return;
         }
         let goto = self.overlays.picker.goto.take();
         let path = self
@@ -1099,7 +1067,6 @@ pub struct Picker {
     pub(crate) default: Option<usize>,
     /// 结果开头属于「最近打开」的条数（未输入查询时列在最前面）。
     pub(crate) recent: usize,
-    pub(crate) recent_only: bool,
     pub(crate) filter: PickerFilter,
     pub(crate) heading_hits: Vec<HeadingHit>,
     pub(crate) folder_hits: Vec<(PathBuf, String)>,
@@ -1171,7 +1138,6 @@ impl Default for Picker {
             selected: 0,
             default: None,
             recent: 0,
-            recent_only: false,
             filter: PickerFilter::All,
             heading_hits: Vec::new(),
             folder_hits: Vec::new(),

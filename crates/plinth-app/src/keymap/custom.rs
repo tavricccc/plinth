@@ -18,9 +18,10 @@ pub struct Custom {
     entries: Vec<(Action, Vec<Keys>)>,
 }
 
-/// 命令名 `id` 是否属于已移除的终端：旧配置里还有时不提示。
+/// 命令名 `id` 是否属于已移除的命令：旧配置里还有时不提示。
 fn retired(id: &str) -> bool {
     id.to_ascii_lowercase().contains("terminal")
+        || id.starts_with("foldLevel")
         || matches!(
             id,
             "previousCommand"
@@ -29,6 +30,19 @@ fn retired(id: &str) -> bool {
                 | "unfoldOutput"
                 | "nextError"
                 | "previousError"
+                | "recentFiles"
+                | "deleteAllLeft"
+                | "joinLines"
+                | "expandSelection"
+                | "shrinkSelection"
+                | "jumpToBracket"
+                | "foldRecursively"
+                | "unfoldRecursively"
+                | "highlightWord"
+                | "clearWordHighlights"
+                | "copyAbsoluteReference"
+                | "copyKeyPath"
+                | "focusSidebar"
         )
 }
 

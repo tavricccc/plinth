@@ -265,19 +265,54 @@ pub fn search_result_menu(file: bool, replace: bool) -> Vec<MenuEntry> {
 /// `bookmarked` 决定「添加书签」「删除书签」哪个可用。没有选区时剪切、复制作用于光标所在的整行，
 /// 与 `⌘X`、`⌘C` 相同；只读的文件不能格式化、剪切、粘贴。格式化和修复总是可以点击，无法执行时
 /// 点击后说明原因。「粘贴」不检查剪贴板里有没有文字：弹出菜单不应读取其他应用复制的内容。
-pub fn editor_menu(editable: bool, _selected: bool, bookmarked: bool) -> Vec<MenuEntry> {
+///
+/// `bookmarked` 表示光标所在行有书签，`bookmarks` 表示文档里有书签，`cursors` 表示现在有多个光标。
+pub fn editor_menu(
+    editable: bool,
+    bookmarked: bool,
+    bookmarks: bool,
+    cursors: bool,
+) -> Vec<MenuEntry> {
     use MenuCommand::*;
-    use MenuEntry::{Item, Separator};
+    use MenuEntry::{Item, Separator, Submenu};
 
+    let run = |action, enabled| Item(DesktopAction(action), enabled);
     vec![
-        Item(AddBookmark, !bookmarked),
-        Item(RemoveBookmark, bookmarked),
-        Item(ListBookmarks, true),
-        Separator,
         Item(Cut, editable),
         Item(Copy, true),
         Item(Paste, editable),
         Item(CopyReference, true),
+        Separator,
+        Submenu(
+            t!("menu-cursors").into(),
+            None,
+            vec![
+                run(Action::AddCursorAbove, true),
+                run(Action::AddCursorBelow, true),
+                run(Action::AddCursorsToLineEnds, true),
+                Separator,
+                run(Action::AddNextOccurrence, true),
+                run(Action::SkipToNextOccurrence, true),
+                run(Action::SelectAllOccurrences, true),
+                Separator,
+                run(Action::CursorUndo, true),
+                run(Action::CursorRedo, true),
+                run(Action::RemoveSecondaryCursors, cursors),
+            ],
+        ),
+        Separator,
+        Item(
+            if bookmarked {
+                RemoveBookmark
+            } else {
+                AddBookmark
+            },
+            true,
+        ),
+        run(Action::NextBookmark, bookmarks),
+        run(Action::PreviousBookmark, bookmarks),
+        Item(ListBookmarks, bookmarks),
+        run(Action::ClearBookmarks, bookmarks),
     ]
 }
 

@@ -100,13 +100,6 @@ impl Document {
             .filter(|r| r.start <= line && line <= r.end)
             .copied()
             .collect();
-        let inside = |outer: FoldRange| -> Vec<FoldRange> {
-            ranges
-                .iter()
-                .filter(|r| outer.start <= r.start && r.end <= outer.end)
-                .copied()
-                .collect()
-        };
 
         let mut fold = Vec::new();
         let mut unfold = Vec::new();
@@ -122,22 +115,7 @@ impl Document {
                     }
                 }
             }
-            FoldCommand::FoldRecursively => {
-                if let Some(&r) = around.first() {
-                    fold.extend(inside(r));
-                }
-            }
-            FoldCommand::UnfoldRecursively => {
-                if let Some(&r) = around.first() {
-                    unfold.extend(inside(r));
-                }
-            }
             FoldCommand::FoldAll => fold.extend_from_slice(&ranges),
-            FoldCommand::FoldLevel(level) => fold.extend(
-                ranges
-                    .iter()
-                    .filter(|r| r.level == level && !(r.start <= line && line <= r.end)),
-            ),
             FoldCommand::UnfoldAll => {}
         }
 

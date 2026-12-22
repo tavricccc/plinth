@@ -421,7 +421,6 @@ impl App {
         picker.property = None;
         picker.folders = false;
         picker.languages = false;
-        picker.recent_only = false;
         picker.local_history = false;
         picker.history_entries.clear();
         picker.templates = false;

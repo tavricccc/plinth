@@ -7,8 +7,9 @@ use super::writing_shots::{build_demo_notebook, new_demo_app};
 use super::*;
 use crate::app::Focus;
 use crate::app::input::keyboard::KeyPress;
-use crate::app::workspace::writing::WritingArea;
 use crate::app::workspace::writing::capture::{CaptureChoice, CaptureMode};
+use crate::app::workspace::writing::{DayPartState, WritingArea, local_today};
+use plinth_markdown::daily::DayPart;
 
 fn key(app: &mut App, logical_key: Key) {
     let text = match &logical_key {
@@ -126,4 +127,37 @@ fn editing_a_todo_in_place_survives_leaving_the_page() {
     app.go_writing_area(WritingArea::Calendar);
     let text = std::fs::read_to_string(root.join(&todo.note)).unwrap();
     assert!(text.contains("改過的待辦") && !text.contains(&todo.source));
+}
+
+#[test]
+fn several_cursors_and_bookmarks_belong_to_the_source() {
+    use crate::app::snapshot::editor::navigation::press;
+    use crate::keymap::KeyCode;
+    use plinth_editor::PreviewMode;
+    let root = build_demo_notebook("cursor-modes");
+    let mut app = new_demo_app(&root, false);
+    let day = local_today();
+
+    // On a day page shown as a note, the key still turns between diary and thoughts.
+    app.open_day(day, DayPart::Diary, false);
+    paint(&mut app);
+    app.set_preview_mode(PreviewMode::Preview);
+    app.focus = Focus::Editor;
+    assert!(press(&mut app, &["ctrl", "alt"], KeyCode::Down));
+    assert_eq!(app.writing.day.part, DayPartState::Thoughts);
+    assert!(!app.editor.active().unwrap().has_cursors());
+
+    app.open_path(&root.join("格式總覽.md"));
+    app.focus = Focus::Editor;
+    app.set_preview_mode(PreviewMode::Source);
+    paint(&mut app);
+    assert!(press(&mut app, &["ctrl", "alt"], KeyCode::Down));
+    assert!(app.editor.active().unwrap().has_cursors());
+    assert!(press(&mut app, &["ctrl"], KeyCode::F(2)));
+    assert_eq!(app.editor.active().unwrap().bookmarks().lines().len(), 1);
+
+    // The rendered note draws one cursor, so the others do not stay behind unseen.
+    app.set_preview_mode(PreviewMode::Preview);
+    assert!(!app.editor.active().unwrap().has_cursors());
+    assert!(!app.action_available(crate::keymap::Action::AddNextOccurrence));
 }

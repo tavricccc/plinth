@@ -89,8 +89,29 @@ fn custom_keys_replace_the_default_and_take_the_key() {
         "save".to_owned(),
         vec!["cmd+s".to_owned(), "cmd+".to_owned()],
     );
-    // 已移除的终端的命令不算问题。
-    map.insert("toggleTerminal".to_owned(), vec!["ctrl+j".to_owned()]);
+    // 已移除的命令不算问题。
+    let retired = [
+        "toggleTerminal",
+        "recentFiles",
+        "deleteAllLeft",
+        "joinLines",
+        "expandSelection",
+        "shrinkSelection",
+        "jumpToBracket",
+        "foldRecursively",
+        "unfoldRecursively",
+        "foldLevel1",
+        "foldLevel7",
+        "highlightWord",
+        "clearWordHighlights",
+        "copyAbsoluteReference",
+        "copyKeyPath",
+        "focusSidebar",
+    ];
+    for id in retired {
+        assert_eq!(Action::from_id(id), None, "{id}");
+        map.insert(id.to_owned(), vec!["ctrl+j".to_owned()]);
+    }
     let (custom, problems) = Custom::from_config(&map);
     assert_eq!(problems.len(), 2, "{problems:?}");
     let table = custom.apply(Os::Mac);
@@ -106,7 +127,7 @@ fn custom_keys_replace_the_default_and_take_the_key() {
     assert_eq!(keys(Action::Save), ["⌘S"]);
     let mut written = map.clone();
     written.remove("noSuchCommand");
-    written.remove("toggleTerminal");
+    written.retain(|id, _| !retired.contains(&id.as_str()));
     written.insert("save".to_owned(), vec!["cmd+s".to_owned()]);
     assert_eq!(custom.to_config(Os::Mac), written);
 

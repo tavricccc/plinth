@@ -31,19 +31,7 @@ fn markdown_line_commands_preserve_code_fence_boundaries() {
     d.execute(Command::ToggleComment, 10, 4);
     assert_eq!(text(&d), source);
 
-    d.selection = Selection::point(d.text().line_start(4));
-    d.execute(Command::JoinLines, 10, 4);
-    assert_eq!(text(&d), source);
-    d.selection = Selection::point(d.text().line_start(3));
-    d.execute(Command::JoinLines, 10, 4);
-    assert_eq!(
-        text(&d),
-        source.replace("let a = 1;\r\nlet b", "let a = 1; let b")
-    );
-
-    d.execute(Command::Undo, 10, 4);
     d.selection = Selection::new(d.text().line_start(1), d.text().line_start(4));
-    d.execute(Command::JoinLines, 10, 4);
     d.execute(Command::ToggleComment, 10, 4);
     assert_eq!(text(&d), source);
 }

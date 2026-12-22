@@ -146,16 +146,8 @@ pub enum Command {
         /// 是否按降序排列。
         descending: bool,
     },
-    /// 合并行（`⌃J`）。
-    JoinLines,
     /// 删除整个文件中每行行尾的空白。
     TrimTrailingWhitespace,
-    /// 跳到配对的括号（`⇧⌘\`）。
-    JumpToBracket,
-    /// 扩大选区（`⌃⇧⌘→`）。
-    ExpandSelection,
-    /// 缩小选区（`⌃⇧⌘←`）：退回到上一次扩大之前的选区。
-    ShrinkSelection,
     /// 撤销上一个撤销单元。
     Undo,
     /// 重做最近撤销的撤销单元。
@@ -180,9 +172,6 @@ impl Command {
                 | Command::DocStart { .. }
                 | Command::DocEnd { .. }
                 | Command::SelectAll
-                | Command::JumpToBracket
-                | Command::ExpandSelection
-                | Command::ShrinkSelection
         )
     }
 }
@@ -253,28 +242,6 @@ impl Document {
         self.goal_cell = None;
 
         match command {
-            Command::ExpandSelection => {
-                // 光标或选区被其他操作改动过，此前记录的扩大层级作废。
-                if self.grown.last().map(|&(_, to)| to) != Some(self.selection) {
-                    self.grown.clear();
-                }
-                if let Some(next) = transform::expand_selection(&self.text, self.selection) {
-                    self.grown.push((self.selection, next));
-                    self.selection = next;
-                }
-                return;
-            }
-            Command::ShrinkSelection => {
-                match self.grown.pop() {
-                    Some((before, to)) if to == self.selection => self.selection = before,
-                    _ => self.grown.clear(),
-                }
-                return;
-            }
-            _ => {}
-        }
-
-        match command {
             Command::Undo | Command::Redo => {}
             command if command.is_edit() => {
                 if let Some(transaction) = self.transaction(&command, tab_width) {
@@ -283,7 +250,7 @@ impl Document {
             }
             command => {
                 let before = self.selection.head;
-                // 左右移动、移到文件末尾时跳过折叠隐藏的行；跳到配对括号、全选不跳过，
+                // 左右移动、移到文件末尾时跳过折叠隐藏的行；全选不跳过，
                 // 目标在哪里就展开到哪里。
                 let steps = matches!(
                     command,
@@ -382,9 +349,6 @@ impl Document {
             Command::DocStart { extend } => sel.moved_to(0, extend),
             Command::DocEnd { extend } => sel.moved_to(text.end_pos(), extend),
             Command::SelectAll => Selection::new(0, text.end_pos()),
-            Command::JumpToBracket => {
-                transform::jump_to_bracket(text, sel.head).map_or(sel, Selection::point)
-            }
             _ => sel,
         }
     }
@@ -473,7 +437,6 @@ impl Document {
             &Command::ChangeCase(case) => transform::change_case(text, sel, case),
             Command::ConvertFullHalfWidth => transform::convert_full_half_width(text, sel),
             &Command::SortLines { descending } => transform::sort_lines(text, sel, descending),
-            Command::JoinLines => transform::join_lines(text, sel),
             Command::TrimTrailingWhitespace => transform::trim_trailing_whitespace(text, sel),
             _ => None,
         }
@@ -487,16 +450,13 @@ impl Document {
     ) -> Option<&'static Language> {
         let language = self.highlighter.language();
         if self.preview_kind() != Some(crate::PreviewKind::Markdown)
-            || !matches!(command, Command::ToggleComment | Command::JoinLines)
+            || !matches!(command, Command::ToggleComment)
         {
             return Some(language);
         }
 
         let text = &self.text;
-        let (first, mut last) = edit::selected_lines(text, selection);
-        if first == last && matches!(command, Command::JoinLines) {
-            last += 1;
-        }
+        let (first, last) = edit::selected_lines(text, selection);
         if last >= text.line_count() {
             return None;
         }

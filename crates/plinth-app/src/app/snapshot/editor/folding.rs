@@ -88,7 +88,7 @@ fn folding_from_keys_the_gutter_and_the_dots() {
     click(&mut app, plain);
     assert!(folded(&app).is_empty());
 
-    // ⌘K ⌘0 全部折叠，⌘K ⌘J 全部展开；⌘K ⌘2 折叠第二层，光标所在的块除外。
+    // ⌘K ⌘0 全部折叠，⌘K ⌘J 全部展开。
     assert!(press(&mut app, &["cmd"], Char('k')));
     assert!(press(&mut app, &["cmd"], Char('0')));
     assert_eq!(folded(&app), [(2, 66), (3, 63), (65, 66)]);
@@ -96,10 +96,9 @@ fn folding_from_keys_the_gutter_and_the_dots() {
     press(&mut app, &["cmd"], Char('k'));
     press(&mut app, &["cmd"], Char('j'));
     assert!(folded(&app).is_empty());
-    let pos = app.editor.active().unwrap().text().line_start(66);
+    let pos = app.editor.active().unwrap().text().line_start(10);
     app.select(pos, pos);
-    press(&mut app, &["cmd"], Char('k'));
-    press(&mut app, &["cmd"], Char('2'));
+    app.run_action(crate::keymap::Action::Fold);
     assert_eq!(folded(&app), [(3, 63)]);
 
     // 转到被折叠隐藏的行时，先展开对应的折叠块。

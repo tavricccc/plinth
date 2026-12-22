@@ -380,8 +380,6 @@ workspace-indent-detected = 已從內容偵測縮排方式：{ $indent }
 workspace-breadcrumb-read-failed = 無法讀取：{ $error }
 workspace-breadcrumb-empty = 空資料夾
 workspace-breadcrumb-more = 還有 { $count } 項未列出
-workspace-key-path-copied = 已複製 { $path }
-workspace-key-path-none = 游標不在 JSON、YAML 或 TOML 的鍵中
 
 ## 比較檔案
 

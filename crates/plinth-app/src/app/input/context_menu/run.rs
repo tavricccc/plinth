@@ -694,7 +694,7 @@ impl App {
             MenuCommand::AddBookmark => self.set_bookmark(true),
             MenuCommand::RemoveBookmark => self.set_bookmark(false),
             MenuCommand::ListBookmarks => self.list_bookmarks(),
-            MenuCommand::CopyReference => self.copy_reference(false),
+            MenuCommand::CopyReference => self.copy_reference(),
             MenuCommand::CopyRichText => self.copy_as_rich_text(),
             MenuCommand::CopyPlainText => self.copy_as_plain_text(),
             MenuCommand::CopyHtml => self.copy_as_html(),
@@ -885,9 +885,8 @@ impl App {
     /// 复制代码引用：路径加行号，如 `src/app.rs:12`；选了几行时是 `src/app.rs:12-18`，选区停在
     /// 下一行行首时不算那一行。
     ///
-    /// `absolute` 为 `true`（`⌘L`）时用完整路径，否则用相对于已打开目录的路径，文件不在目录里时
-    /// 仍用完整路径。
-    pub(in crate::app) fn copy_reference(&mut self, absolute: bool) {
+    /// 路径相对于已打开的目录，文件不在目录里时用完整路径。
+    pub(in crate::app) fn copy_reference(&mut self) {
         let Some(doc) = self.editor.active() else {
             return;
         };
@@ -903,10 +902,7 @@ impl App {
         if last > first && text.line_start(last) == end {
             last -= 1;
         }
-        let path = (!absolute)
-            .then(|| self.relative_path(&path))
-            .flatten()
-            .unwrap_or_else(|| path_to_copy(&path));
+        let path = (self.relative_path(&path)).unwrap_or_else(|| path_to_copy(&path));
         let reference = if last > first {
             format!("{path}:{}-{}", first + 1, last + 1)
         } else {

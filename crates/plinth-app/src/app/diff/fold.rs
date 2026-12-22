@@ -93,15 +93,12 @@ impl App {
         match (command, gap) {
             (FoldCommand::FoldAll, _) => self.refold_diff(DiffView::fold_all),
             (FoldCommand::UnfoldAll, _) => self.refold_diff(DiffView::unfold_all),
-            (FoldCommand::Fold | FoldCommand::FoldRecursively | FoldCommand::Toggle, Some(gap))
-                if open =>
-            {
+            (FoldCommand::Fold | FoldCommand::Toggle, Some(gap)) if open => {
                 self.press_diff(DiffTarget::Refold(gap))
             }
-            (
-                FoldCommand::Unfold | FoldCommand::UnfoldRecursively | FoldCommand::Toggle,
-                Some(gap),
-            ) => self.press_diff(DiffTarget::Fold(gap)),
+            (FoldCommand::Unfold | FoldCommand::Toggle, Some(gap)) => {
+                self.press_diff(DiffTarget::Fold(gap))
+            }
             _ => {}
         }
         true

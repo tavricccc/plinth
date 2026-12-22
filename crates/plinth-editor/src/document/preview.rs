@@ -192,6 +192,8 @@ impl Document {
             self.table = Some(TableView::loading(self.revision));
         }
         if mode == PreviewMode::Preview {
+            // 预览只画一个光标，看不见的其余光标不能留着一起改文字。
+            self.collapse_selections();
             self.readonly_before_preview = self.readonly;
             if !matches!(kind, PreviewKind::Markdown | PreviewKind::Base) {
                 self.readonly = true;

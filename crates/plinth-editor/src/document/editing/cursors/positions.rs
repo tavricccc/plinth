@@ -12,8 +12,7 @@ pub(super) fn scope_of(command: &Command, all: &[Selection]) -> Scope {
         | Command::ToggleComment
         | Command::DeleteLine
         | Command::MoveLines { .. }
-        | Command::CopyLines { .. }
-        | Command::JoinLines => Scope::Lines,
+        | Command::CopyLines { .. } => Scope::Lines,
         Command::SortLines { .. } | Command::TrimTrailingWhitespace => Scope::Once,
         _ => Scope::Each,
     }

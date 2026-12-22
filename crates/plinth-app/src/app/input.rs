@@ -406,7 +406,6 @@ impl App {
         }
 
         match action {
-            RecentFiles => self.open_recent_files(),
             QuickOpen => {
                 if self.overlays.picker.open
                     && !self.picker_lists_symbols()
@@ -555,9 +554,7 @@ impl App {
                 Some(path) => self.copy_path(&path, action == CopyRelativePath),
                 None => self.flash(plinth_i18n::t!("cmd-no-selected-file")),
             },
-            CopyKeyPath => self.copy_key_path(),
-            CopyReference => self.copy_reference(false),
-            CopyAbsoluteReference => self.copy_reference(true),
+            CopyReference => self.copy_reference(),
             CopyActivePath | RevealActiveFile => {
                 match self.editor.active().and_then(|d| d.path.clone()) {
                     Some(path) if action == RevealActiveFile => self.reveal_in_file_manager(&path),
@@ -703,16 +700,12 @@ impl App {
             }
             ToggleHideMarkdownSyntax => self.toggle_markdown_hide_syntax(),
             DeleteLine => editing(self, Command::DeleteLine),
-            DeleteAllLeft => editing(self, Command::DeleteToLineStart),
             IndentLines => editing(self, Command::IndentLines),
             OutdentLines => editing(self, Command::Outdent),
             MoveLinesUp => editing(self, Command::MoveLines { down: false }),
             MoveLinesDown => editing(self, Command::MoveLines { down: true }),
             CopyLinesUp => editing(self, Command::CopyLines { down: false }),
             CopyLinesDown => editing(self, Command::CopyLines { down: true }),
-            JoinLines => editing(self, Command::JoinLines),
-            ExpandSelection => editing(self, Command::ExpandSelection),
-            ShrinkSelection => editing(self, Command::ShrinkSelection),
             AddCursorAbove => self.add_cursor_vertically(false),
             AddCursorBelow => self.add_cursor_vertically(true),
             AddNextOccurrence => self.add_next_occurrence(false),
@@ -736,7 +729,6 @@ impl App {
             ColumnSelectRight => self.extend_columns(1, 0),
             // 查找条没开着时不处理，`⌥↩` 交给编辑区（换行）。
             SelectAllMatches => return self.select_all_matches(),
-            JumpToBracket => editing(self, Command::JumpToBracket),
             TransformToUppercase => editing(self, Command::ChangeCase(Case::Upper)),
             TransformToLowercase => editing(self, Command::ChangeCase(Case::Lower)),
             TransformToTitlecase => editing(self, Command::ChangeCase(Case::Title)),
@@ -775,17 +767,8 @@ impl App {
             Fold => self.run_fold(FoldCommand::Fold),
             Unfold => self.run_fold(FoldCommand::Unfold),
             ToggleFold => self.run_fold(FoldCommand::Toggle),
-            FoldRecursively => self.run_fold(FoldCommand::FoldRecursively),
-            UnfoldRecursively => self.run_fold(FoldCommand::UnfoldRecursively),
             FoldAll => self.run_fold(FoldCommand::FoldAll),
             UnfoldAll => self.run_fold(FoldCommand::UnfoldAll),
-            FoldLevel1 => self.run_fold(FoldCommand::FoldLevel(1)),
-            FoldLevel2 => self.run_fold(FoldCommand::FoldLevel(2)),
-            FoldLevel3 => self.run_fold(FoldCommand::FoldLevel(3)),
-            FoldLevel4 => self.run_fold(FoldCommand::FoldLevel(4)),
-            FoldLevel5 => self.run_fold(FoldCommand::FoldLevel(5)),
-            FoldLevel6 => self.run_fold(FoldCommand::FoldLevel(6)),
-            FoldLevel7 => self.run_fold(FoldCommand::FoldLevel(7)),
             ToggleBookmark => self.toggle_bookmark(),
             NextBookmark => self.cycle_bookmark(true),
             PreviousBookmark => self.cycle_bookmark(false),
@@ -796,13 +779,7 @@ impl App {
             Replace => self.open_search(true),
             FindNext => self.find_again(false),
             FindPrevious => self.find_again(true),
-            HighlightWord => return self.toggle_word_highlight(),
             // 没有高亮时不处理，`⇧Esc` 按 `Esc` 关闭查找条、收起选区。
-            ClearWordHighlights if self.word_highlights.is_empty() => return false,
-            ClearWordHighlights => {
-                self.word_highlights.clear();
-                self.request_redraw();
-            }
             ReplaceOne if self.bars.find.open => self.replace_current(),
             ReplaceAll if self.bars.find.open => self.replace_all(),
             ReplaceOne | ReplaceAll => return false,
@@ -852,7 +829,6 @@ impl App {
             PreviewSelected => self.open_selected(true),
 
             ToggleSidebar => self.toggle_sidebar(),
-            FocusSidebar => self.focus_sidebar(),
             ShowFiles => self.show_files(),
             IncreaseFontSize => self.step_font_size(Some(true)),
             DecreaseFontSize => self.step_font_size(Some(false)),
@@ -927,6 +903,25 @@ impl App {
             return false;
         }
         match action {
+            // The rendered note shows neither other cursors nor bookmarks, only its source does.
+            Action::AddCursorAbove
+            | Action::AddCursorBelow
+            | Action::AddNextOccurrence
+            | Action::SkipToNextOccurrence
+            | Action::SelectAllOccurrences
+            | Action::AddCursorsToLineEnds
+            | Action::CursorUndo
+            | Action::CursorRedo
+            | Action::ToggleBookmark
+            | Action::NextBookmark
+            | Action::PreviousBookmark
+            | Action::ListBookmarks
+            | Action::ClearBookmarks
+                if !(self.editor.active())
+                    .is_some_and(|doc| doc.shows_text() || doc.diff.is_some()) =>
+            {
+                return false;
+            }
             Action::MoveTabToWindow
                 if cfg!(target_arch = "wasm32")
                     || self.link.key.is_none()
@@ -1050,20 +1045,5 @@ impl App {
         if keep_focus {
             self.focus = Focus::Tree;
         }
-    }
-
-    /// 将焦点移到侧栏（`⌘0`）：侧栏已收起时先展开，焦点落在当前显示的视图上。
-    fn focus_sidebar(&mut self) {
-        if self.writing_workspace() {
-            self.ensure_sidebar_open();
-        } else if !self.panels.sidebar.visible {
-            self.set_sidebar(true);
-        }
-        self.focus = match self.panels.sidebar.view {
-            SidebarView::Files if self.nearby_notes_shown() => Focus::Editor,
-            SidebarView::Files => Focus::Tree,
-            SidebarView::Outline => Focus::Outline,
-            SidebarView::Search => Focus::GlobalQuery,
-        };
     }
 }

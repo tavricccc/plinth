@@ -92,7 +92,7 @@ fn cursors_are_added_with_the_keymap_and_removed_with_escape() {
     assert_eq!(carets(&app), [caret((3, 8))]);
     assert!(!press(&mut app, &[], KeyCode::Escape));
 
-    // ⌘D：先选中光标处的词，再逐个加入下一处（到达末尾后从开头查找）；全部选中后 ⌘K ⌘D
+    // ⌘D：先选中光标处的词，再逐个加入下一处（到达末尾后从开头查找）；全部选中后 ⇧⌘D
     // 没有可移往的下一处，选区不变。
     let at = app.editor.active().unwrap().text().line_start(4) + 16;
     app.select(at, at);
@@ -100,8 +100,7 @@ fn cursors_are_added_with_the_keymap_and_removed_with_escape() {
     assert_eq!(carets(&app), [((4, 15), (4, 20))]);
     press(&mut app, &["cmd"], KeyCode::Char('d'));
     assert_eq!(carets(&app), [((1, 8), (1, 13)), ((4, 15), (4, 20))]);
-    press(&mut app, &["cmd"], KeyCode::Char('k'));
-    assert!(press(&mut app, &["cmd"], KeyCode::Char('d')));
+    assert!(press(&mut app, &["cmd", "shift"], KeyCode::Char('d')));
     assert_eq!(carets(&app), [((1, 8), (1, 13)), ((4, 15), (4, 20))]);
     assert_eq!(app.status.message.as_deref(), Some("无其他匹配项"));
 

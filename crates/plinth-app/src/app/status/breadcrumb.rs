@@ -284,17 +284,6 @@ impl App {
         path
     }
 
-    /// 把光标所在的键路径复制到剪贴板（命令面板中的命令）；光标不在键内时给出提示。
-    pub(in crate::app) fn copy_key_path(&mut self) {
-        match self.key_path() {
-            Some(path) => {
-                self.set_clipboard(path.clone(), false);
-                self.flash(t!("workspace-key-path-copied", path = path));
-            }
-            None => self.flash(t!("workspace-key-path-none")),
-        }
-    }
-
     /// 用白色画好目录菜单要的图标（见 [`FolderIcons`]）；没有渲染器时为 `None`，菜单没有图标。
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     fn folder_icons(&mut self) -> Option<FolderIcons> {

@@ -7,7 +7,6 @@
 
 use std::borrow::Cow;
 use std::f32::consts::{FRAC_PI_2, PI};
-use std::ops::Range;
 
 use plinth_editor::EntryKind;
 use plinth_i18n::t;
@@ -16,9 +15,7 @@ use unicode_segmentation::UnicodeSegmentation;
 
 use crate::app::animation::{Card, dialog_curve, reveal};
 use crate::app::workspace::tab_names::{tab_folder, tab_icon_name};
-use crate::app::{
-    App, DropZone, Hover, MenuButton, Parent, ScrollArea, ThumbLook, WORD_HIGHLIGHT_COUNT,
-};
+use crate::app::{App, DropZone, Hover, MenuButton, Parent, ScrollArea, ThumbLook};
 use crate::field::{FieldView, TextField};
 use crate::icons;
 use crate::keymap::{self, Action};
@@ -54,7 +51,7 @@ pub(in crate::view) use text::*;
 use tooltip::draw_tooltip;
 
 pub(crate) use word_highlight::is_word_char;
-use word_highlight::{line_occurrences, marked_occurrences};
+use word_highlight::line_occurrences;
 
 use editor::draw_editor;
 pub(crate) use editor::{LineTokens, MinimapRows, RulerCache};
