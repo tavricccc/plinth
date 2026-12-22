@@ -148,6 +148,7 @@ fn clean_unused_images_scans_markdown_html_wiki_and_unsaved_buffers_then_trashes
     let used_html = assets.join("used-html.png");
     let used_wiki = assets.join("used-wiki.png");
     let used_unsaved = assets.join("used-unsaved.png");
+    let used_typst = assets.join("used-typst.png");
     let unused_a = assets.join("orphan-1.png");
     let unused_b = root.join("orphan-2.jpg");
 
@@ -157,6 +158,7 @@ fn clean_unused_images_scans_markdown_html_wiki_and_unsaved_buffers_then_trashes
         &used_html,
         &used_wiki,
         &used_unsaved,
+        &used_typst,
         &unused_a,
         &unused_b,
     ] {
@@ -167,6 +169,7 @@ fn clean_unused_images_scans_markdown_html_wiki_and_unsaved_buffers_then_trashes
         "![md](assets/used%20md.png)\n<img src=\"assets/used-html.png\" alt=\"h\">\n![[used-wiki.png]]\n",
     )
     .unwrap();
+    std::fs::write(root.join("paper.typ"), "#image(\"/assets/used-typst.png\")").unwrap();
     // On disk draft.md does NOT reference used-unsaved.png yet; only the unsaved buffer in App does.
     std::fs::write(&open_unsaved, "# Draft\n").unwrap();
 

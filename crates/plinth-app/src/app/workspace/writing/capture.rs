@@ -57,6 +57,8 @@ pub(crate) enum NoteStart {
     Template(usize),
     /// Opens the menu with every template.
     More,
+    /// An empty Typst document.
+    Typst,
 }
 
 /// Interactive hit regions computed while painting `CapturePanel`.
@@ -399,9 +401,21 @@ impl App {
         let dir = root.join(self.capture_target_folder());
         self.close_capture();
         let stem = sanitize_note_stem(first_line(&template.content));
-        if self.create_note_with(dir, Some(&stem), template.content.as_bytes()) {
+        let extension = self.default_file_extension().dot_ext();
+        if self.create_note_with(dir, Some(&stem), extension, template.content.as_bytes()) {
             self.remember_template(&template.id);
         }
+    }
+
+    /// Start an empty Typst document in the folder on screen and open it. What was being written
+    /// stays as a draft.
+    pub(crate) fn start_typst_document(&mut self) {
+        let Some(root) = self.library_root().map(Path::to_path_buf) else {
+            return;
+        };
+        let dir = root.join(self.capture_target_folder());
+        self.close_capture();
+        self.create_note_with(dir, Some(&sanitize_note_stem("")), ".typ", &[]);
     }
 
     /// Switch what is being written, back to its text.

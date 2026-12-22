@@ -3,7 +3,7 @@
 use plinth_i18n::t;
 
 use super::*;
-use crate::app::workspace::library::{PreviewLine, preview_lines};
+use crate::app::workspace::library::{PreviewLine, page_lines};
 use crate::app::workspace::note_search::{Purpose, preview_rect, search_parts};
 use crate::app::{Focus, PickerPart};
 
@@ -227,7 +227,7 @@ fn draw_preview(
         y += row.h;
     }
     y += 10.0;
-    let lines = preview_lines(&note.preview);
+    let lines = page_lines(&note.path, &note.preview);
     for (i, line) in lines.into_iter().enumerate() {
         let (text, heading) = match &line {
             PreviewLine::Heading(s) if i == 0 && s == &note.title => continue,

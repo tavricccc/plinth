@@ -57,6 +57,9 @@ pub(crate) fn scan_outside_images(root: &Path, open: &HashMap<PathBuf, String>) 
 
     let mut found = OutsideImages::default();
     for note in notes {
+        if plinth_typst::is_typst(&note) {
+            continue;
+        }
         let read;
         let text = match open.get(&canonical_or_lexical(&note)) {
             Some(text) => text,

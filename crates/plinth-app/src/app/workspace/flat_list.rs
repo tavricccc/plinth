@@ -15,9 +15,9 @@ const MAX_ITEMS: usize = 2000;
 /// 摘要提取读取的文件前导字节上限。
 const EXCERPT_BYTES: usize = 2048;
 
-/// 判断路径是否属于平铺列表包含的笔记/纯文本文件（Markdown 及常见纯文本笔记格式）。
+/// 判断路径是否属于平铺列表包含的笔记/纯文本文件（Markdown、Typst 及常见纯文本笔记格式）。
 pub(crate) fn is_flat_note(path: &Path) -> bool {
-    if plinth_preview::markdown::is_markdown(path) {
+    if super::library::is_note(path) {
         return true;
     }
     let Some(ext) = path.extension().and_then(|s| s.to_str()) else {
@@ -206,7 +206,12 @@ fn build_item(root: &Path, path: &Path, file_name: &str, pinned: bool) -> FlatNo
                 .metadata
                 .modified
                 .and_then(|stamp| u64::try_from(stamp.secs).ok());
-            (extract_excerpt(&text, &stem), modified)
+            let excerpt = if plinth_typst::is_typst(path) {
+                typst_excerpt(&text, &stem)
+            } else {
+                extract_excerpt(&text, &stem)
+            };
+            (excerpt, modified)
         }
         Err(_) => ([String::new(), String::new()], None),
     };
@@ -229,6 +234,18 @@ fn split_stem_ext(name: &str) -> (String, String) {
         return (stem.to_owned(), format!(".{ext}"));
     }
     (name.to_owned(), String::new())
+}
+
+/// Typst 笔记的前两行文字，去掉标记；与文件名相同的标题不重复列出。
+fn typst_excerpt(text: &str, stem: &str) -> [String; 2] {
+    use plinth_typst::Excerpt::{Code, Heading, Item, Text};
+    let mut lines = plinth_typst::excerpt(text, 3)
+        .into_iter()
+        .map(|(Heading(line) | Text(line) | Item(line) | Code(line))| line)
+        .enumerate()
+        .filter(|(i, line)| *i > 0 || !line.eq_ignore_ascii_case(stem.trim()))
+        .map(|(_, line)| line);
+    std::array::from_fn(|_| lines.next().unwrap_or_default())
 }
 
 fn extract_excerpt(text: &str, stem: &str) -> [String; 2] {
