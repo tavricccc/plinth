@@ -71,12 +71,12 @@ foreach ($kind in @('nsis', 'msi')) {
             $command = (Get-ItemProperty -LiteralPath "$key\command").'(default)'
             if ($command -ne "`"$directory\plinth.exe`" `"$($verb[1])`"") { throw "${kind}: wrong context menu command under $($verb[0]): $command" }
         }
-        # Markdown files (.md and .markdown) are associated by default.
+        # A new installation leaves the program that opens .md and .markdown alone.
         foreach ($type in @('md', 'markdown')) {
             $upper = $type.ToUpperInvariant()
-            if ((Get-ItemProperty -LiteralPath "$classes\.$type").'(default)' -ne "plinth.$upper") { throw "${kind}: .$type default handler is not plinth.$upper" }
+            if ((Get-ItemProperty -LiteralPath "$classes\.$type" -ErrorAction SilentlyContinue).'(default)' -eq "plinth.$upper") { throw "${kind}: .$type was associated without being asked" }
             $listed = Get-ItemProperty -LiteralPath "$classes\.$type\OpenWithProgids" -ErrorAction SilentlyContinue
-            if ($null -eq $listed -or $null -eq $listed."plinth.$upper") { throw "${kind}: plinth.$upper is not listed under .$type OpenWithProgids" }
+            if ($null -ne $listed -and $null -ne $listed."plinth.$upper") { throw "${kind}: plinth.$upper is listed under .$type OpenWithProgids" }
         }
         # The plinth: URL scheme hands the whole link to plinth.exe.
         if ($null -eq (Get-ItemProperty -LiteralPath "$classes\plinth").'URL Protocol') { throw "${kind}: plinth is not a URL scheme" }
@@ -104,9 +104,9 @@ foreach ($kind in @('nsis', 'msi')) {
                 $process = Start-Process -FilePath $setup -ArgumentList "/S $($step[0]) /D=$directory" -Wait -PassThru
                 if ($process.ExitCode -ne 0) { throw "nsis installation with '$($step[0])' failed: $($process.ExitCode)" }
                 if ((& $listed) -ne $step[1]) { throw "nsis: after '$($step[0])' the json listing is not $($step[1])" }
-                if (-not (& $mdAssociated)) { throw "nsis: after '$($step[0])' .md lost its default association" }
+                if (& $mdAssociated) { throw "nsis: after '$($step[0])' .md was associated without being asked" }
             }
-            foreach ($step in @(@('/MARKDOWN=0', $false), @('', $false), @('/MARKDOWN=1', $true), @('', $true))) {
+            foreach ($step in @(@('/MARKDOWN=1', $true), @('', $true), @('/MARKDOWN=0', $false), @('', $false))) {
                 $process = Start-Process -FilePath $setup -ArgumentList "/S $($step[0]) /D=$directory" -Wait -PassThru
                 if ($process.ExitCode -ne 0) { throw "nsis installation with '$($step[0])' failed: $($process.ExitCode)" }
                 if ((& $mdAssociated) -ne $step[1]) { throw "nsis: after '$($step[0])' the md association is not $($step[1])" }

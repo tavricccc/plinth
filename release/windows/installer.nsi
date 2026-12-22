@@ -34,7 +34,7 @@ VIAddVersionKey /LANG=1033 "LegalCopyright" "Plinth Contributors"
 !insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "SimpChinese"
 
-; The default-on section that associates .md and .markdown with Plinth, and the optional section
+; The optional section that associates .md and .markdown with Plinth, and the optional section
 ; that lists Plinth under the remaining supported file types.
 LangString MarkdownSection ${LANG_ENGLISH} "Associate Markdown files (.md, .markdown)"
 LangString MarkdownSection ${LANG_SIMPCHINESE} "关联 Markdown 文件 (.md, .markdown)"
@@ -323,8 +323,9 @@ Section "Plinth" SEC_MAIN
   !insertmacro NotifyAssociationsChanged
 SectionEnd
 
-; On by default: associates .md and .markdown with Plinth and shows the Markdown document icon.
-Section "$(MarkdownSection)" SEC_MARKDOWN
+; Off by default, so a new installation keeps the user's program for .md and .markdown. Selected, it
+; associates them with Plinth and shows the Markdown document icon.
+Section /o "$(MarkdownSection)" SEC_MARKDOWN
   !insertmacro ForEachMarkdownType AssociateMarkdownType
   WriteRegDWORD HKCU "Software\Plinth\plinth" "Markdown" 1
   !insertmacro NotifyAssociationsChanged
@@ -349,15 +350,15 @@ Function .onInit
   ClearErrors
   ReadRegDWORD $0 HKCU "Software\Plinth\plinth" "Markdown"
   IfErrors 0 markdown_from_reg
-  StrCpy $0 "1"
+  StrCpy $0 "0"
   markdown_from_reg:
   ClearErrors
   ${GetOptions} $1 "/MARKDOWN=" $2
   IfErrors markdown_decided
   StrCpy $0 $2
   markdown_decided:
-  StrCmp $0 "0" 0 markdown_done
-  !insertmacro UnselectSection ${SEC_MARKDOWN}
+  StrCmp $0 "1" 0 markdown_done
+  !insertmacro SelectSection ${SEC_MARKDOWN}
   markdown_done:
   ClearErrors
   StrCpy $0 ""

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Types plinth can open, listed under Applications\plinth.exe\SupportedTypes: plinth appears in
      "Open with" > "Choose another app" for them. Nothing is written under the types themselves
-     unless the optional FileTypes feature is installed, so Windows keeps their default program and
+     unless the optional MarkdownAssociation or FileTypes feature is installed, so Windows keeps their default program and
      icon and does not ask which program to use. Keep this
      list the same as ForEachFileType in installer.nsi. The types are grouped by the document
      icon they show (release/windows/icons); FileTypes is all of them.
@@ -138,7 +138,8 @@
             <RegistryValue Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\plinth.exe" Value="[#PlinthExe]" Type="string"/>
             <RegistryValue Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\plinth.exe" Name="Path" Value="[INSTALLFOLDER]" Type="string"/>
           </Component>
-          <!-- On by default: sets Plinth as the default handler for .md and .markdown. -->
+          <!-- Optional, off by default: sets Plinth as the default handler for .md and .markdown.
+               Without it the user's program for them stays. An upgrade keeps the earlier choice. -->
           <Component Id="MarkdownAssociation" Guid="*" Win64="yes">
             <RegistryValue Root="HKLM" Key="Software\Plinth\plinth\MSI" Name="Markdown Association" Type="integer" Value="1" KeyPath="yes"/>
             <?foreach Type in $(var.MarkdownTypes)?>
@@ -147,7 +148,8 @@
             <?endforeach?>
           </Component>
           <!-- Optional, off by default: lists the ProgIDs under non-Markdown types. A handler listed
-               there makes Windows ask which program to use. Install with ADDLOCAL=Main,MarkdownAssociation,FileTypes. -->
+               there makes Windows ask which program to use. Install both options with
+               ADDLOCAL=Main,MarkdownAssociation,FileTypes. -->
           <Component Id="FileTypeListing" Guid="*" Win64="yes">
             <RegistryValue Root="HKLM" Key="Software\Plinth\plinth\MSI" Name="File Types" Type="integer" Value="1" KeyPath="yes"/>
             <!-- The shell reads only the value names; the data is a placeholder, as above. -->
@@ -227,7 +229,7 @@
       <ComponentRef Id="License"/><ComponentRef Id="Notice"/><ComponentRef Id="StartMenu"/>
       <ComponentRef Id="Icon_markdown"/><ComponentRef Id="Icon_json"/><ComponentRef Id="Icon_config"/><ComponentRef Id="Icon_markup"/><ComponentRef Id="Icon_style"/><ComponentRef Id="Icon_script"/><ComponentRef Id="Icon_table"/><ComponentRef Id="Icon_text"/><ComponentRef Id="Icon_javascript"/><ComponentRef Id="Icon_typescript"/><ComponentRef Id="Icon_python"/><ComponentRef Id="Icon_rust"/><ComponentRef Id="Icon_go"/><ComponentRef Id="Icon_c"/><ComponentRef Id="Icon_code"/><ComponentRef Id="Icon_file"/>
     </Feature>
-    <Feature Id="MarkdownAssociation" Title="Associate Markdown files (.md, .markdown)" Level="1">
+    <Feature Id="MarkdownAssociation" Title="Associate Markdown files (.md, .markdown)" Level="1000">
       <ComponentRef Id="MarkdownAssociation"/>
     </Feature>
     <Feature Id="FileTypes" Title="Associate other file types" Level="1000">
