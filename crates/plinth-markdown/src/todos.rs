@@ -1,4 +1,4 @@
-//! Shared task (`- [ ] ... #tag @YYYY-MM-DD`) parsing, filtering, and safe editing rules
+//! Shared task (`- [ ] ... #tag @YYYY-MM-DD`, also `📅 YYYY-MM-DD`) parsing, filtering, and safe editing rules
 //! matching `ios/Plinth/Core/Todo.swift`.
 
 use std::collections::{HashMap, HashSet};
@@ -19,13 +19,13 @@ pub struct Todo {
     pub line_start: usize,
     /// Raw text after `- [ ] ` / `- [x] ` trimmed of surrounding whitespace.
     pub source: String,
-    /// Task text with `#tag` and `@YYYY-MM-DD` tokens removed (Markdown kept).
+    /// Task text with the tags and the due date removed (Markdown kept).
     pub body: String,
     /// Plain display text (`body` with inline Markdown markers stripped).
     pub text: String,
     /// Tags extracted in appearance order without leading `#`.
     pub tags: Vec<String>,
-    /// Due date: explicit `@YYYY-MM-DD` or inherited from a diary note's date.
+    /// Due date: explicit (`@YYYY-MM-DD`, `📅 YYYY-MM-DD`) or inherited from a diary note's date.
     pub day: Option<DateKey>,
     /// Whether the checkbox is checked (`[x]` / `[X]`).
     pub done: bool,
@@ -140,11 +140,19 @@ struct Parts {
     day: Option<DateKey>,
 }
 
+/// What follows the calendar sign that other note apps write before a due date.
+fn after_calendar(word: &str) -> Option<&str> {
+    let rest = word.strip_prefix('📅')?;
+    Some(rest.strip_prefix('\u{fe0f}').unwrap_or(rest))
+}
+
+/// Split a task into its text, tags and due date, in whatever order they are written.
 fn parse_parts(source: &str) -> Parts {
     let mut words = Vec::new();
     let mut tags = Vec::new();
     let mut day = None;
-    for word in source.split(' ').filter(|w| !w.is_empty()) {
+    let mut rest = source.split(' ').filter(|w| !w.is_empty()).peekable();
+    while let Some(word) = rest.next() {
         if let Some(rest) = word.strip_prefix('#')
             && is_valid_tag(rest)
         {
@@ -159,6 +167,20 @@ fn parse_parts(source: &str) -> Parts {
         {
             day = Some(parsed);
             continue;
+        }
+        if let Some(joined) = after_calendar(word) {
+            let date = if joined.is_empty() {
+                rest.peek().copied().unwrap_or_default()
+            } else {
+                joined
+            };
+            if let Some(parsed) = DateKey::parse(date) {
+                day = Some(parsed);
+                if joined.is_empty() {
+                    rest.next();
+                }
+                continue;
+            }
         }
         words.push(word);
     }
@@ -345,6 +367,29 @@ fn leading_indent(line: &str) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tags_and_dates_are_read_in_any_order() {
+        for line in [
+            "買貓砂 #家務 @2026-12-24",
+            "買貓砂 @2026-12-24 #家務",
+            "買貓砂 #家務 📅 2026-12-24",
+            "買貓砂 📅 2026-12-24 #家務",
+            "📅 2026-12-24 #家務 買貓砂",
+            "買貓砂 📅2026-12-24 #家務",
+            "買貓砂 📅\u{fe0f} 2026-12-24 #家務",
+        ] {
+            let todos = Todo::parse_all(&format!("- [ ] {line}\n"), "a.md");
+            assert_eq!(todos[0].body, "買貓砂", "{line}");
+            assert_eq!(todos[0].tags, ["家務"], "{line}");
+            assert_eq!(todos[0].day, DateKey::parse("2026-12-24"), "{line}");
+        }
+        // Without a date the sign is ordinary text.
+        for line in ["看 📅 行事曆", "看 📅"] {
+            let todos = Todo::parse_all(&format!("- [ ] {line}\n"), "a.md");
+            assert_eq!((todos[0].body.as_str(), todos[0].day), (line, None));
+        }
+    }
 
     #[test]
     fn tasks_tags_dates_and_diary_inheritance_match_ios() {
