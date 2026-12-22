@@ -26,12 +26,12 @@
 | 6 隨手記 | Windows 全文換行，保留時間、連結、右鍵整理 | 867e4949、2700c95c。全文換行，行內混排與跨行的連結都可點 |
 | 7 每日待辦 | 日記與隨手記共用當日待辦，排除日記內已有項目，空白不占高度 | 867e4949。桌面一次最多顯示三列，超出可捲動 |
 | 8 週列 | 兩端一直顯示星期與日期，編輯時不收起 | 867e4949 |
-| 9–10 最近刪除 | 兩端使用 App 內最近刪除，保留 30 天。雲端庫的刪除、還原及永久刪除都同步，永久刪除須確認，並一併清除該項目的雲端歷史內容。本機資料夾不連雲端 | 2e5c8f1c、45edd5cd。永久刪除會清除 D1 變更紀錄與 R2 內容。D1 的時間點備份不受影響，約 30 天後自然過期。Worker 尚未部署 |
-| 11 版本紀錄 | iPhone 新增版本紀錄畫面，讀取雲端既有的 90 天歷史，手機只另存尚未同步的版本。離線時只看得到手機上的版本。取代原先「只存本機」的決定 | 分支 A（未合併、未驗收）：e0c448bb iPhone 查看與復原舊版本，112f98d4 Worker 讀取介面（尚未部署）。Windows 維持每篇最多 30 版、單版上限 2 MiB 的本機紀錄。復原方式待使用者確認 |
-| 12 新增與範本 | 兩端統一用現有大圓形「＋」。Windows 移除側欄重複的新增按鈕，把原有功能整合進圓形按鈕，保留整篇範本 | Windows 完成（d4a319d4、aa500005）。側欄鉛筆按鈕已移除，未做範本預覽。iPhone 在分支 B（未合併、未驗收）：d2db21c5 |
-| 13 範本同步 | Windows 與 iPhone 共用內建範本。自訂範本雙向同步，任一端新增、修改或刪除，另一端也會更新 | 共用範本來源 28b4930d 已合併。iPhone 讀取在分支 B（未合併、未驗收）：04dfb4f8。跨裝置同步未實測 |
-| 14 搜尋與取代 | Windows 支援單篇取代和跨筆記批次取代，批次取代前提供變更預覽。iPhone 先做單篇取代，批次取代延後 | Windows 既有流程會先預覽，be938b63 補測試。iPhone 單篇取代在分支 A（未合併、未驗收）：3083b691 |
-| 15 匯出與分享 | Windows 保留完整匯出格式。iPhone 先支援 PDF、HTML、Markdown 和圖片，有實際需要再單獨評估 Word | 分支 A（未合併、未驗收）：92c47f26，PDF、圖片、HTML、Markdown。桌面的 DOCX、EPUB、LaTeX、RTF 依賴外部 Pandoc，iPhone 無法沿用 |
+| 9–10 最近刪除 | 兩端使用 App 內最近刪除，保留 30 天。雲端庫的刪除、還原及永久刪除都同步，永久刪除須確認，並一併清除該項目的雲端歷史內容。本機資料夾不連雲端 | 2e5c8f1c、45edd5cd。永久刪除會清除 D1 變更紀錄與 R2 內容。D1 的時間點備份不受影響，約 30 天後自然過期。Worker 已部署 |
+| 11 版本紀錄 | iPhone 新增版本紀錄畫面，讀取雲端既有的 90 天歷史，手機只另存尚未同步的版本。離線時只看得到手機上的版本。取代原先「只存本機」的決定 | e0c448bb（iPhone 查看與復原舊版本）、112f98d4（Worker 讀取介面，已部署）已合併。Windows 維持每篇最多 30 版、單版上限 2 MiB 的本機紀錄。復原方式維持直接還原、原內容另存一版 |
+| 12 新增與範本 | 兩端統一用現有大圓形「＋」。Windows 移除側欄重複的新增按鈕，把原有功能整合進圓形按鈕，保留整篇範本 | Windows 完成（d4a319d4、aa500005）。側欄鉛筆按鈕已移除，未做範本預覽。iPhone（d2db21c5）已合併 |
+| 13 範本同步 | Windows 與 iPhone 共用內建範本。自訂範本雙向同步，任一端新增、修改或刪除，另一端也會更新 | 共用範本來源 28b4930d 與 iPhone 讀取 04dfb4f8 已合併。跨裝置同步未實測 |
+| 14 搜尋與取代 | Windows 支援單篇取代和跨筆記批次取代，批次取代前提供變更預覽。iPhone 先做單篇取代，批次取代延後 | Windows 既有流程會先預覽，be938b63 補測試。iPhone 單篇取代（3083b691）已合併，`testFindingAndReplacing` 通過 |
+| 15 匯出與分享 | Windows 保留完整匯出格式。iPhone 先支援 PDF、HTML、Markdown 和圖片，有實際需要再單獨評估 Word | 92c47f26 已合併，`testSharing` 通過。桌面的 DOCX、EPUB、LaTeX、RTF 依賴外部 Pandoc，iPhone 無法沿用 |
 | 16 多篇導覽 | iPhone 維持現有單篇閱讀與資料夾導覽。Windows 保留分頁及分割畫面 | 維持現況 |
 | 17 本機資料夾 | iPhone 只開啟或匯入個別檔案，不新增整個資料夾的開啟或匯入功能。Windows 保留多個本機資料夾 | 維持現況 |
 | 18 終端機 | 移除 Windows 內建終端機，兩端都不提供終端機 | e54e7ff6。舊設定靜默忽略，「在外部終端機開啟」一併移除 |
@@ -39,7 +39,7 @@
 | 20 Vim 模式 | 移除 Windows 的 Vim 模式，保留一般鍵盤快捷鍵。iPhone 不新增 Vim 模式 | 117aa2a3 |
 | 21 日記日期 | 兩端週列、標題與分頁的日期顯示維持現況 | 無須改動 |
 | 22 筆記卡片 | 兩端的次要操作顯示方式維持現況 | 無須改動 |
-| 23 字體管理 | 兩端保留自訂字體，將匯入與管理收進「外觀 → 字體」，字級留在外觀頁直接調整 | Windows 完成（c270f268、96557c87）。選檔視窗未親手試。iPhone 收進「外觀」在分支 A（未合併、未驗收）：a8cd08ba |
+| 23 字體管理 | 兩端保留自訂字體，將匯入與管理收進「外觀 → 字體」，字級留在外觀頁直接調整 | Windows 完成（c270f268、96557c87）。選檔視窗未親手試。iPhone 收進「外觀」（a8cd08ba）已合併，`testFonts` 通過 |
 | 24 提示與警告區塊 | 以 iOS 現有樣式為準，保留左側色條，Windows 跟進 | 2667c24e。左側色條加同色標題，不加底色與圖示 |
 | 25 反向連結 | Windows 比照 iPhone，將「連到這裡的筆記」列在大綱下方，可收合，沒有連結就隱藏 | e38ceff3 |
 | 26 上游游標修正 | 先在個人版確認按 Enter、方向鍵上下移動、換行處中文輸入是否跳錯行，只採用能重現問題的對應修正，保留現有換行設定 | 未重現錯行，沒有改游標邏輯，只補測試（f2b22a63）。實體中文輸入法未試 |
@@ -52,7 +52,7 @@
 | 33 Windows 快速搜尋 | 只搜尋筆記，支援容錯搜尋，不做拼音（使用者用注音）。設定與操作指令不混入筆記結果 | cf8ddc08。資料夾庫內只列 Markdown 筆記，`>` 列出指令的用法已隨第 19 題移除 |
 | 34 Windows 單檔視窗 | 從檔案總管開啟單篇 Markdown 時，預設展開側欄列出同資料夾的檔案。不得因此將資料夾加入工作空間或同步 | ed47812e。只列筆記，收起後會記住 |
 | 35 Windows 新安裝 | 維持自動加入檔案與資料夾的「用 Plinth 開啟」右鍵選單，保留使用者原本的預設開啟程式 | e192e135 |
-| 36 嵌入筆記 | Windows 和 iPhone 將 `![[會議紀錄]]` 顯示為可點開的卡片，找不到或有多篇同名時提示。一般 `[[會議紀錄]]` 連結維持原樣 | 分支 B（未合併、未驗收）：93756702（Windows）、cd914128、ffe77917、5b3d5341（iPhone） |
+| 36 嵌入筆記 | Windows 和 iPhone 將 `![[會議紀錄]]` 顯示為可點開的卡片，找不到或有多篇同名時提示。一般 `[[會議紀錄]]` 連結維持原樣 | 93756702（Windows）、cd914128、ffe77917、5b3d5341（iPhone）已合併，`testEmbeddedNotes` / `testEmbeddedNotesInTheDark` 通過 |
 | 37 主題與配色 | 兩端只保留 iPhone 的主題預覽卡片和主色選擇。Windows 移除逐項調色介面，不另設進階調色入口 | 2269fcc7。隨機主題與自訂色碼入口一併移除，設定檔中的舊色碼仍有效 |
 | 38 擴充套件 | Windows 保留擴充管理，iPhone 也能匯入和管理主題、範本、文字片段。快捷鍵等其他既有擴充功能留在 Windows。先不做線上商店 | 先擱置，排在全部項目最後才做。主題選擇沿用第 37 題 |
 | 39 套件同步 | 兩端自動同步相容的主題、套件範本和文字片段，各裝置獨立選用，啟用狀態不同步。Windows 專屬項目只留本機 | 先擱置，排在全部項目最後才做。第 13 題自訂範本雙向同步不變 |
@@ -60,8 +60,8 @@
 | 41 SSH 遠端工作空間 | 不引進上游 SSH 工作空間，移除產品內相關入口與說明。保留既有雲端同步和開發用的 Mac SSH 連線 | 8df1a72a。說明中的 SSH 用法已移除 |
 | 42 AI 來源與紀錄 | 移除 AI 來源功能與來源紀錄，Windows 不再標示、追蹤或寫入，iPhone 也不做。Markdown 正文不受影響 | 6f2a971a、aec1ec85。保留 Agent 設定頁與安裝入口。既有筆記庫裡的舊紀錄檔沒有動，要清除須另經使用者同意 |
 | 43 Agent | Windows 保留獨立 Agent 設定頁與現有安裝入口 | 維持現況 |
-| 44 YAML 屬性 | iPhone 補上 Windows 現有的筆記屬性面板，Windows 維持現況 | 分支 A（未合併、未驗收）：1eb7bd7d |
-| 45 HTML 檔案 | Windows 和 iPhone 開啟 HTML 檔案時預設顯示靜態預覽，可切換查看原始碼，不執行網頁腳本 | 分支 B（未合併、未驗收）：3292d6eb（Windows）、165a0d60、1b0a3cd3（iPhone） |
+| 44 YAML 屬性 | iPhone 補上 Windows 現有的筆記屬性面板，Windows 維持現況 | 1eb7bd7d 已合併；f611ba28 改用純 `UITextView` 關閉智慧引號與破折號且保留中文輸入；`testProperties` 通過 |
+| 45 HTML 檔案 | Windows 和 iPhone 開啟 HTML 檔案時預設顯示靜態預覽，可切換查看原始碼，不執行網頁腳本 | 3292d6eb（Windows）、165a0d60、1b0a3cd3（iPhone）已合併 |
 | 46 Windows 更新 | 先擱置，維持暫停更新檢查。日後有正式更新來源時再決定更新方式 | 本輪不處理 |
 | 47 Windows 捲動 | 筆記編輯區和側欄只在觸控板、觸控螢幕捲到邊界時輕微回彈，滑鼠滾輪到邊就停 | 8bfdde32。自動測試通過，真實觸控板需親手試 |
 
@@ -89,35 +89,40 @@
 
 ## 目前的工作區
 
-所有分支都已合併進 `feat/cloud-library-home`，只在本機，沒有推送。上表「分支 A／B（未合併、未驗收）」的項目現在都已合併並審查。
+所有分支都已合併進 `feat/cloud-library-home`，已推送備份至個人 fork `personal/feat/cloud-library-home`（絕不推送到 `origin` / DEEIX-AI）。已清理 7 個已合併的本機 `t3/*` worktree 與分支，以及 Mac 上 `~/helium-a`、`~/helium-b`、`~/helium-c`。
 
-- 新增：兩端預設圓體（7b308d51）。Windows 用源泉圓體 TW，iPhone 用 SF Pro Rounded 加源泉圓體中文。引用、提示、分隔線、圖片與表格改圓角（7cffd30f）。
-- Rust 與 Worker 測試全過（在最後兩次 iPhone 合併之前）。iPhone 單元測試 73 項全過，介面測試 29 過、1 失敗（`testProperties`）、1 略過。這些 iPhone 測試都在圓體與圓角改動之前跑的，合併後只確認能建置和啟動。
-- `testProperties` 失敗的原因已修（a78a5be6），尚未重跑。YAML 原始碼編輯器移除了英文鍵盤限制，需確認直引號不會變成彎引號。
-- 尚未部署 Worker。上游授權限制：dbed7fdd 之後改 GPL。不可移植：384660f8、04b70486、54732b9c、5d4fc0de、9381d149、3e29a07b、5cd73af4、f0aa0571。可移植：1084d693、1618b366、dc542b2f、3aa91bea。
+- **配色與排版**：兩端預設圓體（7b308d51）。Windows 用源泉圓體 TW，iPhone 用 SF Pro Rounded 加源泉圓體中文。引用、提示、分隔線、圖片與表格改圓角（7cffd30f）。iOS 與共用 `PaperTokens` 已改為冷灰（abcda043、a41fefb9）：淺色底色 `#F6F7F9`、次要字 `#5F646D`、淡字 `#A0A5AE`、卡片淡底 `#EDEEF1`；深色轉中性（`#333333`、`#F4F4F4`）。
+- **YAML 原始碼編輯器**：已改用純 `UITextView` 關閉 `smartQuotesType`／`smartDashesType` 且不強制 ASCII 鍵盤，可輸入中文並保持直引號（f611ba28）。
+- **Rust 檢查與測試**：`cargo fmt --all --check` 與 `cargo clippy --workspace --all-targets --locked -- -D warnings` 通過。工作區測試共 **1036 通過、0 失敗、2 略過**（含修正 `plinth-mobile-ffi` 冷灰斷言後的 47/47）。
+- **iPhone 測試**：`bash scripts/ios-mac.sh` 建置並開進 iPhone 17 模擬器。單元測試 `PlinthTests` **76 通過、0 失敗**。UI 測試 `PlinthUITests` **30 通過、1 略過（`testSyncWithTheWorker`）、0 失敗**，包含 `testProperties`（60.9 秒）、`testFindingAndReplacing`（32.8 秒）、`testFonts`（28.2 秒）。
+- **截圖目視確認**：`01-list`（冷灰底與白卡）、`04-reading`（引用圓端色條與圓角圖片）、`05-reading-end`（表格標題列底色無縫隙）、`150-settings-dark`（外觀設定圓體字級）、`02-editor`（編輯模式）、`69-props-read-night`（深色中性灰）。
+- **Cloudflare Worker**：`npm test` **18 通過、0 失敗**。已部署至 `https://plinth-sync.tavric.workers.dev`（無資料庫結構遷移）。
+  - 新部署 Version ID：`45671ef8-7400-495d-a695-f380a4f6f5d2`
+  - 回滾 Version ID：`5b6d107a-a4e8-4332-a5f0-f49871fea6fa`
+  - D1 備份已存於 repo 外（`C:\Users\tav\plinth-backups\plinth-sync-2026-12-22.json`，13,492 bytes，未印出內容）。
+  - 線上安全檢查：`GET /` 回 200，`GET /v1/vaults/default/manifest.json`、`/v1/vaults/default/history?path=a.md`、`/mcp` 無金鑰皆回 401。
+- **Windows 發行檔重建（0.0.8，略過 MSI，未安裝 WiX）**：
+  - 免安裝 zip：`target/x86_64-pc-windows-msvc/release/bundle/portable/Plinth-0.0.8-windows-x64-portable.zip`（43,748,678 bytes / 41.72 MB）
+  - NSIS 安裝程式：`target/x86_64-pc-windows-msvc/release/bundle/nsis/Plinth-0.0.8-windows-x64-setup.exe`（32,919,106 bytes / 31.39 MB）
+- **上游授權限制**：dbed7fdd 之後改 GPL。不可移植：384660f8、04b70486、54732b9c、5d4fc0de、9381d149、3e29a07b、5cd73af4、f0aa0571。可移植：1084d693、1618b366、dc542b2f、3aa91bea。
 
 ## 接手後的步驟
 
-1. 修正使用者試用後回報的問題。
-2. 重跑 iPhone 全部測試，先跑 `testProperties` 與 `testBundledFonts`。
-3. 清理已合併的 `t3/*` 分支與工作目錄。
+1. 依使用者實機試用回報修正問題（含 Windows 新打包版本與 iPhone 中文輸入直引號實測）。
+2. 視使用者決定處理下方待決事項，之後再評估套件（38–40）。
 
 ## 待使用者決定
 
-1. 是否推送備份。建議推。
-2. 是否部署 Worker。建議在 A 合併並測過後部署。
-3. 是否清除筆記庫內舊的 AI 來源紀錄檔。建議先留。
-4. 命令面板移除後，32 個動作沒有預設快捷鍵，也沒找到其他入口。建議先替最近檔案、書籤導覽、多游標與摺疊層級補選單，其餘保留程式碼。
+1. 舊的 AI 來源紀錄檔（建議先留）。
+2. 命令面板移除後，32 個動作沒有預設快捷鍵，也沒找到其他入口。建議先替最近檔案、書籤導覽、多游標與摺疊層級補選單，其餘保留程式碼。
    - 編輯與選取：DeleteAllLeft、JoinLines、ExpandSelection、ShrinkSelection、JumpToBracket。
    - 多游標：AddCursorAbove、AddCursorBelow、AddNextOccurrence、SkipToNextOccurrence、SelectAllOccurrences、RemoveSecondaryCursors、AddCursorsToLineEnds、CursorUndo、CursorRedo。
    - 摺疊：FoldRecursively、UnfoldRecursively、FoldLevel1 至 FoldLevel7。
    - 書籤：NextBookmark、PreviousBookmark、ClearBookmarks。
    - 其他：RecentFiles、HighlightWord、ClearWordHighlights、CopyAbsoluteReference、CopyKeyPath、FocusSidebar。
-5. iPhone 舊版本的復原方式。現在是直接還原、不先詢問，原內容另存一版並可復原。建議維持。
-6. iPhone 是否也把暖灰改成冷灰。建議改，和 Windows 一致。
-7. 建立筆記前是否要能預覽範本。目前 Windows 沒做。
+3. 建立筆記前是否要能預覽範本。目前 Windows 沒做。
 
-需使用者親手試：真實觸控板的邊界回彈、實體中文輸入法、字體選檔視窗，以及 Windows App 的實際操作。
+需使用者親手試：真實觸控板的邊界回彈、實體中文輸入法（含 YAML 原始碼編輯器內直引號與中文）、字體選檔視窗、跨裝置同步（含 Worker 驗證後的 iPhone 同步與 `testSyncWithTheWorker`），以及 Windows App 的實際操作。
 
 ## 可直接評估採用的上游修正
 
