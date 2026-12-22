@@ -690,6 +690,20 @@ pub(super) static MARKDOWN: Language = Language {
     ..BASE
 };
 
+/// Typst 的规则；注释的写法与 C 相同。
+pub(super) static TYPST: Language = Language {
+    id: "typst",
+    name: "Typst",
+    extensions: &["typ"],
+    line_comments: &["//"],
+    block_comments: C_COMMENTS,
+    typst: true,
+    surround: &['*', '_', '$', '`'],
+    indent_after: &['(', '[', '{'],
+    indent_unit: "  ",
+    ..BASE
+};
+
 /// LaTeX 的规则：`\name` 是命令，`%` 开始注释（`\%` 是转义），`$…$`、`$$…$$`、`\[…\]`、
 /// `\(…\)` 是数学公式，按字符串着色。
 pub(super) static LATEX: Language = Language {

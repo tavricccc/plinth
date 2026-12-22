@@ -804,3 +804,115 @@ fn log_lines_color_timestamps_levels_and_locations() {
         assert_eq!(tokens(line), [], "{line}");
     }
 }
+
+/// 依次分析 `lines`，返回最后一行的 token。
+fn typst(lines: &[&str]) -> Vec<(String, TokenKind)> {
+    let mut state = LineState::Normal;
+    let mut last = Vec::new();
+    for line in lines {
+        (last, state) = lex("a.typ", line, state);
+    }
+    last
+}
+
+fn owned(tokens: &[(&str, TokenKind)]) -> Vec<(String, TokenKind)> {
+    tokens.iter().map(|&(s, k)| (s.to_owned(), k)).collect()
+}
+
+#[test]
+fn typst_markup_and_code() {
+    use TokenKind::*;
+    for (line, expected) in [
+        (
+            "== Title <intro>",
+            vec![("== Title ", Heading), ("<intro>", Link)],
+        ),
+        ("=not a title", vec![]),
+        (
+            "- item *bold* and _soft_",
+            vec![("-", Keyword), ("*bold*", Strong), ("_soft_", Emphasis)],
+        ),
+        ("snake_case and 2*3*4", vec![]),
+        (
+            "see @intro. $x^2$ `code`",
+            vec![("@intro", Link), ("$x^2$", String), ("`code`", String)],
+        ),
+        (
+            "a \\* b // note",
+            vec![("\\*", Escape), ("// note", Comment)],
+        ),
+        (
+            "https://typst.app/docs",
+            vec![("https://typst.app/docs", Link)],
+        ),
+        (
+            "#set text(font: \"Inter\", size: 11pt)",
+            vec![
+                ("#set", Keyword),
+                ("text", Function),
+                ("font", Property),
+                ("\"Inter\"", String),
+                ("size", Property),
+                ("11pt", Number),
+            ],
+        ),
+        (
+            "Now #emph[some *text*] here",
+            vec![("#emph", Function), ("*text*", Strong)],
+        ),
+        (
+            "#let x = none; and text",
+            vec![("#let", Keyword), ("none", Builtin)],
+        ),
+        (
+            "#x.at(0) stays 12 text",
+            vec![("#x", Variable), ("at", Function), ("0", Number)],
+        ),
+        (
+            "[#let y = 1] text 2",
+            vec![("#let", Keyword), ("1", Number), ("2", Number)],
+        ),
+    ] {
+        let mut expected = owned(&expected);
+        // 正文里的方括号不是代码：语句直到行尾。
+        expected.retain(|(s, _)| !s.is_empty());
+        assert_eq!(typst(&[line]), expected, "{line}");
+    }
+}
+
+#[test]
+fn typst_structures_span_lines() {
+    use TokenKind::*;
+    assert_eq!(
+        typst(&["#figure(", "  width: 80%,"]),
+        owned(&[("width", Property), ("80%", Number)])
+    );
+    assert_eq!(
+        typst(&["#figure(", "  [", "= Inside", "  ],", ")", "Text 1"]),
+        []
+    );
+    assert_eq!(
+        typst(&["#figure(", "  [", "*bold*"]),
+        owned(&[("*bold*", Strong)])
+    );
+    assert_eq!(
+        typst(&["/* a /* b */", "still */ *x*"]),
+        owned(&[("still */", Comment), ("*x*", Strong)])
+    );
+    assert_eq!(
+        typst(&["$ a", "b $ *x*"]),
+        owned(&[("b $", String), ("*x*", Strong)])
+    );
+    assert_eq!(
+        typst(&["```rust", "let x = 1;"])[0],
+        ("let".into(), Keyword)
+    );
+    assert_eq!(
+        typst(&["```rust", "let x = 1;", "```", "= T"]),
+        owned(&[("= T", Heading)])
+    );
+    assert_eq!(typst(&["```", "= T"]), owned(&[("= T", String)]));
+    // 括号没有写完、或多出来，都不影响后面的行。
+    assert_eq!(typst(&["text ) ] }", "= T"]), owned(&[("= T", Heading)]));
+    assert_eq!(typst(&["#f(((((((((((1", "2"]), owned(&[("2", Number)]));
+}

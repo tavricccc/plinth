@@ -85,3 +85,17 @@ fn headings_sections_and_others() {
     );
     assert!(names("json", "{\"a\": 1}").is_empty());
 }
+
+#[test]
+fn typst_headings() {
+    let text = "#set page(paper: \"a4\")\n= 標題 <top>\n```typ\n= not a heading\n```\n== Part // note\nUse ```c x``` here\n=== Deep\n/*\n= hidden\n*/\n=none\n= End\n";
+    assert_eq!(
+        outline("typ", text),
+        [
+            ("標題".into(), "标题", None),
+            ("Part".into(), "标题", Some("標題".into())),
+            ("Deep".into(), "标题", Some("Part".into())),
+            ("End".into(), "标题", None),
+        ]
+    );
+}

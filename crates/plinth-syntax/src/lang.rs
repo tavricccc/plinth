@@ -125,6 +125,8 @@ pub struct Language {
     ///
     /// 没有配对的反引号和强调标记是普通文本，不开始代码。
     pub markdown: bool,
+    /// 是否按 Typst 着色：正文、`#` 之后的代码和公式互相嵌套，见 `lexer::typst`。
+    pub typst: bool,
     /// 是否识别数字字面量、字符字面量和函数名（后面紧跟 `(` 的标识符）。
     ///
     /// 正文为主的格式中这些都是普通文字，不着色。
@@ -484,6 +486,7 @@ const BASE: Language = Language {
     line_string: None,
     regex_literals: false,
     markdown: false,
+    typst: false,
     code_tokens: false,
     surround: &[],
     raw_strings: RawStrings::None,
@@ -606,6 +609,7 @@ static ALL: &[&Language] = &[
     &WXSS,
     &SQL,
     &MARKDOWN,
+    &TYPST,
     &LATEX,
     &DIFF,
     &LOG,

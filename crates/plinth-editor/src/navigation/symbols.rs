@@ -210,6 +210,10 @@ static MAKE_TARGET: LazyLock<Regex> =
 static HEADING: LazyLock<Regex> =
     LazyLock::new(|| regex(r"^(?P<hashes>#{1,6})\s+(?P<name>.*?)\s*#*\s*$"));
 
+/// Typst 的标题：`== 名字`，末尾可以带 `<标签>`。
+static TYPST_HEADING: LazyLock<Regex> =
+    LazyLock::new(|| regex(r"^\s*(?P<hashes>=+)\s+(?P<name>.*?)\s*(?:<[\w:.-]+>)?\s*(?://.*)?$"));
+
 /// INI 风格的小节：`[名字]` 或 `[[名字]]`。
 static SECTION: LazyLock<Regex> = LazyLock::new(|| regex(r"^\s*\[\[?\s*(?P<name>[^\]]+?)\s*\]\]?"));
 
@@ -474,7 +478,7 @@ struct Skip {
     block_comment: bool,
     /// 位于三引号字符串内。
     docstring: bool,
-    /// 位于 Markdown 的围栏代码块内。
+    /// 位于 Markdown 的围栏代码块、或 Typst 的原文块内。
     fence: bool,
 }
 
@@ -489,6 +493,15 @@ impl Skip {
                 return true;
             }
             return self.fence;
+        }
+
+        if language.id == "typst" && (self.fence || trimmed.contains("```")) {
+            // 同一行里开始又结束的原文不跨行。
+            let inside = self.fence;
+            if trimmed.matches("```").count() % 2 == 1 {
+                self.fence = !self.fence;
+            }
+            return inside || self.fence;
         }
 
         // 只跟踪语言的第一种块注释写法，其余写法很少出现在符号所在的行附近。
@@ -742,6 +755,12 @@ fn recognize(
     match language.id {
         "markdown" => {
             let caps = HEADING.captures(content)?;
+            let level = caps["hashes"].len();
+            let (name, kind, col, _, _) = found(&caps, SymbolKind::Heading)?;
+            return (!name.is_empty()).then_some((name, kind, col, level, None));
+        }
+        "typst" => {
+            let caps = TYPST_HEADING.captures(content)?;
             let level = caps["hashes"].len();
             let (name, kind, col, _, _) = found(&caps, SymbolKind::Heading)?;
             return (!name.is_empty()).then_some((name, kind, col, level, None));

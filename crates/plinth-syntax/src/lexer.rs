@@ -11,6 +11,7 @@ mod markup;
 mod shell;
 mod strings;
 mod style;
+mod typst;
 
 use crate::lang::{Heredocs, Language, Markup, RawStrings, Variables, language_at};
 
@@ -92,6 +93,13 @@ pub enum LineState {
     ///
     /// 值是所属键的列（字符偏移，从 0 起），缩进比它深的行都是内容；列超过 255 的键不识别块标量。
     BlockScalar(u8),
+    /// Typst（[`Language::typst`]）中跨行的括号，以及跨行的字符串、公式、原文或注释。
+    Typst {
+        /// 尚未收尾的括号，每层两位，最里面一层在最低的两位。
+        stack: u16,
+        /// 行首位于其中的结构；0 表示没有。
+        inside: u8,
+    },
 }
 
 /// 把内嵌代码（HTML 中的脚本与样式、Markdown 代码块）的行首状态编码成一个字节。
@@ -580,6 +588,10 @@ impl Lexer<'_> {
     fn run(mut self, state: LineState) -> LineState {
         if self.language.markup != Markup::None {
             return self.markup_line(state);
+        }
+
+        if self.language.typst {
+            return self.typst_line(state);
         }
 
         let n = self.chars.len();

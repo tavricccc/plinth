@@ -343,7 +343,7 @@ impl Lexer<'_> {
     /// 的位置；不是网址时返回 `None`。
     ///
     /// 网址到空白为止，末尾的标点（`.`、`,`、`)` 等）不属于网址。
-    fn bare_url(&mut self, i: usize) -> Option<usize> {
+    pub(super) fn bare_url(&mut self, i: usize) -> Option<usize> {
         let chars = self.chars;
         if i > 0 && chars[i - 1].is_alphanumeric() {
             return None;
