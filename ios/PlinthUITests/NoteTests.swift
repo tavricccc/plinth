@@ -165,8 +165,9 @@ final class NoteTests: FlowTestCase {
         capture("131-indented")
 
         // While writing, swiping an item does the same, in both directions.
+        // The handle stands beside the item with the caret, wherever the screen has that.
         let item = editor.coordinate(withNormalizedOffset: .zero).withOffset(
-            CGVector(dx: 150, dy: 277 - editor.frame.minY))
+            CGVector(dx: 150, dy: app.buttons["區塊"].firstMatch.frame.midY - editor.frame.minY))
         item.press(forDuration: 0.05, thenDragTo: item.withOffset(CGVector(dx: -90, dy: 0)))
         settle()
         XCTAssertEqual(editor.value as? String, "# Trip\n\nhttps://example.com/\n\n- one\n- two")
