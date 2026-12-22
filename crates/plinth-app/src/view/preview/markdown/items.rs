@@ -357,7 +357,15 @@ pub(super) fn draw_blocks(
                                     frame.pixels((r.x, r.y), px.width, px.height, &px.rgba, area);
                                     // Small pictures such as status badges keep most of their shape.
                                     let radius = 12.0_f32.min(r.w.min(r.h) * 0.12);
-                                    frame.round_corners_clipped(r, radius, p.editor_bg, area);
+                                    // The corners follow the pixels just drawn: rounding the
+                                    // rect again can leave a row of the picture outside them.
+                                    let drawn = Rect::new(
+                                        (r.x * scale).round() / scale,
+                                        (r.y * scale).round() / scale,
+                                        px.width as f32 / scale,
+                                        px.height as f32 / scale,
+                                    );
+                                    frame.round_corners_clipped(drawn, radius, p.editor_bg, area);
                                 }
                             }
                             None => {
@@ -380,7 +388,7 @@ pub(super) fn draw_blocks(
                             }
                         }
                         images.push(path.clone());
-                        // 本地图片可从右键菜单在新标签中打开。
+                        // 本地图片可从右键菜单打开。
                         if md.images.is_local(path) {
                             hits.markdown_pictures.push((r, path.clone()));
                         }
