@@ -388,6 +388,7 @@ settings-is-default = Default
 settings-default-markdown-app-toast = Plinth is now the default app for .md files
 settings-default-markdown-app-failed = Failed to set default app: { $error }
 settings-badge-beta = Beta
+settings-agent-beta-notice = The Agent connector is in beta.
 settings-experimental-extensions = Enable Local Extensions
 settings-extensions-enable = Enable Local Extensions
 settings-section-extensions-manage = Manage Extensions

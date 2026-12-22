@@ -384,6 +384,7 @@ settings-is-default = 已是預設
 settings-default-markdown-app-toast = 已將 Plinth 設為預設 .md 開啟方式
 settings-default-markdown-app-failed = 設定預設開啟方式失敗：{ $error }
 settings-badge-beta = Beta
+settings-agent-beta-notice = Agent 連線功能仍在測試中。
 settings-experimental-extensions = 啟用本機擴充功能
 settings-extensions-enable = 啟用本機擴充功能
 settings-section-extensions-manage = 擴充功能管理

@@ -853,7 +853,7 @@ final class FlowTests: XCTestCase {
 
         // While writing, swiping an item does the same, in both directions.
         let item = editor.coordinate(withNormalizedOffset: .zero).withOffset(
-            CGVector(dx: 150, dy: 295 - editor.frame.minY))
+            CGVector(dx: 150, dy: 277 - editor.frame.minY))
         item.press(forDuration: 0.05, thenDragTo: item.withOffset(CGVector(dx: -90, dy: 0)))
         settle()
         XCTAssertEqual(editor.value as? String, "# Trip\n\nhttps://example.com/\n\n- one\n- two")

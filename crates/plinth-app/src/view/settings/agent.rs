@@ -8,8 +8,8 @@ use plinth_render::{Faux, FontKind, Frame, Rect};
 use super::widgets::{self, BadgeTone};
 use super::*;
 use crate::layout::settings::agent::{
-    CARD_PAD_X, CARD_PAD_Y, CardGeom, EnvCardGeom, HeaderAction, ProbeBadgeTone, SNIPPET_LINE_H,
-    SNIPPET_PAD_X, SNIPPET_PAD_Y, SNIPPET_RADIUS, SnippetBox, compute,
+    BetaBanner, CARD_PAD_X, CARD_PAD_Y, CardGeom, EnvCardGeom, HeaderAction, ProbeBadgeTone,
+    SNIPPET_LINE_H, SNIPPET_PAD_X, SNIPPET_PAD_Y, SNIPPET_RADIUS, SnippetBox, compute,
 };
 use crate::layout::{Setting, SettingsPage, settings_thumb};
 
@@ -32,6 +32,7 @@ pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>, body: Rect) -> Option<R
         .copied
         .and_then(|(s, until)| (now < until).then_some(s));
 
+    draw_beta_banner(app, frame, &layout.banner, body);
     draw_env_card(app, frame, &layout.env_card, body);
     for card in &layout.cards {
         draw_card(app, frame, card, body, copied_setting);
@@ -52,6 +53,46 @@ pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>, body: Rect) -> Option<R
 
     app.hits.agent_parts = layout.parts;
     None
+}
+
+fn draw_beta_banner(app: &App, frame: &mut Frame<'_>, banner: &BetaBanner, clip: Rect) {
+    if banner.rect.bottom() < clip.y || banner.rect.y > clip.bottom() {
+        return;
+    }
+    let p = &app.palette;
+    widgets::card_surface(frame, p, banner.rect, clip);
+
+    let title_row = Rect::new(
+        banner.rect.x + CARD_PAD_X,
+        banner.rect.y + CARD_PAD_Y,
+        banner.rect.w,
+        20.0,
+    );
+    let metrics = frame.metrics(FontKind::Ui, app.fonts.ui);
+    let title_baseline = baseline_in(title_row, metrics.ascent, metrics.descent);
+    frame.text_faux(
+        FontKind::Ui,
+        BOLD,
+        app.fonts.ui,
+        title_row.x,
+        title_baseline,
+        banner.title,
+        widgets::title_color(p),
+        clip,
+    );
+
+    let (badge, rect) = banner.badge;
+    widgets::badge(app, frame, rect, badge, BadgeTone::Neutral, clip);
+
+    for (i, line) in banner.desc_lines.iter().enumerate() {
+        let row = Rect::new(
+            banner.rect.x + CARD_PAD_X,
+            banner.desc_top + i as f32 * SETTINGS_DESC_LINE,
+            banner.rect.w - CARD_PAD_X * 2.0,
+            SETTINGS_DESC_LINE,
+        );
+        ui_text_small(frame, app, row.x, row, line, widgets::desc_color(p), clip);
+    }
 }
 
 fn draw_env_card(app: &App, frame: &mut Frame<'_>, card: &EnvCardGeom, clip: Rect) {

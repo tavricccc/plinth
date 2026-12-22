@@ -40,7 +40,7 @@
 | 21 日記日期 | 兩端週列、標題與分頁的日期顯示維持現況 | 無須改動 |
 | 22 筆記卡片 | 兩端的次要操作顯示方式維持現況 | 無須改動 |
 | 23 字體管理 | 兩端保留自訂字體，將匯入與管理收進「外觀 → 字體」，字級留在外觀頁直接調整 | Windows 完成（c270f268、96557c87）。選檔視窗未親手試。iPhone 收進「外觀」（a8cd08ba）已合併，`testFonts` 通過 |
-| 24 提示與警告區塊 | 以 iOS 現有樣式為準，保留左側色條，Windows 跟進 | 2667c24e。左側色條加同色標題，不加底色與圖示 |
+| 24 提示與警告區塊 | 以 iOS 現有樣式為準，保留左側色條，Windows 跟進 | 使用者後來不要顏色和標題文字。兩端改成與引用相同的黑線，前面放一個同色圖示（資訊、燈泡、驚嘆號、三角、八角），點圖示可換種類。自訂主題的 `alerts` 顏色只影響圖示 |
 | 25 反向連結 | Windows 比照 iPhone，將「連到這裡的筆記」列在大綱下方，可收合，沒有連結就隱藏 | e38ceff3 |
 | 26 上游游標修正 | 先在個人版確認按 Enter、方向鍵上下移動、換行處中文輸入是否跳錯行，只採用能重現問題的對應修正，保留現有換行設定 | 未重現錯行，沒有改游標邏輯，只補測試（f2b22a63）。實體中文輸入法未試 |
 | 27 圖片入庫與同步 | 圖片檔本身要存入筆記庫，隨筆記透過 Workers 在 Windows 和 iPhone 間同步。系統資料夾選擇器與路徑預覽尚未決定 | 32e4c33d、b6014a6d。圖片存進庫內 `assets`，隨整庫同步 |
@@ -91,19 +91,21 @@
 
 所有分支都已合併進 `feat/cloud-library-home`，已推送備份至個人 fork `personal/feat/cloud-library-home`（絕不推送到 `origin` / DEEIX-AI）。已清理 7 個已合併的本機 `t3/*` worktree 與分支，以及 Mac 上 `~/helium-a`、`~/helium-b`、`~/helium-c`。
 
-- **配色與排版**：兩端預設圓體（7b308d51）。Windows 用源泉圓體 TW，iPhone 用 SF Pro Rounded 加源泉圓體中文。引用、提示、分隔線、圖片與表格改圓角（7cffd30f）。iOS 與共用 `PaperTokens` 已改為冷灰（abcda043、a41fefb9）：淺色底色 `#F6F7F9`、次要字 `#5F646D`、淡字 `#A0A5AE`、卡片淡底 `#EDEEF1`；深色轉中性（`#333333`、`#F4F4F4`）。
+- **字型**：Windows 全部用資源圓體 TW（`release/windows/fonts/`）。iPhone 用 SF Pro Rounded，缺的字由資源圓體補（`ios/Plinth/Resources/PlinthHanRounded-*.ttf`，由 `scripts/ios-font.py` 產生，不含拉丁字母）。源泉圓體已移除。
+- **配色**：兩端為冷灰（abcda043、a41fefb9）：淺色底色 `#F6F7F9`、次要字 `#5F646D`、淡字 `#A0A5AE`、卡片淡底 `#EDEEF1`；深色為中性灰。強調色已用橘色重畫全部 Windows 畫面檢查，除了圖片和設定裡的色票沒有殘留藍色。
+- **排版間距**：iPhone 的間距集中在 `Rhythm`，Windows 在 `crates/plinth-theme/src/style.rs` 的 SHEET，兩邊比例相同。
+- **iPhone 書寫工具**：鍵盤上方一排是格式、文字樣式、待辦、分隔線或縮排、插入、貼上、收鍵盤。格式會收起鍵盤並換成面板。切到背景再回來會留在原本的筆記。
+- **快速新增**：沒有儲存位置的選項，在哪個資料夾叫出就放哪裡；日記、日曆、待辦頁叫出則放庫的最上層。
+- **Windows 工作區**：每個動作只留一個入口。週列為平面，日期可點開月曆，日記和隨手記用文字切換，清單下方有新增待辦。重複的搜尋、開資料夾按鈕和路徑已移除。
 - **YAML 原始碼編輯器**：已改用純 `UITextView` 關閉 `smartQuotesType`／`smartDashesType` 且不強制 ASCII 鍵盤，可輸入中文並保持直引號（f611ba28）。
-- **Rust 檢查與測試**：`cargo fmt --all --check` 與 `cargo clippy --workspace --all-targets --locked -- -D warnings` 通過。工作區測試共 **1036 通過、0 失敗、2 略過**（含修正 `plinth-mobile-ffi` 冷灰斷言後的 47/47）。
-- **iPhone 測試**：`bash scripts/ios-mac.sh` 建置並開進 iPhone 17 模擬器。單元測試 `PlinthTests` **76 通過、0 失敗**。UI 測試 `PlinthUITests` **30 通過、1 略過（`testSyncWithTheWorker`）、0 失敗**，包含 `testProperties`（60.9 秒）、`testFindingAndReplacing`（32.8 秒）、`testFonts`（28.2 秒）。
-- **截圖目視確認**：`01-list`（冷灰底與白卡）、`04-reading`（引用圓端色條與圓角圖片）、`05-reading-end`（表格標題列底色無縫隙）、`150-settings-dark`（外觀設定圓體字級）、`02-editor`（編輯模式）、`69-props-read-night`（深色中性灰）。
+- **Rust 檢查與測試**：fmt、clippy（`-D warnings`）、工作區測試與發行檢查全部通過。
+- **iPhone 測試**：單元測試 77 通過。UI 測試 31 項中 30 項通過，`testSyncWithTheWorker` 略過（需要真正的伺服器）。`testLongNotesStayFast` 是計時測試，和其他測試同時跑會超時，要單獨跑。
 - **Cloudflare Worker**：`npm test` **18 通過、0 失敗**。已部署至 `https://plinth-sync.tavric.workers.dev`（無資料庫結構遷移）。
   - 新部署 Version ID：`45671ef8-7400-495d-a695-f380a4f6f5d2`
   - 回滾 Version ID：`5b6d107a-a4e8-4332-a5f0-f49871fea6fa`
   - D1 備份已存於 repo 外（`C:\Users\tav\plinth-backups\plinth-sync-2026-12-22.json`，13,492 bytes，未印出內容）。
   - 線上安全檢查：`GET /` 回 200，`GET /v1/vaults/default/manifest.json`、`/v1/vaults/default/history?path=a.md`、`/mcp` 無金鑰皆回 401。
-- **Windows 發行檔重建（0.0.8，略過 MSI，未安裝 WiX）**：
-  - 免安裝 zip：`target/x86_64-pc-windows-msvc/release/bundle/portable/Plinth-0.0.8-windows-x64-portable.zip`（43,748,678 bytes / 41.72 MB）
-  - NSIS 安裝程式：`target/x86_64-pc-windows-msvc/release/bundle/nsis/Plinth-0.0.8-windows-x64-setup.exe`（32,919,106 bytes / 31.39 MB）
+- **安裝檔（0.0.8，未簽章，沒有 MSI）**：`target/x86_64-pc-windows-msvc/release/bundle/` 的 `nsis`、`portable`，以及 `target/ios/Plinth-0.0.8-unsigned.ipa`。換字型時記得清掉 `bundle/stage/fonts` 的舊檔，否則會一起打包。
 - **上游授權限制**：dbed7fdd 之後改 GPL。不可移植：384660f8、04b70486、54732b9c、5d4fc0de、9381d149、3e29a07b、5cd73af4、f0aa0571。可移植：1084d693、1618b366、dc542b2f、3aa91bea。
 
 ## 接手後的步驟

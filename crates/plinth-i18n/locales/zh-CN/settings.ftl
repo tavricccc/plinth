@@ -384,6 +384,7 @@ settings-is-default = 已是默认
 settings-default-markdown-app-toast = 已将 Plinth 设为默认 .md 打开方式
 settings-default-markdown-app-failed = 设置默认打开方式失败：{ $error }
 settings-badge-beta = Beta
+settings-agent-beta-notice = Agent 连接功能仍在测试中。
 settings-experimental-extensions = 启用本地扩展
 settings-extensions-enable = 启用本地扩展
 settings-section-extensions-manage = 扩展管理
