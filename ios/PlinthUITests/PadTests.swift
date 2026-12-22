@@ -242,19 +242,6 @@ final class PadTests: FlowTestCase {
         XCTAssertEqual((editor.value as? String)?.contains(" one more more"), true)
     }
 
-    /// Drags the corner of the window, as far as this iPad has windows.
-    private func resize(to width: CGFloat) {
-        let origin = XCUIApplication(bundleIdentifier: "com.apple.springboard").coordinate(withNormalizedOffset: .zero)
-        let (window, screen) = (app.frame, XCUIScreen.main.screenshot().image.size)
-        // The app does not know where its window is: one that is not as wide as the screen is in its middle.
-        let edge = (max(screen.width, screen.height) + window.width) / 2
-        origin.withOffset(CGVector(dx: edge - 6, dy: window.maxY - 6)).press(
-            forDuration: 0.2, thenDragTo: origin.withOffset(CGVector(dx: edge - window.width + width, dy: window.maxY - 8)),
-            withVelocity: 400, thenHoldForDuration: 0.4)
-        settle()
-        settle()
-    }
-
     /// A narrow window is an iPhone, and the note in it is the same one.
     func testANarrowWindow() throws {
         start()
