@@ -94,7 +94,8 @@ fn block_may_affect_boundary(block: &Block) -> bool {
 fn continues_or_merges_list(window: &str, prev_ordered: bool) -> bool {
     for line in window.split('\n') {
         let content = line.trim_end_matches('\r');
-        if content.trim().is_empty() {
+        // 只有空格和制表符算空白行：全角空格是内容。
+        if content.trim_matches([' ', '\t']).is_empty() {
             continue;
         }
         let bytes = content.as_bytes();
@@ -113,6 +114,17 @@ fn continues_or_merges_list(window: &str, prev_ordered: bool) -> bool {
                 .is_none_or(|b| matches!(b, b' ' | b'\t'));
     }
     false
+}
+
+/// `line` 是否以后面没有内容的列表记号结尾，如 `- `、`> 1.`、`- [ ]`。
+fn ends_with_bare_marker(line: &str) -> bool {
+    let line = line.trim_end();
+    let line = (line
+        .strip_suffix("[ ]")
+        .or_else(|| line.strip_suffix("[x]")))
+    .or_else(|| line.strip_suffix("[X]"))
+    .map_or(line, str::trim_end);
+    line.ends_with(['-', '*', '+', '.', ')'])
 }
 
 struct LocalPlan {
@@ -252,6 +264,11 @@ fn plan_local(
     if !editing_closed_fence && has_global_or_fence_syntax(&window_text) {
         return None;
     }
+    // `---` 可能开始或结束一段元数据（引用和列表中也一样），另一端在窗口之外；表格的分隔行除外。
+    let marks_metadata = |line: &str| line.contains("---") && !line.contains('|');
+    if window_text.lines().any(marks_metadata) {
+        return None;
+    }
     if doc.has_link_defs
         && ((!editing_closed_fence && window_text.contains('['))
             || doc
@@ -296,15 +313,24 @@ fn plan_local(
         }
         // 当后继块与局部尾块为同类型列表（均有序或均无序），或后继块带前导缩进可能并入列表时回退全文解析。
         if let Block::List(a_start, _) = local.blocks.last().unwrap() {
+            // 列表以空项结尾时，其后只含空白的行归不归它，取决于后面还有没有内容。
+            let last_line = window_text
+                .lines()
+                .rev()
+                .find(|line| !line.trim().is_empty());
+            if last_line.is_some_and(ends_with_bare_marker) {
+                return None;
+            }
             if let Block::List(b_start, _) = &doc.blocks[b1]
                 && a_start.is_some() == b_start.is_some()
             {
                 return None;
             }
             let next_end = shift_byte(doc.ranges[b1].end, byte_delta);
-            if next_end <= new_len
-                && next_end.saturating_sub(next_start) <= 4096
-                && slice(next_start..next_end).starts_with([' ', '\t'])
+            // `- <details>` 这类列表项解析成其他块，但记号仍会让它续接前面的列表。
+            if next_end > new_len
+                || next_end.saturating_sub(next_start) > 4096
+                || continues_or_merges_list(&slice(next_start..next_end), a_start.is_some())
             {
                 return None;
             }
@@ -874,6 +900,24 @@ mod tests {
                 inc.is_none(),
                 "expected fallback to full parse for {next:?}"
             );
+        }
+    }
+
+    #[test]
+    fn edits_that_reach_past_the_window_fall_back() {
+        for (doc, at, insert) in [
+            // 末项变成空项，后面是只含空格的行。
+            ("- a\n \n尾\n", 2..3, ""),
+            // 后一块以列表记号开头，但解析成 `<details>`。
+            ("- \n[r]\n\ttab\n\n- <details>\n~\n", 2..2, "x"),
+            // 后一块以空格加全角空格开头。
+            ("- *a*\n\n \u{3000}\n尾\n", 3..3, "b"),
+            // 闭围栏后面跟着制表符，解析器不认。
+            ("```rs\nlet a;\n```\n\n尾\n", 16..16, "\t"),
+            // `---` 开始一段元数据，到后面的 `---` 才结束。
+            ("首\n\n--\n甲\n\n---\n\n尾\n", 5..5, "-"),
+        ] {
+            apply_and_check(doc, at, insert, false);
         }
     }
 

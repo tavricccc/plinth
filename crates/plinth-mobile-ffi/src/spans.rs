@@ -4,9 +4,10 @@
 use std::ops::Range;
 
 use plinth_markdown::note_links::{embed_label, embedded_note};
-use plinth_markdown::syntax::{MarkDelimiterKind, RawInlineSyntax, inspect_inline_syntax};
-use plinth_markdown::{Alert, Block, LeafRange, Markdown, ParseOptions, enter, parse};
+use plinth_markdown::syntax::{MarkDelimiterKind, RawInlineSyntax};
+use plinth_markdown::{Alert, Block, LeafRange, Markdown, enter};
 
+use crate::last::{self, Note};
 use crate::utf16::Utf16Index;
 
 /// What a [`Span`] means. The numeric values are part of the C ABI (see `plinth_mobile.h`).
@@ -107,7 +108,7 @@ impl Collector<'_> {
         self.push(Kind::Marker, range, a, b);
     }
 
-    fn inline(&mut self, syntax: RawInlineSyntax, base: usize) {
+    fn inline(&mut self, syntax: &RawInlineSyntax, base: usize) {
         let at = |r: &Range<usize>| base + r.start..base + r.end;
         for mark in &syntax.marks {
             let construct = base + mark.open.start..base + mark.close.end;
@@ -242,7 +243,11 @@ impl Collector<'_> {
 
 /// Computes all styled ranges of `text`, sorted by start.
 pub fn spans(text: &str) -> Vec<Span> {
-    let doc = parse(text);
+    last::with(text, |note| spans_of(text, note))
+}
+
+fn spans_of(text: &str, note: &mut Note) -> Vec<Span> {
+    let doc = &note.doc;
     let body = doc.properties.as_ref().map_or(0, |(end, _)| *end);
     let mut c = Collector {
         text,
@@ -251,22 +256,17 @@ pub fn spans(text: &str) -> Vec<Span> {
     };
     c.push(Kind::FrontMatter, 0..body, 0, 0);
 
+    for (range, syntax) in note.inline(body) {
+        c.inline(syntax, range.start);
+    }
+    let doc = &note.doc;
     for leaf in &doc.leaves {
-        if leaf.range.start < body {
-            continue;
-        }
-        if leaf.prose {
-            let source = &text[leaf.range.clone()];
-            c.inline(
-                inspect_inline_syntax(source, ParseOptions::default()),
-                leaf.range.start,
-            );
-        } else {
+        if !leaf.prose && leaf.range.start >= body {
             c.verbatim(leaf);
         }
     }
 
-    c.alerts(&doc);
+    c.alerts(doc);
 
     let mut verbatim = doc.leaves.iter().filter(|leaf| !leaf.prose).peekable();
     let mut start = 0;
