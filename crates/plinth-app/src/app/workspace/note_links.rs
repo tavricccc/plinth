@@ -49,10 +49,40 @@ pub(crate) struct Citation {
 
 pub(crate) type Backlinks = BTreeMap<PathBuf, Vec<Citation>>;
 
+/// The notes by file name, with and without the extension.
+#[derive(Default)]
+pub(crate) struct Names(BTreeMap<String, Vec<PathBuf>>);
+
+impl Names {
+    pub(crate) fn new<'a>(notes: impl IntoIterator<Item = &'a PathBuf>) -> Self {
+        let mut names: BTreeMap<String, Vec<PathBuf>> = BTreeMap::new();
+        for path in notes {
+            for name in [path.file_stem(), path.file_name()].into_iter().flatten() {
+                let entries = names
+                    .entry(name.to_string_lossy().into_owned())
+                    .or_default();
+                if entries.last() != Some(path) {
+                    entries.push(path.clone());
+                }
+            }
+        }
+        Self(names)
+    }
+
+    /// Resolves a link without a folder from a note in `source_dir`: the nearest note wins.
+    pub(crate) fn resolve(&self, source_dir: &Path, name: &str) -> WikiResult<'_> {
+        match self.0.get(name).map(Vec::as_slice) {
+            Some([path]) => WikiResult::Found(path),
+            Some(paths) => nearest_note(source_dir, paths),
+            None => WikiResult::Missing,
+        }
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Index {
     notes: BTreeMap<PathBuf, Arc<Vec<Citation>>>,
-    names: BTreeMap<String, Vec<PathBuf>>,
+    names: Names,
     incoming: BTreeMap<PathBuf, Backlinks>,
 }
 
@@ -100,11 +130,7 @@ impl Index {
                 None => WikiResult::Missing,
             };
         }
-        match self.names.get(name).map(Vec::as_slice) {
-            Some([path]) => WikiResult::Found(path),
-            Some(paths) => nearest_note(from.parent().unwrap_or(root), paths),
-            None => WikiResult::Missing,
-        }
+        self.names.resolve(from.parent().unwrap_or(root), name)
     }
 }
 
@@ -242,20 +268,10 @@ fn update(root: &Path, previous: Option<&Index>, changes: Changes) -> Index {
         _ => scan(root, &mut notes, root),
     }
     let mut index = Index {
+        names: Names::new(notes.keys()),
         notes,
         ..Index::default()
     };
-    for path in index.notes.keys() {
-        for name in [path.file_stem(), path.file_name()].into_iter().flatten() {
-            let entries = index
-                .names
-                .entry(name.to_string_lossy().into_owned())
-                .or_default();
-            if entries.last() != Some(path) {
-                entries.push(path.clone());
-            }
-        }
-    }
     for (source, links) in &index.notes {
         for link in links.iter() {
             let target = match link.syntax {

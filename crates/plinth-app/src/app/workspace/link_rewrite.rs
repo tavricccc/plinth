@@ -221,7 +221,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app::workspace::relocate::rewrite_relocated_note_text;
+    use crate::app::workspace::relocate::{MovedNames, rewrite_relocated_note_text};
 
     #[test]
     fn rewrites_wikilinks_embeds_and_relative_md_links_preserving_fences_and_aliases() {
@@ -245,8 +245,11 @@ mod tests {
             &source_path,
             &old_path,
             &new_path,
-            true,
-            false,
+            &MovedNames::new(
+                &[source_path.clone(), new_path.clone()],
+                &old_path,
+                &new_path,
+            ),
         )
         .unwrap();
         assert_eq!(count, 5);
@@ -257,6 +260,66 @@ mod tests {
         assert!(rewritten.contains("[rel](<../notes/New Name.md> \"Title\")"));
         assert!(rewritten.contains("`[[Old Name]]`"));
         assert!(rewritten.contains("```markdown\n[[Old Name]] and [x](../notes/Old Name.md)\n```"));
+    }
+
+    /// 把 `from` 移到 `to` 之后，`source` 中的 `text` 应改成 `expected`。
+    fn check_short(notes: &[&str], source: &str, text: &str, from: &str, to: &str, expected: &str) {
+        let root = Path::new("/vault");
+        let at = |rel: &str| root.join(rel);
+        let notes: Vec<_> = notes.iter().map(|rel| at(rel)).collect();
+        let names = MovedNames::new(&notes, &at(from), &at(to));
+        let next = rewrite_relocated_note_text(text, root, &at(source), &at(from), &at(to), &names)
+            .map_or_else(|| text.to_owned(), |(next, _)| next);
+        assert_eq!(next, expected, "{from} -> {to}");
+    }
+
+    #[test]
+    fn short_links_keep_their_note_when_names_repeat() {
+        // 改名的是另一篇同名笔记，链接不变。
+        check_short(
+            &["a/Bar.md", "b/Foo.md", "b/In.md"],
+            "b/In.md",
+            "[[Foo]]",
+            "a/Foo.md",
+            "a/Bar.md",
+            "[[Foo]]",
+        );
+        // 新名字已被更近的笔记占用，写出路径。
+        check_short(
+            &["a/New.md", "b/New.md", "b/In.md"],
+            "b/In.md",
+            "[[Old#h|x]]",
+            "a/Old.md",
+            "a/New.md",
+            "[[a/New#h|x]]",
+        );
+        // 移动笔记自己之后，就近的同名笔记变了。
+        check_short(
+            &["a/Foo.md", "b/Foo.md", "b/In.md"],
+            "b/In.md",
+            "[[Foo]]",
+            "a/In.md",
+            "b/In.md",
+            "[[a/Foo]]",
+        );
+        // 根目录中的笔记没有可写的路径，改用相对路径。
+        check_short(
+            &["Foo.md", "b/Foo.md", "b/In.md"],
+            "b/In.md",
+            "[[Foo]]",
+            "In.md",
+            "b/In.md",
+            "[[../Foo]]",
+        );
+        // 移动整个文件夹，名字仍然够用。
+        check_short(
+            &["new/Foo.md", "In.md"],
+            "In.md",
+            "[[Foo]]",
+            "old",
+            "new",
+            "[[Foo]]",
+        );
     }
 
     #[test]

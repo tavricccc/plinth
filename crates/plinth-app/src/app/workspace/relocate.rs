@@ -8,6 +8,7 @@ use plinth_preview::note_links::{LinkSyntax, ReferenceKind, extract_references, 
 use crate::app::preview::markdown::{local_target, percent_decode};
 
 use super::link_rewrite::{LinkRewriteFile, LinkRewritePlan};
+use super::note_links::{Names, WikiResult};
 use super::*;
 
 const MAX_LINK_REWRITE_BYTES: u64 = 4 << 20;
@@ -51,8 +52,7 @@ impl App {
             return;
         };
 
-        let Some(plan) =
-            self.plan_relocated_links(from, to, &root_canon, &from_canon, &to_canon, dir_move)
+        let Some(plan) = self.plan_relocated_links(from, to, &root_canon, &from_canon, &to_canon)
         else {
             return;
         };
@@ -88,13 +88,12 @@ impl App {
         root_canon: &Path,
         from_canon: &Path,
         to_canon: &Path,
-        dir_move: bool,
     ) -> Option<LinkRewritePlan> {
         let md_files = collect_markdown_notes(root_canon);
         if md_files.is_empty() {
             return None;
         }
-        let moving_markdown = !dir_move && is_markdown_file(to_canon);
+        let names = MovedNames::new(&md_files, from_canon, to_canon);
         let mut edits = Vec::new();
 
         for note_path in md_files {
@@ -102,13 +101,7 @@ impl App {
                 continue;
             };
             let Some((next_text, replacements)) = rewrite_relocated_note_text(
-                &text,
-                root_canon,
-                &note_path,
-                from_canon,
-                to_canon,
-                moving_markdown,
-                dir_move,
+                &text, root_canon, &note_path, from_canon, to_canon, &names,
             ) else {
                 continue;
             };
@@ -165,6 +158,27 @@ impl App {
     }
 }
 
+/// 移动前后的笔记名字。只写名字的双链按就近的笔记解析，移动后可能指向另一篇同名笔记，
+/// 需要两份名字对照着改写。
+pub(super) struct MovedNames {
+    before: Names,
+    after: Names,
+}
+
+impl MovedNames {
+    /// `notes` 是移动之后的全部笔记。
+    pub(super) fn new(notes: &[PathBuf], from: &Path, to: &Path) -> Self {
+        let before: Vec<_> = notes
+            .iter()
+            .map(|path| rebase(path, to, from).unwrap_or_else(|| path.clone()))
+            .collect();
+        Self {
+            before: Names::new(&before),
+            after: Names::new(notes),
+        }
+    }
+}
+
 /// 根据 `from_canon -> to_canon` 的移动改写单篇笔记中的双链与相对链接，无变化时返回 `None`。
 pub(super) fn rewrite_relocated_note_text(
     text: &str,
@@ -172,8 +186,7 @@ pub(super) fn rewrite_relocated_note_text(
     note_path: &Path,
     from_canon: &Path,
     to_canon: &Path,
-    moving_markdown: bool,
-    dir_move: bool,
+    names: &MovedNames,
 ) -> Option<(String, usize)> {
     let old_note_path =
         rebase(note_path, to_canon, from_canon).unwrap_or_else(|| note_path.to_path_buf());
@@ -185,10 +198,10 @@ pub(super) fn rewrite_relocated_note_text(
                 &text[r.source.clone()],
                 root_canon,
                 &old_note_path,
+                note_path,
                 from_canon,
                 to_canon,
-                moving_markdown,
-                dir_move,
+                names,
             ),
             LinkSyntax::Markdown => rewrite_markdown_reference(
                 &text[r.source.clone()],
@@ -285,10 +298,10 @@ fn rewrite_wiki_reference(
     raw_span: &str,
     root: &Path,
     old_note_path: &Path,
+    note_path: &Path,
     from: &Path,
     to: &Path,
-    moving_markdown: bool,
-    dir_move: bool,
+    names: &MovedNames,
 ) -> Option<String> {
     let prefix = if raw_span.starts_with("![[") {
         "![["
@@ -345,21 +358,41 @@ fn rewrite_wiki_reference(
                 strip_md_ext(rel)
             })
         }
-    } else if moving_markdown && !dir_move {
-        let old_name = from.file_name().and_then(|n| n.to_str())?;
-        let old_stem = from.file_stem().and_then(|n| n.to_str())?;
-        if trimmed != old_stem && trimmed != old_name {
+    } else {
+        let source_dir = |path: &Path| path.parent().unwrap_or(root).to_path_buf();
+        // 移动前就有歧义或找不到的链接，不猜测它指向哪篇。
+        let WikiResult::Found(old) = names.before.resolve(&source_dir(old_note_path), trimmed)
+        else {
+            return None;
+        };
+        let target = rebase(old, from, to).unwrap_or_else(|| old.to_path_buf());
+        let short = if had_ext && Some(trimmed) == old.file_name().and_then(|n| n.to_str()) {
+            target.file_name()
+        } else {
+            target.file_stem()
+        }?
+        .to_str()?;
+        let reaches = |name: &str| {
+            matches!(names.after.resolve(&source_dir(note_path), name),
+                WikiResult::Found(path) if path == target)
+        };
+        if reaches(trimmed) {
             return None;
         }
-        let new_name = to.file_name().and_then(|n| n.to_str())?;
-        let new_stem = to.file_stem().and_then(|n| n.to_str())?;
-        if had_ext && trimmed == old_name {
-            new_name.to_owned()
+        if reaches(short) {
+            short.to_owned()
         } else {
-            new_stem.to_owned()
+            // 名字已不足以区分，写出它在笔记库中的路径。
+            let rel = path_to_posix(&strip_md_ext(target.strip_prefix(root).ok()?));
+            if rel.contains('/') {
+                rel
+            } else {
+                format!(
+                    "{}{rel}",
+                    "../".repeat(note_path.strip_prefix(root).ok()?.components().count() - 1)
+                )
+            }
         }
-    } else {
-        return None;
     };
 
     Some(format!("{prefix}{new_target}{anchor}{alias}]]"))
