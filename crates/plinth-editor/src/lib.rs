@@ -56,7 +56,6 @@ pub use document::editing::command::{AutoPairOptions, Command};
 pub use document::editing::cursors::MAX_CURSORS;
 pub use document::editing::folding::{Fold, FoldCommand, Folds, LineWindow, WrapJob, WrapResult};
 pub use document::editing::long_lines::LineSpan;
-pub use document::editing::modal::ModalPattern;
 pub use document::editing::paste;
 pub use document::editing::search::{
     MAX_MATCHES, Search, SearchOptions, SearchPass, SearchStatus, TextSearch,

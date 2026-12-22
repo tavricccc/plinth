@@ -16,7 +16,7 @@ use plinth_core::attribution::{AttributionMap, Contributor};
 use plinth_core::edit::{EditKind, Transaction};
 use plinth_core::selection::merge;
 use plinth_core::text::{Aligned, CellLayout, ColumnWidths, Columns};
-use plinth_core::{History, Indent, LineEnding, Lines, Selection, diff, indent, transform};
+use plinth_core::{Change, History, Indent, LineEnding, Lines, Selection, diff, indent, transform};
 use plinth_i18n::t;
 use plinth_syntax::{Highlighter, LineState};
 use ropey::Rope;
@@ -30,7 +30,6 @@ use crate::scopes::{
 use crate::{DocumentId, LARGE_FILE};
 use bookmarks::Bookmarks;
 use content::Content;
-use editing::Marks;
 use editing::Parked;
 use editing::cursors::others;
 use editing::folding::{Folds, LineWindow, Tracked, WindowKey, WrapKey};
@@ -556,8 +555,6 @@ pub struct Document {
     pub(crate) folds: Folds,
     /// 书签，按行号从小到大排列；文本变化时随之移动。
     pub(crate) bookmarks: Bookmarks,
-    /// 模态编辑层的标记与修改列表；文本变化时随之移动。
-    pub(crate) marks: Marks,
     /// 文档的 AI / 外部来源归属区间（`char` 偏移）；随每次编辑实时平移与拆分。
     pub attribution: AttributionMap,
     /// 归属元数据是否发生了尚未持久化到 `.plinth/attribution/` 的改动。
@@ -682,7 +679,6 @@ impl Document {
             grown: Vec::new(),
             folds: Folds::default(),
             bookmarks: Bookmarks::default(),
-            marks: Marks::default(),
             attribution: AttributionMap::default(),
             attribution_dirty: false,
             parked: Parked::default(),
@@ -1254,6 +1250,36 @@ impl Document {
         Some(changed && self.is_dirty())
     }
 
+    /// 开始一个撤销分组：到对应的 [`Document::end_undo_group`] 为止的修改合并成一个撤销单元。
+    pub fn begin_undo_group(&mut self) {
+        self.history.begin_group();
+    }
+
+    /// 结束最近一次 [`Document::begin_undo_group`] 开始的分组。
+    pub fn end_undo_group(&mut self) {
+        self.history.end_group();
+    }
+
+    /// 依次应用 `changes`，光标设在 `after`，撤销之后光标位于 `before`；返回是否已应用。
+    ///
+    /// 每处修改的起点是应用之前各处修改后的位置。文档只读，或被删除的文本合计超过
+    /// [`EDIT_LIMIT`] 时不应用。其余选区（多光标）被收回。
+    pub fn apply_changes(&mut self, changes: Vec<Change>, before: usize, after: usize) -> bool {
+        let removed: usize = changes.iter().map(|change| change.removed.len()).sum();
+        if self.readonly_reason().is_some() || removed as u64 > EDIT_LIMIT {
+            return false;
+        }
+        self.collapse_selections();
+        self.goal_cell = None;
+        self.apply(Transaction::new(
+            changes,
+            Selection::point(before),
+            Selection::point(after),
+            EditKind::Other,
+        ));
+        true
+    }
+
     /// 编辑器核心 · 原文事务：把改动写入文本、更新选区，并记入撤销栈。只读文档忽略。
     ///
     /// 两种版本号不要混用：`history.version()` 表示当前撤销位置，用来判断是否回到已保存内容；
@@ -1281,7 +1307,6 @@ impl Document {
             folds: &mut self.folds,
             bookmarks: &mut self.bookmarks,
             whole: &mut self.whole,
-            marks: &mut self.marks,
             attribution: &mut self.attribution,
             parked: &mut self.parked,
             byte_steps: &mut byte_steps,

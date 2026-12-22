@@ -21,7 +21,6 @@ use plinth_core::text::{EditBuffer, MAX_LINE_CHARS};
 use plinth_core::wrap::{self, Breaks};
 use plinth_core::{Lines, Selection};
 
-use super::Marks;
 use super::long_lines::{Limits, WholeLines};
 use crate::document::Document;
 use crate::document::bookmarks::Bookmarks;
@@ -707,8 +706,6 @@ pub(crate) struct Tracked<'a> {
     pub bookmarks: &'a mut Bookmarks,
     /// 需要随修改移动的显示整行的行。
     pub whole: &'a mut WholeLines,
-    /// 需要随修改移动的模态编辑层的标记与修改列表。
-    pub marks: &'a mut Marks,
     /// 需要随修改同步平移、拆分的 AI 归属区间表。
     pub attribution: &'a mut plinth_core::attribution::AttributionMap,
     /// 需要随修改移动的、其他窗格里的视图状态。
@@ -740,9 +737,6 @@ impl EditBuffer for Tracked<'_> {
             (self.text.line_of(start), self.text.line_of(end))
         });
         let inserted_chars = inserted.chars().count();
-        if !self.marks.is_empty() {
-            self.marks.edit(&*self.text, start, removed, inserted_chars);
-        }
         if !self.attribution.is_empty() {
             self.attribution.apply_edit(start, removed, inserted_chars);
         }

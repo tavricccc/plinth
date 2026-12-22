@@ -679,3 +679,35 @@ fn background_save_preserves_external_changes_to_a_transcoded_large_file() {
     assert!(fs::read(&path).unwrap().starts_with(b"local edit "));
     fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn changes_apply_with_the_given_carets_and_group_into_one_unit() {
+    let mut d = Document::from_text(DocumentId(1), "one two\n");
+    let text = |d: &Document| d.text_range(0, d.text().end_pos()).unwrap();
+    let change = |start, removed: &str, inserted: &str| Change {
+        start,
+        removed: removed.to_owned(),
+        inserted: inserted.to_owned(),
+    };
+    d.selection = Selection::point(4);
+    d.begin_undo_group();
+    assert!(d.apply_changes(vec![change(4, "two", "")], 4, 4));
+    // 分组期间经编辑命令输入的文字属于同一个撤销单元。
+    d.execute(Command::Insert("x".into()), 10, 4);
+    d.execute(Command::Newline, 10, 4);
+    d.end_undo_group();
+    assert_eq!(text(&d), "one x\n\n");
+    d.execute(Command::Undo, 10, 4);
+    assert_eq!(
+        (text(&d).as_str(), d.selection),
+        ("one two\n", Selection::point(4))
+    );
+    d.execute(Command::Redo, 10, 4);
+    assert_eq!(text(&d), "one x\n\n");
+
+    // 修改之后的光标与撤销之后的光标各按给定的位置。
+    assert!(d.apply_changes(vec![change(0, "", "ab")], 3, 1));
+    assert_eq!(d.selection, Selection::point(1));
+    d.execute(Command::Undo, 10, 4);
+    assert_eq!(d.selection, Selection::point(3));
+}
