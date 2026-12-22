@@ -3,7 +3,7 @@
 //! 本模块不依赖系统剪贴板 IO 或窗口状态，仅基于只读原文（[`Rope`]）、解析结构（[`Markdown`]）
 //! 与当前选区计算：
 //! - 粘贴处上下文（[`prose_spot`]）与智能改写（[`plan_paste_text`]、[`plan_paste_html`]）；
-//! - 隐藏 Markdown 语法的选区扩展（[`operation_range`]）与跨行强调修复（[`plan_repair_emphasis`]）；
+//! - 隐藏 Markdown 语法的选区扩展（[`operation_range`]）；
 //! - 富文本/纯文本剪贴板复制载荷（[`plan_copy`]）。
 
 use std::borrow::Cow;

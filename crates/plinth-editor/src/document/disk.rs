@@ -170,7 +170,7 @@ pub struct DiskTaken {
     changes: Option<Vec<plinth_core::Change>>,
 }
 
-/// 后台读好的一个文件，见 [`Document::read_any`]。
+/// 后台读好的一个文件，由 `Document::read` 读入。
 pub struct Opened {
     config: FileConfig,
     content: OpenedContent,
@@ -879,7 +879,7 @@ impl Document {
         self.path = Some(path);
     }
 
-    /// 与 [`Document::read_any`] 相同；`as_text` 为 `true` 时图片和二进制文件也按文本读入
+    /// 在后台读入一个文件，不建文档；`as_text` 为 `true` 时图片和二进制文件也按文本读入
     /// （「以文本方式打开」），读过的字节计入 `progress`。
     pub(crate) fn read(
         path: &Path,
@@ -919,8 +919,7 @@ impl Document {
         Opened { config, content }
     }
 
-    /// 用后台读好的 `opened`（[`Document::read_any`]）建文档，自身不访问磁盘；结果和
-    /// [`Document::open_any`] 相同。
+    /// 用后台读好的 `opened`（`Document::read`）建文档，自身不访问磁盘。
     pub fn from_opened(id: DocumentId, path: PathBuf, opened: Opened) -> Self {
         let mut document = Document::empty(id);
         document.set_path_with(path, opened.config);
