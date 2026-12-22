@@ -378,7 +378,7 @@ fn draw_preview_button(app: &mut App, frame: &mut Frame<'_>) {
 /// 绘制顶栏左侧：前进后退和笔记名称，未保存时名称后有圆点。
 fn draw_head(app: &mut App, frame: &mut Frame<'_>) {
     let p = &{ app.palette };
-    let front = !app.panes.drawing_background;
+    let front = !app.panes.behind;
     frame.rect(app.layout.top_bar, p.editor_bg);
     if front {
         app.hits.workspace_history = [Rect::default(); 2];

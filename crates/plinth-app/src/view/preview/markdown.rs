@@ -39,6 +39,7 @@ mod viewer;
 
 #[allow(unused_imports)]
 pub(crate) use items::copy_button;
+pub(in crate::view) use items::draw_check;
 pub(in crate::view) use viewer::{draw_diagram_view, draw_standalone_mermaid};
 
 use crate::app::preview::markdown::laid::*;
@@ -217,7 +218,7 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
         })
         .flatten();
     let focus_active = focus && (live_caret.is_some() || virtual_tail);
-    let editing_yaml = !app.panes.drawing_background
+    let editing_yaml = !app.panes.behind
         && app
             .overlays
             .picker

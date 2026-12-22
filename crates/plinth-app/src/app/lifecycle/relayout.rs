@@ -5,7 +5,7 @@ use super::*;
 impl App {
     /// 重新计算各区域的矩形。
     ///
-    /// 窗口尺寸、面板宽度、标签或预览状态变化后调用；面板跟着焦点关闭也在这一步完成。
+    /// 窗口尺寸、面板宽度、文档或预览状态变化后调用；面板跟着焦点关闭也在这一步完成。
     pub(crate) fn relayout(&mut self) {
         if self.settings.standalone {
             if let Some(renderer) = &self.frame.renderer {
@@ -25,7 +25,7 @@ impl App {
             }
             return;
         }
-        // 面板打开以后换了标签（⌘W、切换标签、后退前进、新建文件）：面板里的符号、书签、用法
+        // 面板打开以后换了文档（⌘W、切换文档、后退前进、新建文件）：面板里的符号、书签、用法
         // 都属于原来的文档，回车会在新文档里跳到错误的位置，所以关掉。`close_picker` 会再次
         // 调用本函数，那时面板已经关了。
         if self.overlays.picker.open
@@ -43,7 +43,7 @@ impl App {
         if self.bars.goto_input.is_some() && self.focus != Focus::Prompt {
             self.bars.goto_input = None;
         }
-        // 切换到不能替换的标签时收起替换。
+        // 切换到不能替换的文档时收起替换。
         if self.bars.find.replace_open && !self.can_replace() {
             self.bars.find.replace_open = false;
             if self.focus == Focus::Replace {
@@ -131,7 +131,7 @@ impl App {
             l.head.w = (right - l.head.x).max(0.0);
         }
         self.place_writing_card(shown);
-        // 差异标签：查找条放在差异的标题栏下面，不盖住标题栏右端的按钮。
+        // 差异：查找条放在差异的标题栏下面，不盖住标题栏右端的按钮。
         if self.layout.search.h > 0.0 && self.editor.active().is_some_and(|d| d.diff.is_some()) {
             self.layout.search.y += crate::app::diff::DIFF_HEADER;
         }
@@ -234,12 +234,12 @@ impl App {
         self.place_minimap();
     }
 
-    /// 写作工作区（非分屏）把编辑区收成浮起的圆角卡片：右、下留出窗口底色，
-    /// 笔记名称和按钮在卡片第一行；侧栏收起时随侧栏平滑贴满窗口。
+    /// 写作工作区把编辑区收成浮起的圆角卡片：右、下留出窗口底色，笔记名称和按钮在卡片
+    /// 第一行，拆分后的各窗格都在卡片里；侧栏收起时随侧栏平滑贴满窗口。
     fn place_writing_card(&mut self, shown: f32) {
         self.layout.card = Rect::default();
         self.layout.card_radius = 0.0;
-        if !self.writing_workspace() || self.window.standalone_doc || self.editor.panes.is_split() {
+        if !self.writing_workspace() || self.window.standalone_doc {
             return;
         }
         let search_dialog = self.product_search_dialog();

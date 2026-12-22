@@ -8,7 +8,7 @@ pub enum AutoSave {
     /// 不自动保存。
     #[default]
     Off,
-    /// 切换标签、编辑区失去焦点（例如切到文件树）或窗口失去焦点时保存。
+    /// 切换文档、编辑区失去焦点（例如切到文件树）或窗口失去焦点时保存。
     OnFocusChange,
     /// 停止输入一段时间后保存，切换焦点时也保存。
     AfterDelay,
@@ -85,9 +85,9 @@ impl DropFileAction {
 pub enum StartupBehavior {
     /// 启动时直接打开新建空白草稿文档（若配置了默认文件位置，同时打开该文件夹）。
     NewFile,
-    /// 只恢复上次打开的文件夹（及未保存草稿），不自动打开已保存文件标签。
+    /// 只恢复上次打开的文件夹（及未保存草稿），不自动打开已保存的文件。
     RestoreFolders,
-    /// 恢复上次打开的文件夹和文件标签。
+    /// 恢复上次打开的文件夹和文件。
     #[default]
     RestoreFilesAndFolders,
 }
@@ -95,10 +95,10 @@ pub enum StartupBehavior {
 /// 外部传入单个文档（不属于当前已打开工作区）时的打开方式。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ExternalFileOpen {
-    /// 在无侧栏、无标签栏、无状态栏的纯净独立窗口中打开（默认）。
+    /// 在无侧栏、无状态栏的纯净独立窗口中打开（默认）。
     #[default]
     Standalone,
-    /// 在当前活动窗口的新标签页中打开。
+    /// 在当前活动窗口中打开。
     NewTab,
     /// 在新建的完整工作区窗口中打开。
     NewWindow,
@@ -389,10 +389,10 @@ impl FileTreeVisibility {
 pub enum LayoutPreset {
     /// 极简沉浸（Bear / iA Writer 风格）：隐藏杂项，单文件面包屑，专注正文。
     Minimal,
-    /// 清透文档（QuietMD 风格，默认）：单文件面包屑，多文件自动切换标签栏，隐藏 `.md` 扩展名。
+    /// 清透文档（QuietMD 风格，默认）：单文件面包屑，隐藏 `.md` 扩展名。
     #[default]
     Document,
-    /// 全面工作台（Obsidian / IDE 风格）：常驻多标签与完整底部状态栏。
+    /// 全面工作台（Obsidian / IDE 风格）：完整底部状态栏。
     Workbench,
 }
 
@@ -954,13 +954,13 @@ impl UiDensity {
     }
 }
 
-/// 文档大纲面板停靠位置（左侧栏或编辑区右侧）。
+/// 文档大纲在笔记的哪一侧展开。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum OutlineSide {
-    /// 停靠在左侧栏内（默认）。
-    #[default]
+    /// 左侧。
     Left,
-    /// 停靠在编辑区右侧。
+    /// 右侧，在展开按钮下方（默认）。
+    #[default]
     Right,
 }
 

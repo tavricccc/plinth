@@ -60,8 +60,8 @@ pub(crate) struct PaneUi {
     pub(crate) area: Rect,
     /// 鼠标所在的前台以外的窗格：`App::pointer` 的悬停按这个窗格判断。
     pub hover: Option<PaneId>,
-    /// 正在画前台以外的窗格：名字画得淡一些。
-    pub drawing_background: bool,
+    /// 前台暂时换成了别的窗格（见 [`App::with_pane`]）：名字画得淡一些，大纲按收起来排。
+    pub behind: bool,
     /// 这一次从系统拖进来的文件拆出的窗格：同一次拖进来的其余文件也开在这里。
     pub dropped_into: Option<PaneId>,
     /// 前台以外各窗格的滚动条和预览。
@@ -292,11 +292,13 @@ impl App {
             return f(self);
         };
         let saved = self.layout;
+        let behind = std::mem::replace(&mut self.panes.behind, true);
         self.use_pane_rects(rects);
         self.place_editor_parts();
         self.sync_wrap();
         let result = f(self);
         self.switch_pane(back);
+        self.panes.behind = behind;
         self.layout = saved;
         self.sync_wrap();
         self.scroll.glide = glide;
@@ -331,9 +333,7 @@ impl App {
                     Hover::None
                 };
                 app.advance_previews();
-                app.panes.drawing_background = true;
                 draw(app, false);
-                app.panes.drawing_background = false;
             });
         }
         let fx = &mut self.motion.module_fx;

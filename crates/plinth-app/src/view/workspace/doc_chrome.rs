@@ -24,7 +24,7 @@ fn draw_doc_outline_toggle(app: &App, frame: &mut Frame<'_>) {
     draw_button(frame, p, rect, clip, hovered, false);
     let color = if hovered { p.text } else { p.chrome_icon() };
     let (cx, cy) = center(rect);
-    let outline_right = app.config.ui_outline_side == Some(plinth_config::OutlineSide::Right);
+    let outline_right = app.outline_on_right();
     let left = cx - 6.5;
     let right = cx + 6.5;
     let bars = [(cy - 4.0, 13.0), (cy, 9.0), (cy + 4.0, 11.0)];

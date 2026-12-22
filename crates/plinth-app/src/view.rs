@@ -153,19 +153,7 @@ fn draw_pane(app: &mut App, frame: &mut Frame<'_>, front: bool) {
         }
     }
     editor::draw_split(app, frame);
-    if app.panes.card.is_some() {
-        draw_pane_top_border(app, frame);
-    }
     preview::markdown::draw_diagram_view(app, frame);
-}
-
-/// 绘制单个窗格编辑区上沿的极淡 `1 px` 轮廓线。
-fn draw_pane_top_border(app: &App, frame: &mut Frame<'_>) {
-    let sheet = app.layout.editor;
-    if sheet.w > 0.0 {
-        let line = Rect::new(sheet.x, (sheet.y - 1.0).max(0.0), sheet.w, 1.0);
-        frame.rect(line, app.palette.chrome_border());
-    }
 }
 
 /// 绘制窗格之间的分隔线；悬停或拖动时用强调色突出。

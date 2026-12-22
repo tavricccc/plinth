@@ -29,7 +29,7 @@ fn in_document_outline_toggles_and_collapses_overlay_on_outside_click() {
         std::thread::sleep(Duration::from_millis(5));
     }
     assert!(app.panels.outline.open && !app.layout.outline_overlay);
-    assert!(app.layout.outline.w > 0.0 && app.layout.outline.x < app.layout.editor.x);
+    assert!(app.layout.outline.w > 0.0 && app.layout.outline.x >= app.layout.editor.right());
 
     let hit_rect = |app: &App, target: OutlineTarget| -> Rect {
         app.hits
@@ -67,7 +67,7 @@ fn in_document_outline_toggles_and_collapses_overlay_on_outside_click() {
     assert_eq!((app.layout.editor.x, app.layout.editor.w), editor_before);
 
     let outside = Rect::new(
-        app.layout.outline.right() + 24.0,
+        app.layout.outline.x - 44.0,
         app.layout.editor.y + 80.0,
         20.0,
         20.0,

@@ -51,8 +51,7 @@ pub(in crate::view) fn draw_outline(app: &mut App, frame: &mut Frame<'_>) {
                 1.0
             };
             let alpha = ((progress - 0.08) / 0.92).clamp(0.0, 1.0);
-            let outline_right =
-                app.config.ui_outline_side == Some(plinth_config::OutlineSide::Right);
+            let outline_right = app.outline_on_right();
             let content_x = if outline_right {
                 section.x
             } else {
@@ -407,7 +406,7 @@ fn draw_in_doc_outline_header(
     hits: &mut Vec<(Rect, OutlineTarget)>,
 ) {
     let p = &app.palette;
-    let outline_right = app.config.ui_outline_side == Some(plinth_config::OutlineSide::Right);
+    let outline_right = app.outline_on_right();
     let btn_x = if outline_right {
         (header.right() - 40.0).max(header.x)
     } else {

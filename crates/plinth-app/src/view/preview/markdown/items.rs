@@ -988,7 +988,13 @@ pub(crate) fn copy_button(code: Rect) -> Rect {
 }
 
 /// 任务列表的勾选框（逻辑像素）：选中时填强调色并画对勾，未选中时只画一个细边框。
-pub(super) fn draw_check(frame: &mut Frame<'_>, p: &Palette, r: Rect, checked: bool, clip: Rect) {
+pub(in crate::view) fn draw_check(
+    frame: &mut Frame<'_>,
+    p: &Palette,
+    r: Rect,
+    checked: bool,
+    clip: Rect,
+) {
     // The same roundness as the boxes in the task list.
     let radius = r.w * 0.3;
     if checked {
@@ -998,9 +1004,10 @@ pub(super) fn draw_check(frame: &mut Frame<'_>, p: &Palette, r: Rect, checked: b
             Stroke::Line(x + w * 0.26, y + h * 0.52, x + w * 0.43, y + h * 0.69),
             Stroke::Line(x + w * 0.43, y + h * 0.69, x + w * 0.75, y + h * 0.33),
         ];
-        frame.stroke(&mark, 1.5, p.text_on_accent, clip);
+        frame.stroke(&mark, (r.w * 0.11).min(1.5), p.text_on_accent, clip);
     } else {
         frame.rect_clipped(r, p.text_muted.alpha(0.6), radius, clip);
-        frame.rect_clipped(r.inset(1.2, 1.2), p.editor_bg, radius - 1.2, clip);
+        let line = (r.w * 0.085).min(1.2);
+        frame.rect_clipped(r.inset(line, line), p.editor_bg, radius - line, clip);
     }
 }

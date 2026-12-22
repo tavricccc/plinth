@@ -138,3 +138,37 @@ fn reopening_a_closed_note_restores_drafts_and_the_caret() {
     assert_eq!(app.editor.active().unwrap().path.as_ref(), Some(&path));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn splitting_keeps_the_sheet_and_opens_the_outline_in_the_front_pane_only() {
+    let (mut app, root) = note_app("panes-sheet");
+    app.open_path(&root.join("薄荷.md"));
+    app.panels.outline.open = false;
+    app.relayout();
+    let (sheet, head) = (app.layout.card, app.layout.head);
+    assert!(sheet.w > 0.0);
+
+    app.run_action(Action::SplitRight);
+    assert_eq!(app.layout.card, sheet);
+    let panes = app.panes.rects.clone();
+    assert_eq!((panes[0].head.x, panes[0].head.y), (head.x, head.y));
+    for pane in &panes {
+        assert!(pane.whole.y >= sheet.y && pane.whole.bottom() <= sheet.bottom());
+        assert!(pane.whole.x >= sheet.x && pane.whole.right() <= sheet.right());
+    }
+
+    // The outline opens on the side of its button, over or beside the front pane.
+    app.panels.outline.open = true;
+    app.relayout();
+    let front = app.editor.panes.focused;
+    let front = *panes.iter().find(|p| p.id == front).unwrap();
+    assert_eq!(app.layout.outline.right(), front.editor.right());
+    let back = panes.iter().find(|p| p.id != front.id).unwrap();
+    app.with_pane(back.id, |app| {
+        assert_eq!(app.layout.outline.w, 0.0);
+        assert_eq!(app.layout.editor.w, back.editor.w);
+        assert!(app.layout.doc_outline_toggle.w > 0.0);
+    });
+    assert!(app.layout.outline.w > 0.0);
+    let _ = std::fs::remove_dir_all(root.parent().unwrap());
+}

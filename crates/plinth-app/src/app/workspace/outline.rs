@@ -10,7 +10,7 @@
 //! 点击一行跳转到该符号。
 //!
 //! 收起的符号按名字记录，已保存的文件按路径区分，状态随目录的现场（`Session::outline`）保存：
-//! 关闭标签后重新打开、重新启动后均保持收起。
+//! 关闭文档后重新打开、重新启动后均保持收起。
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
@@ -104,7 +104,7 @@ pub struct OutlineLayout {
 pub enum OutlineEmpty {
     /// 没有打开的文档。
     NoFile,
-    /// 当前标签不是文本（图片、差异、日志等），没有大纲。
+    /// 当前文档不是文本（图片、差异、日志等），没有大纲。
     NotText,
     /// 当前文档为大文件，没有读入内存，不提取符号。
     TooLarge,
@@ -314,7 +314,7 @@ pub(crate) fn has_children(items: &[Symbol], i: usize) -> bool {
 }
 
 impl App {
-    /// 文档正文区内是否应使用 `ArcMD` 风格的页内可收起目录栏（左侧目录 + 右侧正文）。
+    /// 文档正文区内是否应使用 `ArcMD` 风格的页内可收起目录栏。
     pub(crate) fn in_document_outline(&self) -> bool {
         self.writing_workspace()
             && !self.window.standalone_doc
@@ -326,6 +326,11 @@ impl App {
                 .is_some_and(|d| d.reading.is_none() && d.diff.is_none())
     }
 
+    /// 笔记里的大纲是否靠右边，和展开它的按钮同一侧。
+    pub(crate) fn outline_on_right(&self) -> bool {
+        self.config.ui_outline_side.unwrap_or_default() == plinth_config::OutlineSide::Right
+    }
+
     /// 符号列表是否正在显示：位于文档页面或侧栏可见且大纲展开。
     pub(crate) fn outline_shown(&self) -> bool {
         (self.in_document_outline() || self.layout.sidebar.right() > 0.0)
@@ -333,7 +338,7 @@ impl App {
             && self.outline_list().h > 0.0
     }
 
-    /// 排出大纲（写作工作区下作为文档内可折叠目录栏：左侧目录 + 右侧正文；独立文档/代码模式保留原侧栏布局）。
+    /// 排出大纲（写作工作区下作为文档内可折叠目录栏；独立文档/代码模式保留原侧栏布局）。
     pub(in crate::app) fn place_outline(&mut self) {
         if self.editor.active().is_none() || self.library_shown() {
             let o = &self.panels.outline;
@@ -341,7 +346,9 @@ impl App {
                 self.sync_outline(Instant::now());
             }
         }
-        let outline_right = self.config.ui_outline_side == Some(plinth_config::OutlineSide::Right);
+        let outline_right = self.outline_on_right();
+        // 大纲只有一份，跟着前台窗格；其他窗格按收起来排。
+        let open = self.panels.outline.open && !self.panes.behind;
         let in_doc = self.in_document_outline();
         let writing = self.writing_workspace();
         let notebook = self.notebook_sidebar();
@@ -358,15 +365,12 @@ impl App {
                 .min((raw_w * 0.34).max(180.0))
                 .min((raw_w - 40.0).max(0.0));
             l.outline_full_w = target_w;
-            let target = if self.panels.outline.open {
-                target_w
-            } else {
-                0.0
-            };
+            let target = if open { target_w } else { 0.0 };
             let w = self
                 .panels
                 .outline
                 .motion
+                .filter(|_| !self.panes.behind)
                 .map_or(target, |(from, clock)| clock.between(from, target));
             if w > 0.5 {
                 let overlay = raw_w < 680.0;
@@ -381,6 +385,9 @@ impl App {
                         l.editor.x += w;
                         l.gutter.x += w;
                         l.text.x += w;
+                    } else if l.search.h > 0.0 {
+                        l.search.w = l.search.w.min(l.editor.w - w - 48.0).max(0.0);
+                        l.search.x = l.outline.x - SCROLLBAR_HIT - 8.0 - l.search.w;
                     }
                     l.editor.w = (l.editor.w - w).max(0.0);
                     l.text.w = (l.text.w - w).max(0.0);
@@ -397,13 +404,6 @@ impl App {
             return;
         }
         if self.panels.sidebar.view == SidebarView::Outline {
-            if outline_right && l.editor.w >= 460.0 {
-                let w = 220.0_f32.min((l.editor.w * 0.32).max(0.0));
-                l.outline = Rect::new(l.editor.right() - w, l.editor.y, w, l.editor.h);
-                l.editor.w = (l.editor.w - w).max(0.0);
-                l.text.w = (l.text.w - w).max(0.0);
-                return;
-            }
             let top = if notebook || self.window.standalone_doc {
                 TOP_BAR_END
             } else {
@@ -425,13 +425,6 @@ impl App {
         }
         let off = self.config.outline == Some(false);
         if off || self.panels.sidebar.view != SidebarView::Files {
-            return;
-        }
-        if outline_right && self.panels.outline.open && l.editor.w >= 460.0 {
-            let w = 220.0_f32.min((l.editor.w * 0.32).max(0.0));
-            l.outline = Rect::new(l.editor.right() - w, l.editor.y, w, l.editor.h);
-            l.editor.w = (l.editor.w - w).max(0.0);
-            l.text.w = (l.text.w - w).max(0.0);
             return;
         }
         if l.tree.h <= 0.0 {
