@@ -56,11 +56,6 @@ impl WorkspaceLayout {
         self.plinth_dir().join(".gitignore")
     }
 
-    /// 返回本机可丢弃缓存目录 `.plinth/cache/` 的路径。
-    pub fn cache_dir(&self) -> PathBuf {
-        self.plinth_dir().join("cache")
-    }
-
     /// 返回当前工作区的稳定标识（16 位小写十六进制 `FNV-1a` 哈希）。
     pub fn workspace_id(&self) -> String {
         hex_fnv(self.root.to_string_lossy().as_bytes())

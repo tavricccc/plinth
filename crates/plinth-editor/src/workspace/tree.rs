@@ -407,11 +407,6 @@ impl Workspace {
         }
     }
 
-    /// Return the configured manual order for `dir` when present.
-    pub fn manual_order(&self, dir: &Path) -> Option<&[String]> {
-        self.manual_orders.get(dir).map(Vec::as_slice)
-    }
-
     /// Replace all persisted pinned note paths and rebuild the tree.
     pub fn set_pinned_notes(&mut self, paths: impl IntoIterator<Item = PathBuf>) {
         let next: HashSet<PathBuf> = paths.into_iter().collect();
@@ -911,16 +906,6 @@ impl Workspace {
     /// 返回对应的 `std::io::Error`。
     pub fn create(&mut self, dir: &Path, name: &str, kind: EntryKind) -> io::Result<PathBuf> {
         self.create_entry(dir, name, kind, &[])
-    }
-
-    /// 在 `dir` 中新建内容为 `contents` 的文件，其余与 [`Workspace::create`] 相同（粘贴文本、
-    /// 图片为新文件时使用）。
-    ///
-    /// # Errors
-    ///
-    /// 与 [`Workspace::create`] 相同；写入失败时删除写了一半的文件。
-    pub fn create_file(&mut self, dir: &Path, name: &str, contents: &[u8]) -> io::Result<PathBuf> {
-        self.create_entry(dir, name, EntryKind::File, contents)
     }
 
     /// 新建文件（内容为 `contents`）或目录，见 [`Workspace::create`]。

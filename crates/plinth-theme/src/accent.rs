@@ -117,15 +117,6 @@ impl Hue {
         }
     }
 
-    /// Small folder symbol color in lists and sidebars.
-    pub const fn symbol_color(self, text: Rgba) -> Rgba {
-        if matches!(self, Self::Gray) {
-            text
-        } else {
-            self.color()
-        }
-    }
-
     /// Derived accent color set for light (`dark = false`) or dark (`dark = true`) mode.
     pub fn accent(self, dark: bool) -> Accent {
         Accent::of(self, dark)

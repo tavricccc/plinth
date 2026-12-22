@@ -235,18 +235,6 @@ impl ProjectSearch {
         self.begin(root, query, dirty, Arc::new(wake), false);
     }
 
-    /// 和 [`Self::start`] 一样，但只在根目录和附加目录下的依赖目录（`node_modules`、`.venv`
-    /// 等）里找，其中被 `.gitignore` 忽略的文件也搜索；「包含」「排除」不生效。
-    pub fn start_in_dependencies(
-        &mut self,
-        root: &Path,
-        query: &Query,
-        dirty: Vec<(PathBuf, Rope)>,
-        wake: impl Fn() + Send + Sync + 'static,
-    ) {
-        self.begin(root, query, dirty, Arc::new(wake), true);
-    }
-
     /// Search snapshots of open text tabs without traversing a workspace.
     pub fn start_open_documents(
         &mut self,

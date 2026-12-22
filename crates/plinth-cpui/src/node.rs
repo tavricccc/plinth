@@ -523,47 +523,11 @@ impl<'a, A> Node<'a, A> {
         self
     }
 
-    /// 设置子项之间的水平间距（逻辑像素）。
-    pub fn gap_x(mut self, value: f32) -> Self {
-        self.style.gap.width = LengthPercentage::length(value);
-        self
-    }
-
-    /// 设置子项之间的垂直间距（逻辑像素）。
-    pub fn gap_y(mut self, value: f32) -> Self {
-        self.style.gap.height = LengthPercentage::length(value);
-        self
-    }
-
     // ---- 对齐 ----
-
-    /// 交叉轴起始对齐。
-    pub fn items_start(mut self) -> Self {
-        self.style.align_items = AlignItems::START;
-        self
-    }
 
     /// 交叉轴居中对齐。
     pub fn items_center(mut self) -> Self {
         self.style.align_items = AlignItems::CENTER;
-        self
-    }
-
-    /// 交叉轴末端对齐。
-    pub fn items_end(mut self) -> Self {
-        self.style.align_items = AlignItems::END;
-        self
-    }
-
-    /// 交叉轴拉伸填满。
-    pub fn items_stretch(mut self) -> Self {
-        self.style.align_items = AlignItems::STRETCH;
-        self
-    }
-
-    /// 主轴起始对齐。
-    pub fn justify_start(mut self) -> Self {
-        self.style.justify_content = JustifyContent::START;
         self
     }
 
@@ -785,11 +749,6 @@ impl<'a, A> Node<'a, A> {
             slot => *slot = Some((name, refinement)),
         }
         self
-    }
-
-    /// 默认隐藏本节点，并在祖先分组 `group` 悬停时显示（且允许命中）。
-    pub fn visible_on_hover(self, group: &'static str) -> Self {
-        self.visible(false).group_hover(group, |s| s.visible(true))
     }
 
     /// 配置本节点处于按下（active）态时的样式精化（命中动作与 [`crate::FrameInput::pressed`] 匹配时生效）。

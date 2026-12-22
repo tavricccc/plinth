@@ -116,19 +116,9 @@ impl ControlFlags {
         self.contains(Self::READ_ONLY)
     }
 
-    /// 是否为必填字段。
-    pub const fn is_required(self) -> bool {
-        self.contains(Self::REQUIRED)
-    }
-
     /// 是否持有焦点。
     pub const fn is_focused(self) -> bool {
         self.contains(Self::FOCUSED)
-    }
-
-    /// 是否处于仅键盘导航可见焦点态。
-    pub const fn is_focus_visible(self) -> bool {
-        self.contains(Self::FOCUS_VISIBLE)
     }
 
     /// 值是否已偏离初始值。

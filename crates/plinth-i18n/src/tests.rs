@@ -354,7 +354,7 @@ fn external_locale_overlay_overrides_falls_back_and_restores_fast_path() {
     );
 
     // 缺失的键自动回退至源语言 Locale::SOURCE（简体中文）。
-    assert_eq!(slot.get("common-save"), "保存");
+    assert_eq!(slot.get("common-close"), "关闭");
 
     // 非法 FTL 不得覆盖当前正在使用的语言包。
     assert!(set_external_locale("fr", &[("bad.ftl", "broken = {")]).is_err());

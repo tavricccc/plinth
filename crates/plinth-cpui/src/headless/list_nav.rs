@@ -159,11 +159,6 @@ impl ListNavState {
         }
     }
 
-    /// 清空累计的连续键入前缀。
-    pub fn reset_typeahead(&mut self) {
-        self.query.clear();
-    }
-
     /// 将当前高亮索引按 `delta` 步进并更新 `self.highlighted`。
     pub fn move_by(
         &mut self,

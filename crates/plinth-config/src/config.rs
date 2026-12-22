@@ -420,8 +420,6 @@ impl Config {
     pub const TAB_WIDTH_RANGE: std::ops::RangeInclusive<f32> = 1.0..=16.0;
     /// Markdown 编辑器字体大小的合法范围（逻辑像素）。
     pub const MARKDOWN_FONT_SIZE_RANGE: std::ops::RangeInclusive<f32> = 12.0..=28.0;
-    /// Markdown 编辑器默认字号（逻辑像素）。
-    pub const MARKDOWN_FONT_SIZE: f32 = 16.0;
     /// Markdown 正文行高倍数的合法范围。
     pub const LINE_HEIGHT_RANGE: std::ops::RangeInclusive<f32> = 1.0..=2.8;
     /// Markdown 内容宽度的合法范围（逻辑像素）。

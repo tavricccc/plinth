@@ -438,13 +438,6 @@ impl Search {
         self.scan_pass(key, doc.text(), !doc.text().is_large(), pass);
     }
 
-    /// 在差异标签 `doc` 第 `side` 侧的快照文本 `text` 中推进查找，单次调用最多耗时 `SLICE`。
-    ///
-    /// 快照不可修改，结果按（标签，版本，侧）区分，任一项变化时从头搜索。
-    pub fn update_snapshot(&mut self, doc: &Document, side: usize, text: &ropey::Rope) {
-        self.update_snapshot_for(doc, side, text, SearchPass::Normal);
-    }
-
     /// Advance a read-only snapshot search for input or rendering.
     pub fn update_snapshot_for(
         &mut self,

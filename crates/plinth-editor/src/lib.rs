@@ -43,7 +43,7 @@ pub use document::bookmarks::{self, BookmarkMap, Bookmarks};
 pub use document::content::Content;
 pub use document::disk::{
     AutoMergeOutcome, DiskRead, DiskSync, DiskTake, DiskTaken, EncodingRead, EncodingReread,
-    HandedSave, Opened, Reread, SaveJob, Saved,
+    Opened, Reread, SaveJob, Saved,
 };
 pub use document::editing::command::{AutoPairOptions, Command};
 pub use document::editing::cursors::MAX_CURSORS;
@@ -319,37 +319,11 @@ impl Editor {
         self.show_readonly(title, |id| Document::output(id, title, text))
     }
 
-    /// 更新标题为 `title` 的输出标签，不切换标签：`more` 有值时接在末尾（光标和滚动位置不动），
-    /// 否则把内容换成 `text`。没有这个标签时不做事，返回是否有这个标签。
-    ///
-    /// 用于输出在标签开着的时候有了新内容：标签已经关闭时不再打开。
-    pub fn refresh_output(&mut self, title: &str, more: Option<&str>, text: &str) -> bool {
-        let found = (self.documents.iter_mut())
-            .find(|d| d.path.is_none() && d.title.as_deref() == Some(title));
-        let Some(slot) = found else {
-            return false;
-        };
-        match more {
-            Some(more) => slot.append_output(more),
-            None => {
-                let fresh = Document::output(slot.id, title, text);
-                replace_document(slot, fresh);
-            }
-        }
-        true
-    }
-
     /// 在只读的阅读标签中显示 `reading`，标签标题为 `title`，并切换到该标签。
     ///
     /// 已存在标题相同且没有对应文件的标签时，替换其内容而不新开标签。返回标签序号（从 0 起）。
     pub fn show_reading(&mut self, title: &str, reading: Reading) -> usize {
         self.show_readonly(title, |id| Document::reading(id, title, reading))
-    }
-
-    /// Open a distinct reading tab even if another tab has the same title.
-    pub fn open_reading(&mut self, title: &str, reading: Reading) -> usize {
-        let id = self.allocate_id();
-        self.insert_tab(Document::reading(id, title, reading))
     }
 
     /// 新建一个空标签页并切换到该标签，由界面绘制快捷操作入口。
@@ -358,73 +332,6 @@ impl Editor {
         let index = self.insert_tab(Document::reading(id, title, Reading::NewTab));
         self.active = Some(index);
         index
-    }
-
-    /// 把阅读标签 `id` 的内容换成 `reading`，标题不变，不切换标签；返回是否有这个标签。
-    ///
-    /// 用于后台取回的内容到达时：标签在此期间已经关闭时不再打开。
-    pub fn update_reading(&mut self, id: DocumentId, reading: Reading) -> bool {
-        let found = (self.documents.iter_mut()).find(|d| d.id == id && d.reading.is_some());
-        let Some(slot) = found else {
-            return false;
-        };
-        let title = slot.title.clone().unwrap_or_default();
-        let fresh = Document::reading(id, &title, reading);
-        replace_document(slot, fresh);
-        true
-    }
-
-    /// 在标签 `slot` 中显示并排差异（替换原有内容）并切换到该标签，返回标签序号（从 0 起）。
-    ///
-    /// `slot` 已经关闭或不是差异标签时按 [`Editor::show_diff`] 查找或新建。逐个预览多个文件的
-    /// 改动时只占一个标签。
-    pub fn show_diff_in(
-        &mut self,
-        slot: Option<DocumentId>,
-        title: &str,
-        mut view: diff_view::DiffView,
-    ) -> usize {
-        view.set_unified(self.diff_unified);
-        let index = slot.and_then(|id| {
-            self.documents
-                .iter()
-                .position(|d| d.id == id && d.diff.is_some())
-        });
-        let Some(index) = index else {
-            return self.show_diff(title, view);
-        };
-        let doc = &mut self.documents[index];
-        let fresh = Document::diff(doc.id, title, view);
-        replace_document(doc, fresh);
-        self.active = Some(index);
-        index
-    }
-
-    /// 把差异标签 `id` 的内容替换为差异 `view`（标题改为 `title`），返回其序号，不切换标签。
-    ///
-    /// 滚动位置保持不变，折叠状态与光标是否在右侧沿用原差异。
-    /// 标签已经关闭或不是差异标签时返回 `None`。
-    pub fn replace_diff(
-        &mut self,
-        id: DocumentId,
-        title: &str,
-        view: diff_view::DiffView,
-    ) -> Option<usize> {
-        let index = self
-            .documents
-            .iter()
-            .position(|d| d.id == id && d.diff.is_some())?;
-        let doc = &mut self.documents[index];
-        let (scroll, scroll_x) = (doc.scroll_line, doc.scroll_x);
-        let mut view = view;
-        if let Some(old) = doc.diff.as_deref() {
-            view.inherit(old);
-        }
-        let fresh = Document::diff(id, title, view);
-        replace_document(doc, fresh);
-        doc.scroll_line = scroll;
-        doc.scroll_x = scroll_x;
-        Some(index)
     }
 
     /// 在只读标签中显示并排差异，标签标题为 `title`，并切换到该标签。

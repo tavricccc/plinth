@@ -75,12 +75,6 @@ impl DiffSide {
         }
     }
 
-    /// 设置该侧对应的文件在该版本中是否不存在（见 [`DiffSide::missing`]）。
-    pub fn with_missing(mut self, missing: bool) -> DiffSide {
-        self.missing = missing;
-        self
-    }
-
     /// 返回该侧自上而下显示 `rows` 各行时固定在顶部的块（从外层到内层，最多 `max` 个），以及
     /// 高亮是否已推算到位；参数与返回值的含义同 [`crate::Document::sticky_scopes`]。
     pub fn sticky_scopes(
@@ -697,12 +691,6 @@ impl DiffView {
         row.floor().max(0.0) as usize
     }
 
-    /// 计算滚动位置为 `pos`、可见 `visible` 行时左侧的滚动位置，换算方式同
-    /// [`DiffView::side_scroll`]。
-    pub fn left_scroll(&self, pos: f64, visible: f64) -> f64 {
-        self.side_scroll(LEFT, pos, visible)
-    }
-
     /// 返回第 `side` 侧第 `line` 行所在的显示行；该行被折叠时返回所在的折叠行。
     ///
     /// 文件以换行符结尾时，末尾的空行不参与比较、没有对应的显示行，视为位于最后一个显示行之后。
@@ -725,15 +713,6 @@ impl DiffView {
             SideRow::Line { line, .. } => Some(*line),
             SideRow::Fold { .. } => None,
         }
-    }
-
-    /// 使右侧 `lines` 范围内的行（连同上下各 [`CONTEXT`] 行）保持显示，
-    /// 所在未改动内容的其余部分仍然折叠。
-    ///
-    /// `lines` 为空时显示该位置上下各 [`CONTEXT`] 行。
-    pub fn pin_new(&mut self, lines: Range<usize>) {
-        self.pinned = Some(lines);
-        self.layout();
     }
 
     /// 展开第 `side` 侧第 `line` 行所在的折叠；该行未被折叠时不做改动。
@@ -923,23 +902,6 @@ impl DiffView {
             .min(self.row_count().saturating_sub(1))
     }
 
-    /// 返回右侧显示行 `row` 之后（不含）下一段改动的起始显示行；之后没有改动时返回 `None`。
-    pub fn next_hunk(&self, row: usize) -> Option<usize> {
-        self.hunk_rows[RIGHT]
-            .iter()
-            .map(|r| r.start)
-            .find(|&r| r > row)
-    }
-
-    /// 返回右侧显示行 `row` 之前（不含）上一段改动的起始显示行；之前没有改动时返回 `None`。
-    pub fn previous_hunk(&self, row: usize) -> Option<usize> {
-        self.hunk_rows[RIGHT]
-            .iter()
-            .rev()
-            .map(|r| r.start)
-            .find(|&r| r < row)
-    }
-
     /// 返回滚动位置为 `scroll`（见 [`DiffView::row_at`]）时的当前改动序号。
     ///
     /// 跳转后尚未滚动时为跳转到的改动，否则取屏幕第四行所在或之前最近的改动。没有改动时返回
@@ -971,15 +933,6 @@ impl DiffView {
     pub fn hunk_span(&self, hunk: usize) -> Range<f64> {
         let end = self.knots.get(hunk * 2 + 1).map_or(0.0, |&(pos, _)| pos);
         self.hunk_pos(hunk)..end
-    }
-
-    /// 返回右侧显示行 `row` 所在或之前最近的改动序号（从 0 起）；之前没有改动时返回 0。
-    pub fn hunk_at(&self, row: usize) -> Option<usize> {
-        if self.hunks.is_empty() {
-            return None;
-        }
-        let i = self.hunk_rows[RIGHT].partition_point(|r| r.start <= row);
-        Some(i.saturating_sub(1))
     }
 
     /// 返回两侧最长一行的显示宽度（显示列），用于限制横向滚动。

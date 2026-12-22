@@ -514,29 +514,6 @@ pub fn plan_paste_html_action(
     })
 }
 
-/// 跨行（或插入含换行的内容）替换/删除选区时，修复两端未被完全覆盖的简单强调标记
-/// （`*` / `**` / `~~`），避免留下残缺语法。
-pub fn plan_repair_emphasis(
-    rope: &Rope,
-    selection: Selection,
-    range: Range<usize>,
-    replace: &str,
-    prose_at: impl Fn(usize) -> Option<bool>,
-) -> Option<Transaction> {
-    let (a, b, inserted, caret) = compute_emphasis_repair(rope, range, replace, prose_at)?;
-    let start_char = rope.byte_to_char(a);
-    Some(Transaction::new(
-        vec![Change {
-            start: start_char,
-            removed: rope.byte_slice(a..b).to_string(),
-            inserted,
-        }],
-        selection,
-        Selection::point(start_char + caret),
-        EditKind::Other,
-    ))
-}
-
 /// 规划跨结构选区替换/删除事务：
 /// - 必要时配平两端未完全覆盖的强调标记（`*` / `**` / `~~`）；
 /// - 涉及有序列表增删或跨块合并时，单步原子重编后继同层有序列表编号。

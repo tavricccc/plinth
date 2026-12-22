@@ -12,7 +12,7 @@ mod append;
 pub(crate) mod hash;
 mod legacy_large;
 mod save_job;
-pub use save_job::{HandedSave, SaveJob, Saved};
+pub use save_job::{SaveJob, Saved};
 
 /// 自动三方合并磁盘改动的尝试结果。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -876,23 +876,6 @@ impl Document {
         }
         self.editorconfig = config;
         self.path = Some(path);
-    }
-
-    /// 打开文件：图片作为预览打开，其余文件作为文本打开。
-    ///
-    /// 图片的解码由界面交给后台线程，见 [`PictureState::Loading`]。无法打开的文件也返回文档，
-    /// 由 `unsupported` 字段说明原因。就在调用的线程上读；界面线程上在后台
-    /// [`Document::read_any`]，再 [`Document::from_opened`]。
-    pub fn open_any(id: DocumentId, path: PathBuf) -> Self {
-        let opened = Document::read_any(&path);
-        Document::from_opened(id, path, opened)
-    }
-
-    /// 读文件 `path`，供 [`Document::from_opened`] 建文档（耗时和文件大小成正比，在后台线程上
-    /// 调用）：图片、xlsx 工作簿、docx 和 PDF 只读修改时间（解码、读取另由界面交给后台），其余按
-    /// 文本读；同时读适用的 `.editorconfig`。
-    pub fn read_any(path: &Path) -> Opened {
-        Self::read(path, false, None, None)
     }
 
     /// 与 [`Document::read_any`] 相同；`as_text` 为 `true` 时图片和二进制文件也按文本读入

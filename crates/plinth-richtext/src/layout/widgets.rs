@@ -195,11 +195,6 @@ impl WidgetSlots {
         !self.items.is_empty()
     }
 
-    /// 块级挂件槽位总数。
-    pub(super) fn len(&self) -> usize {
-        self.items.len()
-    }
-
     /// 布局指纹（无挂件时恒为 `0`）。
     pub(super) fn fingerprint(&self) -> u64 {
         self.hash
@@ -208,20 +203,6 @@ impl WidgetSlots {
     /// 按装饰标识查找对应的已排版块级挂件槽位。
     pub(super) fn find_by_id(&self, id: DecorationId) -> Option<&LaidWidget> {
         self.items.iter().find(|w| w.id == id)
-    }
-
-    /// 返回内容坐标 `(cx, cy)` 命中的块级虚拟挂件槽位（利用纵向单调性做 $O(\log W)$ 检索）。
-    pub(super) fn hit(&self, cx: f32, cy: f32) -> Option<&LaidWidget> {
-        let start = self.items.partition_point(|w| w.rect.bottom() <= cy);
-        for w in &self.items[start..] {
-            if w.rect.y > cy {
-                break;
-            }
-            if w.rect.contains(cx, cy) {
-                return Some(w);
-            }
-        }
-        None
     }
 
     /// 若第 `block` 块下方存在 `after` 块级虚拟挂件，返回首个挂件的上边缘（相对内容顶部）。

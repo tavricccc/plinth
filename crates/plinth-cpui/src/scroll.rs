@@ -52,11 +52,6 @@ impl ScrollMetrics {
         (self.content - self.viewport).max(0.0)
     }
 
-    /// 内容是否超出可视区域、需要滚动。
-    pub fn can_scroll(self) -> bool {
-        self.viewport > 0.0 && self.content > self.viewport
-    }
-
     /// 将任意偏移量夹紧到 `[0.0, max_offset()]`。
     pub fn clamp(self, offset: f32) -> f32 {
         offset.clamp(0.0, self.max_offset())
@@ -177,49 +172,6 @@ impl VisibleWindow {
         } else {
             0.0
         };
-        Self {
-            range: start..end,
-            scroll_offset,
-            total_height,
-        }
-    }
-
-    /// 根据递增的条目顶部偏移切片 `tops` 与总高 `total_height`，在 $O(\log N)$ 内计算变高列表的可视窗口。
-    ///
-    /// 第 `i` 项占据区间 `[tops[i], next_top)`，其中最后一项的底边为 `total_height`。
-    pub fn from_offsets(
-        tops: &[f32],
-        total_height: f32,
-        viewport_height: f32,
-        scroll: f32,
-    ) -> Self {
-        let total = tops.len();
-        let total_height = total_height.max(0.0);
-        if total == 0 || viewport_height <= 0.0 {
-            return Self {
-                range: 0..0,
-                scroll_offset: 0.0,
-                total_height,
-            };
-        }
-        let top = scroll.max(0.0);
-        let bottom = top + viewport_height;
-        // 找到第一个底边 > top 的条目（若第 i 项底边为 next_top，等价于 next_top <= top 时跳过）。
-        let (mut lo, mut hi) = (0usize, total);
-        while lo < hi {
-            let mid = lo + (hi - lo) / 2;
-            let item_bottom = tops.get(mid + 1).copied().unwrap_or(total_height);
-            if item_bottom <= top {
-                lo = mid + 1;
-            } else {
-                hi = mid;
-            }
-        }
-        let start = lo;
-        let end = tops
-            .partition_point(|&item_top| item_top < bottom)
-            .max(start);
-        let scroll_offset = if start < end { top - tops[start] } else { 0.0 };
         Self {
             range: start..end,
             scroll_offset,
