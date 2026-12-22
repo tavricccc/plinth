@@ -10,10 +10,11 @@
 )]
 
 use std::ffi::{OsStr, OsString};
-use std::os::windows::process::CommandExt;
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
+
+use plinth_backend::registry;
 
 /// 联网命令（检查更新、远程图片、Git）的代理策略。
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -206,21 +207,11 @@ fn network(entry: &str) -> Option<String> {
     Some(format!("{a}.{b}.{c}.{d}/{bits}"))
 }
 
-/// 解析 Windows 注册表「Internet Settings」一项的 `reg query` 输出。
+/// 解析 Windows 的代理设置，`server` 和 `bypass` 是注册表里 `ProxyServer`、`ProxyOverride` 的值。
 ///
-/// `ProxyServer` 写作 `主机:端口`（各种地址都用它），或者 `http=主机:端口;https=…;socks=…`。
-fn parse_registry(text: &str) -> SystemProxy {
-    let value = |name: &str| {
-        text.lines().find_map(|line| {
-            let mut parts = line.split_whitespace();
-            (parts.next()? == name).then(|| parts.nth(1).unwrap_or_default().to_owned())
-        })
-    };
+/// `server` 写作 `主机:端口`（各种地址都用它），或者 `http=主机:端口;https=…;socks=…`。
+fn parse_registry(server: &str, bypass: &str) -> SystemProxy {
     let mut proxy = SystemProxy::default();
-    let enabled = value("ProxyEnable").is_some_and(|v| v == "0x1");
-    let Some(server) = value("ProxyServer").filter(|s| enabled && !s.is_empty()) else {
-        return proxy;
-    };
     if server.contains('=') {
         for part in server.split(';') {
             match part.split_once('=') {
@@ -231,29 +222,22 @@ fn parse_registry(text: &str) -> SystemProxy {
             }
         }
     } else {
-        proxy.http = Some(server.clone());
-        proxy.https = Some(server);
+        proxy.http = Some(server.to_owned());
+        proxy.https = Some(server.to_owned());
     }
-    let bypass = value("ProxyOverride").unwrap_or_default();
     proxy.bypass = bypass.split(';').map(str::to_owned).collect();
     proxy
 }
 
-/// 读出系统现在的代理设置；读不到时为 `None`，此时不设代理，命令照常运行。
+/// 读出系统现在的代理设置；没有开启时为 `None`，此时不设代理，命令照常运行。
 fn system_proxy() -> Option<SystemProxy> {
-    /// `CREATE_NO_WINDOW`：图形程序启动命令行工具时不弹出控制台窗口。
-    const NO_WINDOW: u32 = 0x0800_0000;
-    let output = Command::new("reg")
-        .args([
-            "query",
-            r"HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings",
-        ])
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .creation_flags(NO_WINDOW)
-        .output()
-        .ok()?;
-    Some(parse_registry(&String::from_utf8_lossy(&output.stdout)))
+    const KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings";
+    if registry::user_dword(KEY, "ProxyEnable") != Some(1) {
+        return None;
+    }
+    let server = registry::user_string(KEY, "ProxyServer").filter(|s| !s.is_empty())?;
+    let bypass = registry::user_string(KEY, "ProxyOverride").unwrap_or_default();
+    Some(parse_registry(&server, &bypass))
 }
 
 /// 读到的系统代理保留多久：几个仓库依次推送、获取时只读一次；改了系统设置以后很快就用上。
@@ -272,7 +256,6 @@ fn cached_proxy() -> SystemProxy {
             return proxy.clone();
         }
     }
-    // 释放全局锁再调用外部命令，避免系统命令阻塞期间卡住其他并发线程。
     let proxy = system_proxy().unwrap_or_default();
     let mut cached = CACHED.lock().unwrap_or_else(PoisonError::into_inner);
     *cached = Some((Instant::now(), proxy.clone()));
