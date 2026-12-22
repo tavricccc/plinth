@@ -236,7 +236,6 @@ pub(crate) fn draw_area_field(
         line_height: AREA_LINE,
         measured: None,
         follow: Some(follow),
-        wheeled: None,
     };
     let view = &field.view;
     let band = |row: u32| Rect::new(area.x, top + row as f32 * AREA_LINE, area.w, AREA_LINE);
@@ -446,19 +445,10 @@ pub(super) fn draw_bar_field_styled(
     };
     let room = area.w - 4.0;
     let mut scroll = field.view.scroll;
-    // 滚轮滚动之后，光标和文字都未变化时不跟随光标。
-    let here = (field.caret(), field.text().len());
-    let wheeled = field
-        .view
-        .wheeled
-        .filter(|&at| at == here && preedit.is_empty());
-
-    if wheeled.is_none() {
-        if caret_x + preedit_w - scroll > room {
-            scroll = caret_x + preedit_w - room;
-        }
-        scroll = scroll.min(caret_x);
+    if caret_x + preedit_w - scroll > room {
+        scroll = caret_x + preedit_w - room;
     }
+    scroll = scroll.min(caret_x);
 
     scroll = scroll.min((width + preedit_w - room).max(0.0)).max(0.0);
     let origin = area.x - scroll;
@@ -468,7 +458,6 @@ pub(super) fn draw_bar_field_styled(
         scroll,
         stops,
         measured: field.view.measured.take(),
-        wheeled,
         ..FieldView::default()
     };
 
@@ -557,7 +546,7 @@ pub(super) fn draw_bar_field_styled(
 
 /// 绘制查找选项的三个开关：区分大小写 `Aa`、全字匹配 `ab`、正则 `.*`。
 ///
-/// 查找条、终端查找条和搜索面板共用这一控件。`toggles` 的每一项依次为：位置、是否开启、鼠标是否悬停。
+/// 查找条和搜索面板共用这一控件。`toggles` 的每一项依次为：位置、是否开启、鼠标是否悬停。
 pub(in crate::view) fn draw_search_options(
     app: &App,
     frame: &mut Frame<'_>,

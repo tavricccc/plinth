@@ -66,6 +66,14 @@ fn malformed_json_does_not_panic() {
     }
 }
 
+/// 已移除的终端的设置还在旧配置里时不提示。
+#[test]
+fn retired_sections_are_ignored_quietly() {
+    let (config, problems) = Config::parse(r#"{"terminal": {"enabled": true, "size": 12}}"#);
+    assert_eq!(config, Config::default());
+    assert!(problems.is_empty(), "{problems:?}");
+}
+
 #[test]
 fn round_trips_through_json() {
     let config = Config {
@@ -208,22 +216,6 @@ fn round_trips_through_json() {
         confirm_drag_and_drop: Some(false),
         compact_folders: Some(false),
         preview_on_click: Some(true),
-        external_terminal: Some("test-terminal".to_string()),
-        terminal_enabled: Some(true),
-        terminal_font: Some("Menlo".to_owned()),
-        terminal_size: Some(12.0),
-        terminal_scrollback: Some(5000),
-        option_as_meta: Some(OptionAsMeta::Both),
-        terminal_minimum_contrast: Some(4.5),
-        terminal_shell: Some("wsl.exe -d Ubuntu".to_owned()),
-        terminal_shell_integration: Some(false),
-        terminal_confirm_close: Some(false),
-        terminal_prompt: Some(false),
-        terminal_copy_on_select: Some(true),
-        terminal_bold_is_bright: Some(true),
-        terminal_right: Some(true),
-        terminal_vertical_tabs: Some(true),
-        terminal_application_priority: Some(true),
         drop_folder: Some(FolderDrop::Add),
         system_proxy: Some(false),
         network_proxy: Some("http://127.0.0.1:7890".to_owned()),

@@ -72,7 +72,6 @@ menu-copy-file-path = Copy File Path
 menu-remove-folder = Remove from Window
 menu-rename-group = Rename This Folder Group…
 menu-open-group = Open This Folder Group
-menu-open-in-terminal = Open in Terminal
 menu-close-tabs-right = Close Tabs to the Right
 menu-close-tabs-left = Close Tabs to the Left
 menu-close-saved-tabs = Close Saved Tabs
@@ -90,12 +89,6 @@ menu-add-bookmark = Add Bookmark
 menu-remove-bookmark = Remove Bookmark
 menu-detect-language = Detect from File Name
 menu-search-dismiss = Remove from Results
-menu-terminal-clear = Clear Terminal
-menu-terminal-maximize = Maximize Panel
-menu-terminal-close = Close Terminal
-menu-terminal-copy-command = Copy Command
-menu-terminal-copy-output = Copy Output
-menu-terminal-rerun = Run Again
 
 ## Table menu
 

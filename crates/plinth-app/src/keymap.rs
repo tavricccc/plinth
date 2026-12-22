@@ -365,8 +365,6 @@ pub enum Context {
     Other,
     /// 设置中「快捷键」页的搜索框。
     Keys,
-    /// 终端面板。除了带 ⌘ 的快捷键，按键都交给终端里的程序。
-    Terminal,
     /// 编辑 Markdown：可编辑的预览，以及 `markdown.shortcuts` 开着时 Markdown 文件的源代码。
     /// 编辑区的绑定在这里同样生效，另有写作命令的绑定。
     Markdown,
@@ -385,7 +383,6 @@ impl Context {
             Context::Other => 16,
             Context::Replace => 32,
             Context::Keys => 64,
-            Context::Terminal => 128,
             Context::Markdown => 256,
         }
     }
@@ -394,7 +391,7 @@ impl Context {
 /// 一条绑定的生效范围。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum When {
-    /// 所有区域；终端里只认带 ⌘ 且 [`Action::reaches_terminal`] 为真的命令。
+    /// 所有区域。
     Global,
     /// 编辑区。
     Editor,
@@ -411,12 +408,6 @@ pub enum When {
     Tree,
     /// 「快捷键」页的搜索框里。
     KeysPage,
-    /// 终端面板里。
-    Terminal,
-    /// 所有区域。
-    ///
-    /// 终端里的 ⌃ 组合也优先按这一条处理（显示或隐藏终端）。
-    Everywhere,
 }
 
 impl When {
@@ -434,12 +425,9 @@ impl When {
         const TREE: u16 = Context::Tree.bit();
         const REPLACE: u16 = Context::Replace.bit();
         const KEYS: u16 = Context::Keys.bit();
-        const TERMINAL: u16 = Context::Terminal.bit();
         const OTHER: u16 = Context::Other.bit();
         match self {
-            // 终端里只认带 ⌘ 的全局快捷键，其余按键交给终端里的程序；
-            // 判断条件在 `lookup` 中。
-            When::Global => EDITOR | FIND | REPLACE | PANEL | TREE | OTHER | TERMINAL,
+            When::Global => EDITOR | FIND | REPLACE | PANEL | TREE | OTHER,
             When::Editor => EDITOR,
             When::Markdown => MARKDOWN,
             When::EditorOrFind => EDITOR | FIND | REPLACE,
@@ -447,8 +435,6 @@ impl When {
             When::Panel => PANEL,
             When::Tree => TREE,
             When::KeysPage => KEYS,
-            When::Terminal => TERMINAL,
-            When::Everywhere => EDITOR | FIND | REPLACE | PANEL | TREE | OTHER | TERMINAL,
         }
     }
 
@@ -475,8 +461,6 @@ impl When {
             When::Panel => Some(t!("cmd-when-panel")),
             When::Tree => Some(t!("cmd-when-tree")),
             When::KeysPage => Some(t!("cmd-when-keys-page")),
-            When::Terminal => Some(t!("cmd-when-terminal")),
-            When::Everywhere => None,
         }
     }
 }
@@ -496,30 +480,24 @@ pub enum Group {
     View,
     /// AI 内容归属。
     Agent,
-    /// 终端。
-    Terminal,
 }
 
 impl Group {
     /// 全部分组，顺序与页面中从上到下一致。
-    pub const ALL: [Group; 7] = [
+    pub const ALL: [Group; 6] = [
         Group::Writing,
         Group::Edit,
         Group::Search,
         Group::File,
         Group::View,
         Group::Agent,
-        Group::Terminal,
     ];
 
     /// 组名是否已说明生效区域。
     ///
     /// 组名已说明生效区域时，组内命令不再标注生效范围。
     fn implies_scope(self) -> bool {
-        matches!(
-            self,
-            Group::Writing | Group::Edit | Group::Agent | Group::Terminal
-        )
+        matches!(self, Group::Writing | Group::Edit | Group::Agent)
     }
 
     /// 返回分组的标题。
@@ -531,7 +509,6 @@ impl Group {
             Group::File => t!("cmd-group-file"),
             Group::View => t!("cmd-group-view"),
             Group::Agent => t!("cmd-group-agent"),
-            Group::Terminal => t!("cmd-group-terminal"),
         }
     }
 }
@@ -625,37 +602,7 @@ pub fn lookup(
     pending: Option<Stroke>,
     context: Context,
 ) -> Lookup {
-    lookup_allowed(table, stroke, pending, context, |_| true)
-}
-
-/// 按上下文和当前输入状态查找按键；被 `allowed` 排除的绑定不占用组合键第一段。
-pub fn lookup_allowed(
-    table: &[Binding],
-    stroke: Stroke,
-    pending: Option<Stroke>,
-    context: Context,
-    allowed: impl Fn(&Binding) -> bool,
-) -> Lookup {
-    // 焦点在终端时，全局快捷键中只有带 ⌘ 的（macOS）或带 Ctrl+Shift 的
-    // （其他系统）不交给终端程序，其余组合留给终端程序使用；
-    // 单按 Ctrl 的组合由终端程序处理。
-    let reaches = |mods: Mods| {
-        mods.has(Mods::META) || !cfg!(target_os = "macos") && mods.has(Mods::CTRL | Mods::SHIFT)
-    };
-    // 终端自己用到的键（清屏、新建标签等）在终端里不再作为其他范围的快捷键：终端的绑定暂停时
-    // （全屏程序运行中），按键交给程序。所查绑定的第一段都是 `key`。
-    let key = pending.unwrap_or(stroke);
-    let owned = context == Context::Terminal
-        && (table.iter()).any(|b| b.when == When::Terminal && b.first == key);
-    let applies = |b: &&Binding| {
-        b.when.covers(context)
-            && (context != Context::Terminal
-                || b.when == When::Terminal
-                || !owned
-                    && (b.when != When::Global
-                        || reaches(b.first.mods) && b.action.reaches_terminal()))
-            && allowed(b)
-    };
+    let applies = |b: &&Binding| b.when.covers(context);
     match pending {
         Some(first) => Lookup::Run(
             table

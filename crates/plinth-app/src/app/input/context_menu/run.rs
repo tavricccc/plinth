@@ -322,22 +322,6 @@ impl App {
                     }
                 }
             }
-            MenuTarget::Terminal(block) => self.run_terminal_command(command, block),
-            MenuTarget::TerminalTab(id) => {
-                let Some(index) = self.terminal.tabs.iter().position(|t| t.id == id) else {
-                    return;
-                };
-                match command {
-                    MenuCommand::RenameTerminal => self.open_terminal_rename(index),
-                    MenuCommand::SplitTerminal => {
-                        self.activate_terminal_tab(index);
-                        self.split_terminal();
-                    }
-                    MenuCommand::CloseTerminal => self.close_terminal_tab(index),
-                    MenuCommand::CloseOtherTerminals => self.close_other_terminal_tabs(id),
-                    _ => {}
-                }
-            }
             // 和快捷键走同一条路：光标在右侧时由右侧的文档执行，只读的一侧有选区时复制这一侧。
             MenuTarget::Diff(id, _) => {
                 if self.editor.active().map(|d| d.id) == Some(id)
@@ -451,25 +435,6 @@ impl App {
             MenuTarget::ExportSubpagePreset => {
                 if let MenuCommand::ExportSubpagePreset(i) = command {
                     self.export_subpage_select_preset(i);
-                }
-            }
-            MenuTarget::DefaultShell => match command {
-                MenuCommand::DefaultShell(None) => self.set_terminal_shell(None),
-                MenuCommand::DefaultShell(Some(i)) => {
-                    if let Some(shell) = self.terminal.shells.get(i) {
-                        self.set_terminal_shell(Some(shell.command.clone()));
-                    }
-                }
-                MenuCommand::DefaultShellCustom => {
-                    self.settings_start_editing(Setting::TerminalShell)
-                }
-                _ => {}
-            },
-            MenuTarget::OptionAsMeta => {
-                if let MenuCommand::OptionAsMeta(i) = command
-                    && let Some(&choice) = plinth_config::OptionAsMeta::ALL.get(i)
-                {
-                    self.set_option_as_meta(choice);
                 }
             }
             #[cfg(not(target_arch = "wasm32"))]
@@ -644,11 +609,6 @@ impl App {
                 }
                 _ => {}
             },
-            MenuTarget::TerminalShells => {
-                if let MenuCommand::NewTerminalShell(i) = command {
-                    self.new_terminal_with_shell(i);
-                }
-            }
             MenuTarget::SidebarNew => match command {
                 MenuCommand::DesktopAction(action) => self.run_desktop_menu_action(action),
                 MenuCommand::NewFolder => self.start_new_entry(true),
@@ -741,28 +701,6 @@ impl App {
         }
 
         self.request_redraw();
-    }
-
-    fn run_terminal_command(&mut self, command: MenuCommand, block: Option<u32>) {
-        match (command, block) {
-            (MenuCommand::CopyCommand, Some(id)) => return self.copy_terminal_command(id),
-            (MenuCommand::CopyOutput, Some(id)) => return self.copy_terminal_output(id),
-            (MenuCommand::Rerun, Some(id)) => return self.rerun_terminal_command(id),
-            _ => {}
-        }
-        match command {
-            MenuCommand::Copy => self.terminal_copy(false),
-            MenuCommand::Paste => self.terminal_paste(),
-            MenuCommand::SelectAll => self.terminal_select_all(),
-            MenuCommand::TerminalFind => self.open_terminal_find(),
-            MenuCommand::TerminalClear => self.clear_terminal(),
-            MenuCommand::TerminalMaximize => self.toggle_terminal_maximized(),
-            MenuCommand::TerminalDock => self.toggle_terminal_position(),
-            MenuCommand::NewTerminal => self.new_terminal_tab(),
-            MenuCommand::SplitTerminal => self.split_terminal(),
-            MenuCommand::CloseTerminal => self.close_terminal_pane(),
-            _ => {}
-        }
     }
 
     fn run_editor_command(&mut self, command: MenuCommand, id: DocumentId) {

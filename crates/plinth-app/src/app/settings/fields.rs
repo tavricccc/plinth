@@ -46,15 +46,10 @@ impl App {
                 "{:.0}",
                 self.config.editor_size.unwrap_or(CODE_FONT)
             )),
-            Setting::TerminalSize => Some(format!(
-                "{:.0}",
-                crate::theme::ViewFonts::of(&self.config).terminal
-            )),
             Setting::TabWidth => Some(format!(
                 "{}",
                 self.config.tab_width.unwrap_or(self.editor.tab_width)
             )),
-            Setting::TerminalShell => self.config.terminal_shell.clone(),
             Setting::NetworkProxy => self.config.network_proxy.clone(),
             Setting::AccentColor => self.config.ui_accent_color.clone(),
             Setting::WorkspaceImageFolder => {
@@ -105,7 +100,6 @@ impl App {
             Setting::HeadingFont,
             Setting::CodeFont,
             Setting::EditorFont,
-            Setting::TerminalFont,
         ]
         .into_iter()
         .filter(|setting| setting.page() == Some(page))
@@ -118,7 +112,6 @@ impl App {
             Setting::UiFont => &self.config.ui_font,
             Setting::BodyFont => &self.config.markdown_body_font,
             Setting::HeadingFont => &self.config.markdown_heading_font,
-            Setting::TerminalFont => &self.config.terminal_font,
             _ => &self.config.editor_font,
         }
     }
@@ -128,7 +121,6 @@ impl App {
             Setting::UiFont => &mut self.config.ui_font,
             Setting::BodyFont => &mut self.config.markdown_body_font,
             Setting::HeadingFont => &mut self.config.markdown_heading_font,
-            Setting::TerminalFont => &mut self.config.terminal_font,
             _ => &mut self.config.editor_font,
         }
     }
@@ -276,24 +268,6 @@ impl App {
                 }
                 self.finish_setting_edit();
             }
-            Setting::TerminalSize => {
-                if let Some(raw) = value
-                    && let Ok(parsed) = raw.trim().trim_end_matches("px").trim().parse::<f32>()
-                    && parsed.is_finite()
-                {
-                    self.config.terminal_size = Some(
-                        parsed
-                            .clamp(
-                                *Config::EDITOR_SIZE_RANGE.start(),
-                                *Config::EDITOR_SIZE_RANGE.end(),
-                            )
-                            .round(),
-                    );
-                    self.apply_font_sizes();
-                    self.save_config();
-                }
-                self.finish_setting_edit();
-            }
             Setting::TabWidth => {
                 if let Some(raw) = value
                     && let Ok(parsed) = raw.trim().parse::<f32>()
@@ -311,10 +285,6 @@ impl App {
                     self.save_config();
                 }
                 self.finish_setting_edit();
-            }
-            Setting::TerminalShell => {
-                self.finish_setting_edit();
-                self.set_terminal_shell(value);
             }
             Setting::AccentColor => match value {
                 None => {
@@ -437,46 +407,30 @@ impl App {
 
     /// 放大或缩小字号（`⌘+` `⌘−`），`⌘0` 还原（`up` 为 `None`）。
     ///
-    /// 焦点在终端时调整终端字号，否则调整编辑区字号，两者互不影响；还原即回到默认字号。改动
-    /// 写回配置，界面字号不变。
+    /// 还原即回到默认字号。改动写回配置，界面字号不变。
     pub(in crate::app) fn step_font_size(&mut self, up: Option<bool>) {
         // 当前标签是 PDF、图片或仅预览的 JSON 时缩放预览。
-        if !self.focus.in_terminal()
-            && (self.zoom_pdf(up, None) || self.zoom_picture(up, None) || self.step_json_zoom(up))
-        {
+        if self.zoom_pdf(up, None) || self.zoom_picture(up, None) || self.step_json_zoom(up) {
             return;
         }
-        self.step_font_size_in(self.focus.in_terminal(), up);
+        self.step_editor_size(up);
     }
 
-    /// 同 [`Self::step_font_size`]，由 `terminal` 指定调整终端还是编辑区的字号。
-    pub(in crate::app) fn step_font_size_in(&mut self, terminal: bool, up: Option<bool>) {
-        let pick = |fonts: ViewFonts| if terminal { fonts.terminal } else { fonts.code };
-        let current = pick(ViewFonts::of(&self.config));
+    /// 放大、缩小或还原编辑区的字号，不管当前标签显示的是什么。
+    pub(in crate::app) fn step_editor_size(&mut self, up: Option<bool>) {
+        let current = ViewFonts::of(&self.config).code;
         let next = up.map(|up| step(current, up, Config::EDITOR_SIZE_RANGE));
         if next == Some(current) {
             let size = current.to_string();
-            self.flash(if terminal {
-                t!("settings-terminal-font-size-limit", size = size)
-            } else {
-                t!("settings-font-size-limit", size = size)
-            });
+            self.flash(t!("settings-font-size-limit", size = size));
             return;
         }
-        if terminal {
-            self.config.terminal_size = next;
-        } else {
-            self.config.editor_size = next;
-        }
+        self.config.editor_size = next;
 
-        let size = pick(ViewFonts::of(&self.config)).to_string();
+        let size = ViewFonts::of(&self.config).code.to_string();
         self.apply_font_sizes();
         self.save_config();
-        self.flash(if terminal {
-            t!("settings-terminal-font-size", size = size)
-        } else {
-            t!("settings-font-size", size = size)
-        });
+        self.flash(t!("settings-font-size", size = size));
     }
 
     /// 按档位（[`ZOOM_STEPS`]）放大或缩小界面（`up` 为 `true` 时放大），`up` 为 `None` 时还原为

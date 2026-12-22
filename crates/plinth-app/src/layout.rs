@@ -63,8 +63,6 @@ pub struct Layout {
     /// 顶栏右端的窗口按钮（最小化、最大化、关闭），由应用绘制标题栏时才有，否则为空矩形；由
     /// `App::relayout` 放置。
     pub controls: Rect,
-    /// 顶栏右端的终端面板开关按钮（终端模块启用时显示）；由 `App::relayout` 放置。
-    pub terminal_button: Rect,
     /// 文档正文右上/左上浮动操作按钮（展开页内目录）。
     pub doc_outline_toggle: Rect,
     /// 顶栏右端的浮动文档操作胶囊（`ⓘ` · `⋯`）；在写作双行顶栏中放入 `view_header`。
@@ -98,16 +96,6 @@ pub struct Layout {
     pub picker: Rect,
     /// 窗口底部的状态栏。
     pub status: Rect,
-    /// 编辑区旁边的终端面板：位于下方时从编辑区卡片下部划出，位于右侧时从右部划出；
-    /// 关闭时尺寸为 0。
-    ///
-    /// 由 `App::relayout` 计算。
-    pub terminal: Rect,
-    /// 编辑区和终端面板之间的间距：面板在下方时上下拖动调整高度，在右侧时左右拖动调整宽度。
-    pub terminal_divider: Rect,
-    /// 编辑区一栏（顶栏那一行连同下面的编辑区），终端面板最大化时铺满这一栏；面板关闭时尺寸
-    /// 为 0。
-    pub column: Rect,
 }
 
 impl Layout {
@@ -225,7 +213,6 @@ impl Layout {
             sidebar_button,
             top_bar,
             controls: Rect::default(),
-            terminal_button: Rect::default(),
             doc_outline_toggle: Rect::default(),
             doc_actions: Rect::default(),
             view_header: Rect::default(),
@@ -242,9 +229,6 @@ impl Layout {
             search,
             picker,
             status,
-            terminal: Rect::default(),
-            terminal_divider: Rect::default(),
-            column: Rect::default(),
         }
     }
 }
@@ -520,8 +504,6 @@ pub enum Scrollbar {
     Picker,
     /// 文件视图底部大纲符号列表的竖直滚动条。
     Outline,
-    /// 终端面板的竖直滚动条（回滚缓冲）。
-    Terminal,
     /// Vertical scrollbar shared by the notebook and Reading card grids.
     CardGrid,
     /// Markdown 预览的竖直滚动条。

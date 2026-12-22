@@ -193,10 +193,6 @@ impl App {
         if l.browser.contains(x, y) && self.browser_page().is_some() {
             return Target::Browser;
         }
-        // 关闭终端模块后，按钮收起的动画过程中不响应点击。
-        if l.terminal_button.contains(x, y) && self.terminal_enabled() {
-            return Target::TerminalButton;
-        }
         if l.doc_outline_toggle.contains(x, y) && self.in_document_outline() {
             return Target::DocAction(crate::app::workspace::doc_chrome::DocActionButton::Outline);
         }
@@ -249,33 +245,14 @@ impl App {
         {
             return Target::Blocked;
         }
-        // 终端面板位于右侧时，其标签栏和分隔间距位于顶栏所在的行，需要先于「按下拖动窗口」判断。
-        if l.terminal_divider.contains(x, y) {
-            return Target::TerminalDivider;
-        }
         if l.split_divider.contains(x, y) {
             return Target::SplitDivider;
         }
         if let Some(index) = self.pane_divider_at(x, y) {
             return Target::PaneDivider(index);
         }
-        if let Some(hit) = hit(&self.hits.terminal, x, y) {
-            return Target::TerminalHeader(hit);
-        }
         if y < TOP_BAR_END || l.top_bar.contains(x, y) {
             return Target::TitleBar;
-        }
-        if l.terminal.contains(x, y) {
-            if self
-                .terminal_tab_list()
-                .is_some_and(|list| list.contains(x, y))
-            {
-                return Target::Blocked;
-            }
-            return match self.terminal_block_hit(x, y) {
-                Some(hit) => Target::TerminalBlock(hit),
-                None => Target::Terminal,
-            };
         }
         if self.library_home_button().contains(x, y) {
             return Target::Library(crate::app::workspace::library::LibraryTarget::Root);
@@ -560,16 +537,6 @@ impl App {
             .goto_input
             .as_ref()
             .map(|f| (Focus::Prompt, true, f));
-        let rename = self.terminal.rename.as_ref().map(|(id, field)| {
-            let shown = self.hits.terminal.iter().any(|(rect, hit)| {
-                matches!(hit, crate::app::terminal::HeaderHit::Tab(index)
-                    if rect.contains(x, y)
-                        && self.terminal.tabs.get(*index).is_some_and(|tab| tab.id == *id))
-            });
-            (Focus::TerminalRename, shown, field)
-        });
-        let terminal_find =
-            (self.terminal.find.as_ref()).map(|f| (Focus::TerminalFind, true, &f.field));
         let shown = self.panel_shown();
         let g = &self.panels.global;
         let panel = [
@@ -599,8 +566,6 @@ impl App {
         visible
             .into_iter()
             .chain(prompt)
-            .chain(rename)
-            .chain(terminal_find)
             .chain(base_cell)
             .chain(base_search)
             .chain(base_filter)
@@ -651,8 +616,6 @@ pub(super) enum Target {
     Preview(plinth_editor::PreviewMode),
     /// 标签栏右端「在浏览器中打开」。
     Browser,
-    /// 顶栏右端的终端面板开关按钮。
-    TerminalButton,
     /// 文档操作按钮（`⋯`）。
     DocAction(crate::app::workspace::doc_chrome::DocActionButton),
     /// Markdown 预览中的链接，参数为其在本帧 `links` 中的下标。
@@ -707,10 +670,6 @@ pub(super) enum Target {
     Editor,
     /// 图片或 SVG 的预览区域。
     Picture,
-    /// 终端面板。
-    Terminal,
-    /// 编辑区与终端面板之间的间距。
-    TerminalDivider,
     /// 文件视图中大纲标题行的上沿。
     OutlineDivider,
     /// 分栏预览中间的分隔线。
@@ -719,9 +678,5 @@ pub(super) enum Target {
     PaneDivider(usize),
     /// 编辑区右侧的缩略图。
     Minimap,
-    /// 终端面板标签栏上的按钮。
-    TerminalHeader(crate::app::terminal::HeaderHit),
-    /// 终端中命令块的色带与吸顶的命令行。
-    TerminalBlock(crate::app::terminal::BlockHit),
     None,
 }

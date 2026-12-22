@@ -1,4 +1,4 @@
-//! 设置浮层左侧各页的图标（外观、代码、格式化、终端、模块、快捷键），以及锁、预览的眼睛、齿轮。
+//! 设置浮层左侧各页的图标（外观、代码、格式化、模块、快捷键），以及锁、预览的眼睛、齿轮。
 
 use super::*;
 
@@ -47,11 +47,6 @@ pub fn eye(frame: &mut Frame<'_>, center: (f32, f32), k: f32, color: Color, clip
 /// 按比例 `k` 缩放绘制地球图标（MingCute `earth_2`）。
 pub fn globe(frame: &mut Frame<'_>, center: (f32, f32), k: f32, color: Color, clip: Rect) {
     ui(frame, UiIcon::Globe, center, 14.0 * k, color, clip);
-}
-
-/// 绘制「终端」图标（MingCute `terminal_box`）。
-pub fn console(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
-    ui(frame, UiIcon::SquareTerminal, center, 15.0, color, clip);
 }
 
 /// 绘制「快捷键」图标（MingCute `keyboard`）。

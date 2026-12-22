@@ -34,7 +34,7 @@ pub struct Config {
     ///
     /// 可用范围见 [`Config::UI_SIZE_RANGE`]。
     pub ui_size: Option<f32>,
-    /// 界面缩放（百分比）：整个窗口（界面、编辑区和终端）按此比例放大或缩小，叠加在系统的
+    /// 界面缩放（百分比）：整个窗口（界面和编辑区）按此比例放大或缩小，叠加在系统的
     /// 显示缩放之上。
     ///
     /// 可用范围见 [`Config::ZOOM_RANGE`]。
@@ -332,47 +332,6 @@ pub struct Config {
     pub compact_folders: Option<bool>,
     /// 在文件树中单击文件时是否在预览标签中打开；未设置时为否。
     pub preview_on_click: Option<bool>,
-    /// 「在外部终端中打开」使用的终端程序；未设置时使用系统默认的终端程序。
-    pub external_terminal: Option<String>,
-    /// 是否启用终端模块（编辑区下方的终端面板），默认为否。
-    pub terminal_enabled: Option<bool>,
-    /// 终端的等宽字体，写法同 [`Config::editor_font`]；未设置时与编辑区相同。
-    pub terminal_font: Option<String>,
-    /// 终端的字号（点）；未设置时用编辑区的默认字号，不随编辑区字号变化。
-    ///
-    /// 可用范围同 [`Config::EDITOR_SIZE_RANGE`]。
-    pub terminal_size: Option<f32>,
-    /// 终端回滚缓冲的行数。
-    ///
-    /// 可用范围见 [`Config::SCROLLBACK_RANGE`]，默认 10000 行。
-    pub terminal_scrollback: Option<u32>,
-    /// 终端中视为 Meta（按键前加 `ESC`）的 ⌥ 键，默认为左侧；只在 macOS 上生效。
-    pub option_as_meta: Option<OptionAsMeta>,
-    /// 终端的对比度保护：字与底色的对比度低于设定值时把字调亮或调暗，0 表示关闭。
-    ///
-    /// 可用范围见 [`Config::CONTRAST_RANGE`]，默认 3。
-    pub terminal_minimum_contrast: Option<f32>,
-    /// 终端运行的程序和参数，以空白分隔（如 `wsl.exe -d Ubuntu`）。未设置时运行系统默认的 shell；
-    /// 打开的目录位于 WSL 发行版中时进入对应的发行版。
-    pub terminal_shell: Option<String>,
-    /// 终端是否自动注入 shell 集成（命令块与项目内 Python 环境），默认为是。
-    pub terminal_shell_integration: Option<bool>,
-    /// 关闭还有程序在运行的终端标签前是否先确认，默认为是。
-    pub terminal_confirm_close: Option<bool>,
-    /// 用户自己没设提示符时，终端里换成 plinth 的提示符（目录、Git 分支、上一条命令的成败），ls 带
-    /// 颜色，zsh 的补全用菜单；默认为是。
-    pub terminal_prompt: Option<bool>,
-    /// 终端里选中文字（拖选、双击、三击）松开时自动复制，默认为否。
-    pub terminal_copy_on_select: Option<bool>,
-    /// 终端里把粗体的前 8 种颜色画成对应的亮色，供依赖粗体表示亮色的程序使用，默认为否。
-    pub terminal_bold_is_bright: Option<bool>,
-    /// 终端面板是否放在编辑区右边（配置里的 `"position": "right"`）；否则（`"bottom"` 或
-    /// 没写）放在下面。
-    pub terminal_right: Option<bool>,
-    /// 是否在面板右侧使用竖向列表管理终端，默认为否。
-    pub terminal_vertical_tabs: Option<bool>,
-    /// 暂停终端内容增强的快捷键，保留终端管理和复制、粘贴；默认关闭。
-    pub terminal_application_priority: Option<bool>,
     /// 改过的快捷键：命令名 → 按键写法的数组，空数组表示不设快捷键。
     pub shortcuts: BTreeMap<String, Vec<String>>,
     /// 联网的命令（检查更新、网络图片）是否跟随系统的代理设置，默认为是；环境里已有代理变量
@@ -470,14 +429,6 @@ impl Config {
     ///
     /// 超出范围的值在读入时忽略并报告；上下限为经验值。
     pub const TAB_WIDTH_RANGE: std::ops::RangeInclusive<f32> = 1.0..=16.0;
-    /// 终端回滚缓冲行数的合法范围。
-    ///
-    /// 超出范围的值在读入时忽略并报告；上限 1000000 行为经验值，避免回滚缓冲占用过多内存。
-    pub const SCROLLBACK_RANGE: std::ops::RangeInclusive<f32> = 0.0..=1_000_000.0;
-    /// 终端最低对比度的合法范围（WCAG 对比度，1 和 0 都表示不保护）。
-    ///
-    /// 上限 21 是 WCAG 对比度的最大值，即黑底白字之比。
-    pub const CONTRAST_RANGE: std::ops::RangeInclusive<f32> = 0.0..=21.0;
     /// Markdown 编辑器字体大小的合法范围（逻辑像素）。
     pub const MARKDOWN_FONT_SIZE_RANGE: std::ops::RangeInclusive<f32> = 12.0..=28.0;
     /// Markdown 编辑器默认字号（逻辑像素）。

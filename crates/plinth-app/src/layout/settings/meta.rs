@@ -117,23 +117,11 @@ impl Setting {
             Setting::License => t!("settings-license"),
             Setting::Updates => t!("settings-updates"),
             Setting::ReleaseNotes => t!("settings-release-notes"),
-            Setting::TerminalShell => t!("settings-terminal-shell"),
-            Setting::TerminalPosition => t!("settings-terminal-position"),
-            Setting::TerminalTabPosition => t!("settings-terminal-tab-position"),
-            Setting::TerminalFont => t!("settings-terminal-font"),
-            Setting::TerminalSize => t!("settings-terminal-size"),
-            Setting::TerminalCopyOnSelect => t!("settings-terminal-copy-on-select"),
-            Setting::TerminalConfirmClose => t!("settings-terminal-confirm-close"),
-            Setting::TerminalPrompt => t!("settings-terminal-prompt"),
-            Setting::TerminalShellIntegration => t!("settings-terminal-shell-integration"),
-            Setting::TerminalApplicationPriority => t!("settings-terminal-application-priority"),
-            Setting::TerminalOptionAsMeta => t!("settings-terminal-option-as-meta"),
             Setting::NetworkProxy => t!("settings-network-proxy"),
             Setting::ResetWarnings => t!("settings-reset-warnings"),
             #[cfg(not(target_arch = "wasm32"))]
             Setting::ShellCommand => t!("settings-shell-command"),
             Setting::FinderService => t!("settings-finder-service"),
-            Setting::TerminalModule => t!("settings-enable-terminal-module"),
             Setting::KeySearch => t!("settings-key-search"),
             Setting::ExternalFileOpen => t!("settings-external-file-open"),
             Setting::QuitOnLastWindowClose => t!("settings-quit-on-last-window"),
@@ -275,7 +263,6 @@ impl Setting {
             }
             #[cfg(not(target_arch = "wasm32"))]
             Setting::ExportPandocPath => Some(t!("settings-export-pandoc-path-desc")),
-            Setting::TerminalModule => Some(t!("settings-terminal-module-desc")),
             Setting::ContentWidth => Some(t!("settings-content-width-desc")),
             Setting::FirstLineIndent => Some(t!("settings-first-line-indent-desc")),
             Setting::LayoutPreset => Some(t!("settings-layout-preset-desc")),
@@ -324,17 +311,6 @@ impl Setting {
             #[cfg(not(target_arch = "wasm32"))]
             Setting::ShellCommand => Some(t!("settings-shell-command-desc")),
             Setting::FinderService => Some(t!("settings-finder-service-desc")),
-            Setting::TerminalShell => Some(t!("settings-terminal-shell-desc")),
-            Setting::TerminalCopyOnSelect => Some(t!("settings-terminal-copy-on-select-desc")),
-            Setting::TerminalConfirmClose => Some(t!("settings-terminal-confirm-close-desc")),
-            Setting::TerminalPrompt => Some(t!("settings-terminal-prompt-desc")),
-            Setting::TerminalShellIntegration => {
-                Some(t!("settings-terminal-shell-integration-desc"))
-            }
-            Setting::TerminalOptionAsMeta => Some(t!("settings-terminal-option-as-meta-desc")),
-            Setting::TerminalApplicationPriority => {
-                Some(t!("settings-terminal-application-priority-desc"))
-            }
             Setting::ExternalFileOpen => Some(t!("settings-external-file-open-desc")),
             Setting::AutoSpaceCjk => Some(t!("settings-auto-space-cjk-desc")),
             Setting::AutoPairCjk => Some(t!("settings-auto-pair-cjk-desc")),
@@ -460,7 +436,6 @@ impl Setting {
                 | Setting::ParagraphSpacing
                 | Setting::LetterSpacing
                 | Setting::EditorSize
-                | Setting::TerminalSize
                 | Setting::TabWidth
         )
     }
@@ -468,9 +443,8 @@ impl Setting {
     /// 返回设置项右侧的控件种类。
     pub fn control(self) -> SettingControl {
         match self {
-            Setting::EditorFont | Setting::TerminalFont => SettingControl::Font,
+            Setting::EditorFont => SettingControl::Font,
             Setting::EditorSize
-            | Setting::TerminalSize
             | Setting::TabWidth
             | Setting::UiZoom
             | Setting::MarkdownFontSize
@@ -517,8 +491,6 @@ impl Setting {
             | Setting::StatusBarMode
             | Setting::StatusBarDateFormat
             | Setting::TextDirection
-            | Setting::TerminalPosition
-            | Setting::TerminalTabPosition
             | Setting::UpdateChannel
             | Setting::SidebarDensity
             | Setting::OutlineSide => SettingControl::Segmented,
@@ -588,12 +560,6 @@ impl Setting {
             | Setting::SpellCheck
             | Setting::SpellAutoCorrect
             | Setting::CheckUpdates
-            | Setting::TerminalModule
-            | Setting::TerminalCopyOnSelect
-            | Setting::TerminalConfirmClose
-            | Setting::TerminalPrompt
-            | Setting::TerminalShellIntegration
-            | Setting::TerminalApplicationPriority
             | Setting::ImportLocalizeImages
             | Setting::ImageLocalizeRemote
             | Setting::ImageEscapeUrl
@@ -606,16 +572,13 @@ impl Setting {
             | Setting::ExportSubpagePdfHeaderFooter
             | Setting::ExportSubpageHtmlInlineAssets
             | Setting::ExportSubpageMarkdownWikilinks => SettingControl::Switch,
-            Setting::TerminalShell | Setting::NetworkProxy | Setting::AccentColor => {
-                SettingControl::Command
-            }
+            Setting::NetworkProxy | Setting::AccentColor => SettingControl::Command,
             Setting::UiFont
             | Setting::BodyFont
             | Setting::HeadingFont
             | Setting::CodeFont
             | Setting::WordCountUnit
             | Setting::FirstLineIndent
-            | Setting::TerminalOptionAsMeta
             | Setting::StartupBehavior
             | Setting::DefaultFileLocation
             | Setting::MarkdownDropFileAction
@@ -702,17 +665,6 @@ pub fn drop_file_action_label(choice: plinth_config::DropFileAction) -> &'static
         Open => t!("settings-drop-file-action-open"),
         InsertLink => t!("settings-drop-file-action-insert-link"),
         Ask => t!("settings-drop-file-action-ask"),
-    }
-}
-
-/// 返回「Meta 键」设置中选项 `choice` 的名字。
-pub fn option_as_meta_label(choice: plinth_config::OptionAsMeta) -> &'static str {
-    use plinth_config::OptionAsMeta::{Both, Left, None, Right};
-    match choice {
-        Left => t!("settings-terminal-option-as-meta-left"),
-        Right => t!("settings-terminal-option-as-meta-right"),
-        Both => t!("settings-terminal-option-as-meta-both"),
-        None => t!("settings-terminal-option-as-meta-none"),
     }
 }
 

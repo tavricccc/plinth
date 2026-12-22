@@ -4,7 +4,7 @@
 //! 设置浮层、`⌘P` 面板和跳转条等输入条的出现、消失使用同一条曲线（[`dialog_curve`]、
 //! [`CardFx`]）。动画结束后由 [`App::settle_animations`] 统一清除。
 //! 文件树工具栏的收起动画目标随宽度连续变化，不使用时钟，见 `tool_fold.rs`；
-//! 开关 Git、终端模块时随之出现、消失的界面元素见 `presence.rs`。
+//! 随状态出现、消失的界面元素见 `presence.rs`。
 
 use web_time::{Duration, Instant};
 
@@ -236,23 +236,6 @@ impl Clock {
         }
     }
 
-    /// 返回往回走的时钟：时长不变，从此刻接着当前的位置反向过渡，新时钟的进度等于 1 减去
-    /// 当前的进度，动画不会跳一下。
-    pub fn reversed(&self) -> Clock {
-        let back = 1.0 - self.progress();
-        // 缓出曲线的反函数：进度为 `back` 时经过的时间比例。
-        let linear = 1.0 - (1.0 - back).cbrt();
-        let elapsed = self.duration.mul_f32(linear);
-        Clock {
-            start: Instant::now()
-                .checked_sub(elapsed)
-                .unwrap_or_else(Instant::now),
-            duration: self.duration,
-            #[cfg(test)]
-            frozen: self.frozen.map(|_| elapsed),
-        }
-    }
-
     /// 返回时长。
     pub fn duration(&self) -> Duration {
         self.duration
@@ -437,9 +420,6 @@ impl App {
         self.tabs.slides.retain(|s| !s.clock.done());
         self.tabs.closing.retain(|g| !g.clock.done());
         self.tabs.opening.retain(|(_, c)| !c.done());
-        self.terminal.strip.settle();
-        settle(&mut self.terminal.motion, |m| m.clock);
-        settle(&mut self.terminal.grow, |c| *c);
         self.status.motion.settle();
         self.preview.markdown.blocks.fx.settle();
     }
@@ -533,9 +513,6 @@ impl App {
             || !self.tabs.slides.is_empty()
             || !self.tabs.closing.is_empty()
             || !self.tabs.opening.is_empty()
-            || self.terminal.strip.animating()
-            || self.terminal.motion.is_some()
-            || self.terminal.grow.is_some()
             || self.motion.module_fx.moving()
             || self.motion.tool_fold.moving()
             || self.scrollbars_animating()

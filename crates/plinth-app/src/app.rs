@@ -22,7 +22,6 @@ pub(crate) mod settings;
 mod snapshot;
 pub(crate) mod status;
 pub(crate) mod sync;
-pub(crate) mod terminal;
 pub(crate) mod tickets;
 #[cfg(target_arch = "wasm32")]
 pub(crate) mod wasm_host;
@@ -243,29 +242,14 @@ pub enum UserEvent {
     Rediffed,
     /// 后台已提取完大纲的符号。
     Outline,
-    /// 终端的辅助进程发来了消息。
-    Terminal,
-    /// 确认框中确认关闭参数所指的终端（其中仍有程序在运行）：为真时关掉它所在的整个标签。
-    TerminalClose(u16, bool),
-    /// 确认框中确认重新启动参数所指的终端标签（伪终端已断开，其中的程序可能仍在运行）。
-    TerminalRestart(u16),
-    /// 提示框中回答了是否为终端加载第一个参数所指的 Python 环境。
-    PythonEnvironment(PathBuf, bool),
     /// 需要授权的 `plinth` 命令安装或卸载已结束。
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     ShellCommandDone(crate::shell_command::Done),
-    /// 本机可用 shell 的检测已完成。
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
-    TerminalShells(Vec<terminal::shells::ShellChoice>),
-    /// 退出或关闭窗口前的确认结果（终端中有程序在运行）：用户确认时为真，取消时为假。
-    TerminalQuit(bool),
     /// 关闭前确认（`confirm_close`）的结果：用户确认时为真，取消时为假。
     CloseConfirmed(bool),
     /// 确认框中确认用选中的本地主题包替换同 ID 的已安装主题。
     #[cfg(not(target_arch = "wasm32"))]
     ReplaceTheme(PathBuf),
-    /// 确认框中确认把文字粘贴到指定的终端标签（多行文字，且程序未开启括号粘贴）。
-    TerminalPaste(u16, String),
     /// 拖放结束后询问拖入的目录怎样处理：目录，以及落在文件树上时的目标目录。
     FolderDropAsk(PathBuf, Option<PathBuf>),
     /// 对拖入目录的询问的答复：目录、文件树上的目标目录、是否加为附加目录（否则按落点处理）、
@@ -362,12 +346,6 @@ pub enum Focus {
     GlobalExclude,
     /// 侧栏搜索面板的结果列表。
     Results,
-    /// 终端面板。
-    Terminal,
-    /// 终端的查找条。
-    TerminalFind,
-    /// 终端标签上的重命名输入框。
-    TerminalRename,
     /// 快速打开的输入框（⌘P）。
     Picker,
     /// 设置浮层中正在编辑的字体名输入框。
@@ -405,12 +383,7 @@ impl Focus {
     pub fn is_field(self) -> bool {
         !matches!(
             self,
-            Focus::Editor
-                | Focus::Tree
-                | Focus::Results
-                | Focus::Settings
-                | Focus::Outline
-                | Focus::Terminal
+            Focus::Editor | Focus::Tree | Focus::Results | Focus::Settings | Focus::Outline
         )
     }
 
@@ -423,13 +396,6 @@ impl Focus {
                 | Focus::GlobalInclude
                 | Focus::GlobalExclude
                 | Focus::Results
-        )
-    }
-    /// 是否由终端面板持有焦点（网格、查找框、标签上的重命名输入框）。
-    pub fn in_terminal(self) -> bool {
-        matches!(
-            self,
-            Focus::Terminal | Focus::TerminalFind | Focus::TerminalRename
         )
     }
 }
@@ -465,8 +431,6 @@ pub enum Hover {
     Preview(plinth_editor::PreviewMode),
     /// 标签栏右端「在浏览器中打开」。
     Browser,
-    /// 顶栏右端的终端面板开关按钮。
-    TerminalButton,
     /// 浮动/编辑区导航栏中的文档操作按钮（`⋯`）。
     DocAction(workspace::doc_chrome::DocActionButton),
     /// Markdown 预览里的链接（`MarkdownPreview::links` 的序号）。
@@ -497,18 +461,12 @@ pub enum Hover {
     /// 标签序号，以及是否悬停在该标签的关闭按钮上。
     Tab(usize, bool),
     Splitter,
-    /// 编辑区和终端面板之间的间距（拖动可调整面板大小）。
-    TerminalDivider,
     /// 文件视图中大纲标题行的上沿（上下拖动可调整大纲的高度）。
     OutlineDivider,
     /// 分栏预览中间的分隔线（左右拖动可调整两侧的宽度）。
     SplitDivider,
     /// 编辑区窗格之间的第几道分隔线（拖动可调整两侧的大小）。
     PaneDivider(usize),
-    /// 终端面板标签栏上的标签、关闭按钮、「+」和位置按钮。
-    TerminalHeader(terminal::HeaderHit),
-    /// 终端中命令块的色带与吸顶的命令行。
-    TerminalBlock(terminal::BlockHit),
     Placeholder(PlaceholderAction),
     /// 开始页上的一个可点击项。
     Start(StartAction),
@@ -558,13 +516,6 @@ impl Hover {
         matches!(
             self,
             Hover::TreeTool(_)
-                | Hover::TerminalHeader(
-                    terminal::HeaderHit::Position
-                        | terminal::HeaderHit::Maximize
-                        | terminal::HeaderHit::ShellMenu
-                        | terminal::HeaderHit::Find(_)
-                        | terminal::HeaderHit::Hide,
-                )
                 | Hover::Status(
                     StatusItem::Settings
                         | StatusItem::ReadOnly
@@ -583,7 +534,6 @@ impl Hover {
                 | Hover::NewTab
                 | Hover::Preview(_)
                 | Hover::Browser
-                | Hover::TerminalButton
                 | Hover::DocAction(_)
                 | Hover::ViewTab(_)
                 | Hover::NotebookNav(
@@ -697,17 +647,6 @@ enum Drag {
     Picture {
         at: (f32, f32),
     },
-    /// 在终端中拖选文字。
-    TerminalSelect,
-    /// 终端中的程序启用了鼠标上报：按住参数所示的按键拖动，松开时上报。
-    TerminalMouse(plinth_pty::input::Button),
-    /// 拖动编辑区与终端面板之间的间距：按下时的坐标与面板当时的尺寸。
-    ///
-    /// 面板位于下方时为纵坐标和高度，位于右侧时为横坐标和宽度。
-    TerminalDivider {
-        start: f32,
-        size: f32,
-    },
     /// 拖动大纲标题行的上沿：按下时的纵坐标、符号列表当时的高度（逻辑像素）。
     OutlineDivider {
         start: f32,
@@ -817,8 +756,6 @@ pub struct App {
     // 编辑器、配置和历史
     /// 打开的文档、工作区、光标和选区。
     pub editor: Editor,
-    /// 终端面板（终端模块）。
-    pub(crate) terminal: terminal::TerminalPanel,
     /// Writing-mode areas (Home / Calendar / Tasks), quick capture, and daily index.
     pub(crate) writing: workspace::writing::WritingState,
     /// 当前生效的配置。
@@ -839,8 +776,6 @@ pub struct App {
     pub backup: lifecycle::backup::BackupState,
     /// 临时打开（`--wait`、`-`）时需要等待的标签和标准输入的读取状态。
     pub(crate) one_off: lifecycle::one_off::OneOff,
-    /// 测试和测量中请求打开终端的目录；此时不真正打开终端。
-    pub opened_terminal: Option<PathBuf>,
 
     // 外观
     /// 当前主题的颜色。
@@ -1205,7 +1140,6 @@ impl App {
             && self.layout.search.h == 0.0
             && self.notice.text.is_none()
             && self.notice.leaving.is_none()
-            && self.terminal.grow.is_none()
             && self.preview.markdown.suggest.at.is_none()
             && self.active_conflict().is_none()
             && self.file_hover().is_none()

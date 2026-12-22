@@ -11,10 +11,6 @@ common-reveal-in-folder = { $platform ->
     [windows] 在檔案總管中顯示
    *[other] 在資料夾中顯示
 }
-common-key-enter = { $platform ->
-    [macos] ↩
-   *[other] Enter
-}
 common-close = 關閉
 common-close-dialog-first = 請先關閉目前的對話框
 
@@ -55,7 +51,7 @@ common-trash-cancelled = 已取消，未移到{ common-trash }
 common-trash-unsupported = 此平台不支援移到資源回收筒
 common-trash-in-progress = 正在刪除檔案，請稍候
 
-## 開啟連結（終端機、Markdown 預覽）
+## 開啟連結（Markdown 預覽）
 common-link-scheme-not-allowed = 僅支援 http、https 和 mailto 連結
 
 ## 新增工作樹、新增分支對話框

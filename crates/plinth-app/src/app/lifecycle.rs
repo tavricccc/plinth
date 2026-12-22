@@ -20,7 +20,6 @@ pub(super) mod redraw;
 pub(super) mod relayout;
 pub(super) mod shell_command;
 pub(super) mod startup;
-pub(super) mod terminal_layout;
 pub(super) mod title_bar;
 pub(super) mod window;
 
@@ -130,10 +129,6 @@ pub(crate) struct TextMetrics {
     pub mono: Metrics,
     /// 等宽字体单个字符格的宽度（逻辑像素）。
     pub cell: f32,
-    /// 终端字体的行高、基线等尺寸（逻辑像素）。
-    pub terminal: Metrics,
-    /// 终端里一个字符格的宽度（逻辑像素）。
-    pub terminal_cell: f32,
 }
 
 /// 创建窗口时使用一次的参数：位置、设置窗口的来源、是否全屏、共用的字形缓存和激活令牌。

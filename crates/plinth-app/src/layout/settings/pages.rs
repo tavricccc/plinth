@@ -23,18 +23,10 @@ pub enum SettingsPage {
     Agent,
     /// 扩展与插件（Beta）：管理本地 L0/L1 扩展包与目录。
     Extensions,
-    /// 终端：默认 shell、面板位置、字体、字号和终端行为。
-    Terminal,
     /// 快捷键：只列出键位，不含设置项，整页由 [`KeysLayout`] 单独布局。
     Keys,
     /// 关于：版本号、更新日志与产品资源链接。
     About,
-}
-
-/// 各可选模块是否开启：决定分类栏列出哪些页。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Modules {
-    pub terminal: bool,
 }
 
 /// 嵌在设置卡片顶部的交互式动画/实时模拟演示类型。
@@ -113,7 +105,7 @@ pub struct Section {
 
 impl SettingsPage {
     /// 全部分类，顺序与分类栏从上到下的顺序一致。
-    pub const ALL: [SettingsPage; 13] = [
+    pub const ALL: [SettingsPage; 12] = [
         SettingsPage::General,
         SettingsPage::Appearance,
         SettingsPage::Editor,
@@ -125,7 +117,6 @@ impl SettingsPage {
         SettingsPage::Keys,
         SettingsPage::Agent,
         SettingsPage::Extensions,
-        SettingsPage::Terminal,
         SettingsPage::About,
     ];
 
@@ -139,14 +130,6 @@ impl SettingsPage {
         matches!(self, SettingsPage::Agent | SettingsPage::Extensions)
     }
 
-    /// 返回分类栏列出的分类，顺序同 [`Self::ALL`]；「终端」按开关动态显隐。
-    pub fn listed(modules: Modules) -> impl Iterator<Item = SettingsPage> {
-        Self::ALL.into_iter().filter(move |&page| match page {
-            SettingsPage::Terminal => modules.terminal,
-            _ => true,
-        })
-    }
-
     /// 返回分类的标题。
     pub fn title(self) -> &'static str {
         match self {
@@ -155,7 +138,6 @@ impl SettingsPage {
             SettingsPage::Markdown => t!("settings-page-markdown"),
             SettingsPage::Agent => t!("settings-page-agent"),
             SettingsPage::Extensions => t!("settings-page-extensions"),
-            SettingsPage::Terminal => t!("settings-page-terminal"),
             SettingsPage::Keys => t!("settings-page-keys"),
             SettingsPage::General => t!("settings-page-general"),
             SettingsPage::Workspace => t!("settings-page-workspace"),
@@ -188,8 +170,6 @@ impl SettingsPage {
                 if macos {
                     app_items.push(Setting::QuitOnLastWindowClose);
                 }
-                #[cfg(not(target_arch = "wasm32"))]
-                app_items.push(Setting::TerminalModule);
                 app_items.push(Setting::NetworkProxy);
                 app_items.push(Setting::ResetWarnings);
 
@@ -595,33 +575,6 @@ impl SettingsPage {
                     Setting::ExtensionsReload,
                 ],
             }],
-            SettingsPage::Terminal => {
-                let mut behavior = vec![Setting::TerminalApplicationPriority];
-                if macos {
-                    behavior.push(Setting::TerminalOptionAsMeta);
-                }
-                behavior.extend([Setting::TerminalCopyOnSelect, Setting::TerminalConfirmClose]);
-                vec![
-                    group(
-                        t!("settings-section-terminal-shell"),
-                        vec![
-                            Setting::TerminalShell,
-                            Setting::TerminalPrompt,
-                            Setting::TerminalShellIntegration,
-                        ],
-                    ),
-                    group(
-                        t!("settings-section-terminal-layout"),
-                        vec![
-                            Setting::TerminalPosition,
-                            Setting::TerminalTabPosition,
-                            Setting::TerminalFont,
-                            Setting::TerminalSize,
-                        ],
-                    ),
-                    group(t!("settings-section-terminal-input"), behavior),
-                ]
-            }
             SettingsPage::Keys => Vec::new(),
             SettingsPage::About => {
                 #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
@@ -708,11 +661,11 @@ pub(crate) fn subpage_sections(entry: Setting) -> Vec<Section> {
 }
 
 /// Search page names, section names, labels and descriptions in display order.
-pub fn search_sections(query: &str, modules: Modules) -> Vec<(SettingsPage, Section)> {
+pub fn search_sections(query: &str) -> Vec<(SettingsPage, Section)> {
     let query = query.to_lowercase();
     let words: Vec<_> = query.split_whitespace().collect();
     let mut found = Vec::new();
-    for page in SettingsPage::listed(modules) {
+    for page in SettingsPage::ALL {
         let page_name = page.title().to_lowercase();
         let sections = if page == SettingsPage::Keys {
             vec![Section {

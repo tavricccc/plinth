@@ -9,7 +9,7 @@ mod kinds;
 pub(crate) mod registry;
 
 pub use kinds::*;
-pub use plinth_theme::{DiffShade, readable};
+pub use plinth_theme::DiffShade;
 
 use std::borrow::Cow;
 use std::time::Duration;
@@ -413,21 +413,17 @@ pub struct ViewFonts {
     pub code: f32,
     /// 编辑区行高；行号与坐标的换算以该值为准。
     pub line_height: f32,
-    /// 终端的字号。
-    pub terminal: f32,
-    /// 终端的行高，算法与编辑区行高相同。
-    pub terminal_line_height: f32,
 }
 
 impl ViewFonts {
-    /// 按编辑区字号 `code`、界面字号 `ui` 和终端字号 `terminal` 算出整套度量。
+    /// 按编辑区字号 `code` 和界面字号 `ui` 算出整套度量。
     ///
     /// 行高取整到整像素：否则基线会落在半像素位置，相邻两行字形的浓淡不一致。
     ///
     /// 次要文字和徽章与界面字号保持固定的差值（与默认值相同），下限分别为 8 像素和 7 像素。
     /// 不按比例缩放：界面字号为 14 时按比例算出 12.92，字形落不到整像素上，笔画发虚，
     /// 看起来和其他文字粗细不一。
-    pub fn new(code: f32, ui: f32, terminal: f32) -> ViewFonts {
+    pub fn new(code: f32, ui: f32) -> ViewFonts {
         let line_height = |size: f32| (size * LINE_HEIGHT_RATIO).round().max(8.0);
         ViewFonts {
             ui,
@@ -435,24 +431,19 @@ impl ViewFonts {
             initials: (ui - (UI_FONT - INITIALS_FONT)).max(7.0),
             code,
             line_height: line_height(code),
-            terminal,
-            terminal_line_height: line_height(terminal),
         }
     }
 
     /// 按 `config` 中的字号算出整套度量，未设置的用默认字号。
-    ///
-    /// 终端字号与编辑区字号互不影响：终端未设置时用编辑区的默认字号 [`CODE_FONT`]，不随编辑区
-    /// 字号变化。
     pub fn of(config: &plinth_config::Config) -> ViewFonts {
         let code = config.editor_size.unwrap_or(CODE_FONT);
-        ViewFonts::new(code, UI_FONT, config.terminal_size.unwrap_or(CODE_FONT))
+        ViewFonts::new(code, UI_FONT)
     }
 }
 
 impl Default for ViewFonts {
     fn default() -> Self {
-        ViewFonts::new(CODE_FONT, UI_FONT, CODE_FONT)
+        ViewFonts::new(CODE_FONT, UI_FONT)
     }
 }
 
@@ -461,8 +452,6 @@ impl Default for ViewFonts {
 pub const TOP_BAR: f32 = 40.0;
 /// 窗口边缘到侧栏、编辑区的留白；采用贴边紧凑线框布局。
 pub const ISLAND_MARGIN: f32 = 0.0;
-/// 贴边模式下编辑区与终端面板之间的 `1 px` 分隔缝。
-pub const TERMINAL_GAP: f32 = 1.0;
 /// 顶栏下边缘的纵坐标：卡片上方的留白加顶栏高度。
 pub const TOP_BAR_END: f32 = ISLAND_MARGIN + TOP_BAR;
 /// 外置标签栏模式（连体 / 胶囊）下顶栏下边缘的纵坐标：紧凑收敛至 `36 px`。
@@ -495,7 +484,7 @@ pub const FOCUS_DIM: f32 = 0.35;
 pub const TREE_ROW: f32 = 24.0;
 /// 文件树每一级缩进的宽度。
 pub const TREE_INDENT: f32 = 16.0;
-/// 标签的高度（编辑区和终端面板的标签同高），与侧栏「文件 / 搜索 / 提交」分段控件的底槽
+/// 标签的高度，与侧栏「文件 / 搜索 / 提交」分段控件的底槽
 /// 同高（每段 22，上下各留 2）。
 pub const TAB_HEIGHT: f32 = 26.0;
 /// 标签之间的间距。

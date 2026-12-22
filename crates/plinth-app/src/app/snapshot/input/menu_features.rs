@@ -37,7 +37,7 @@ fn press_text(app: &mut App, text: &str) {
             text: Some(s.to_owned()),
             repeat: false,
         };
-        app.on_key_press(&press, s, None);
+        app.on_key_press(&press, s);
     }
 }
 
@@ -50,7 +50,7 @@ fn press_backspace(app: &mut App) {
         text: None,
         repeat: false,
     };
-    app.on_key_press(&press, "", None);
+    app.on_key_press(&press, "");
 }
 
 #[test]

@@ -49,7 +49,6 @@ impl App {
             }
             Focus::Editor => self.paste_into_editor(),
             Focus::Tree => self.paste_into_tree(),
-            Focus::Terminal => self.terminal_paste(),
             _ => {}
         }
 

@@ -19,9 +19,6 @@ pub(crate) struct Pointer {
     pub hover: Hover,
     /// 当前按下的修饰键。
     pub(crate) modifiers: ModifiersState,
-    /// 左、右 ⌥ 键是否按下，用于按 `terminal.optionAsMeta` 判断视为 Meta 的一侧；
-    /// winit 只在 macOS 上报告左右 ⌥ 的状态。
-    pub(in crate::app) option_side: (bool, bool),
     /// 鼠标位置（逻辑像素）。
     pub(in crate::app) mouse: (f32, f32),
     /// 正在进行的鼠标拖动。
@@ -326,9 +323,9 @@ impl App {
             }
         };
         let panel = self.key_context() == Context::Panel;
-        // 焦点在终端的输入框里：编辑用的快捷键作用于输入框。
+        // 正在编辑属性：编辑用的快捷键作用于输入框。
         let property_editor = self.overlays.picker.property.is_some();
-        if (property_editor || matches!(self.focus, Focus::TerminalFind | Focus::TerminalRename))
+        if property_editor
             && matches!(
                 action,
                 Copy | Cut | Paste | MarkdownPastePlain | SelectAll | Undo | Redo
@@ -349,20 +346,6 @@ impl App {
         }
         if property_editor && !self.finish_property_picker() {
             return true;
-        }
-        // 焦点在终端里：复制、全选作用于终端的选区（粘贴见 `paste`）。
-        if self.focus == Focus::Terminal {
-            match action {
-                Copy => {
-                    self.terminal_copy(false);
-                    return true;
-                }
-                SelectAll => {
-                    self.terminal_select_all();
-                    return true;
-                }
-                _ => {}
-            }
         }
 
         match action {
@@ -507,9 +490,6 @@ impl App {
             Unsplit => self.unsplit_editor(),
             NextPane => self.cycle_pane(true),
             PreviousPane => self.cycle_pane(false),
-            SplitTerminal => self.split_terminal(),
-            NextTerminalPane => self.cycle_terminal_pane(true),
-            PreviousTerminalPane => self.cycle_terminal_pane(false),
             NextTab => self.cycle_tab(true),
             PreviousTab => self.cycle_tab(false),
             CloseFolder => self.close_folder(),
@@ -523,10 +503,6 @@ impl App {
             CopyKeyPath => self.copy_key_path(),
             CopyReference => self.copy_reference(false),
             CopyAbsoluteReference => self.copy_reference(true),
-            OpenInTerminal => {
-                let target = self.shortcut_target();
-                self.open_in_terminal(target.as_deref());
-            }
             CopyActivePath | RevealActiveFile => {
                 match self.editor.active().and_then(|d| d.path.clone()) {
                     Some(path) if action == RevealActiveFile => self.reveal_in_file_manager(&path),
@@ -886,40 +862,8 @@ impl App {
                 self.settings_toggle(crate::layout::Setting::DiffInline);
             }
             ShowOutline => self.show_outline(),
-            ToggleTerminal => self.toggle_terminal(),
-            ToggleTerminalPanel => self.click_terminal_button(),
-            EnableTerminal => self.settings_toggle(crate::layout::Setting::TerminalModule),
-            ClearTerminal => self.clear_terminal(),
-            TerminalCopy => self.terminal_copy(false),
-            TerminalPaste => self.terminal_paste(),
-            NewTerminal => self.new_terminal_tab(),
-            CloseTerminal => self.close_terminal_pane(),
-            NextTerminal => self.cycle_terminal_tab(true),
-            PreviousTerminal => self.cycle_terminal_tab(false),
-            FocusTerminal1 | FocusTerminal2 | FocusTerminal3 | FocusTerminal4 | FocusTerminal5
-            | FocusTerminal6 | FocusTerminal7 | FocusTerminal8 | FocusTerminal9 => {
-                if let Some(index) = action.terminal_index() {
-                    self.focus_terminal_number(index);
-                }
-            }
-            // 焦点在查找框里时关闭；否则打开，或者回到开着的查找框。
-            FindInTerminal if self.focus == Focus::TerminalFind => self.close_terminal_find(),
-            FindInTerminal if self.terminal.tab().is_some() => self.open_terminal_find(),
-            FindInTerminal => return false,
-            MaximizeTerminal => self.toggle_terminal_maximized(),
-            ScrollTerminalTop => self.scroll_terminal(isize::MAX),
-            ScrollTerminalBottom => self.scroll_terminal(isize::MIN),
-            ToggleTerminalPosition => self.toggle_terminal_position(),
             InstallShellCommand => self.install_shell_command(),
             UninstallShellCommand => self.uninstall_shell_command(),
-            RenameTerminal => self.open_terminal_rename(self.terminal.active),
-            PreviousCommand => self.jump_terminal_command(false),
-            NextCommand => self.jump_terminal_command(true),
-            FoldOutput => self.fold_terminal_output(true),
-            UnfoldOutput => self.fold_terminal_output(false),
-            NextError => self.step_terminal_error(true),
-            PreviousError => self.step_terminal_error(false),
-            SendToTerminal => self.send_to_terminal(),
         }
         self.request_redraw();
         true
@@ -1011,7 +955,7 @@ impl App {
             }
             Action::CheckSpellingNow if !self.spell_checkable_document() => return false,
             Action::ExportLastSettings if self.tasks.last_export_format.is_none() => return false,
-            // 窗格的命令只在有东西可拆、可换时可用，否则同一个键执行其他命令或交给终端。
+            // 窗格的命令只在有东西可拆、可换时可用，否则同一个键执行其他命令。
             Action::SplitRight | Action::SplitDown if self.editor.active.is_none() => {
                 return false;
             }
@@ -1025,13 +969,6 @@ impl App {
             {
                 return false;
             }
-            Action::NextTerminalPane | Action::PreviousTerminalPane
-                if self.terminal.tab().is_none_or(|t| t.pane_count() < 2) =>
-            {
-                return false;
-            }
-            // 模块已经启用时没有要启用的；启用后内置终端的各条命令列出。
-            Action::EnableTerminal if self.terminal_enabled() => return false,
             // Windows 安装包、deb 包已经把 `plinth` 放进 `PATH`，没有要安装的。
             Action::InstallShellCommand | Action::UninstallShellCommand
                 if crate::shell_command::placement().is_none() =>
@@ -1041,7 +978,6 @@ impl App {
             _ => {}
         }
         match action.module() {
-            Some(crate::keymap::Module::Terminal) => self.terminal_enabled(),
             Some(crate::keymap::Module::Agent) => self.agent_enabled(),
             None => true,
         }

@@ -169,7 +169,7 @@ impl App {
         self.ime.field_preedit.clear();
 
         let back = match self.focus {
-            focus @ (Focus::Editor | Focus::Tree | Focus::Terminal) => focus,
+            focus @ (Focus::Editor | Focus::Tree) => focus,
             _ => Focus::Editor,
         };
         self.overlays.form_dialog = Some(FormDialog {

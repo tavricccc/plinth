@@ -194,7 +194,7 @@ version (see below). Neither needs a repository Variable.
 | Linux x86_64 | `linux-x64.AppImage`, `linux-x64.deb`, `linux-x64.rpm` |
 | Windows x86_64 | `windows-x64-setup.exe`, `windows-x64.msi`, `windows-x64-portable.zip` |
 
-All packages include the terminal helper. macOS containers use the same final app and retain the
+macOS containers use the same final app and retain the
 macOS 11 minimum. Linux packages are built on Ubuntu 24.04; the deb declares glibc 2.39 or newer.
 The rpm wraps the same binaries in a Fedora container: rpmbuild derives the glibc requirement, and
 the window system libraries loaded at run time are required by soname, so it installs on Fedora 40

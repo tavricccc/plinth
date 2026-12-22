@@ -533,7 +533,7 @@ fn blend_snapshot_transformed_anchors_pivot_and_respects_clip() {
 fn visual_clusters_cache_hits_promotes_and_invalidates_on_set_fonts() {
     use std::rc::Rc;
 
-    let mut cache = GlyphCache::new(Fonts::load(&[], &[], &[], &[], 400).unwrap());
+    let mut cache = GlyphCache::new(Fonts::load(&[], &[], &[], 400).unwrap());
     let sample = "العربية 09:30";
 
     // Identical style + text hits cache and shares the same Rc<[Cluster]>.
@@ -585,7 +585,7 @@ fn visual_clusters_cache_hits_promotes_and_invalidates_on_set_fonts() {
     assert!(Rc::ptr_eq(&promoted, &still_cached));
 
     // Replacing fonts invalidates cached visual clusters.
-    cache.set_fonts(Fonts::load(&[], &[], &[], &[], 400).unwrap());
+    cache.set_fonts(Fonts::load(&[], &[], &[], 400).unwrap());
     let after_reset = cache.visual_clusters(FontKind::Body, Faux::default(), 16.0, sample);
     assert!(!Rc::ptr_eq(&still_cached, &after_reset));
 }

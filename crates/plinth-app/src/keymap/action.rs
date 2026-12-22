@@ -1,4 +1,4 @@
-//! 命令：显示名、英文名、分组、所属模块、能否在差异和终端里执行，以及是否在命令面板中列出。
+//! 命令：显示名、英文名、分组、所属模块、能否在差异里执行，以及是否在命令面板中列出。
 
 use plinth_i18n::t;
 
@@ -113,7 +113,6 @@ pub enum Action {
     CopyActivePath,
     CopyKeyPath,
     RevealActiveFile,
-    OpenInTerminal,
     Quit,
 
     Undo,
@@ -363,49 +362,8 @@ pub enum Action {
     PreviousDifference,
     /// 切换差异的单栏显示和并排显示。
     ToggleDiffLayout,
-    ToggleTerminal,
-    /// 显示或隐藏终端面板，与焦点位置无关。
-    ToggleTerminalPanel,
-    /// 启用终端模块；模块关闭时列出，使内置终端可以从命令面板找到。
-    EnableTerminal,
-    ClearTerminal,
-    /// 复制终端的选区。
-    TerminalCopy,
-    /// 把剪贴板粘贴到终端（见 `App::terminal_paste`）。
-    TerminalPaste,
-    NewTerminal,
-    CloseTerminal,
-    NextTerminal,
-    PreviousTerminal,
-    SplitTerminal,
-    NextTerminalPane,
-    PreviousTerminalPane,
-    FocusTerminal1,
-    FocusTerminal2,
-    FocusTerminal3,
-    FocusTerminal4,
-    FocusTerminal5,
-    FocusTerminal6,
-    FocusTerminal7,
-    FocusTerminal8,
-    FocusTerminal9,
-    FindInTerminal,
-    MaximizeTerminal,
-    /// 把终端翻到回滚缓冲的最上面。
-    ScrollTerminalTop,
-    /// 把终端翻回最新的输出。
-    ScrollTerminalBottom,
-    ToggleTerminalPosition,
     InstallShellCommand,
     UninstallShellCommand,
-    RenameTerminal,
-    PreviousCommand,
-    NextCommand,
-    FoldOutput,
-    UnfoldOutput,
-    NextError,
-    PreviousError,
-    SendToTerminal,
 }
 
 /// 可选模块。
@@ -413,33 +371,11 @@ pub enum Action {
 /// 属于模块的命令只在模块开着时出现在命令面板里、响应快捷键。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Module {
-    /// 终端模块。
-    Terminal,
     /// 实验性「连接 Agent 与 AI 内容归属」模块。
     Agent,
 }
 
 impl Action {
-    /// 按显示顺序聚焦第 1 至第 9 个终端的命令，供数字键绑定和编号查询共用。
-    pub const TERMINAL_FOCUS: [Self; 9] = [
-        Self::FocusTerminal1,
-        Self::FocusTerminal2,
-        Self::FocusTerminal3,
-        Self::FocusTerminal4,
-        Self::FocusTerminal5,
-        Self::FocusTerminal6,
-        Self::FocusTerminal7,
-        Self::FocusTerminal8,
-        Self::FocusTerminal9,
-    ];
-
-    /// 返回终端聚焦命令的标签下标（从 0 起），其他命令返回 `None`。
-    pub fn terminal_index(self) -> Option<usize> {
-        Self::TERMINAL_FOCUS
-            .iter()
-            .position(|action| *action == self)
-    }
-
     /// 返回命令在当前界面语言中的名称，命令面板、「快捷键」页和菜单都使用它。
     pub fn title(self) -> &'static str {
         use Action::*;
@@ -526,7 +462,6 @@ impl Action {
             RevealInFinder => crate::system::reveal_label(),
             CopyActivePath => t!("cmd-copy-active-path"),
             CopyKeyPath => t!("cmd-copy-key-path"),
-            OpenInTerminal => t!("cmd-open-in-terminal"),
             RevealActiveFile => {
                 if cfg!(target_os = "macos") {
                     t!("cmd-reveal-active-file-in-finder")
@@ -721,43 +656,8 @@ impl Action {
             NextDifference => t!("cmd-next-difference"),
             PreviousDifference => t!("cmd-previous-difference"),
             ToggleDiffLayout => t!("cmd-toggle-diff-layout"),
-            ToggleTerminal => t!("cmd-toggle-terminal"),
-            ToggleTerminalPanel => t!("cmd-toggle-terminal-panel"),
-            EnableTerminal => t!("cmd-enable-terminal"),
-            ClearTerminal => t!("cmd-clear-terminal"),
-            TerminalCopy => t!("cmd-terminal-copy"),
-            TerminalPaste => t!("cmd-terminal-paste"),
-            NewTerminal => t!("cmd-new-terminal"),
-            CloseTerminal => t!("cmd-close-terminal"),
-            NextTerminal => t!("cmd-next-terminal"),
-            PreviousTerminal => t!("cmd-previous-terminal"),
-            SplitTerminal => t!("cmd-split-terminal"),
-            NextTerminalPane => t!("cmd-next-terminal-pane"),
-            PreviousTerminalPane => t!("cmd-previous-terminal-pane"),
-            FocusTerminal1 => t!("cmd-terminal-1"),
-            FocusTerminal2 => t!("cmd-terminal-2"),
-            FocusTerminal3 => t!("cmd-terminal-3"),
-            FocusTerminal4 => t!("cmd-terminal-4"),
-            FocusTerminal5 => t!("cmd-terminal-5"),
-            FocusTerminal6 => t!("cmd-terminal-6"),
-            FocusTerminal7 => t!("cmd-terminal-7"),
-            FocusTerminal8 => t!("cmd-terminal-8"),
-            FocusTerminal9 => t!("cmd-terminal-9"),
-            FindInTerminal => t!("cmd-find-in-terminal"),
-            MaximizeTerminal => t!("cmd-maximize-terminal"),
-            ScrollTerminalTop => t!("cmd-scroll-terminal-top"),
-            ScrollTerminalBottom => t!("cmd-scroll-terminal-bottom"),
-            ToggleTerminalPosition => t!("cmd-toggle-terminal-position"),
             InstallShellCommand => t!("cmd-install-shell-command"),
             UninstallShellCommand => t!("cmd-uninstall-shell-command"),
-            RenameTerminal => t!("cmd-rename-terminal"),
-            PreviousCommand => t!("cmd-previous-command"),
-            NextCommand => t!("cmd-next-command"),
-            FoldOutput => t!("cmd-fold-output"),
-            UnfoldOutput => t!("cmd-unfold-output"),
-            NextError => t!("cmd-next-error"),
-            PreviousError => t!("cmd-previous-error"),
-            SendToTerminal => t!("cmd-send-to-terminal"),
             TogglePreview => t!("cmd-toggle-preview"),
             MarkdownSourceMode => t!("cmd-markdown-source-mode"),
             ToggleHideMarkdownSyntax => t!("cmd-toggle-hide-markdown-syntax"),
@@ -923,77 +823,9 @@ impl Action {
         }
     }
 
-    /// 焦点在终端里时，带 ⌘ 的全局快捷键是否还作用于这个命令。
-    ///
-    /// 编辑、写作、AI 归属和查找栏命令针对编辑区里的文档，在终端里按下不能改到看不见的文档，
-    /// 交给终端（粘贴由终端自己处理；复制、全选在终端里另有绑定）。
-    pub fn reaches_terminal(self) -> bool {
-        use Action::*;
-        if self == Paste {
-            return true;
-        }
-        if matches!(self.group(), Group::Writing | Group::Edit | Group::Agent) {
-            return false;
-        }
-        !matches!(
-            self,
-            Find | Replace
-                | FindNext
-                | FindPrevious
-                | HighlightWord
-                | ClearWordHighlights
-                | ReplaceOne
-                | ReplaceAll
-                | SelectAllMatches
-                | ToggleCase
-                | ToggleWord
-                | ToggleRegex
-                | FilterLines
-                | FindInFiles
-                | ReplaceInFiles
-                | ReplaceAllInFiles
-                | NextResult
-                | PreviousResult
-        )
-    }
-
     /// 命令属于哪个可选模块；不属于任何模块的命令总是可用。
     pub fn module(self) -> Option<Module> {
         match self {
-            Action::ToggleTerminal
-            | Action::ToggleTerminalPanel
-            | Action::ClearTerminal
-            | Action::TerminalCopy
-            | Action::TerminalPaste
-            | Action::NewTerminal
-            | Action::CloseTerminal
-            | Action::NextTerminal
-            | Action::PreviousTerminal
-            | Action::SplitTerminal
-            | Action::NextTerminalPane
-            | Action::PreviousTerminalPane
-            | Action::FocusTerminal1
-            | Action::FocusTerminal2
-            | Action::FocusTerminal3
-            | Action::FocusTerminal4
-            | Action::FocusTerminal5
-            | Action::FocusTerminal6
-            | Action::FocusTerminal7
-            | Action::FocusTerminal8
-            | Action::FocusTerminal9
-            | Action::FindInTerminal
-            | Action::MaximizeTerminal
-            | Action::ScrollTerminalTop
-            | Action::ScrollTerminalBottom
-            | Action::ToggleTerminalPosition
-            | Action::RenameTerminal
-            | Action::PreviousCommand
-            | Action::NextCommand
-            | Action::FoldOutput
-            | Action::UnfoldOutput
-            | Action::NextError
-            | Action::PreviousError
-            | Action::SendToTerminal => Some(Module::Terminal),
             Action::ToggleAttribution
             | Action::PasteAsAi
             | Action::PasteEditsFromAi
@@ -1005,11 +837,6 @@ impl Action {
 
     /// 该命令在当前构建配置下是否对外展示（未开启 `experimental-modules` 时仅屏蔽延期的数据通道与导入导出入口）。
     pub fn available_in_build(self) -> bool {
-        if cfg!(target_arch = "wasm32")
-            && (self.module() == Some(Module::Terminal) || self == Action::EnableTerminal)
-        {
-            return false;
-        }
         if cfg!(feature = "experimental-modules") {
             return true;
         }
@@ -1041,8 +868,6 @@ impl Action {
                 | Cut
                 | Copy
                 | Paste
-                | TerminalCopy
-                | TerminalPaste
                 | FindNext
                 | FindPrevious
                 | ReplaceOne
@@ -1308,7 +1133,6 @@ pub const ACTIONS: &[Action] = {
         CopyActivePath,
         CopyKeyPath,
         RevealActiveFile,
-        OpenInTerminal,
         Quit,
         // 视图与窗口
         ShowCommands,
@@ -1353,47 +1177,11 @@ pub const ACTIONS: &[Action] = {
         NextDifference,
         PreviousDifference,
         ToggleDiffLayout,
-        EnableTerminal,
         // AI 归属
         ToggleAttribution,
         PasteAsAi,
         PasteEditsFromAi,
         MarkSelectionAsAi,
         ClearSelectionAttribution,
-        // 终端
-        ToggleTerminal,
-        ToggleTerminalPanel,
-        NewTerminal,
-        ClearTerminal,
-        TerminalCopy,
-        TerminalPaste,
-        FindInTerminal,
-        MaximizeTerminal,
-        ScrollTerminalTop,
-        ScrollTerminalBottom,
-        ToggleTerminalPosition,
-        RenameTerminal,
-        CloseTerminal,
-        NextTerminal,
-        PreviousTerminal,
-        SplitTerminal,
-        NextTerminalPane,
-        PreviousTerminalPane,
-        FocusTerminal1,
-        FocusTerminal2,
-        FocusTerminal3,
-        FocusTerminal4,
-        FocusTerminal5,
-        FocusTerminal6,
-        FocusTerminal7,
-        FocusTerminal8,
-        FocusTerminal9,
-        PreviousCommand,
-        NextCommand,
-        FoldOutput,
-        UnfoldOutput,
-        NextError,
-        PreviousError,
-        SendToTerminal,
     ]
 };

@@ -92,9 +92,6 @@ fn effective_shortcut(action: Action, context: Context, field: bool) -> Option<S
         return Some(stroke);
     }
     let action = match (action, context) {
-        (Action::Copy, Context::Terminal) => Action::TerminalCopy,
-        (Action::Paste, Context::Terminal) => Action::TerminalPaste,
-        (Action::Find, Context::Terminal) => Action::FindInTerminal,
         (action, _) => action,
     };
     let stroke = keymap::single_stroke(action, context)?;

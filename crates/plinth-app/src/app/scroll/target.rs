@@ -16,8 +16,6 @@ pub(crate) enum ScrollTarget {
     Popup,
     /// 设置浮层的分组区；`false` 表示浮层打开而位置不在分组区上，不滚动。
     Settings(bool),
-    /// 终端查找条；`true` 表示位于输入框上，文字过长时横向滚动输入框。
-    TerminalFind(bool),
     /// `⌘P` 面板的列表。
     Picker,
     /// 编辑区的标签栏。
@@ -28,10 +26,6 @@ pub(crate) enum ScrollTarget {
     Results,
     /// 文件树。
     Tree,
-    /// 终端面板的标签条。
-    TerminalStrip,
-    /// 终端的回滚缓冲，或终端中接收滚轮的程序。
-    Terminal,
     /// 笔记库主页的卡片网格。
     Library,
     /// Markdown 预览。
@@ -66,7 +60,6 @@ impl ScrollTarget {
                 | Self::Tree
                 | Self::Library
                 | Self::Base(_)
-                | Self::TerminalStrip
         )
     }
 }
@@ -90,13 +83,6 @@ impl App {
         if self.settings.open {
             return ScrollTarget::Settings(self.settings_layout().body.contains(x, y));
         }
-        if !self.overlays.picker.open
-            && self
-                .terminal_find_bar()
-                .is_some_and(|bar| bar.contains(x, y))
-        {
-            return ScrollTarget::TerminalFind(self.field_at(x, y) == Some(Focus::TerminalFind));
-        }
         if self.overlays.picker.open
             && (self.overlays.picker.notebook.is_some() || self.product_search_dialog())
         {
@@ -108,7 +94,6 @@ impl App {
                 ScrollTarget::Blocked
             };
         }
-        let terminal_header = l.terminal.y + crate::app::terminal::header_height(l.terminal);
         if self.overlays.picker.open && l.picker.contains(x, y) {
             ScrollTarget::Picker
         } else if l.tabs.contains(x, y) {
@@ -124,14 +109,6 @@ impl App {
             ScrollTarget::Results
         } else if l.sidebar.contains(x, y) || self.in_tree_overflow(x, y) {
             ScrollTarget::Tree
-        } else if self
-            .terminal_tab_list()
-            .is_some_and(|list| list.contains(x, y))
-            || (l.terminal.contains(x, y) && y < terminal_header)
-        {
-            ScrollTarget::TerminalStrip
-        } else if l.terminal.contains(x, y) {
-            ScrollTarget::Terminal
         } else if self.library_shown() && l.editor.contains(x, y) {
             ScrollTarget::Library
         } else if self.preview.markdown.area.contains(x, y) {
@@ -206,11 +183,6 @@ impl App {
                     self.settings_scroll_by(dy);
                 }
             }
-            ScrollTarget::TerminalFind(on_field) => {
-                if let Some(find) = self.terminal.find.as_mut().filter(|_| on_field) {
-                    find.field.wheel_scroll(-along);
-                }
-            }
             ScrollTarget::Picker if self.overlays.picker.folder_dropdown_open => {
                 self.scroll_folder_dropdown(dy);
             }
@@ -221,15 +193,6 @@ impl App {
             }
             ScrollTarget::Tabs => self.scroll_pane_by(target, along),
             ScrollTarget::Tree => self.scroll_pane_by(target, sy),
-            ScrollTarget::TerminalStrip => {
-                let delta = if self.terminal_tab_list().is_some() {
-                    dy
-                } else {
-                    along
-                };
-                self.terminal.strip.wheel(delta);
-            }
-            ScrollTarget::Terminal => self.terminal_wheel(dy),
             ScrollTarget::Markdown => {
                 // 横向滚动落在比正文宽的表格上时滚动该表格，其余按竖直方向滚动预览。
                 let table = sx != 0.0 && self.scroll_markdown_table(x, y, sx);

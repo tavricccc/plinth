@@ -20,7 +20,6 @@ impl App {
         let doc = self.editor.active();
         let field = self.focus.is_field();
         let accepts_copy = field
-            || self.focus.in_terminal()
             || self.focus == Focus::Tree && self.editor.workspace.is_some()
             || self.focus == Focus::Editor && doc.is_some();
         let writable_text =
@@ -29,8 +28,7 @@ impl App {
         let hidden = !action.available_in_build()
             || match action.module() {
                 Some(Module::Agent) => !self.agent_enabled(),
-                Some(Module::Terminal) => !self.terminal_enabled(),
-                None => action == EnableTerminal && self.terminal_enabled(),
+                None => false,
             };
         let enabled = !hidden
             && self.overlays.alert.is_none()
@@ -79,7 +77,6 @@ impl App {
                 Copy | SelectAll => accepts_copy,
                 Paste => {
                     field
-                        || self.focus.in_terminal()
                         || self.focus == Focus::Tree && self.editor.workspace.is_some()
                         || self.focus == Focus::Editor
                             && (writable_text || self.editable_diff_active())
@@ -120,18 +117,13 @@ impl App {
                 RevealActiveFile | CopyActivePath | CopyRelativePath | CopyReference => {
                     doc.is_some_and(|doc| doc.path.is_some())
                 }
-                OpenInTerminal => {
-                    self.editor.root().is_some() || doc.is_some_and(|d| d.path.is_some())
-                }
                 PreviousTab | NextTab => self.editor.tab_count() > 1,
                 SplitRight | SplitDown => doc.is_some(),
                 Unsplit => self.editor.panes.is_split(),
                 ToggleDiffLayout => doc.is_some_and(|doc| doc.diff.is_some()),
-                Find if self.focus.in_terminal() => self.terminal.tab().is_some(),
-                FindNext | FindPrevious if self.focus.in_terminal() => self.terminal.find.is_some(),
                 Find | FindNext | FindPrevious | GoToLine | GoToSymbol | GoBack | GoForward
                 | ToggleFold | FoldAll | UnfoldAll => doc.is_some(),
-                Replace => !self.focus.in_terminal() && doc.is_some(),
+                Replace => doc.is_some(),
                 FindInFiles | ReplaceInFiles => self.editor.root().is_some(),
                 ToggleReadOnly => doc.is_some(),
                 ChangeEndOfLine => writable_text,
@@ -158,7 +150,6 @@ impl App {
                     && self.panels.sidebar.view == crate::layout::SidebarView::Outline
             }
             ToggleStatusBar => self.status_bar_shown(),
-            ToggleTerminalPanel => self.terminal.open,
             ToggleLineNumbers => self.config.line_numbers.unwrap_or(true),
             ToggleWordWrap => self.config.word_wrap.unwrap_or(false),
             ToggleStickyScroll => self.config.sticky_scroll.unwrap_or(true),
@@ -198,21 +189,11 @@ impl App {
     }
 
     pub(in crate::app) fn run_desktop_menu_action(&mut self, action: Action) {
-        use Action::*;
-
         if !self.desktop_menu_state(action).enabled {
             return;
         }
         if self.focus.is_field() && self.run_field_edit_action(action) {
             return;
-        }
-        if self.focus.in_terminal() {
-            match action {
-                Find => return self.open_terminal_find(),
-                FindNext => return self.terminal_find_step(false),
-                FindPrevious => return self.terminal_find_step(true),
-                _ => {}
-            }
         }
         self.run_action(action);
     }

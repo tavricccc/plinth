@@ -89,7 +89,6 @@ impl App {
             Target::TabList => Hover::TabList,
             Target::Preview(mode) => Hover::Preview(mode),
             Target::Browser => Hover::Browser,
-            Target::TerminalButton => Hover::TerminalButton,
             Target::DocAction(button) => Hover::DocAction(button),
             Target::MarkdownLink(link) => Hover::MarkdownLink(link),
             Target::Suggest(row) => Hover::Suggest(row),
@@ -126,19 +125,13 @@ impl App {
             Target::Folded(line) => Hover::Folded(line),
             Target::LongLine(line) => Hover::LongLine(line),
             Target::Gutter => Hover::Gutter,
-            Target::TerminalDivider => Hover::TerminalDivider,
             Target::OutlineDivider => Hover::OutlineDivider,
             Target::SplitDivider => Hover::SplitDivider,
             Target::PaneDivider(index) => Hover::PaneDivider(index),
-            Target::TerminalHeader(hit) => Hover::TerminalHeader(hit),
-            Target::TerminalBlock(hit) => Hover::TerminalBlock(hit),
             // 遮挡下方但没有按钮的区域，以及没有悬停效果的部件：输入条、顶栏空白、编辑区文字。
-            Target::Blocked
-            | Target::Prompt
-            | Target::TitleBar
-            | Target::Editor
-            | Target::Terminal
-            | Target::None => Hover::None,
+            Target::Blocked | Target::Prompt | Target::TitleBar | Target::Editor | Target::None => {
+                Hover::None
+            }
         }
     }
 
@@ -413,15 +406,6 @@ impl App {
                 plinth_editor::panes::Axis::Row => CursorIcon::ColResize,
                 plinth_editor::panes::Axis::Column => CursorIcon::RowResize,
             }
-        } else if matches!(self.pointer.drag, Drag::TerminalDivider { .. })
-            || self.pointer.hover == Hover::TerminalDivider
-        {
-            // 面板位于下方时上下拖动，位于右侧时左右拖动。
-            if self.terminal_drawn_right() {
-                CursorIcon::ColResize
-            } else {
-                CursorIcon::RowResize
-            }
         } else if matches!(
             self.pointer.drag,
             Drag::Splitter { .. } | Drag::SplitDivider { .. }
@@ -479,8 +463,7 @@ impl App {
             CursorIcon::Text
         } else if matches!(
             self.pointer.hover,
-            Hover::TerminalBlock(_)
-                | Hover::Diff(crate::app::DiffTarget::Sticky(..))
+            Hover::Diff(crate::app::DiffTarget::Sticky(..))
                 | Hover::MarkdownLink(_)
                 | Hover::ImageAction(_)
                 | Hover::PickerPart(_)
@@ -494,9 +477,7 @@ impl App {
                         | crate::app::OutlineTarget::Backlink(_)
                         | crate::app::OutlineTarget::Close,
                 )
-        ) || self.terminal.link.is_some()
-        {
-            // 终端中命令块的色带和吸顶的命令行同样可点击。
+        ) {
             CursorIcon::Pointer
         } else if self.pointer.hover == Hover::MarkdownImage
             && !matches!(self.pointer.drag, Drag::MarkdownText)

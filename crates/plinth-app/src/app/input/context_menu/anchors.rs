@@ -19,8 +19,6 @@ pub(super) fn target_uses_anchor_icons(target: &MenuTarget) -> bool {
             | MenuTarget::Editor(_)
             | MenuTarget::Markdown
             | MenuTarget::Tab(_)
-            | MenuTarget::Terminal(_)
-            | MenuTarget::TerminalTab(_)
             | MenuTarget::SearchResult(..)
             | MenuTarget::Diff(..)
             | MenuTarget::TableHandle { .. }
@@ -40,8 +38,7 @@ pub(super) fn command_anchor_icon(command: MenuCommand) -> Option<MenuAnchorIcon
         MenuCommand::NewFile => Some(MenuAnchorIcon::NewFile),
         MenuCommand::NewFolder => Some(MenuAnchorIcon::NewFolder),
         MenuCommand::Reveal => Some(MenuAnchorIcon::OpenFolder),
-        MenuCommand::OpenInTerminal | MenuCommand::NewTerminal => Some(MenuAnchorIcon::Terminal),
-        MenuCommand::FindInFolder | MenuCommand::TerminalFind => Some(MenuAnchorIcon::Search),
+        MenuCommand::FindInFolder => Some(MenuAnchorIcon::Search),
         MenuCommand::Cut | MenuCommand::Table("cut-column" | "cut-row") => {
             Some(MenuAnchorIcon::Cut)
         }
@@ -52,7 +49,7 @@ pub(super) fn command_anchor_icon(command: MenuCommand) -> Option<MenuAnchorIcon
         MenuCommand::Delete
         | MenuCommand::Table("delete" | "delete-column")
         | MenuCommand::PropertyNestedDelete => Some(MenuAnchorIcon::Trash),
-        MenuCommand::Close | MenuCommand::CloseTerminal => Some(MenuAnchorIcon::Close),
+        MenuCommand::Close => Some(MenuAnchorIcon::Close),
         MenuCommand::SplitRight | MenuCommand::TreeOpenSplitRight => {
             Some(MenuAnchorIcon::SplitRight)
         }

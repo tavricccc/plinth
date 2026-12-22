@@ -50,16 +50,11 @@ impl App {
             .metrics(FontKind::Mono, self.fonts.code)
             .on_pixel_grid(scale);
         self.metrics.cell = self.metrics.mono.cell;
-        self.metrics.terminal = renderer
-            .metrics(FontKind::Terminal, self.fonts.terminal)
-            .on_pixel_grid(scale);
-        self.metrics.terminal_cell = self.metrics.terminal.cell;
     }
 
     /// 按配置应用新的字号（逻辑像素）。
     ///
-    /// 行高、可见行数和行号栏宽度随之变化；滚动位置限制回有效范围，并滚动到光标可见。终端的
-    /// 行列数在下一次排版后随之变化。
+    /// 行高、可见行数和行号栏宽度随之变化；滚动位置限制回有效范围，并滚动到光标可见。
     pub(in crate::app) fn apply_font_sizes(&mut self) {
         self.fonts = ViewFonts::of(&self.config);
         self.measure_fonts();
@@ -69,20 +64,19 @@ impl App {
         self.request_redraw();
     }
 
-    /// 返回配置中的代码字体、界面字体、正文/标题字体和终端字体的列表；未配置时使用主题默认或
-    /// 渲染层的系统字体路径表。终端字体与代码字体相同时不重复加载。
-    pub(in crate::app) fn font_specs(&self) -> [Vec<FontSpec>; 9] {
+    /// 返回配置中的代码字体、界面字体、正文和标题字体的列表；未配置时使用主题默认或
+    /// 渲染层的系统字体路径表。
+    pub(in crate::app) fn font_specs(&self) -> [Vec<FontSpec>; 8] {
         self.font_specs_for_theme(&self.active_theme)
     }
 
     /// 由候选主题和用户显式设置取预览或应用所需的字体（含 CJK 优先列表）。
-    pub(crate) fn font_specs_for_theme(&self, theme: &plinth_theme::Theme) -> [Vec<FontSpec>; 9] {
+    pub(crate) fn font_specs_for_theme(&self, theme: &plinth_theme::Theme) -> [Vec<FontSpec>; 8] {
         let fonts = &theme.fonts;
         let themed = |names: &[String], emphasis: bool| {
             plinth_render::theme_font_specs(fonts, names, emphasis)
         };
         let preview_active = self.theme_preview.is_some();
-        let terminal = configured_fonts(&self.config.terminal_font);
         let (editor, mono_cjk) =
             if preview_active && (!fonts.mono.is_empty() || !fonts.mono_cjk.is_empty()) {
                 (themed(&fonts.mono, false), themed(&fonts.mono_cjk, false))
@@ -91,11 +85,6 @@ impl App {
             } else {
                 (themed(&fonts.mono, false), themed(&fonts.mono_cjk, false))
             };
-        let terminal = if terminal == editor {
-            Vec::new()
-        } else {
-            terminal
-        };
         let ui = if preview_active && (!fonts.ui.is_empty() || !fonts.ui_cjk.is_empty()) {
             let mut specs = themed(&fonts.ui, false);
             specs.extend(themed(&fonts.ui_cjk, false));
@@ -162,7 +151,6 @@ impl App {
             editor,
             ui,
             body,
-            terminal,
             heading,
             themed(&fonts.emphasis, true),
             body_cjk,
@@ -539,7 +527,7 @@ impl App {
             .expect("active theme always has a matching variant")
     }
 
-    /// 切到 `theme`：换成对应的主题，终端跟着换配色，并重新摆放标题栏按钮。
+    /// 切到 `theme`：换成对应的主题，并重新摆放标题栏按钮。
     pub(in crate::app) fn set_theme(&mut self, theme: Theme) {
         let previous = std::sync::Arc::clone(&self.active_theme);
         self.select_theme(theme == Theme::Dark);
@@ -548,7 +536,6 @@ impl App {
         {
             self.flash(error);
         }
-        self.terminal_theme_changed();
 
         if let Some(renderer) = &mut self.frame.renderer {
             renderer.set_background(self.palette.frame_bg);
@@ -568,7 +555,6 @@ impl App {
             mono,
             ui,
             body,
-            terminal,
             heading,
             emphasis,
             body_cjk,
@@ -579,7 +565,6 @@ impl App {
             mono: &mono,
             ui: &ui,
             body: &body,
-            terminal: &terminal,
             heading: &heading,
             emphasis: &emphasis,
             body_cjk: &body_cjk,

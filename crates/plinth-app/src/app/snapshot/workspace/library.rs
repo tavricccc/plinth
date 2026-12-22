@@ -184,7 +184,6 @@ fn library_card_drag_drops_into_folder_reorders_grid_and_cancels_on_escape() {
             repeat: false,
         },
         "",
-        None,
     );
     assert!(!app.library.has_card_drag());
     assert!(cfg.exists());

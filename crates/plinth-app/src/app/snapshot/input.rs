@@ -51,7 +51,6 @@ fn composition_follows_the_focus() {
     assert!(app.takes_text());
     app.on_ime(Ime::Preedit("ni".into(), None));
     assert_eq!(app.preedit_at(Focus::Editor), "ni");
-    assert_eq!(app.preedit_at(Focus::Terminal), "");
 
     // 焦点移到查找条后继续组字：文字只留在输入框里。
     app.open_search(false);
@@ -73,9 +72,6 @@ fn composition_follows_the_focus() {
     assert!(!app.takes_text());
     app.update_ime_area();
     assert!(app.ime.preedit.is_empty() && app.ime.field_preedit.is_empty());
-    // 没有运行中的终端时，终端面板同样不能输入文字。
-    app.focus = Focus::Terminal;
-    assert!(!app.takes_text());
 
     let _ = std::fs::remove_dir_all(&dir);
 }

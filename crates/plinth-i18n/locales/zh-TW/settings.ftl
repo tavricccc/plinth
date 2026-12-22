@@ -12,7 +12,6 @@ settings-page-editor = 編輯與寫作
 settings-page-markdown = Markdown
 settings-page-agent = Agent
 settings-page-extensions = 擴充功能
-settings-page-terminal = 終端機
 settings-page-keys = 快速鍵
 settings-page-general = 一般
 settings-page-workspace = 檔案與儲存
@@ -56,9 +55,6 @@ settings-section-export-html-md = HTML 與 Markdown
 settings-section-export-roadmap = 更多
 settings-section-export-subpage-preset = 目前編輯預設
 settings-section-external-tools = 外部工具
-settings-section-terminal-shell = Shell
-settings-section-terminal-layout = 版面與字型
-settings-section-terminal-input = 輸入與關閉
 settings-section-theme = 主題
 settings-section-fonts = 字型
 settings-section-typography = 排版
@@ -109,7 +105,6 @@ settings-drop-file-action-desc = 將非圖片檔案拖入正文時的預設操�
 settings-drop-file-action-open = 直接開啟
 settings-drop-file-action-insert-link = 插入相對連結
 settings-drop-file-action-ask = 每次詢問
-settings-terminal-module-desc = 啟用內建終端機、終端機指令和終端機設定頁
 settings-theme = 外觀
 settings-accent-color = 強調色
 settings-accent-color-placeholder = #3975B1
@@ -266,15 +261,6 @@ settings-update-channel = 更新通道
 settings-update-channel-desc = 測試版可提前體驗新功能；切回穩定版後檢查更新即可退回最新正式版
 settings-update-channel-stable = 穩定版
 settings-update-channel-beta = 測試版
-settings-terminal-module = 終端機
-settings-enable-terminal-module = 啟用內建終端機
-settings-terminal-shell = 預設 Shell
-settings-terminal-position = 面板位置
-settings-terminal-tab-position = 分頁位置
-settings-terminal-font = 字型
-settings-terminal-size = 字型大小
-settings-terminal-copy-on-select = 選取時複製
-settings-terminal-confirm-close = 關閉前確認
 settings-network-proxy = 網路代理
 settings-network-proxy-system = 跟隨系統
 settings-network-proxy-direct = 不使用代理（直連）
@@ -300,10 +286,6 @@ settings-external-file-open-standalone = 獨立視窗
 settings-external-file-open-new-tab = 目前視窗
 settings-external-file-open-new-window = 新視窗
 settings-quit-on-last-window = 關閉最後一個視窗時結束
-settings-terminal-prompt = Plinth 提示字元
-settings-terminal-shell-integration = Shell 整合
-settings-terminal-application-priority = 終端機應用程式優先
-settings-terminal-option-as-meta = Meta 鍵
 settings-key-search = 搜尋快速鍵
 
 ## 設定項的說明。
@@ -347,16 +329,6 @@ settings-updates-ready = { $platform ->
 }
 settings-updates-install-failed = 無法安裝更新：{ $error }
 settings-network-proxy-desc = 用於檢查更新、載入網路圖片和同步
-settings-terminal-copy-on-select-desc = 選取文字後自動複製到剪貼簿
-settings-terminal-confirm-close-desc = 關閉仍有程式執行的分頁前先確認
-settings-terminal-shell-desc = 新終端機使用的 Shell，路徑含空格時加雙引號
-settings-terminal-prompt-desc = 取代預設提示字元，顯示資料夾、Git 分支和結束狀態
-settings-terminal-shell-integration-desc = { $platform ->
-    [windows] 依指令分塊顯示 WSL 輸出，自動載入 Python 環境
-   *[other] 依指令分塊顯示輸出，自動載入 Python 環境
-}
-settings-terminal-application-priority-desc = 將快速鍵交給終端機應用程式，保留終端機管理和複製、貼上
-settings-terminal-option-as-meta-desc = 按所選的 ⌥ 時傳送 Esc 前綴，不輸入特殊字元
 
 ## 設定項的值和提示。
 
@@ -366,18 +338,6 @@ settings-theme-dark = 深色
 settings-font-default = 系統預設
 settings-font-others = 其他字型
 settings-font-fallbacks = 備援字型
-settings-terminal-shell-default = 系統預設
-settings-terminal-shell-custom = 自訂指令…
-settings-terminal-shell-placeholder = 輸入指令
-settings-terminal-position-bottom = 底部
-settings-terminal-position-right = 右側
-settings-terminal-tab-position-top = 頂部
-settings-terminal-tab-position-right = 右側
-settings-terminal-font-default = 跟隨編輯器
-settings-terminal-option-as-meta-left = 左側 ⌥
-settings-terminal-option-as-meta-right = 右側 ⌥
-settings-terminal-option-as-meta-both = 兩側 ⌥
-settings-terminal-option-as-meta-none = 無
 settings-font-not-installed = 未安裝字型「{ $name }」
 settings-font-file-not-found = 找不到字型檔案「{ $name }」
 settings-font-unsupported = 不支援字型「{ $name }」的字形格式
@@ -404,8 +364,6 @@ settings-keys-press = 按下快速鍵…
 
 settings-font-size-limit = 編輯區字型大小已為 { $size }，無法繼續調整
 settings-font-size = 編輯區字型大小 { $size }
-settings-terminal-font-size-limit = 終端機字型大小已為 { $size }，無法繼續調整
-settings-terminal-font-size = 終端機字型大小 { $size }
 settings-zoom-limit = 介面縮放已為 { $zoom }%，無法繼續調整
 settings-zoom = 介面縮放 { $zoom }%
 settings-config-backed-up = 原設定檔無法解析，已另存為 { $path } 後寫入新設定

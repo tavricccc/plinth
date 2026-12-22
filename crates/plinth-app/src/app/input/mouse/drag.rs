@@ -5,12 +5,11 @@ use super::*;
 use crate::app::scroll::set_scroll_line;
 
 impl App {
-    /// 是否有非全屏查看器的拖动正在进行（分隔条、滚动条、文件树、标签、终端标签或笔记库卡片）。
+    /// 是否有非全屏查看器的拖动正在进行（分隔条、滚动条、文件树、标签或笔记库卡片）。
     pub(super) fn has_active_drag(&self) -> bool {
         self.pointer.drag != Drag::None
             || self.panels.tree.drag.is_some()
             || self.tabs.drag.is_some()
-            || self.terminal.strip.dragging()
             || self.library.has_card_drag()
     }
 
@@ -73,7 +72,6 @@ impl App {
         self.pointer.modality = crate::ui::InputModality::Mouse;
         let prev_top = self.pointer.mouse.1 <= TOP_BAR_END + 12.0;
         let prev_header_tools = self.closed_header_tools_present();
-        let prev_terminal_hover = self.terminal_button_present();
         self.pointer.mouse = (x, y);
         let plus = self.writing.area_bar_hits.plus;
         if plus.contains(x, y) != prev_pointer.is_some_and(|(px, py)| plus.contains(px, py))
@@ -86,9 +84,7 @@ impl App {
         if self.markdown_focus() && (y <= TOP_BAR_END + 12.0) != prev_top {
             self.request_redraw();
         }
-        if self.closed_header_tools_present() != prev_header_tools
-            || self.terminal_button_present() != prev_terminal_hover
-        {
+        if self.closed_header_tools_present() != prev_header_tools {
             self.track_modules();
             self.relayout();
             self.request_redraw();
@@ -174,7 +170,6 @@ impl App {
         if self.tabs.drag.is_some() {
             self.drag_tab((x, y));
         }
-        self.drag_terminal_tab(self.terminal.strip.along((x, y)));
 
         if self.pointer.drag == Drag::None {
             self.update_block_hover(x, y);
@@ -183,16 +178,11 @@ impl App {
         self.update_status_floating_hover(x, y);
         let hover = self.hover_here(x, y);
         self.set_hover(hover);
-        if self.terminal.link.is_some() || self.layout.terminal.contains(x, y) {
-            self.update_terminal_link();
-        }
         self.update_cursor_icon();
 
         match self.pointer.drag {
             Drag::Picture { at } => self.drag_picture(x, y, at),
             Drag::Json { at } => self.drag_json((x, y), at),
-            Drag::TerminalSelect | Drag::TerminalMouse(_) => self.terminal_mouse_drag(x, y),
-            Drag::None if self.layout.terminal.contains(x, y) => self.terminal_mouse_hover(x, y),
             Drag::Select { by_word, origin } => self.drag_select(x, y, by_word, origin),
             Drag::SelectLine { line } => self.drag_select_line(x, y, line),
             Drag::Columns { anchor } => self.drag_columns(x, y, anchor),
@@ -231,51 +221,6 @@ impl App {
                 }
             }
             Drag::OutlineDivider { start, size } => self.drag_outline_divider(start, size, y),
-            Drag::TerminalDivider { start, size } => {
-                // 向上（面板在右侧时向左）拖动使面板变大；按排版允许的范围限制后再记录，
-                // 使记录的尺寸等于绘制的尺寸。拖过编辑区最小尺寸的一半时吸附为最大化，往回拖
-                // 又松开吸附，从最大的平常尺寸接着拖。
-                let right = self.terminal_drawn_right();
-                let wanted = if right {
-                    size - (x - start)
-                } else {
-                    size - (y - start)
-                };
-                let keep = if right {
-                    crate::app::terminal::EDITOR_MIN_WIDTH
-                } else {
-                    crate::app::terminal::EDITOR_MIN
-                };
-                // 按平常的大小量一次，量的时候不算正在进行的吸附过渡。
-                let was = self.terminal.maximized;
-                let grow = self.terminal.grow.take();
-                self.terminal.maximized = false;
-                if right {
-                    self.terminal.width = wanted;
-                } else {
-                    self.terminal.height = wanted;
-                }
-                self.relayout();
-                let drawn = if right {
-                    self.layout.terminal.w
-                } else {
-                    self.layout.terminal.h
-                };
-                if right {
-                    self.terminal.width = drawn;
-                } else {
-                    self.terminal.height = drawn;
-                }
-                // 吸附、松开吸附时和 ⌘⇧↩ 一样过渡；状态不变时接着原来的过渡。
-                let snap = drawn > 0.0 && wanted - drawn > keep / 2.0;
-                self.terminal.maximized = snap;
-                self.terminal.grow = grow;
-                if snap != was {
-                    self.start_terminal_grow();
-                }
-                self.relayout();
-                self.request_redraw();
-            }
             Drag::PaneDivider { index } => self.drag_pane_divider(index, (x, y)),
             Drag::SplitDivider {
                 start_x,
@@ -370,10 +315,6 @@ impl App {
                 }
                 self.request_redraw();
             }
-            Drag::Scrollbar {
-                bar: Scrollbar::Terminal,
-                grab,
-            } => self.drag_terminal_scrollbar(y, grab),
             Drag::Scrollbar {
                 bar: Scrollbar::CardGrid,
                 grab,
@@ -616,14 +557,6 @@ impl App {
 
     /// 是否需要逐帧自动滚动：正在拖选或列选择，鼠标位于编辑区边缘之外，且该方向仍可滚动。
     pub(in crate::app) fn drag_autoscrolling(&self) -> bool {
-        if self.pointer.drag == Drag::TerminalSelect {
-            let view = self.terminal_view();
-            let y = self.pointer.mouse.1;
-            let Some((position, limit)) = self.terminal.tab().map(|t| t.scroll_position()) else {
-                return false;
-            };
-            return (y < view.y && position < limit) || (y >= view.bottom() && position > 0.0);
-        }
         let md_drag = matches!(self.pointer.drag, Drag::MarkdownText)
             || (self.pointer.drag == Drag::MarginMarquee
                 && self

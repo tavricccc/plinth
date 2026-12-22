@@ -121,7 +121,7 @@ fn auto_save_writes_on_switching_tabs_and_leaving_the_window() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// 焦点离开编辑区（切到终端）时保存当前文档，查找条不算离开；「停止输入后」在最后一次修改
+/// 焦点离开编辑区（切到文件树）时保存当前文档，查找条不算离开；「停止输入后」在最后一次修改
 /// 一秒后保存，再修改时重新计时，没有保存成功的文档不反复重试。
 #[test]
 fn auto_save_writes_when_the_editor_loses_focus_and_after_typing_stops() {
@@ -143,7 +143,7 @@ fn auto_save_writes_when_the_editor_loses_focus_and_after_typing_stops() {
     assert!(!read(&a).starts_with('x'));
     app.focus = Focus::Editor;
     app.auto_save_tick(now);
-    app.focus = Focus::Terminal;
+    app.focus = Focus::Tree;
     app.auto_save_tick(now);
     assert!(read(&a).starts_with('x'));
 

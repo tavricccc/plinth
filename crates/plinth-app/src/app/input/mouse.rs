@@ -80,21 +80,15 @@ impl App {
             self.press_window_control(control);
         }
 
-        self.terminal_mouse_up();
-        self.release_terminal_tab();
         let was_scrollbar = matches!(self.pointer.drag, Drag::Scrollbar { .. });
         let was_studio_picker = matches!(self.pointer.drag, Drag::StudioColorPicker { .. });
         let was_divider = matches!(
             self.pointer.drag,
             Drag::Splitter { .. }
-                | Drag::TerminalDivider { .. }
                 | Drag::SplitDivider { .. }
                 | Drag::PaneDivider { .. }
                 | Drag::OutlineDivider { .. }
         );
-        if matches!(self.pointer.drag, Drag::TerminalDivider { .. }) {
-            self.terminal_dragging(false);
-        }
         if matches!(self.pointer.drag, Drag::Splitter { .. }) {
             self.remember_panel_width();
         }
@@ -194,15 +188,12 @@ impl App {
             self.with_pane(pane, wheel);
             self.refresh_pointer_hover();
             self.request_redraw();
-        } else if let Some(at) = self.terminal_pane_at(x, y) {
-            self.with_terminal_pane(at, wheel);
-            self.request_redraw();
         } else {
             wheel(self);
         }
     }
 
-    /// 只按住主修饰键滚动时，调整鼠标所在的编辑区或终端的字号，或缩放 PDF、图片，
+    /// 只按住主修饰键滚动时，调整编辑区的字号，或缩放 PDF、图片，
     /// 返回事件是否已处理。
     ///
     /// 触控板的一次手势是否调整字号在手势开始时确定：滚动途中按下修饰键仍是滚动，调整途中
@@ -217,7 +208,6 @@ impl App {
             Target::Editor if self.on_pdf_body() => Some(Zoomed::Pdf),
             Target::Picture => Some(Zoomed::Picture),
             Target::Editor | Target::Gutter => Some(Zoomed::Editor),
-            Target::Terminal | Target::TerminalBlock(_) => Some(Zoomed::Terminal),
             _ => None,
         };
         let amount = match delta {
@@ -263,14 +253,14 @@ impl App {
             match zoomed {
                 Zoomed::Pdf => drop(self.zoom_pdf(Some(up), Some(self.pointer.mouse))),
                 Zoomed::Picture => drop(self.zoom_picture(Some(up), Some(self.pointer.mouse))),
-                Zoomed::Editor | Zoomed::Terminal => {}
+                Zoomed::Editor => {}
             }
             if matches!(zoomed, Zoomed::Pdf | Zoomed::Picture) {
                 return true;
             }
             // 调整字号会把光标滚入视野；这里保持编辑区顶部的行不变。
             let top = self.editor.active().map(|doc| doc.scroll_line);
-            self.step_font_size_in(zoomed == Zoomed::Terminal, Some(up));
+            self.step_editor_size(Some(up));
             if let Some(top) = top {
                 self.set_active_scroll(top);
                 self.clamp_scroll();
@@ -349,7 +339,6 @@ impl App {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Zoomed {
     Editor,
-    Terminal,
     Pdf,
     Picture,
 }

@@ -734,9 +734,7 @@ impl App {
             crate::layout::Setting,
         )> = Vec::new();
         let mut seen = Vec::new();
-        for (page_i, page) in
-            crate::layout::SettingsPage::listed(self.settings_modules()).enumerate()
-        {
+        for (page_i, page) in crate::layout::SettingsPage::ALL.into_iter().enumerate() {
             let page_title = page.title();
             let page_lower = page_title.to_lowercase();
             let mut item_i = 0usize;

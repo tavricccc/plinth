@@ -21,7 +21,7 @@ the `data` folder beside the executable.
 Use [GitHub Issues](https://github.com/DEEIX-AI/plinth/issues/new/choose) for public feedback. Include the
 Plinth version from Settings → About, operating system, installer type and steps that reproduce the
 problem. Use a small synthetic example when possible. Before attaching screenshots or excerpts,
-remove usernames, paths, hostnames, credentials, document contents and terminal output that reveals
-private information. A crash log is local and may contain details from the error message.
+remove usernames, paths, hostnames, credentials and document contents that reveal private
+information. A crash log is local and may contain details from the error message.
 
 For security reports, follow the [private reporting instructions](../.github/SECURITY.md).

@@ -58,7 +58,6 @@ impl App {
 
         let mut app = Self {
             editor,
-            terminal: terminal::TerminalPanel::default(),
             writing: Default::default(),
             store: crate::app::settings::Store {
                 saved_config: config.clone(),
@@ -82,7 +81,6 @@ impl App {
             theme_choice,
             state: State::default(),
             backup: backup::BackupState::default(),
-            opened_terminal: None,
             one_off: Default::default(),
             palette: Palette(*plinth_theme::DARK_THEMES[0].palette),
             active_theme: std::sync::Arc::new(plinth_theme::Theme::builtin(
@@ -99,14 +97,11 @@ impl App {
                 ui: placeholder,
                 mono: placeholder,
                 cell: placeholder.cell,
-                terminal: placeholder,
-                terminal_cell: placeholder.cell,
             },
             focus: Focus::Editor,
             pointer: crate::app::input::Pointer {
                 hover: Hover::None,
                 modifiers: ModifiersState::empty(),
-                option_side: (false, false),
                 mouse: (0.0, 0.0),
                 drag: Drag::None,
                 last_click: None,
@@ -298,8 +293,7 @@ impl App {
     /// 注册 macOS 的系统回调：菜单栏的「设置…」「更新日志」、右键菜单和目录菜单的选中项、`⌘Q`
     /// 和应用内更新（菜单中的「检查更新」、定时检查）。
     ///
-    /// 回调只向事件循环发送一个事件，由事件循环处理。没有需要询问的内容（未保存的修改、终端中
-    /// 运行的程序）时，`⌘Q` 的拦截回调返回 `true`，允许退出；否则返回 `false` 取消本次退出，并
+    /// 回调只向事件循环发送一个事件，由事件循环处理。没有需要询问的内容（未保存的修改）时，`⌘Q` 的拦截回调返回 `true`，允许退出；否则返回 `false` 取消本次退出，并
     /// 发送 `QuitRequested`，由事件循环询问。
     #[cfg(not(target_arch = "wasm32"))]
     pub(super) fn install_system_hooks(&mut self) {

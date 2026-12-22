@@ -127,10 +127,6 @@ pub struct SettingsView<'a> {
     pub keys_query_non_empty: bool,
     /// 是否存在用户自定义修改的快捷键（决定是否显示「恢复全部默认」按钮）。
     pub has_custom_shortcuts: bool,
-    /// 分类栏中「终端」一项的显示比例（0 到 1，开关终端模块时渐变，见
-    /// [`SettingsPage::listed`]）。
-    pub terminal: f32,
-    pub modules: Modules,
     /// 正在输入的设置项。
     pub editing: Option<Setting>,
     /// 正文的滚动量（像素）。
@@ -299,8 +295,6 @@ impl SettingsLayout {
             query,
             keys_query_non_empty,
             has_custom_shortcuts,
-            terminal,
-            modules,
             editing,
             scroll,
             offset: _,
@@ -321,8 +315,7 @@ impl SettingsLayout {
 
         let nav = Rect::new(card.x, card.y, SETTINGS_NAV_W.min(card.w * 0.38), card.h);
         let top = card.y + chrome.unwrap_or_default().min(card.h);
-        // 搜索框与右侧标题行垂直居中对齐，各页列在其下。「终端」一项的高度按显示比例收放，
-        // 下方各项随之滑动。
+        // 搜索框与右侧标题行垂直居中对齐，各页列在其下。
         let search = Rect::new(
             nav.x + 8.0,
             top + (SETTINGS_HEADER - SETTINGS_CONTROL_H) / 2.0,
@@ -331,20 +324,14 @@ impl SettingsLayout {
         );
         let search_clear = (!query.is_empty()).then(|| search_clear_button(search, search.right()));
         let mut y = search.bottom() + 8.0;
-        let nav_items = (SettingsPage::ALL.len() - 1) as f32 + terminal;
-        let nav_row_height =
-            ((nav.bottom() - y - 6.0) / nav_items - 2.0).clamp(0.0, SETTINGS_NAV_ROW);
+        let nav_row_height = ((nav.bottom() - y - 6.0) / SettingsPage::ALL.len() as f32 - 2.0)
+            .clamp(0.0, SETTINGS_NAV_ROW);
         let pages = SettingsPage::ALL
             .into_iter()
-            .filter_map(|page| {
-                let share = match page {
-                    SettingsPage::Terminal => terminal,
-                    _ => 1.0,
-                };
-                let h = nav_row_height * share;
-                let row = Rect::new(nav.x + 8.0, y, (nav.w - 16.0).max(0.0), h);
-                y += (nav_row_height + 2.0) * share;
-                (h > 0.0).then_some((page, row))
+            .map(|page| {
+                let row = Rect::new(nav.x + 8.0, y, (nav.w - 16.0).max(0.0), nav_row_height);
+                y += nav_row_height + 2.0;
+                (page, row)
             })
             .collect();
 
@@ -473,7 +460,7 @@ impl SettingsLayout {
                 .map(|section| (page, section))
                 .collect()
         } else if searching {
-            search_sections(query, modules)
+            search_sections(query)
         } else {
             page.sections()
                 .into_iter()

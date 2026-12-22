@@ -31,7 +31,7 @@ Recommends:     (dejavu-sans-fonts or dejavu-fonts)
 %global _build_id_links none
 
 %description
-A native Rust editor with its own rendering engine, Git integration and terminal.
+A native Rust editor with its own rendering engine.
 
 %install
 src=%{plinth_files}

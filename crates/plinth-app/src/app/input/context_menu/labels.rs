@@ -186,28 +186,6 @@ impl App {
             }
             MenuCommand::GroupFolder(i, j) => self.group_folder_label(i, j),
             MenuCommand::ShowTab(i) => self.tab_list_label(i),
-            MenuCommand::TerminalDock => {
-                let title = if self.terminal_right() {
-                    t!("terminal-dock-bottom")
-                } else {
-                    t!("terminal-dock-right")
-                };
-                MenuLabel {
-                    title: title.to_owned(),
-                    detail: None,
-                    subtitle: None,
-                    tooltip: None,
-                }
-            }
-            MenuCommand::NewTerminalShell(i) => {
-                let shell = self.terminal_shell_list().into_iter().nth(i);
-                MenuLabel {
-                    title: shell.as_ref().map(|s| s.name.clone()).unwrap_or_default(),
-                    detail: None,
-                    subtitle: shell.map(|s| s.command),
-                    tooltip: None,
-                }
-            }
             MenuCommand::AccentHue(id) => match plinth_theme::Hue::from_id(id) {
                 Some(hue) => MenuLabel::with_detail(
                     hue.name_zh_tw(),
@@ -264,31 +242,6 @@ impl App {
                         MenuLabel::plain(&crate::layout::first_line_indent_label(chars))
                     }
                     None => MenuLabel::plain(""),
-                }
-            }
-            MenuCommand::DefaultShell(Some(i)) => {
-                let shell = self.terminal.shells.get(i);
-                MenuLabel {
-                    title: shell.map(|s| s.name.clone()).unwrap_or_default(),
-                    detail: None,
-                    subtitle: shell.map(|s| s.command.clone()),
-                    tooltip: None,
-                }
-            }
-            MenuCommand::FontDefault
-                if matches!(
-                    &self.overlays.context_menu,
-                    Some(ContextMenu {
-                        target: MenuTarget::Font(Setting::TerminalFont),
-                        ..
-                    })
-                ) =>
-            {
-                MenuLabel {
-                    title: t!("settings-terminal-font-default").to_owned(),
-                    detail: None,
-                    subtitle: None,
-                    tooltip: None,
                 }
             }
             MenuCommand::Font(i) | MenuCommand::FallbackFont(i) => {

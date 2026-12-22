@@ -366,7 +366,7 @@ impl App {
             }
             Action::Scroll { origin, delta } => {
                 self.pointer.last_click = None;
-                // 始终滚动落指处的区域：手指越过侧栏、终端等区域的边界时不切换滚动对象。
+                // 始终滚动落指处的区域：手指越过侧栏等区域的边界时不切换滚动对象。
                 let mouse = self.pointer.mouse;
                 self.pointer.mouse = origin;
                 let scale = self

@@ -71,7 +71,6 @@ impl App {
             nav.outline,
             l.doc_outline_toggle,
             self.tabs.new_tab,
-            l.terminal_divider,
             l.split_divider,
             l.search,
             self.hits.project,
@@ -96,7 +95,6 @@ impl App {
         );
         client.extend(self.sidebar_tabs().iter().map(|(r, _)| *r));
         client.extend(self.hits.tree_tools.iter().map(|(r, _)| *r));
-        client.extend(self.hits.terminal.iter().map(|(r, _)| *r));
         client.extend(self.hits.crumbs.iter().map(|(r, _)| *r));
         client.extend(self.hits.workspace_history);
         client.extend(self.hits.status.iter().map(|(r, _)| *r));
@@ -120,9 +118,6 @@ impl App {
         }
         if self.browser_page().is_some() {
             client.push(l.browser);
-        }
-        if self.terminal_enabled() {
-            client.push(l.terminal_button);
         }
         if l.doc_actions.w > 0.0 {
             client.push(l.doc_actions);
@@ -186,7 +181,6 @@ impl App {
             Target::Scrollbar(..)
                 | Target::Minimap
                 | Target::Splitter
-                | Target::TerminalDivider
                 | Target::OutlineDivider
                 | Target::SplitDivider
                 | Target::PaneDivider(_)

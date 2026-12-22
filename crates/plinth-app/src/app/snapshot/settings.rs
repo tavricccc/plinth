@@ -204,7 +204,7 @@ fn narrow_window_sidebar_toggle_opens_sheet_without_hover_trigger() {
         text: None,
         repeat: false,
     };
-    app.on_key_press(&esc, "", None);
+    app.on_key_press(&esc, "");
     assert!(!app.panels.sidebar.peek);
 
     // Re-open sheet then widen window past threshold: seamlessly transitions to docked sidebar.

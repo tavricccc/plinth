@@ -22,7 +22,7 @@ pub use config::{
     DropFileAction, ExportAfterAction, ExportImageScale, ExternalFileOpen, FileTreeSortOrder,
     FileTreeVisibility, FocusMode, FolderDrop, FrontMatterExport, FrontMatterView, IconStyle,
     ImageInsertAction, ImagePathStyle, LayoutPreset, LinkClickBehavior, LinkUpdatePolicy,
-    MathAlign, OptionAsMeta, OutlineSide, PdfPageSize, RenderWhitespace, Saved, StartupBehavior,
+    MathAlign, OutlineSide, PdfPageSize, RenderWhitespace, Saved, StartupBehavior,
     StatusBarDateFormat, StatusBarMode, SyncConflictPolicy, TabBarMode, TabStyle, TextDirection,
     TextWidth, ThemeChoice, TrashDestination, TreeMenuStyle, UiDensity, UpdateChannel,
     WordCountUnit, config_path,
@@ -32,8 +32,7 @@ pub use font::{FontRequest, font_list, resolve_font, resolve_font_list};
 pub use json::Json;
 pub use state::{
     BADGE_COLORS, MAX_COMMIT_MESSAGES, MAX_RECENT, MAX_RECENT_FILES, MAX_SESSIONS, PaneNode,
-    RECENT_IN_MENU, Session, SessionPane, SessionPanes, State, Tab, TerminalSession, WindowFrame,
-    state_path,
+    RECENT_IN_MENU, Session, SessionPane, SessionPanes, State, Tab, WindowFrame, state_path,
 };
 pub use version::{compare_versions, compare_versions_for_channel};
 pub use workspace::{

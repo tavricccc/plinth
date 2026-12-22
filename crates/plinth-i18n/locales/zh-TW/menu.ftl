@@ -72,7 +72,6 @@ menu-copy-file-path = 複製檔案路徑
 menu-remove-folder = 從視窗中移除
 menu-rename-group = 重新命名此資料夾群組…
 menu-open-group = 開啟此資料夾群組
-menu-open-in-terminal = 在終端機中開啟
 menu-close-tabs-right = 關閉右側分頁
 menu-close-tabs-left = 關閉左側分頁
 menu-close-saved-tabs = 關閉已儲存的分頁
@@ -90,12 +89,6 @@ menu-add-bookmark = 新增書籤
 menu-remove-bookmark = 移除書籤
 menu-detect-language = 依檔名識別
 menu-search-dismiss = 從結果中移除
-menu-terminal-clear = 清除終端機
-menu-terminal-maximize = 最大化面板
-menu-terminal-close = 關閉終端機
-menu-terminal-copy-command = 複製指令
-menu-terminal-copy-output = 複製輸出
-menu-terminal-rerun = 重新執行
 
 ## 表格選單
 

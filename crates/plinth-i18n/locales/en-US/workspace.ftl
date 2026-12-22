@@ -69,7 +69,7 @@ workspace-tree-drag-copy = Copy { $name }
 ## Open folder
 
 workspace-open-folder-where = Where do you want to open “{ $name }”?
-workspace-open-folder-where-detail = Opening it in this window closes “{ $current }” and its tabs and terminals.
+workspace-open-folder-where-detail = Opening it in this window closes “{ $current }” and its tabs.
 workspace-open-folder-this-window = This Window
 workspace-open-folder-new-window = New Window
 
@@ -382,10 +382,6 @@ workspace-tip-more = More
 workspace-tip-readonly = Read-Only
 workspace-tip-replace = Replace
 workspace-tip-hide-replace = Hide Replace
-workspace-tip-terminal-show = Terminal
-workspace-tip-terminal-hide = Hide Terminal
-workspace-tip-maximize = Maximize
-workspace-tip-restore = Restore
 workspace-tip-previous-change = Previous
 workspace-tip-next-change = Next
 workspace-tip-diff-inline = Inline
@@ -535,8 +531,6 @@ workspace-drop-folder-add = Add
 workspace-drop-folder-open = Open
 workspace-drop-folder-copy = Copy
 workspace-drop-folder-copy-detail = An added folder is listed beside the current one, and nothing on disk changes.
-workspace-terminal-app-fallback = Terminal
-workspace-open-app-failed = Couldn’t open “{ $app }”: { $error }
 workspace-deleted-on-disk-key = “{ $name }” was deleted from disk and wasn’t auto-saved; press { $key } to recreate it
 workspace-watch-limit = “{ $name }” has too many folders to watch live and updates when you return to the window; raise fs.inotify.max_user_watches in the distribution
 workspace-deleted-on-disk = “{ $name }” was deleted from disk and wasn’t auto-saved; save it to recreate it

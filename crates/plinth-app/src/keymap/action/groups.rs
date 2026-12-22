@@ -214,7 +214,6 @@ impl Action {
             | CopyActivePath
             | CopyKeyPath
             | RevealActiveFile
-            | OpenInTerminal
             | Quit => Group::File,
             ShowCommands
             | Settings
@@ -254,7 +253,6 @@ impl Action {
             | NextDifference
             | PreviousDifference
             | ToggleDiffLayout
-            | EnableTerminal
             | SplitRight
             | SplitDown
             | MoveToSplitRight
@@ -267,40 +265,6 @@ impl Action {
             | PasteEditsFromAi
             | MarkSelectionAsAi
             | ClearSelectionAttribution => Group::Agent,
-            ToggleTerminal
-            | ToggleTerminalPanel
-            | ClearTerminal
-            | TerminalCopy
-            | TerminalPaste
-            | NewTerminal
-            | CloseTerminal
-            | NextTerminal
-            | PreviousTerminal
-            | SplitTerminal
-            | NextTerminalPane
-            | PreviousTerminalPane
-            | FocusTerminal1
-            | FocusTerminal2
-            | FocusTerminal3
-            | FocusTerminal4
-            | FocusTerminal5
-            | FocusTerminal6
-            | FocusTerminal7
-            | FocusTerminal8
-            | FocusTerminal9
-            | FindInTerminal
-            | MaximizeTerminal
-            | ScrollTerminalTop
-            | ScrollTerminalBottom
-            | ToggleTerminalPosition
-            | RenameTerminal
-            | PreviousCommand
-            | NextCommand
-            | FoldOutput
-            | UnfoldOutput
-            | NextError
-            | PreviousError
-            | SendToTerminal => Group::Terminal,
         }
     }
 
@@ -379,14 +343,12 @@ impl Action {
                 | CopyKeyPath
                 | CopyActivePath
                 | RevealActiveFile
-                | OpenInTerminal
                 | InstallShellCommand
                 | UninstallShellCommand
                 | ReleaseNotes
                 | MarkdownReference
                 | ClearRecent
                 | RecordKeys
-                | EnableTerminal
                 | AddFolder
                 | OpenRecent
                 | KeyboardShortcuts

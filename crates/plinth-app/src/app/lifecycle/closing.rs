@@ -61,7 +61,7 @@ impl App {
     /// 切换到目录 `folder` 后再打开 `targets` 里的文件，返回文件是否已交给别处打开。
     ///
     /// 切换立即完成时返回假，由调用方接着打开；目录开在另一个窗口里时交给那个窗口；还在询问
-    /// （旧目录有未保存的修改、终端里有程序在运行）时记入 [`Closing::pending_open`]，切换完成后再打开。
+    /// （旧目录有未保存的修改）时记入 [`Closing::pending_open`]，切换完成后再打开。
     pub(in crate::app) fn switch_folder_for(
         &mut self,
         folder: &Path,
@@ -104,9 +104,7 @@ impl App {
     ///
     /// 下次启动时打开当前目录（设置中关掉了「启动时打开上次的目录」时除外）。
     pub(crate) fn request_quit(&mut self) {
-        if !self.confirm_terminal_quit(CloseRequest::Quit) {
-            self.request_close(CloseRequest::Quit);
-        }
+        self.request_close(CloseRequest::Quit);
     }
 
     /// 处理用户发起的退出：开了关闭前确认（`confirm_close`）时先询问，之后同
@@ -171,21 +169,16 @@ impl App {
     /// macOS 上关闭窗口不退出应用：关闭目录和所有标签，隐藏窗口，应用留在程序坞中，点击
     /// 图标时窗口带着开始页回来，退出用 ⌘Q；其他平台上关闭窗口就是退出，还有别的窗口时只关闭
     /// 当前窗口。开着目录的窗口与退出一样不逐个询问，未保存的内容写入备份；没开目录的窗口逐个
-    /// 询问。窗口关闭后其中的终端随之结束，有程序在运行时先确认；macOS 上终端继续运行，不确认。
+    /// 询问。
     fn close_window_confirmed(&mut self) {
-        if self.link.shared.others() {
-            if !self.confirm_terminal_quit(CloseRequest::CloseWindow) {
-                self.request_close(CloseRequest::CloseWindow);
-            }
-        } else if !self.quits_on_last_window_close() {
+        if self.link.shared.others() || !self.quits_on_last_window_close() {
             self.request_close(CloseRequest::CloseWindow);
         } else {
             self.request_quit();
         }
     }
 
-    /// 退出还没有结果：正在问要不要保存、在等另存为面板、在为关闭而格式化，或者在问要不要
-    /// 结束终端里的程序。
+    /// 退出还没有结果：正在问要不要保存、在等另存为面板、在为关闭而格式化，或者在确认关闭。
     ///
     /// 应用层据此判断一次 ⌘Q 是还在进行还是被取消了。
     pub(crate) fn closing_pending(&self) -> bool {
@@ -194,7 +187,7 @@ impl App {
             || self.closing.confirming.is_some()
     }
 
-    /// 是否正在为退出询问（要不要保存、要不要结束终端里的程序），而不是为别的关闭。
+    /// 是否正在为退出询问（要不要保存、确认关闭），而不是为别的关闭。
     pub(crate) fn quit_pending(&self) -> bool {
         let quits =
             |p: &Option<SavePrompt>| p.as_ref().is_some_and(|p| p.request == CloseRequest::Quit);
@@ -203,15 +196,13 @@ impl App {
             || self.closing.confirming == Some(CloseRequest::Quit)
     }
 
-    /// 关闭目录（项目名菜单中的「关闭目录」）：先记录它的现场，再关闭所有标签和终端，回到开始页。
+    /// 关闭目录（项目名菜单中的「关闭目录」）：先记录它的现场，再关闭所有标签，回到开始页。
     pub(in crate::app) fn close_folder(&mut self) {
         if self.editor.workspace.is_none() {
             return;
         }
         self.remember_session();
-        if !self.confirm_terminal_quit(CloseRequest::CloseFolder) {
-            self.request_close(CloseRequest::CloseFolder);
-        }
+        self.request_close(CloseRequest::CloseFolder);
     }
 
     /// 处理关闭请求 `request`：没有修改的标签直接关闭，有未保存修改的先询问。
@@ -444,7 +435,6 @@ impl App {
                     self.leave_backups_on_disk();
                 }
                 self.remove_all_tabs();
-                self.close_all_terminal_tabs();
                 self.open_folder_now(&folder);
                 if let Some((to, targets)) = self.closing.pending_open.take()
                     && to == folder
@@ -455,8 +445,6 @@ impl App {
             }
             CloseRequest::CloseFolder => {
                 self.remove_all_tabs();
-                self.close_all_terminal_tabs();
-                self.set_terminal_open(false);
                 // 放开备份锁之前删掉已写的备份：询问过的文档都已保存或放弃。
                 self.discard_folder_backups();
                 self.close_folder_now();
@@ -858,21 +846,21 @@ pub(crate) enum TransferredTab {
     },
 }
 
-/// 关闭与退出流程的状态：进行中的保存确认、终端确认，以及是否已可以退出。
+/// 关闭与退出流程的状态：进行中的保存确认、关闭前确认，以及是否已可以退出。
 #[derive(Default)]
 pub struct Closing {
     /// 正在询问「要保存修改吗」。
     pub(crate) prompt: Option<SavePrompt>,
     /// 已选择「保存」、正在等待另存为面板：保存完成后继续处理余下的步骤。
     pub(crate) continuation: Option<SavePrompt>,
-    /// 正在确认关闭（关闭前确认，或结束终端中运行的程序）时，确认后要执行的关闭（退出或
+    /// 正在进行关闭前确认时，确认后要执行的关闭（退出或
     /// 关闭窗口）。
     ///
     /// 为 `Some` 期间，退出流程尚未得出结果（见 [`crate::plinth`]）。
     pub(crate) confirming: Option<CloseRequest>,
     /// 退出前的处理均已完成；当前一轮事件处理结束后退出。
     pub(crate) quit_requested: bool,
-    /// 切换到目录 `.0` 还在询问中（要不要保存、要不要结束终端里的程序）时，切换完成后要打开的文件
+    /// 切换到目录 `.0` 还在询问要不要保存时，切换完成后要打开的文件
     /// `.1`；没有待打开的文件时为 `None`。
     ///
     /// 先打开的话，文件会打开在旧目录里，确认切换时又随旧目录的标签一起关掉。

@@ -72,7 +72,6 @@ menu-copy-file-path = 复制文件路径
 menu-remove-folder = 从窗口中移除
 menu-rename-group = 重命名此目录组…
 menu-open-group = 打开此目录组
-menu-open-in-terminal = 在终端中打开
 menu-close-tabs-right = 关闭右侧标签页
 menu-close-tabs-left = 关闭左侧标签页
 menu-close-saved-tabs = 关闭已保存的标签页
@@ -90,12 +89,6 @@ menu-add-bookmark = 添加书签
 menu-remove-bookmark = 移除书签
 menu-detect-language = 按文件名识别
 menu-search-dismiss = 从结果中移除
-menu-terminal-clear = 清除终端
-menu-terminal-maximize = 最大化面板
-menu-terminal-close = 关闭终端
-menu-terminal-copy-command = 复制命令
-menu-terminal-copy-output = 复制输出
-menu-terminal-rerun = 重新运行
 
 ## 表格菜单
 

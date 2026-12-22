@@ -27,8 +27,6 @@ mod settings;
 mod status;
 mod sync;
 mod table;
-#[cfg(all(unix, feature = "experimental-modules"))]
-mod terminal;
 mod tiny;
 mod windows;
 mod workspace;

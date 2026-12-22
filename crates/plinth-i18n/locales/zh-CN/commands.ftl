@@ -45,9 +45,6 @@ cmd-move-to-split-down = 移到下方新窗格
 cmd-unsplit = 合并全部窗格
 cmd-next-pane = 下一个窗格
 cmd-previous-pane = 上一个窗格
-cmd-split-terminal = 拆分终端
-cmd-next-terminal-pane = 终端中的下一个窗格
-cmd-previous-terminal-pane = 终端中的上一个窗格
 cmd-next-tab = 下一个标签页
 cmd-previous-tab = 上一个标签页
 cmd-close-folder = 关闭目录
@@ -60,7 +57,6 @@ cmd-copy-active-path = 复制当前文件的路径
 cmd-copy-key-path = 复制键路径
 cmd-reveal-active-file-in-finder = 在访达中显示当前文件
 cmd-reveal-active-file-in-folder = 在目录中显示当前文件
-cmd-open-in-terminal = 在外部终端中打开
 cmd-quit = 退出
 cmd-undo = 撤销
 cmd-redo = 重做
@@ -205,27 +201,6 @@ cmd-toggle-whitespace = 切换显示空白符
 cmd-next-difference = 下一处更改
 cmd-previous-difference = 上一处更改
 cmd-toggle-diff-layout = 切换差异单栏视图
-cmd-toggle-terminal = 聚焦或隐藏终端
-cmd-toggle-terminal-panel = 终端：显示或隐藏面板
-cmd-enable-terminal = 终端：启用内置终端
-cmd-clear-terminal = 终端：清除
-cmd-terminal-copy = 终端：复制
-cmd-terminal-paste = 终端：粘贴
-cmd-new-terminal = 新建终端
-cmd-close-terminal = 终端：关闭标签页
-cmd-next-terminal = 终端：下一个标签页
-cmd-previous-terminal = 终端：上一个标签页
-cmd-terminal-1 = 终端：聚焦第 1 个标签页
-cmd-terminal-2 = 终端：聚焦第 2 个标签页
-cmd-terminal-3 = 终端：聚焦第 3 个标签页
-cmd-terminal-4 = 终端：聚焦第 4 个标签页
-cmd-terminal-5 = 终端：聚焦第 5 个标签页
-cmd-terminal-6 = 终端：聚焦第 6 个标签页
-cmd-terminal-7 = 终端：聚焦第 7 个标签页
-cmd-terminal-8 = 终端：聚焦第 8 个标签页
-cmd-terminal-9 = 终端：聚焦第 9 个标签页
-cmd-find-in-terminal = 终端：查找
-cmd-toggle-terminal-position = 终端：切换面板位置
 cmd-install-shell-command = Shell 命令：安装 plinth 命令
 cmd-uninstall-shell-command = Shell 命令：卸载 plinth 命令
 shell-command-installed = 已安装 plinth 命令：{ $path }
@@ -234,17 +209,6 @@ shell-command-uninstalled = 已卸载 plinth 命令
 shell-command-not-installed = 尚未安装 plinth 命令
 shell-command-occupied = { $path } 已被其他程序占用，未做修改
 shell-command-failed = 无法修改 { $path }：{ $error }
-cmd-maximize-terminal = 终端：最大化面板
-cmd-scroll-terminal-top = 终端：滚动到顶部
-cmd-scroll-terminal-bottom = 终端：滚动到底部
-cmd-rename-terminal = 终端：重命名
-cmd-previous-command = 终端：上一条命令
-cmd-next-command = 终端：下一条命令
-cmd-fold-output = 终端：折叠命令的输出
-cmd-unfold-output = 终端：展开命令的输出
-cmd-next-error = 终端：下一处错误
-cmd-previous-error = 终端：上一处错误
-cmd-send-to-terminal = 终端：运行选中的代码
 cmd-toggle-read-only-all = 切换全部只读
 cmd-toggle-read-only = 切换只读
 cmd-toggle-preview = 切换预览
@@ -270,7 +234,7 @@ cmd-cli-usage =
                             打开远端主机上的目录和其中的文件（需要启用远程模块）
       plinth -                读取标准输入（例如 cargo build 2>&1 | plinth -）
       -w, --wait            文件的标签页全部关闭后再退出（例如 git config core.editor "plinth -w"）
-      -n, --new-instance    不复用正在运行的 Plinth，启动新进程（例如在 Plinth 的终端中运行开发版本）
+      -n, --new-instance    不复用正在运行的 Plinth，启动新进程（例如同时运行开发版本）
       -h, --help            显示帮助
       -v, --version         显示版本号
 cmd-cli-unknown-option = 无法识别的选项「{ $flag }」
@@ -290,14 +254,12 @@ cmd-when-replace-input = 替换框
 cmd-when-panel = 搜索视图
 cmd-when-tree = 文件树
 cmd-when-keys-page = 快捷键搜索
-cmd-when-terminal = 终端
 cmd-group-writing = 写作与格式
 cmd-group-edit = 编辑
 cmd-group-search = 查找与导航
 cmd-group-file = 文件与工作区
 cmd-group-view = 视图与窗口
 cmd-group-agent = AI 归属
-cmd-group-terminal = 终端
 
 cmd-save-all = 保存全部
 cmd-reload-all = 从磁盘重新加载所有文件

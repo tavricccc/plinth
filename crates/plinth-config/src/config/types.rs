@@ -2,46 +2,13 @@
 
 use std::path::PathBuf;
 
-/// 终端里哪一边的 ⌥ 当 Meta 用；另一边仍然输入 `å`、`∑` 这类字符。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OptionAsMeta {
-    /// 左边的 ⌥。
-    Left,
-    /// 右边的 ⌥。
-    Right,
-    /// 两边都是。
-    Both,
-    /// 两边都不当 Meta 用。
-    None,
-}
-
-impl OptionAsMeta {
-    /// 全部选项，顺序与设置中菜单的顺序一致。
-    pub const ALL: [OptionAsMeta; 4] = [
-        OptionAsMeta::Left,
-        OptionAsMeta::Right,
-        OptionAsMeta::Both,
-        OptionAsMeta::None,
-    ];
-
-    /// 返回该变体在配置文件里的写法。
-    pub fn name(self) -> &'static str {
-        match self {
-            OptionAsMeta::Left => "left",
-            OptionAsMeta::Right => "right",
-            OptionAsMeta::Both => "both",
-            OptionAsMeta::None => "none",
-        }
-    }
-}
-
 /// 什么时候自动保存有修改的文档。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum AutoSave {
     /// 不自动保存。
     #[default]
     Off,
-    /// 切换标签、编辑区失去焦点（例如切到终端）或窗口失去焦点时保存。
+    /// 切换标签、编辑区失去焦点（例如切到文件树）或窗口失去焦点时保存。
     OnFocusChange,
     /// 停止输入一段时间后保存，切换焦点时也保存。
     AfterDelay,

@@ -31,11 +31,6 @@ Copyright (c) 2026 s1dashu
 
 The MIT License text below applies to this component.
 
-Windows builds include conpty.dll and OpenConsole.exe from Windows Terminal
-(https://github.com/microsoft/terminal), used under the MIT License:
-
-Copyright (c) Microsoft Corporation. All rights reserved.
-
 MIT License
 
 Permission is hereby granted, free of charge, to any person obtaining a copy

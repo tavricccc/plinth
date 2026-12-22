@@ -62,14 +62,6 @@ impl App {
             return None;
         }
 
-        if let Some((track, scroll, content)) = self.terminal_scrollbar()
-            && track.contains(x, y)
-            && x >= track.right() - SCROLLBAR_HIT
-        {
-            let thumb = scrollbar_thumb(track, scroll, content)?;
-            return Some((Scrollbar::Terminal, thumb_grab(y, thumb.y, thumb.h)));
-        }
-
         if let Some((_, track, scroll, content)) = self.card_grid_scrollbar()
             && track.contains(x, y)
             && x >= track.right() - SCROLLBAR_HIT

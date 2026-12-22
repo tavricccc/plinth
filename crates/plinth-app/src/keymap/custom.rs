@@ -18,6 +18,20 @@ pub struct Custom {
     entries: Vec<(Action, Vec<Keys>)>,
 }
 
+/// 命令名 `id` 是否属于已移除的终端：旧配置里还有时不提示。
+fn retired(id: &str) -> bool {
+    id.to_ascii_lowercase().contains("terminal")
+        || matches!(
+            id,
+            "previousCommand"
+                | "nextCommand"
+                | "foldOutput"
+                | "unfoldOutput"
+                | "nextError"
+                | "previousError"
+        )
+}
+
 impl Custom {
     /// 读入配置文件中的 `shortcuts`（命令名 → 按键写法），返回改过的键和读入时的问题。
     ///
@@ -26,6 +40,9 @@ impl Custom {
         let mut custom = Custom::default();
         let mut problems = Vec::new();
         for (id, specs) in map {
+            if retired(id) {
+                continue;
+            }
             let Some(action) = Action::from_id(id) else {
                 problems.push(t!("config-shortcut-unknown-command", name = id.as_str()));
                 continue;

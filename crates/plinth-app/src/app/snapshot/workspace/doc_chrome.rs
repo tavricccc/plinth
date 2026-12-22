@@ -52,13 +52,12 @@ fn double_clicking_file_requests_standalone_window_with_minimal_chrome() {
     let (requests, _) = plinth.settle_for_test();
     assert_eq!(requests, [Request::OpenStandaloneFile(second.clone())]);
 
-    // 验证独立文档窗口（`window.standalone_doc = true`）默认保持纯净：隐藏侧栏、标签栏、终端按钮与状态栏，
+    // 验证独立文档窗口（`window.standalone_doc = true`）默认保持纯净：隐藏侧栏、标签栏与状态栏，
     // 但常驻保留左上角大纲切换图标与右上角 `⋮`。
     let mut solo = blank_app(false);
     solo.panels.sidebar.legacy_chrome = false;
     solo.init_standalone_doc();
     solo.config.status_bar = Some(true);
-    solo.config.terminal_enabled = Some(true);
     solo.open_path(&second);
     solo.relayout();
     paint(&mut solo);
@@ -67,7 +66,6 @@ fn double_clicking_file_requests_standalone_window_with_minimal_chrome() {
     assert!(solo.sidebar_button_shown());
     assert!(solo.layout.sidebar_button.w > 0.0);
     assert!(!solo.status_bar_shown());
-    assert_eq!(solo.layout.terminal_button, Rect::default());
     assert_eq!(solo.layout.sidebar.right(), 0.0);
     assert!(solo.hits.tabs.is_empty());
     assert_eq!(solo.tabs.new_tab, Rect::default());

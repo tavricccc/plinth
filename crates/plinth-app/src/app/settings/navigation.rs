@@ -5,12 +5,11 @@ use super::*;
 impl App {
     /// 返回键盘上下移动经过的设置项：搜索时为搜索结果，否则为各页的全部设置项。
     fn settings_items(&self) -> Vec<Setting> {
-        let modules = self.settings_modules();
         if self.settings_searching() {
-            Setting::found(self.settings.search.text(), modules)
+            Setting::found(self.settings.search.text())
         } else {
             let floating = self.status_bar_mode() == plinth_config::StatusBarMode::Floating;
-            Setting::all(modules)
+            Setting::all()
                 .into_iter()
                 .filter(|&s| s != Setting::StatusBarAutoFade || floating)
                 .collect()
@@ -67,10 +66,6 @@ impl App {
     /// 正在编辑时先离开输入框（见 [`App::settings_leave_field`]）。进入快捷键页时，光标直接
     /// 位于搜索框中。
     pub(in crate::app) fn settings_show_page(&mut self, page: SettingsPage) {
-        // 未列出的页（模块关闭后正在淡出的那一项）不切换过去。
-        if !SettingsPage::listed(self.settings_modules()).any(|listed| listed == page) {
-            return;
-        }
         self.settings_leave_field();
         self.clear_settings_subpages();
         // 换页即离开搜索结果；选中的结果在该页时仍选中它。

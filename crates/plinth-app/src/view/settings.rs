@@ -196,20 +196,7 @@ fn draw_search(app: &mut App, frame: &mut Frame<'_>, layout: &SettingsLayout) ->
 /// 绘制分类栏：每项一个图标加名称，行样式与文件树的行相同：当前页铺选中底色，悬停的项铺淡底色。
 fn draw_nav(app: &App, frame: &mut Frame<'_>, layout: &SettingsLayout) {
     for &(page, row) in &layout.pages {
-        // 「终端」一项随模块开关淡入淡出（`App::track_modules`），高度在布局中按显示比例收放；
-        // 图标和文字仍按整行的高度居中，不随高度挤压。
-        let opacity = match page {
-            SettingsPage::Terminal => app
-                .motion
-                .module_fx
-                .terminal
-                .opacity(app.terminal_enabled()),
-            _ => 1.0,
-        };
-        let full = Rect::new(row.x, row.y, row.w, layout.nav_row_height);
-        frame.with_opacity(opacity, |frame| {
-            draw_nav_row(app, frame, layout, page, row, full);
-        });
+        draw_nav_row(app, frame, layout, page, row);
     }
 }
 
@@ -225,14 +212,13 @@ fn draw_beta_badge(app: &App, frame: &mut Frame<'_>, x: f32, row: Rect, clip: Re
     widgets::badge(app, frame, rect, label, widgets::BadgeTone::Neutral, clip);
 }
 
-/// 绘制分类栏中的一项：`row` 是该项当前占的区域（底色），`full` 是整行高度的区域（图标、文字）。
+/// 绘制分类栏中的一项。
 fn draw_nav_row(
     app: &App,
     frame: &mut Frame<'_>,
     layout: &SettingsLayout,
     page: SettingsPage,
     row: Rect,
-    full: Rect,
 ) {
     let p = &app.palette;
     // 搜索时正文是各页的结果，不标出当前页。
@@ -255,7 +241,7 @@ fn draw_nav_row(
     }
 
     let icon_color = widgets::nav_icon_color(p, current);
-    let icon = (full.x + 16.0, full.y + full.h / 2.0);
+    let icon = (row.x + 16.0, row.y + row.h / 2.0);
     icons::with_emphasized(current, || match page {
         SettingsPage::General => icons::gear(frame, icon, icon_color, layout.nav),
         SettingsPage::Appearance => icons::appearance(frame, icon, icon_color, layout.nav),
@@ -268,7 +254,6 @@ fn draw_nav_row(
         SettingsPage::Keys => icons::keyboard(frame, icon, icon_color, layout.nav),
         SettingsPage::Agent => icons::brackets(frame, icon, icon_color, layout.nav),
         SettingsPage::Extensions => icons::puzzle(frame, icon, icon_color, layout.nav),
-        SettingsPage::Terminal => icons::console(frame, icon, icon_color, layout.nav),
         SettingsPage::About => icons::info(frame, icon, icon_color, layout.nav),
     });
     let beta_reserve = if page.is_beta() {
@@ -276,14 +261,14 @@ fn draw_nav_row(
     } else {
         0.0
     };
-    let room = (full.w - 38.0 - beta_reserve).max(0.0);
+    let room = (row.w - 38.0 - beta_reserve).max(0.0);
     let end = if current {
         let title = widgets::truncate_medium_end(frame, page.title(), app.fonts.ui, room);
         widgets::ui_text_medium(
             frame,
             app,
-            full.x + 32.0,
-            full,
+            row.x + 32.0,
+            row,
             &title,
             widgets::title_color(p),
             layout.nav,
@@ -293,15 +278,15 @@ fn draw_nav_row(
         ui_text(
             frame,
             app,
-            full.x + 32.0,
-            full,
+            row.x + 32.0,
+            row,
             &title,
             widgets::nav_label_color(p),
             layout.nav,
         )
     };
     if page.is_beta() {
-        draw_beta_badge(app, frame, end + 6.0, full, layout.nav);
+        draw_beta_badge(app, frame, end + 6.0, row, layout.nav);
     }
 }
 
@@ -782,16 +767,11 @@ fn draw_field(app: &mut App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect
     let menu_open = app.settings_menu_open(row.setting);
 
     let (configured, placeholder) = match row.setting {
-        Setting::TerminalFont => (
-            app.config.terminal_font.clone(),
-            t!("settings-terminal-font-default"),
-        ),
         Setting::MarkdownFontSize
         | Setting::LineHeight
         | Setting::LetterSpacing
         | Setting::ContentWidth
         | Setting::ParagraphSpacing => (None, t!("settings-follow-theme")),
-        Setting::TerminalShell => (None, t!("settings-terminal-shell-placeholder")),
         Setting::NetworkProxy => (None, t!("settings-network-proxy-placeholder")),
         Setting::AccentColor => (None, t!("settings-accent-color-placeholder")),
         Setting::WorkspaceImageFolder => (

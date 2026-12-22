@@ -428,9 +428,7 @@ impl App {
             Setting::MarkdownDropFileAction => MenuTarget::MarkdownDropFileAction,
             Setting::ExportPreset => MenuTarget::ExportPreset,
             Setting::ExportSubpagePreset => MenuTarget::ExportSubpagePreset,
-            Setting::TerminalOptionAsMeta => MenuTarget::OptionAsMeta,
-            Setting::EditorFont | Setting::TerminalFont => MenuTarget::Font(setting),
-            Setting::TerminalShell => MenuTarget::DefaultShell,
+            Setting::EditorFont => MenuTarget::Font(setting),
             Setting::NetworkProxy => MenuTarget::NetworkProxy,
             Setting::Updates => return self.settings_check_updates(),
             _ => return,
@@ -451,7 +449,7 @@ impl App {
         };
         let on_off = |on: bool| if on { "on" } else { "off" };
         format!(
-            "- App: {} {}\n- OS: {} ({})\n- Locale: {}\n- Theme: {} ({})\n- Modules: terminal={}, extensions={} ({}), attribution={}\n- UI: animations={}",
+            "- App: {} {}\n- OS: {} ({})\n- Locale: {}\n- Theme: {} ({})\n- Modules: extensions={} ({}), attribution={}\n- UI: animations={}",
             crate::layout::PRODUCT_NAME,
             crate::layout::version_label(),
             std::env::consts::OS,
@@ -459,7 +457,6 @@ impl App {
             locale,
             self.active_theme.meta.id,
             mode,
-            on_off(self.terminal_enabled()),
             on_off(self.extensions_enabled()),
             self.extensions.entries.len(),
             on_off(self.attribution_enabled()),

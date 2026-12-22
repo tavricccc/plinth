@@ -35,7 +35,6 @@ fn no_two_bindings_fight_over_a_key() {
                 assert!(
                     !table.iter().any(|b| b.first == a.first
                         && b.second.is_none()
-                        && b.when != When::Terminal
                         && b.when.mask() & a.when.mask() != 0),
                     "{os:?}: {} 的第一下自己也是命令",
                     a.label(os)
@@ -90,6 +89,8 @@ fn custom_keys_replace_the_default_and_take_the_key() {
         "save".to_owned(),
         vec!["cmd+s".to_owned(), "cmd+".to_owned()],
     );
+    // 已移除的终端的命令不算问题。
+    map.insert("toggleTerminal".to_owned(), vec!["ctrl+j".to_owned()]);
     let (custom, problems) = Custom::from_config(&map);
     assert_eq!(problems.len(), 2, "{problems:?}");
     let table = custom.apply(Os::Mac);
@@ -105,6 +106,7 @@ fn custom_keys_replace_the_default_and_take_the_key() {
     assert_eq!(keys(Action::Save), ["⌘S"]);
     let mut written = map.clone();
     written.remove("noSuchCommand");
+    written.remove("toggleTerminal");
     written.insert("save".to_owned(), vec!["cmd+s".to_owned()]);
     assert_eq!(custom.to_config(Os::Mac), written);
 

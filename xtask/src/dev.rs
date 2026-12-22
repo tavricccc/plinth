@@ -61,7 +61,6 @@ const LAYERS: &[(&str, &[&str])] = &[
             "plinth-ext",
             "plinth-i18n",
             "plinth-preview",
-            "plinth-pty",
             "plinth-render",
             "plinth-richtext",
             "plinth-syntax",
@@ -125,7 +124,6 @@ const LAYERS: &[(&str, &[&str])] = &[
     ),
     ("plinth-markdown", &[]),
     ("plinth-syntax", &["plinth-core"]),
-    ("plinth-pty", &["plinth-emoji", "plinth-version"]),
     ("plinth-core", &["plinth-emoji"]),
     ("plinth-render", &["plinth-emoji", "plinth-theme"]),
     (

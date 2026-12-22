@@ -1,7 +1,6 @@
 //! 处理从系统文件管理器等来源拖入窗口的文件和目录。
 //!
-//! 拖动经过窗口时标出松手后的落点：拖目录到笔记侧栏会切换工作区，普通文件树接收副本，落在终端上时输入转义
-//! 后的路径，落在其他位置（编辑区等）时打开。
+//! 拖动经过窗口时标出松手后的落点：拖目录到笔记侧栏会切换工作区，普通文件树接收副本，落在其他位置（编辑区等）时打开。
 //!
 //! 系统只在拖入窗口、拖出窗口和松手时各通知一次（`HoveredFile`、`HoveredFileCancelled`、
 //! `DroppedFile`），拖动移动过程中既没有通知也没有鼠标移动事件。经过窗口期间按 [`POLL`] 的间隔
@@ -29,8 +28,6 @@ pub enum DropZone {
     EmbedImage,
     /// 将非图片文件作为相对路径 Markdown 链接插入当前编辑中的笔记。
     InsertLink,
-    /// 终端：输入转义过的路径。
-    Terminal,
     /// 其他位置：文件在编辑区打开，目录切换为工作区。落在编辑区里时记着落点所在的窗格，
     /// 以及贴近的那条边（文件在那一侧拆出的新窗格里打开）。
     Open(Option<PaneDrop>),
@@ -59,9 +56,6 @@ impl App {
     ///
     /// 文件树显示搜索面板或侧栏收起时，落在侧栏位置上也算打开。
     pub(in crate::app) fn drop_zone(&self, x: f32, y: f32) -> DropZone {
-        if self.terminal_takes_drop(x, y) {
-            return DropZone::Terminal;
-        }
         let on_tree =
             self.panels.sidebar.view == SidebarView::Files && self.layout.sidebar.right() > 0.0;
         match on_tree.then(|| self.tree_dir_at(x, y)).flatten() {
@@ -80,9 +74,6 @@ impl App {
     }
 
     fn path_drop_zone(&self, x: f32, y: f32, directory: bool, image: bool) -> DropZone {
-        if self.terminal_takes_drop(x, y) {
-            return DropZone::Terminal;
-        }
         if self.writing_workspace() {
             if directory {
                 return DropZone::Open(None);
@@ -272,10 +263,6 @@ impl App {
                 return;
             }
             DropZone::Tree(dir) => Some(dir),
-            DropZone::Terminal => {
-                self.drop_path_on_terminal(path);
-                return;
-            }
             DropZone::Open(Some(PaneDrop {
                 pane,
                 edge: Some(edge),

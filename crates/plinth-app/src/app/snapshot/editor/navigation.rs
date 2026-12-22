@@ -298,7 +298,7 @@ fn go_to_symbol_previews_filters_and_jumps() {
 
 /// 模拟一次按键，返回该按键是否被当作快捷键处理。
 ///
-/// `mods` 为修饰键名称：`"cmd"`、`"ctrl"`、`"shift"`、`"alt"`，以及终端自己的命令的 `"term"`。
+/// `mods` 为修饰键名称：`"cmd"`、`"ctrl"`、`"shift"`、`"alt"`。
 /// `"cmd"` 在 macOS 上是 `⌘`；`"term"` 在 macOS 上是 `⌘`，在其他系统上是 `Ctrl+Shift`。
 ///
 /// # Panics

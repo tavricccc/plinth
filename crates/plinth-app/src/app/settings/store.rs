@@ -9,7 +9,6 @@ use super::Setting;
 use super::fields::{ZOOM_STEPS, step};
 use crate::app::{App, CODE_FONT, NoticeKind};
 use crate::layout::THEME_CHOICES;
-use crate::theme::ViewFonts;
 
 fn format_stepper_decimal(value: f32, max_decimals: usize) -> String {
     let text = format!("{value:.max_decimals$}");
@@ -88,10 +87,6 @@ impl App {
                 self.config.editor_size.unwrap_or(CODE_FONT),
                 Config::EDITOR_SIZE_RANGE,
             ),
-            Setting::TerminalSize => (
-                ViewFonts::of(&self.config).terminal,
-                Config::EDITOR_SIZE_RANGE,
-            ),
             Setting::TabWidth => (
                 self.config.tab_width.unwrap_or(self.editor.tab_width) as f32,
                 Config::TAB_WIDTH_RANGE,
@@ -147,12 +142,6 @@ impl App {
                 let current = self.config.editor_size.unwrap_or(CODE_FONT);
                 self.config.editor_size = Some(step(current, up, Config::EDITOR_SIZE_RANGE));
                 self.apply_fonts().ok();
-            }
-            // 只改字号，无需重新加载字体。
-            Setting::TerminalSize => {
-                let current = ViewFonts::of(&self.config).terminal;
-                self.config.terminal_size = Some(step(current, up, Config::EDITOR_SIZE_RANGE));
-                self.apply_font_sizes();
             }
             Setting::TabWidth => {
                 let current = self.config.tab_width.unwrap_or(self.editor.tab_width);

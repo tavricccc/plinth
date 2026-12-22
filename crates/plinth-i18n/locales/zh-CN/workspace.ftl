@@ -63,7 +63,7 @@ workspace-tree-drag-copy = 复制 { $name }
 ## 打开目录
 
 workspace-open-folder-where = 要在何处打开「{ $name }」？
-workspace-open-folder-where-detail = 在此窗口中打开将关闭「{ $current }」及其标签页和终端。
+workspace-open-folder-where-detail = 在此窗口中打开将关闭「{ $current }」及其标签页。
 workspace-open-folder-this-window = 此窗口
 workspace-open-folder-new-window = 新窗口
 
@@ -306,10 +306,6 @@ workspace-tip-more = 更多
 workspace-tip-readonly = 只读
 workspace-tip-replace = 替换
 workspace-tip-hide-replace = 收起替换
-workspace-tip-terminal-show = 终端
-workspace-tip-terminal-hide = 收起终端
-workspace-tip-maximize = 最大化
-workspace-tip-restore = 还原
 workspace-tip-previous-change = 上一处
 workspace-tip-next-change = 下一处
 workspace-tip-diff-inline = 单栏
@@ -426,8 +422,6 @@ workspace-drop-folder-add = 添加
 workspace-drop-folder-open = 打开
 workspace-drop-folder-copy = 复制
 workspace-drop-folder-copy-detail = 添加后与当前目录并列显示，不改动磁盘上的文件。
-workspace-terminal-app-fallback = 终端
-workspace-open-app-failed = 无法打开「{ $app }」：{ $error }
 workspace-deleted-on-disk-key = 「{ $name }」已从磁盘上删除，未自动保存；按 { $key } 重新创建
 workspace-watch-limit = 「{ $name }」中的目录过多，无法实时监视，切换回窗口时更新；可提高发行版的 fs.inotify.max_user_watches
 workspace-deleted-on-disk = 「{ $name }」已从磁盘上删除，未自动保存；重新创建

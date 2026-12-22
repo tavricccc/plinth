@@ -446,7 +446,7 @@ fn theme_studio_polarity_floating_picker_dismiss_and_input_consistency() {
             text: None,
             repeat: false,
         };
-        app.on_key_press(&esc, "", None);
+        app.on_key_press(&esc, "");
     }
     assert!(app.settings.theme_studio().is_some());
     assert!(app.settings.theme_studio().unwrap().color_picker.is_none());

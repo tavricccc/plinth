@@ -25,7 +25,6 @@ impl App {
             }
             return;
         }
-        self.note_terminal_tab_position();
         // 面板打开以后换了标签（⌘W、切换标签、后退前进、新建文件）：面板里的符号、书签、用法
         // 都属于原来的文档，回车会在新标签里跳到错误的位置，所以关掉。`close_picker` 会再次
         // 调用本函数，那时面板已经关了。
@@ -140,12 +139,10 @@ impl App {
             self.layout.search.y += crate::app::diff::DIFF_HEADER;
         }
 
-        self.place_terminal();
         self.place_window_controls();
-        self.place_terminal_button();
         self.place_panes();
         self.place_editor_parts();
-        // 依附于触发位置的浮层在终端、窗格都排好以后再放。
+        // 依附于触发位置的浮层在窗格都排好以后再放。
         self.place_places();
         self.place_property_picker();
         if self.product_search_dialog() {
@@ -198,7 +195,6 @@ impl App {
             self.layout.tree = Rect::new(tree.x, tree.y, 0.0, 0.0);
         }
         self.sync_wrap();
-        self.sync_terminal();
     }
 
     /// 在编辑区里放置随当前标签变化的部分：二级导航条（`view_header`）、右上角文档操作、分栏预览、
@@ -414,9 +410,7 @@ impl App {
             }
             return;
         }
-        let right = if l.terminal_button.w > 0.0 && l.terminal_button.x < l.top_bar.right() {
-            l.terminal_button.x - BUTTON_GAP
-        } else if l.controls.w > 0.0 && l.controls.x < l.top_bar.right() {
+        let right = if l.controls.w > 0.0 && l.controls.x < l.top_bar.right() {
             l.controls.x - BUTTON_GAP
         } else {
             l.top_bar.right() - 8.0
@@ -429,30 +423,6 @@ impl App {
                 l.tabs.w = (x - BUTTON_GAP - l.tabs.x).max(0.0);
             }
         }
-    }
-
-    /// 终端模块启用时，在顶栏右端留出终端面板开关按钮，标签栏让出这一块。
-    fn place_terminal_button(&mut self) {
-        if self.window.standalone_doc {
-            self.layout.terminal_button = Rect::default();
-            return;
-        }
-        let enabled = self.terminal_enabled();
-        let share =
-            self.motion.module_fx.terminal.share(enabled) * self.terminal_button_hover_share();
-        let l = &mut self.layout;
-        l.terminal_button = Rect::default();
-        if share <= 0.0 || l.tabs.w < BUTTON * 2.0 {
-            return;
-        }
-        let (tabs, w) = (l.tabs, BUTTON * share);
-        l.terminal_button = Rect::new(
-            tabs.right() - w,
-            tabs.y + (tabs.h - BUTTON) / 2.0,
-            w,
-            BUTTON,
-        );
-        l.tabs.w = (l.tabs.w - (BUTTON + TAB_GAP) * share).max(0.0);
     }
 
     /// 当前文件能切换预览时，在标签栏右端留出「源代码 / 分栏 / 预览」三个按钮，标签栏
@@ -571,8 +541,7 @@ impl App {
         l.search.x -= shrink;
     }
 
-    /// 右上角的提示、冲突卡片和输入条所在的区域：平常是编辑区；面板铺满编辑区一栏时是面板
-    /// 标签栏以下的内容区域。最大化、还原途中按同一进度在两者之间过渡，不随面板的边移动。
+    /// 右上角的提示、冲突卡片和输入条所在的区域。
     pub(crate) fn overlay_area(&self) -> Rect {
         if self.settings.standalone {
             return self.layout.window;
@@ -580,32 +549,10 @@ impl App {
         if self.settings.open {
             return self.settings_layout().card;
         }
-        let editor = self.layout.editor;
-        let fill = match self.terminal.grow {
-            Some(_) => self.terminal_fill(),
-            None if editor.w <= 0.0 => 1.0,
-            None => 0.0,
-        };
-        let card = self.terminal_content_card_in(self.layout.column);
-        if fill <= 0.0 || self.layout.terminal.w <= 0.0 || card.w <= 0.0 || card.h <= 0.0 {
-            return editor;
-        }
-        let top = card.y + terminal::header_height(card);
-        let full = Rect::new(card.x, top, card.w, card.bottom() - top);
-        if fill >= 1.0 {
-            return full;
-        }
-        let mix = |a: f32, b: f32| (a + (b - a) * fill).round();
-        let (x, y) = (mix(editor.x, full.x), mix(editor.y, full.y));
-        let (right, bottom) = (
-            mix(editor.right(), full.right()),
-            mix(editor.bottom(), full.bottom()),
-        );
-        Rect::new(x, y, right - x, bottom - y)
+        self.layout.editor
     }
 
-    /// 右上角浮层的上边界（不含留白）：编辑区或面板的查找条打开时是查找条的下边；最大化、
-    /// 还原途中是区域的上边。
+    /// 右上角浮层的上边界（不含留白）：查找条打开时是查找条的下边。
     pub(crate) fn overlay_top(&self) -> f32 {
         if self.settings.standalone {
             return self.layout.window.y;
@@ -613,17 +560,10 @@ impl App {
         if self.settings.open {
             return self.settings_layout().header.bottom();
         }
-        let area = self.overlay_area();
-        if area != self.layout.editor {
-            if self.terminal.grow.is_some() {
-                return area.y;
-            }
-            return self.terminal_find_bar().map_or(area.y, |bar| bar.bottom());
-        }
         if self.layout.search.h > 0.0 {
             self.layout.search.bottom()
         } else {
-            area.y
+            self.layout.editor.y
         }
     }
 }

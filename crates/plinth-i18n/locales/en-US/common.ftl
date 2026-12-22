@@ -11,10 +11,6 @@ common-reveal-in-folder = { $platform ->
     [windows] Reveal in File Explorer
    *[other] Show in Folder
 }
-common-key-enter = { $platform ->
-    [macos] ↩
-   *[other] Enter
-}
 common-close = Close
 common-close-dialog-first = Close the open dialog first
 
@@ -64,7 +60,7 @@ common-trash-cancelled = Cancelled; nothing was moved to the { common-trash }
 common-trash-unsupported = Moving to the Recycle Bin isn’t supported on this platform
 common-trash-in-progress = Deletion is already in progress
 
-## Opening links (terminal, Markdown preview)
+## Opening links (Markdown preview)
 common-link-scheme-not-allowed = Only http, https, and mailto links are supported
 
 ## New Worktree and New Branch dialogs

@@ -246,7 +246,7 @@ impl WebApp {
             text,
             repeat,
         };
-        self.app.on_key_press(&press, &base, None);
+        self.app.on_key_press(&press, &base);
     }
 
     /// 转发输入法提交文本。

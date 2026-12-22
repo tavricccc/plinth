@@ -163,7 +163,6 @@ impl App {
 
         if !self.layout.tree.contains(x, y)
             && !self.in_tree_overflow(x, y)
-            && !self.layout.terminal.contains(x, y)
             && !self.window.standalone_doc
             && !paths.is_empty()
             && paths.iter().all(|p| !self.is_folder(p))
@@ -374,18 +373,7 @@ impl App {
             return;
         }
 
-        if self
-            .layout
-            .terminal
-            .contains(self.pointer.mouse.0, self.pointer.mouse.1)
-        {
-            // 拖进终端：插入路径，不移动文件。
-            if self.terminal_takes_drop(self.pointer.mouse.0, self.pointer.mouse.1) {
-                for path in &drag.paths {
-                    self.drop_path_on_terminal(path);
-                }
-            }
-        } else if let Some((drop, _)) = drag.editor_drop {
+        if let Some((drop, _)) = drag.editor_drop {
             let files: Vec<PathBuf> = drag
                 .paths
                 .into_iter()

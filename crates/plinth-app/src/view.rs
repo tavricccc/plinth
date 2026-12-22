@@ -42,7 +42,6 @@ mod primitives;
 pub(crate) mod settings;
 mod status;
 mod suggest;
-mod terminal;
 mod text;
 mod tooltip;
 mod word_highlight;
@@ -69,7 +68,7 @@ use workspace::sidebar::{
     draw_app_menu_button, draw_sidebar, draw_sidebar_button, draw_tree_overflow,
     draw_tree_overflow_closing, tree_overflow,
 };
-use workspace::top_bar::{draw_terminal_button, draw_top_bar, draw_window_controls};
+use workspace::top_bar::{draw_top_bar, draw_window_controls};
 
 fn tab_strip_shown(app: &App) -> bool {
     app.tab_strip_shown()
@@ -365,7 +364,6 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     app.track_library_motion();
     app.draw_panes(|app, front| draw_pane(app, frame, front));
     draw_pane_dividers(app, frame);
-    draw_terminal_button(app, frame);
     let actions_in_view_header =
         app.layout.view_header.h > 0.0 && app.layout.doc_actions.y >= app.layout.view_header.y;
     if app.layout.doc_actions.w > 0.0 && !actions_in_view_header {
@@ -397,13 +395,6 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
         workspace::doc_chrome::draw_doc_outline_toggle(app, frame);
     }
     draw_tab_drop(app, frame);
-    // 最大化、还原途中面板盖在编辑区上面：编辑区的圆角先修整好，面板再画在上面。
-    let covered = app.terminal.grow.is_some();
-    if covered {
-        round_editor_corners(app, frame);
-    }
-    terminal::draw_terminal(app, frame);
-    // 主菜单按钮、侧栏开关和窗口按钮画在终端之上：面板在右边、最大化且侧栏收起时伸到它们下面。
     let menu_open = app.overlays.menu_button == Some(crate::app::MenuButton::AppMenu);
     let focus_dim = !app.sidebar_open() && app.focus_chrome_dimmed() && !menu_open;
     if focus_dim {
@@ -421,7 +412,7 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     }
     draw_window_controls(app, frame);
     draw_status(app, frame);
-    draw_island_corners(app, frame, !covered);
+    draw_island_corners(app, frame);
     if app.panels.sidebar.peek && !app.sidebar_open() && app.layout.sidebar.right() > 0.0 {
         let s = app.layout.sidebar;
         if app.writing_workspace() {
@@ -602,27 +593,13 @@ fn draw_modal(app: &mut App, frame: &mut Frame<'_>) {
     alert::draw(app, frame);
 }
 
-/// 修整贴边文件夹编辑区的上沿圆角与极淡 `1 px` 轮廓线，并绘制编辑器与终端之间的 `1 px` 分隔缝。
-fn draw_island_corners(app: &App, frame: &mut Frame<'_>, editor: bool) {
+/// 修整贴边文件夹编辑区的上沿圆角与极淡 `1 px` 轮廓线。
+fn draw_island_corners(app: &App, frame: &mut Frame<'_>) {
     let l = &app.layout;
     if l.card.w > 0.0 && l.card.h > 0.0 {
         draw_card_finish(app, frame);
-    } else if editor {
+    } else {
         round_editor_corners(app, frame);
-    }
-    if l.terminal.w > 0.0 && l.terminal.h > 0.0 && app.terminal_fill() < 1.0 {
-        let border = app.palette.chrome_border();
-        if app.terminal.drawn_right {
-            frame.rect(
-                Rect::new(l.editor.right(), l.terminal.y, TERMINAL_GAP, l.terminal.h),
-                border,
-            );
-        } else {
-            frame.rect(
-                Rect::new(l.editor.x, l.editor.bottom(), l.editor.w, TERMINAL_GAP),
-                border,
-            );
-        }
     }
 }
 
@@ -1027,13 +1004,12 @@ pub(crate) fn draw_window_frame(app: &App, frame: &mut Frame<'_>) {
     frame.window_frame(radius / zoom, 1.0 / zoom, border, transparent_corners);
 }
 
-/// 拖动文件经过窗口时，为松手后接收该文件的终端面板或编辑区（含标签栏）绘制放置目标底色。
+/// 拖动文件经过窗口时，为松手后接收该文件的编辑区（含标签栏）绘制放置目标底色。
 ///
 /// 底色与文件树中放置目标的颜色相同；拖到文件树上时由文件树标出目标目录。
 fn draw_file_drop(app: &App, frame: &mut Frame<'_>) {
     let l = &app.layout;
     let area = match app.file_hover() {
-        Some(DropZone::Terminal) => l.terminal,
         Some(DropZone::Open(Some(drop))) => {
             let Some(area) = app.drop_area(drop.pane, drop.edge) else {
                 return;

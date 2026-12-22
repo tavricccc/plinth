@@ -11,10 +11,6 @@ common-reveal-in-folder = { $platform ->
     [windows] 在文件资源管理器中显示
    *[other] 在目录中显示
 }
-common-key-enter = { $platform ->
-    [macos] ↩
-   *[other] Enter
-}
 common-close = 关闭
 common-close-dialog-first = 请先关闭当前对话框
 
@@ -55,7 +51,7 @@ common-trash-cancelled = 已取消，未移到{ common-trash }
 common-trash-unsupported = 此平台不支持移到回收站
 common-trash-in-progress = 正在删除文件，请稍候
 
-## 打开链接（终端、Markdown 预览）
+## 打开链接（Markdown 预览）
 common-link-scheme-not-allowed = 仅支持 http、https 和 mailto 链接
 
 ## 新建工作树、新建分支对话框

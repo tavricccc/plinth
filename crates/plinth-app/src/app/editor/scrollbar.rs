@@ -41,8 +41,6 @@ pub(crate) enum ScrollArea {
     Outline,
     /// 设置页的内容，包括快捷键列表。
     Settings,
-    /// 终端面板的回滚缓冲。
-    Terminal,
     /// Notebook or Reading cards.
     CardGrid,
     /// Markdown 预览。
@@ -67,7 +65,7 @@ pub(crate) enum ScrollArea {
 
 impl ScrollArea {
     /// 全部区域，遍历时用。
-    const ALL: [ScrollArea; 20] = [
+    const ALL: [ScrollArea; 19] = [
         ScrollArea::Editor,
         ScrollArea::EditorHorizontal,
         ScrollArea::DiffLeftHorizontal,
@@ -77,7 +75,6 @@ impl ScrollArea {
         ScrollArea::Picker,
         ScrollArea::Outline,
         ScrollArea::Settings,
-        ScrollArea::Terminal,
         ScrollArea::CardGrid,
         ScrollArea::Markdown,
         ScrollArea::MarkdownTable,
@@ -102,7 +99,6 @@ impl ScrollArea {
             ScrollArea::Picker => Some(Scrollbar::Picker),
             ScrollArea::Outline => Some(Scrollbar::Outline),
             ScrollArea::Settings => Some(Scrollbar::Settings),
-            ScrollArea::Terminal => Some(Scrollbar::Terminal),
             ScrollArea::CardGrid => Some(Scrollbar::CardGrid),
             ScrollArea::Markdown => Some(Scrollbar::Markdown),
             ScrollArea::MarkdownTable => Some(Scrollbar::MarkdownTable),

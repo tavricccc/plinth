@@ -1,5 +1,5 @@
 //! 文件树的测试：放不下的名称、横向滚动、新建条目的输入行、工具栏、固定在顶部的目录，
-//! 紧凑目录，以及在终端中打开。
+//! 紧凑目录。
 
 use super::*;
 
@@ -58,34 +58,6 @@ fn tree_tools_create_a_file_and_collapse_folders() {
     assert!(ws.rows().iter().all(|e| e.depth == 0));
 
     std::fs::remove_dir_all(&dir).unwrap();
-}
-
-#[test]
-fn open_in_terminal_goes_to_the_folder_of_what_is_selected() {
-    let dir = search_folder("terminal");
-    let mut app = app_with(&dir, false);
-    let root = app.editor.root().unwrap().to_path_buf();
-
-    // 没有打开的文件：使用打开的目录。
-    app.run_action(crate::keymap::Action::OpenInTerminal);
-    assert_eq!(app.opened_terminal.as_deref(), Some(root.as_path()));
-
-    // 已有打开的文件：使用该文件所在的目录。
-    app.open_path(&root.join("src/main.rs"));
-    app.run_action(crate::keymap::Action::OpenInTerminal);
-    assert_eq!(
-        app.opened_terminal.as_deref(),
-        Some(root.join("src").as_path())
-    );
-
-    // 在文件树中右键一个目录：使用该目录本身。
-    app.run_tree_command(MenuCommand::OpenInTerminal, Some(root.join("src")));
-    assert_eq!(
-        app.opened_terminal.as_deref(),
-        Some(root.join("src").as_path())
-    );
-
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// 打开含 `src/main/java/{a,b}` 的目录，展开 `src`，并绘制一帧。

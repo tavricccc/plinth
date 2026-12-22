@@ -338,13 +338,10 @@ impl App {
         let searching = self.bars.find.open || self.bars.find.pending_jump.is_some();
         self.frame.dirty |=
             self.caches.highlight_pending || (searching && !self.bars.search.is_complete());
-        // 终端查找同样按时间片进行：这一帧之后再找一个时间片，没找完就马上绘制下一帧。
-        self.frame.dirty |= self.terminal_find_tick();
         // 动画帧按显示器的刷新率安排。winit 在 macOS 上请求重画后立即绘制，不等待屏幕刷新，
         // 因此不能直接置 `dirty`，否则绘制频率会远高于刷新率。
         self.schedule_frame(started);
         self.update_ime_area();
-        self.after_terminal_frame();
         self.frame.presented += 1;
 
         self.step_bench_after_present(phases);
@@ -419,7 +416,6 @@ impl App {
                 self.set_preview_mode(plinth_editor::PreviewMode::Preview);
                 self.request_redraw();
             }
-            Next::Terminal => self.toggle_terminal(),
             Next::Search(query) => {
                 self.open_global_search(false);
                 self.panels.global.query.set_text(&query);
@@ -439,10 +435,6 @@ impl App {
                 }
                 self.request_redraw();
             }
-        }
-        let ready = self.terminal_ready();
-        if let Some(command) = self.frame.bench.terminal_command(ready) {
-            self.terminal_input(format!("{command}\n").into_bytes());
         }
         let searching = self.bars.find.open || self.bars.find.pending_jump.is_some();
         let done = !self.caches.highlight_pending && (!searching || self.bars.search.is_complete());
@@ -475,8 +467,6 @@ impl App {
             && self.layout.search.h == 0.0
             && self.notice.text.is_none()
             && self.notice.leaving.is_none()
-            && self.terminal.grow.is_none()
-            && self.terminal.motion.is_none()
             && self.panes.card.is_none()
             && self.panes.dividers.is_empty()
             && self.motion.fold_motion.is_none()

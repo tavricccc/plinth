@@ -24,7 +24,7 @@ impl App {
             Setting::ExternalFileOpen => *target == MenuTarget::ExternalFileOpen,
             Setting::UiFont | Setting::BodyFont | Setting::HeadingFont | Setting::CodeFont => false,
             Setting::WordCountUnit => *target == MenuTarget::WordCountUnit,
-            Setting::EditorFont | Setting::TerminalFont => *target == MenuTarget::Font(setting),
+            Setting::EditorFont => *target == MenuTarget::Font(setting),
             Setting::MarkdownFontSize => *target == MenuTarget::MarkdownFontSize,
             Setting::LineHeight => *target == MenuTarget::LineHeight,
             Setting::LetterSpacing => *target == MenuTarget::LetterSpacing,
@@ -38,8 +38,6 @@ impl App {
             Setting::MarkdownDropFileAction => *target == MenuTarget::MarkdownDropFileAction,
             Setting::ExportPreset => *target == MenuTarget::ExportPreset,
             Setting::ExportSubpagePreset => *target == MenuTarget::ExportSubpagePreset,
-            Setting::TerminalOptionAsMeta => *target == MenuTarget::OptionAsMeta,
-            Setting::TerminalShell => *target == MenuTarget::DefaultShell,
             Setting::NetworkProxy => *target == MenuTarget::NetworkProxy,
             _ => false,
         }
@@ -107,7 +105,7 @@ impl App {
             content_width_label, default_eol_label, external_file_open_label,
             files_visibility_label, first_line_indent_label, font_size_label,
             front_matter_export_label, language_label, letter_spacing_label, line_height_label,
-            open_folder_label, option_as_meta_label, paragraph_spacing_label, pdf_page_size_label,
+            open_folder_label, paragraph_spacing_label, pdf_page_size_label,
             startup_behavior_label, word_count_unit_label,
         };
 
@@ -229,23 +227,6 @@ impl App {
             Setting::ExportMarkdownFrontMatter => front_matter_export_label(
                 self.config.export_markdown_front_matter.unwrap_or_default(),
             ),
-            Setting::TerminalPosition if self.terminal_right() => {
-                t!("settings-terminal-position-right")
-            }
-            Setting::TerminalPosition => t!("settings-terminal-position-bottom"),
-            Setting::TerminalTabPosition if self.config.terminal_vertical_tabs == Some(true) => {
-                t!("settings-terminal-tab-position-right")
-            }
-            Setting::TerminalTabPosition => t!("settings-terminal-tab-position-top"),
-            Setting::TerminalOptionAsMeta => option_as_meta_label(
-                self.config
-                    .option_as_meta
-                    .unwrap_or(plinth_config::OptionAsMeta::Left),
-            ),
-            Setting::TerminalShell => match self.configured_shell() {
-                Some(shell) => return Cow::Owned(shell.name),
-                None => t!("settings-terminal-shell-default"),
-            },
             Setting::NetworkProxy => match plinth_editor::proxy::mode_from_config(
                 self.config.system_proxy,
                 self.config.network_proxy.as_deref(),

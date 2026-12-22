@@ -12,8 +12,6 @@
     reason = "只访问本机：在本机安装命令行入口"
 )]
 
-#[cfg(any(target_os = "macos", all(test, unix)))]
-use crate::app::terminal::shell_quote;
 use crate::cli::Args;
 
 /// 符号链接的位置和它指向的程序。
@@ -225,6 +223,23 @@ pub(crate) fn install(_: &Placement) -> Outcome {
 #[cfg(not(unix))]
 pub(crate) fn uninstall(_: &Placement) -> Outcome {
     Outcome::Failed(String::new())
+}
+
+/// 给 shell 用的路径：只有安全的字符时原样，否则用单引号包起来（里面的单引号写成 `'\''`）。
+#[cfg(any(target_os = "macos", all(test, unix)))]
+fn shell_quote(path: &std::path::Path) -> String {
+    let safe = |c: char| {
+        c.is_alphanumeric()
+            || matches!(
+                c,
+                '/' | '.' | '_' | '-' | '+' | ',' | ':' | '@' | '%' | '=' | '~'
+            )
+    };
+    let text = path.to_string_lossy();
+    if !text.is_empty() && text.chars().all(safe) {
+        return text.into_owned();
+    }
+    format!("'{}'", text.replace('\'', r"'\''"))
 }
 
 /// 返回通过系统授权对话框执行 `command` 的 `AppleScript` 脚本；`prompt` 是对话框中的说明，

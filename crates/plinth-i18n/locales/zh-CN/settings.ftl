@@ -12,7 +12,6 @@ settings-page-editor = 编辑与写作
 settings-page-markdown = Markdown
 settings-page-agent = Agent
 settings-page-extensions = 扩展
-settings-page-terminal = 终端
 settings-page-keys = 快捷键
 settings-page-general = 通用
 settings-page-workspace = 文件与保存
@@ -56,9 +55,6 @@ settings-section-export-html-md = HTML 与 Markdown
 settings-section-export-roadmap = 更多
 settings-section-export-subpage-preset = 当前编辑预设
 settings-section-external-tools = 外部工具
-settings-section-terminal-shell = Shell
-settings-section-terminal-layout = 布局与字体
-settings-section-terminal-input = 输入与关闭
 settings-section-theme = 主题
 settings-section-fonts = 字体
 settings-section-typography = 排版
@@ -109,7 +105,6 @@ settings-drop-file-action-desc = 将非图片文件拖入正文时的默认操�
 settings-drop-file-action-open = 直接打开
 settings-drop-file-action-insert-link = 插入相对链接
 settings-drop-file-action-ask = 每次询问
-settings-terminal-module-desc = 启用内置终端、终端命令和终端设置页
 settings-theme = 外观
 settings-accent-color = 强调色
 settings-accent-color-placeholder = #3975B1
@@ -266,15 +261,6 @@ settings-update-channel = 更新通道
 settings-update-channel-desc = 测试版可提前体验新功能；切回稳定版后检查更新即可退回最新正式版
 settings-update-channel-stable = 稳定版
 settings-update-channel-beta = 测试版
-settings-terminal-module = 终端
-settings-enable-terminal-module = 启用内置终端
-settings-terminal-shell = 默认 Shell
-settings-terminal-position = 面板位置
-settings-terminal-tab-position = 标签位置
-settings-terminal-font = 字体
-settings-terminal-size = 字号
-settings-terminal-copy-on-select = 选中时复制
-settings-terminal-confirm-close = 关闭前确认
 settings-network-proxy = 网络代理
 settings-network-proxy-system = 跟随系统
 settings-network-proxy-direct = 不使用代理（直连）
@@ -300,10 +286,6 @@ settings-external-file-open-standalone = 独立窗口
 settings-external-file-open-new-tab = 当前窗口
 settings-external-file-open-new-window = 新窗口
 settings-quit-on-last-window = 关闭最后一个窗口时退出
-settings-terminal-prompt = Plinth 提示符
-settings-terminal-shell-integration = Shell 集成
-settings-terminal-application-priority = 终端应用优先
-settings-terminal-option-as-meta = Meta 键
 settings-key-search = 搜索快捷键
 
 ## 设置项的说明。
@@ -347,16 +329,6 @@ settings-updates-ready = { $platform ->
 }
 settings-updates-install-failed = 无法安装更新：{ $error }
 settings-network-proxy-desc = 用于检查更新、加载网络图片和同步
-settings-terminal-copy-on-select-desc = 选中文字后自动复制到剪贴板
-settings-terminal-confirm-close-desc = 关闭仍有程序运行的标签页前先确认
-settings-terminal-shell-desc = 新终端使用的 Shell，路径含空格时加双引号
-settings-terminal-prompt-desc = 替换默认提示符，显示目录、Git 分支和退出状态
-settings-terminal-shell-integration-desc = { $platform ->
-    [windows] 按命令分块显示 WSL 输出，自动加载 Python 环境
-   *[other] 按命令分块显示输出，自动加载 Python 环境
-}
-settings-terminal-application-priority-desc = 将快捷键交给终端应用，保留终端管理和复制、粘贴
-settings-terminal-option-as-meta-desc = 按所选的 ⌥ 时发送 Esc 前缀，不输入特殊字符
 
 ## 设置项的值和提示。
 
@@ -366,18 +338,6 @@ settings-theme-dark = 深色
 settings-font-default = 系统默认
 settings-font-others = 其他字体
 settings-font-fallbacks = 后备字体
-settings-terminal-shell-default = 系统默认
-settings-terminal-shell-custom = 自定义命令…
-settings-terminal-shell-placeholder = 输入命令
-settings-terminal-position-bottom = 底部
-settings-terminal-position-right = 右侧
-settings-terminal-tab-position-top = 顶部
-settings-terminal-tab-position-right = 右侧
-settings-terminal-font-default = 跟随编辑器
-settings-terminal-option-as-meta-left = 左侧 ⌥
-settings-terminal-option-as-meta-right = 右侧 ⌥
-settings-terminal-option-as-meta-both = 两侧 ⌥
-settings-terminal-option-as-meta-none = 无
 settings-font-not-installed = 未安装字体「{ $name }」
 settings-font-file-not-found = 未找到字体文件「{ $name }」
 settings-font-unsupported = 不支持字体「{ $name }」的字形格式
@@ -404,8 +364,6 @@ settings-keys-press = 按下快捷键…
 
 settings-font-size-limit = 编辑区字号已为 { $size }，无法继续调整
 settings-font-size = 编辑区字号 { $size }
-settings-terminal-font-size-limit = 终端字号已为 { $size }，无法继续调整
-settings-terminal-font-size = 终端字号 { $size }
 settings-zoom-limit = 界面缩放已为 { $zoom }%，无法继续调整
 settings-zoom = 界面缩放 { $zoom }%
 settings-config-backed-up = 原配置文件无法解析，已另存为 { $path } 后写入新设置

@@ -434,30 +434,6 @@ pub enum Setting {
     Repository,
     /// 「关于」页的开源许可：许可证名称，链接到许可证全文。
     License,
-    /// 新建终端时运行的 shell（`terminal.shell`）。
-    TerminalShell,
-    /// 终端面板的位置：编辑区下方或右侧。
-    TerminalPosition,
-    /// 终端标签的位置：顶部或右侧。
-    TerminalTabPosition,
-    /// 终端字体。
-    TerminalFont,
-    /// 终端字号。
-    TerminalSize,
-    /// 终端中选中文字时自动复制。
-    TerminalCopyOnSelect,
-    /// 关闭仍有程序运行的终端标签前确认。
-    TerminalConfirmClose,
-    /// 用户未设置提示符时使用 plinth 的提示符。
-    TerminalPrompt,
-    /// 注入 shell 集成，按命令分块。
-    TerminalShellIntegration,
-    /// 暂停内容增强的快捷键，保留终端管理和复制、粘贴。
-    TerminalApplicationPriority,
-    /// 终端中用作 Meta 键的 ⌥（只在 macOS 上列出）。
-    TerminalOptionAsMeta,
-    /// 终端模块的开关。
-    TerminalModule,
     /// 扩展与插件体系总开关（`experimental.extensions`）。
     ExperimentalExtensions,
     /// 「扩展」页：打开本地扩展目录。
@@ -665,18 +641,19 @@ impl Setting {
 
     /// 返回搜索 `query` 时列出的设置项，顺序与搜索结果中从上到下的顺序相同（见
     /// [`search_sections`]）；键盘上下移动按此顺序进行。
-    pub fn found(query: &str, modules: Modules) -> Vec<Setting> {
-        (search_sections(query, modules).into_iter())
+    pub fn found(query: &str) -> Vec<Setting> {
+        (search_sections(query).into_iter())
             .flat_map(|(_, section)| section.items)
             .collect()
     }
 
-    /// 返回列出的各页（见 [`SettingsPage::listed`]）的全部设置项，顺序为从第一页到最后一页、
+    /// 返回各页的全部设置项，顺序为从第一页到最后一页、
     /// 每页从上到下。
     ///
     /// 键盘上下移动按此顺序进行，越过一页的首尾时切换到相邻页。
-    pub fn all(modules: Modules) -> Vec<Setting> {
-        SettingsPage::listed(modules)
+    pub fn all() -> Vec<Setting> {
+        SettingsPage::ALL
+            .into_iter()
             .flat_map(|page| match page {
                 // 「快捷键」页没有设置项，移动到该页即选中该页的搜索框。
                 SettingsPage::Keys => vec![Setting::KeySearch],
@@ -885,16 +862,6 @@ const EXPORT_AFTER_ACTION_LABELS: [Label; 3] = [
     || t!("settings-export-after-open"),
 ];
 
-const TERMINAL_POSITION_LABELS: [Label; 2] = [
-    || t!("settings-terminal-position-bottom"),
-    || t!("settings-terminal-position-right"),
-];
-
-const TERMINAL_TAB_POSITION_LABELS: [Label; 2] = [
-    || t!("settings-terminal-tab-position-top"),
-    || t!("settings-terminal-tab-position-right"),
-];
-
 const STATUS_BAR_MODE_LABELS: [Label; 3] = [
     || t!("settings-status-bar-mode-hidden"),
     || t!("settings-status-bar-mode-bar"),
@@ -979,8 +946,6 @@ impl Setting {
             Setting::ExportMarkdownFrontMatter | Setting::ExportSubpageMarkdownFrontMatter => {
                 Some(&EXPORT_FRONT_MATTER_LABELS)
             }
-            Setting::TerminalPosition => Some(&TERMINAL_POSITION_LABELS),
-            Setting::TerminalTabPosition => Some(&TERMINAL_TAB_POSITION_LABELS),
             Setting::UpdateChannel => Some(&UPDATE_CHANNEL_LABELS),
             Setting::SidebarDensity => Some(&SIDEBAR_DENSITY_LABELS),
             Setting::OutlineSide => Some(&OUTLINE_SIDE_LABELS),

@@ -26,7 +26,7 @@ fn named_key(app: &mut App, key: NamedKey) {
         text: None,
         repeat: false,
     };
-    app.on_key_press(&press, "", None);
+    app.on_key_press(&press, "");
 }
 
 #[test]

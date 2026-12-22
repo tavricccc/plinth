@@ -87,8 +87,6 @@ impl App {
         {
             self.focus_pane(pane);
         }
-        // 点在终端标签里不在前台的终端上：同样先换到前台。
-        self.focus_terminal_pane_at(x, y);
         let l = self.layout;
 
         // 鼠标侧面的两个键：后退、前进。
@@ -96,29 +94,6 @@ impl App {
             if !self.settings.open && self.overlays.form_dialog.is_none() {
                 self.navigate(button == MouseButton::Forward);
             }
-            return;
-        }
-
-        // 点在标签上改名字的输入框以外：名字照输入的算。
-        if self.terminal.rename.is_some() && self.field_at(x, y) != Some(Focus::TerminalRename) {
-            self.finish_terminal_rename(true);
-        }
-
-        // 终端网格上的中键、右键：程序要了鼠标时上报给它（左键在下面按部件分发时处理）。
-        if matches!(button, MouseButton::Middle | MouseButton::Right)
-            && !self.settings.open
-            && self.overlays.form_dialog.is_none()
-            && self.terminal_view().contains(x, y)
-            && !self
-                .terminal_find_bar()
-                .is_some_and(|bar| bar.contains(x, y))
-            && self
-                .terminal
-                .tab()
-                .is_some_and(|t| plinth_pty::input::wants_mouse(t.modes))
-            && !self.pointer.modifiers.shift_key()
-        {
-            self.terminal_mouse_down(x, y, button);
             return;
         }
 
@@ -142,17 +117,6 @@ impl App {
             && self.over_diff_editable(x, y)
         {
             self.start_diff_columns(x, y);
-            return;
-        }
-
-        // 中键点终端的标签：关闭它，与编辑区的标签相同。
-        if button == MouseButton::Middle
-            && let Some(&(_, hit)) =
-                (self.hits.terminal.iter()).find(|(rect, _)| rect.contains(x, y))
-            && let crate::app::terminal::HeaderHit::Tab(index)
-            | crate::app::terminal::HeaderHit::Close(index) = hit
-        {
-            self.close_terminal_tab(index);
             return;
         }
 
@@ -344,7 +308,6 @@ impl App {
             Target::TabList => self.open_tab_list_menu(),
             Target::Preview(mode) => self.choose_preview_mode(mode),
             Target::Browser => self.open_in_browser(),
-            Target::TerminalButton => self.click_terminal_button(),
             Target::DocAction(button) => self.click_doc_action(button),
             Target::MarkdownLink(link) if self.start_table_handle_drag(link, (x, y)) => {}
             Target::MarkdownLink(link) if self.markdown_link_is_control(link) => {
@@ -483,52 +446,6 @@ impl App {
             },
             Target::Editor => self.click_editor(x, y),
             Target::Picture => self.click_picture(x, y),
-            Target::Terminal => {
-                if self.terminal_view().contains(x, y) {
-                    self.terminal_mouse_down(x, y, MouseButton::Left);
-                } else {
-                    self.focus = Focus::Terminal;
-                    self.reset_blink();
-                    self.request_redraw();
-                }
-            }
-            Target::TerminalBlock(_) => self.terminal_mouse_down(x, y, MouseButton::Left),
-            Target::TerminalHeader(_) if self.field_at(x, y) == Some(Focus::TerminalRename) => {
-                self.focus = Focus::TerminalRename;
-                self.click_field(x, y);
-                self.request_redraw();
-            }
-            Target::TerminalHeader(_) if self.field_at(x, y) == Some(Focus::TerminalFind) => {
-                self.focus = Focus::TerminalFind;
-                self.click_field(x, y);
-                self.request_redraw();
-            }
-            Target::TerminalHeader(crate::app::terminal::HeaderHit::Find(part)) => {
-                self.press_terminal_find(part);
-            }
-            Target::TerminalHeader(hit) => {
-                use crate::app::terminal::HeaderHit;
-                self.focus = Focus::Terminal;
-                match hit {
-                    // 双击标签重命名。
-                    HeaderHit::Tab(i) if self.click_count(x, y) == 2 => {
-                        self.activate_terminal_tab(i);
-                        self.open_terminal_rename(i);
-                    }
-                    HeaderHit::Tab(i) => {
-                        let at = self.terminal.strip.along((x, y));
-                        self.press_terminal_tab(i, at);
-                    }
-                    HeaderHit::Close(i) => self.close_terminal_tab(i),
-                    HeaderHit::New => self.new_terminal_tab(),
-                    HeaderHit::ShellMenu => self.open_terminal_shell_menu(),
-                    HeaderHit::Restart => self.request_terminal_restart(),
-                    HeaderHit::Position => self.toggle_terminal_position(),
-                    HeaderHit::Maximize => self.toggle_terminal_maximized(),
-                    HeaderHit::Hide => self.click_terminal_button(),
-                    HeaderHit::Find(_) => {}
-                }
-            }
             Target::PaneDivider(index) if self.click_count(x, y) >= 2 => {
                 self.reset_pane_divider(index);
             }
@@ -550,18 +467,6 @@ impl App {
             Target::OutlineDivider => {
                 let size = self.outline_list().h;
                 self.pointer.drag = Drag::OutlineDivider { start: y, size };
-            }
-            Target::TerminalDivider => {
-                // 最大化、还原途中按下时停在终点，从当前大小开始拖。
-                self.terminal.grow = None;
-                let l = self.layout.terminal;
-                let (start, size) = if self.terminal_drawn_right() {
-                    (x, l.w)
-                } else {
-                    (y, l.h)
-                };
-                self.pointer.drag = Drag::TerminalDivider { start, size };
-                self.terminal_dragging(true);
             }
         }
     }

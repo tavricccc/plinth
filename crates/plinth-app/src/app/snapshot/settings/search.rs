@@ -27,29 +27,14 @@ fn listed(app: &App) -> (Vec<Setting>, Vec<String>) {
 fn search_finds_settings_on_every_page() {
     let dir = search_folder("settings-search");
     let mut app = app_with(&dir, false);
-    app.config.terminal_enabled = Some(true);
     app.open_settings();
 
-    // 名称含「字号」的设置项分布在外观、编辑与写作、终端三页：按页分组，以页名为标题，选中第一条。
+    // 名称含「字号」的设置项分布在外观、编辑与写作两页：按页分组，以页名为标题，选中第一条。
     search(&mut app, "字号");
     assert!(app.settings_layout().searching);
     let (rows, titles) = listed(&app);
-    assert_eq!(
-        rows,
-        [
-            Setting::MarkdownFontSize,
-            Setting::EditorSize,
-            Setting::TerminalSize
-        ]
-    );
-    assert_eq!(
-        titles,
-        [
-            "外观 › 排版",
-            "编辑与写作 › 源码与差异对比",
-            "终端 › 布局与字体"
-        ]
-    );
+    assert_eq!(rows, [Setting::MarkdownFontSize, Setting::EditorSize]);
+    assert_eq!(titles, ["外观 › 排版", "编辑与写作 › 源码与差异对比"]);
     assert_eq!(app.settings.selected, Setting::MarkdownFontSize);
 
     // 说明也参与匹配，不区分大小写：「导出」出现在外观页「内容宽度」的说明中。
@@ -77,8 +62,6 @@ fn search_finds_settings_on_every_page() {
     assert!(listed(&app).0.is_empty());
     app.settings_move(true);
 
-    // 终端模块关闭时不列出终端页的设置项。
-    app.config.terminal_enabled = Some(false);
     search(&mut app, "字号");
     assert_eq!(
         listed(&app).0,

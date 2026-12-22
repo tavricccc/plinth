@@ -65,8 +65,6 @@ impl App {
                 crate::layout::DialogPart::Third => &mut d.third,
                 _ => &mut d.name,
             }),
-            Focus::TerminalFind => self.terminal.find.as_mut().map(|f| &mut f.field),
-            Focus::TerminalRename => self.terminal.rename.as_mut().map(|(_, field)| field),
             Focus::BaseSearch => self.preview.base.active_search_field(),
             Focus::BaseCell => self.preview.base.cell_edit.as_mut().map(|e| &mut e.field),
             Focus::BaseFilterValue => self.preview.base.active_filter_field(),
@@ -79,9 +77,7 @@ impl App {
             }
             Focus::TaskInline => self.writing.tasks.editing.as_mut().map(|(_, field)| field),
             Focus::Editor => self.seamless_popover_field_mut(),
-            Focus::Tree | Focus::Results | Focus::Settings | Focus::Outline | Focus::Terminal => {
-                None
-            }
+            Focus::Tree | Focus::Results | Focus::Settings | Focus::Outline => None,
         }
     }
 
@@ -114,7 +110,6 @@ impl App {
                     }
                 }
                 Focus::Setting => self.settings_live_font(),
-                Focus::TerminalFind => self.terminal_find_changed(),
                 Focus::SettingsSearch => self.settings_search_changed(),
                 Focus::BaseSearch => self.base_search_changed(),
                 // 筛选后列表变短，滚动位置回到顶部。

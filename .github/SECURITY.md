@@ -22,7 +22,6 @@ Reports are in scope when they affect Plinth itself, for example:
 - the in-app updater: signature verification, the update manifests, or how updates are installed
 - opening files or folders: parsing, previews, and anything that can execute code without the user
   asking
-- the integrated terminal and the pseudo-terminal helper process
 - the release packages and their signatures
 
 Out of scope:

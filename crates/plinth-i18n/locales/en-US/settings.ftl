@@ -12,7 +12,6 @@ settings-page-editor = Editor & Writing
 settings-page-markdown = Markdown
 settings-page-agent = Agent
 settings-page-extensions = Extensions
-settings-page-terminal = Terminal
 settings-page-keys = Shortcuts
 settings-page-general = General
 settings-page-workspace = Files & Saving
@@ -56,9 +55,6 @@ settings-section-export-html-md = HTML & Markdown
 settings-section-export-roadmap = More
 settings-section-export-subpage-preset = Selected Preset
 settings-section-external-tools = External Tools
-settings-section-terminal-shell = Shell
-settings-section-terminal-layout = Layout & Fonts
-settings-section-terminal-input = Input & Closing
 settings-section-theme = Theme
 settings-section-fonts = Fonts
 settings-section-typography = Typography
@@ -109,7 +105,6 @@ settings-drop-file-action-desc = Action when dropping a non-image file (hold Alt
 settings-drop-file-action-open = Open File
 settings-drop-file-action-insert-link = Insert Relative Link
 settings-drop-file-action-ask = Always Ask
-settings-terminal-module-desc = Enable the built-in terminal, its commands and its settings page
 settings-theme = Appearance
 settings-accent-color = Accent Color
 settings-accent-color-placeholder = #3975B1
@@ -270,15 +265,6 @@ settings-update-channel = Update Channel
 settings-update-channel-desc = Beta delivers preview builds early; switch back to Stable and check for updates to return to the latest stable release
 settings-update-channel-stable = Stable
 settings-update-channel-beta = Beta
-settings-terminal-module = Terminal
-settings-enable-terminal-module = Enable Built-in Terminal
-settings-terminal-shell = Default Shell
-settings-terminal-position = Panel Position
-settings-terminal-tab-position = Tab Position
-settings-terminal-font = Font
-settings-terminal-size = Font Size
-settings-terminal-copy-on-select = Copy on Select
-settings-terminal-confirm-close = Confirm Before Closing
 settings-network-proxy = Network Proxy
 settings-network-proxy-system = Follow System
 settings-network-proxy-direct = Direct (No Proxy)
@@ -304,10 +290,6 @@ settings-external-file-open-standalone = Standalone Window
 settings-external-file-open-new-tab = Current Window
 settings-external-file-open-new-window = New Window
 settings-quit-on-last-window = Quit After Closing Last Window
-settings-terminal-prompt = Plinth Prompt
-settings-terminal-shell-integration = Shell Integration
-settings-terminal-application-priority = Terminal Application Priority
-settings-terminal-option-as-meta = Meta Key
 settings-key-search = Search Shortcuts
 
 ## Setting descriptions.
@@ -351,16 +333,6 @@ settings-updates-ready = { $platform ->
 }
 settings-updates-install-failed = Couldn’t install the update: { $error }
 settings-network-proxy-desc = Used for update checks, remote images, and sync
-settings-terminal-copy-on-select-desc = Copy selected text to the clipboard automatically
-settings-terminal-confirm-close-desc = Ask before closing a tab that’s still running a program
-settings-terminal-shell-desc = Shell for new terminals; quote paths that contain spaces
-settings-terminal-prompt-desc = Replace the default prompt with the folder, Git branch and exit status
-settings-terminal-shell-integration-desc = { $platform ->
-    [windows] Group WSL output by command and load Python environments automatically
-   *[other] Group output by command and load Python environments automatically
-}
-settings-terminal-application-priority-desc = Pass shortcuts to the terminal application, keeping terminal management, copy and paste
-settings-terminal-option-as-meta-desc = Send an Esc prefix instead of typing special characters with the chosen ⌥
 
 ## Setting values and hints.
 
@@ -370,18 +342,6 @@ settings-theme-dark = Dark
 settings-font-default = System Default
 settings-font-others = Other Fonts
 settings-font-fallbacks = Fallback Fonts
-settings-terminal-shell-default = System Default
-settings-terminal-shell-custom = Custom Command…
-settings-terminal-shell-placeholder = Enter a command
-settings-terminal-position-bottom = Bottom
-settings-terminal-position-right = Right
-settings-terminal-tab-position-top = Top
-settings-terminal-tab-position-right = Right
-settings-terminal-font-default = Match Editor
-settings-terminal-option-as-meta-left = Left ⌥
-settings-terminal-option-as-meta-right = Right ⌥
-settings-terminal-option-as-meta-both = Both ⌥
-settings-terminal-option-as-meta-none = None
 settings-font-not-installed = Font “{ $name }” is not installed
 settings-font-file-not-found = Font file “{ $name }” not found
 settings-font-unsupported = The glyph format of font “{ $name }” is not supported
@@ -408,8 +368,6 @@ settings-keys-press = Press shortcut…
 
 settings-font-size-limit = Editor font size is already { $size } and can’t be adjusted further
 settings-font-size = Editor font size { $size }
-settings-terminal-font-size-limit = Terminal font size is already { $size } and can’t be adjusted further
-settings-terminal-font-size = Terminal font size { $size }
 settings-zoom-limit = Zoom is already { $zoom }% and can’t be adjusted further
 settings-zoom = Zoom { $zoom }%
 settings-config-backed-up = The configuration file couldn’t be parsed; it was saved as { $path } and the new settings were written

@@ -201,7 +201,6 @@ impl App {
         });
         #[cfg(target_arch = "wasm32")]
         let _ = plinth_render::installed_fonts();
-        self.detect_terminal_shells();
         self.focus = Focus::Settings;
         self.set_hover(Hover::None);
         self.request_redraw();
@@ -424,12 +423,6 @@ impl App {
             query: self.settings.search.text(),
             keys_query_non_empty: !self.settings.keys_query.text().is_empty(),
             has_custom_shortcuts: !self.config.shortcuts.is_empty(),
-            terminal: self
-                .motion
-                .module_fx
-                .terminal
-                .share(self.terminal_enabled()),
-            modules: self.settings_modules(),
             editing: self.settings.editing.as_ref().map(|(s, _)| *s),
             scroll: self.settings.scroll,
             offset: self.settings.offset,
@@ -536,13 +529,6 @@ impl App {
         self.request_redraw();
     }
 
-    /// 返回当前设置页各功能模块的启用状态。
-    pub(crate) fn settings_modules(&self) -> crate::layout::Modules {
-        crate::layout::Modules {
-            terminal: self.terminal_enabled(),
-        }
-    }
-
     /// 返回快捷键页当前帧的几何布局，内容按搜索框中的文字筛选。
     pub(crate) fn keys_layout(&self) -> KeysLayout {
         self.keys_layout_for(&self.settings_layout())
@@ -567,11 +553,9 @@ impl App {
     fn keys_layout_with(&self, layout: &SettingsLayout, rows: KeyRows) -> KeysLayout {
         let query = self.settings.keys_query.text();
         let recorded = self.settings.keys_recorded;
-        let terminal_on = self.terminal_enabled();
         let agent_on = self.agent_enabled();
         let keep = |row: &keymap::Row| {
             let module_ok = match row.action.module() {
-                Some(crate::keymap::Module::Terminal) => terminal_on,
                 Some(crate::keymap::Module::Agent) => agent_on,
                 None => true,
             };

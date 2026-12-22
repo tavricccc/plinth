@@ -94,7 +94,6 @@ impl Config {
         ("files", Self::FILES),
         ("markdown", Self::MARKDOWN),
         ("update", Self::UPDATE),
-        ("terminal", Self::TERMINAL),
         ("network", Self::NETWORK),
         ("keyboard", Self::KEYBOARD),
         ("format", Self::FORMAT),
@@ -104,6 +103,9 @@ impl Config {
         ("sync", Self::SYNC),
         ("experimental", Self::EXPERIMENTAL),
     ];
+
+    /// 已经移除的功能留下的节：旧配置里还有时不报告，写回时原样保留。
+    pub(super) const RETIRED: &[&str] = &["terminal"];
 
     const FILES: &[Field<Self>] = &[
         Field {
@@ -713,77 +715,6 @@ impl Config {
         bool_field!("autoCheck", update_auto_check),
         enum_field!("channel", update_channel, UpdateChannel, |name| t!(
             "config-update-channel-invalid",
-            name = name
-        )),
-    ];
-
-    /// `terminal` 一节。
-    const TERMINAL: &[Field<Self>] = &[
-        Field {
-            key: "external",
-            // 只有空白视为没写，使用系统默认的终端程序，不报告。
-            read: |config, value, name, problems| match value.as_str() {
-                Some(app) => {
-                    let app = app.trim();
-                    config.external_terminal = (!app.is_empty()).then(|| app.to_owned());
-                }
-                None => problems.push(t!("config-not-string", name = name)),
-            },
-            write: |config| config.external_terminal.clone().map(Json::String),
-        },
-        bool_field!("enabled", terminal_enabled),
-        string_field!("font", terminal_font),
-        Field {
-            key: "size",
-            read: |config, value, name, problems| {
-                let label = t!("config-label-font-size");
-                config.terminal_size =
-                    read_number(value, name, Config::EDITOR_SIZE_RANGE, label, problems)
-            },
-            write: |config| config.terminal_size.map(number),
-        },
-        string_field!("shell", terminal_shell),
-        bool_field!("shellIntegration", terminal_shell_integration),
-        bool_field!("confirmClose", terminal_confirm_close),
-        bool_field!("prompt", terminal_prompt),
-        bool_field!("copyOnSelect", terminal_copy_on_select),
-        bool_field!("boldIsBright", terminal_bold_is_bright),
-        bool_field!("verticalTabs", terminal_vertical_tabs),
-        bool_field!("applicationPriority", terminal_application_priority),
-        Field {
-            // `position` 在配置里是字符串，读入后只保留是否在右边。
-            key: "position",
-            read: |config, value, name, problems| match value.as_str() {
-                Some("bottom") => config.terminal_right = Some(false),
-                Some("right") => config.terminal_right = Some(true),
-                _ => problems.push(t!("config-terminal-position-invalid", name = name)),
-            },
-            write: |config| {
-                let right = config.terminal_right?;
-                Some(Json::String(if right { "right" } else { "bottom" }.into()))
-            },
-        },
-        Field {
-            key: "scrollback",
-            read: |config, value, name, problems| {
-                let label = t!("config-label-lines");
-                config.terminal_scrollback =
-                    read_number(value, name, Config::SCROLLBACK_RANGE, label, problems)
-                        .map(|n| n.round() as u32);
-            },
-            write: |config| config.terminal_scrollback.map(|n| number(n as f32)),
-        },
-        Field {
-            key: "minimumContrast",
-            read: |config, value, name, problems| {
-                let label = t!("config-label-contrast");
-                config.terminal_minimum_contrast =
-                    read_number(value, name, Config::CONTRAST_RANGE, label, problems);
-            },
-            write: |config| config.terminal_minimum_contrast.map(number),
-        },
-        enum_field!("optionAsMeta", option_as_meta, OptionAsMeta, |name| t!(
-            "config-option-as-meta-invalid",
             name = name
         )),
     ];

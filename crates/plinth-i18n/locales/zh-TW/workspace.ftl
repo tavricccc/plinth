@@ -63,7 +63,7 @@ workspace-tree-drag-copy = 複製 { $name }
 ## 開啟資料夾
 
 workspace-open-folder-where = 要在何處開啟「{ $name }」？
-workspace-open-folder-where-detail = 在此視窗中開啟將關閉「{ $current }」及其分頁和終端機。
+workspace-open-folder-where-detail = 在此視窗中開啟將關閉「{ $current }」及其分頁。
 workspace-open-folder-this-window = 此視窗
 workspace-open-folder-new-window = 新視窗
 
@@ -306,10 +306,6 @@ workspace-tip-more = 更多
 workspace-tip-readonly = 唯讀
 workspace-tip-replace = 取代
 workspace-tip-hide-replace = 收合取代
-workspace-tip-terminal-show = 終端機
-workspace-tip-terminal-hide = 收合終端機
-workspace-tip-maximize = 最大化
-workspace-tip-restore = 還原
 workspace-tip-previous-change = 上一處
 workspace-tip-next-change = 下一處
 workspace-tip-diff-inline = 單欄
@@ -426,8 +422,6 @@ workspace-drop-folder-add = 新增
 workspace-drop-folder-open = 開啟
 workspace-drop-folder-copy = 複製
 workspace-drop-folder-copy-detail = 新增後與目前資料夾並列顯示，不更動磁碟上的檔案。
-workspace-terminal-app-fallback = 終端機
-workspace-open-app-failed = 無法開啟「{ $app }」：{ $error }
 workspace-deleted-on-disk-key = 「{ $name }」已從磁碟上刪除，未自動儲存；按 { $key } 重新建立
 workspace-watch-limit = 「{ $name }」中的資料夾過多，無法即時監看，切換回視窗時更新；可提高發行版的 fs.inotify.max_user_watches
 workspace-deleted-on-disk = 「{ $name }」已從磁碟上刪除，未自動儲存；重新建立

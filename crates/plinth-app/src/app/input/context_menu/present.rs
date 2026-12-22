@@ -208,10 +208,6 @@ impl App {
             MenuTarget::RecentFolder(index)
         } else if in_peek_sheet {
             return;
-        } else if let Some(id) = self.terminal_tab_context_target(x, y) {
-            MenuTarget::TerminalTab(id)
-        } else if let Some(block) = self.terminal_context_target(x, y) {
-            MenuTarget::Terminal(block)
         } else if let Some(target) = self.writing_context_target(x, y) {
             target
         } else if self.property_context_menu_at(x, y) {
@@ -279,34 +275,6 @@ impl App {
         self.focus = Focus::Editor;
         self.ime.preedit.clear();
         Some(id)
-    }
-
-    /// 右键点在终端的标签上：它成为正在看的标签，返回它的编号。
-    fn terminal_tab_context_target(&mut self, x: f32, y: f32) -> Option<u16> {
-        let index = match crate::layout::hit(&self.hits.terminal, x, y)? {
-            crate::app::terminal::HeaderHit::Tab(i) | crate::app::terminal::HeaderHit::Close(i) => {
-                i
-            }
-            _ => return None,
-        };
-        self.activate_terminal_tab(index);
-        self.focus = Focus::Terminal;
-        self.terminal.tabs.get(index).map(|t| t.id)
-    }
-
-    /// 右键点在终端面板的网格上（标签栏以下）：焦点给终端，弹终端的菜单；返回点着的命令块。
-    ///
-    /// 程序要了鼠标时右键已经上报给程序了，到不了这里（按着 `⇧` 时才到）。
-    fn terminal_context_target(&mut self, x: f32, y: f32) -> Option<Option<u32>> {
-        let card = self.layout.terminal;
-        let hit = card.contains(x, y)
-            && y >= card.y + crate::app::terminal::header_height(card)
-            && self.terminal.tab().is_some();
-        if !hit {
-            return None;
-        }
-        self.focus = Focus::Terminal;
-        Some(self.terminal_block_under(x, y))
     }
 
     /// Resolve right-click context targets in writing views (Home cards, Thoughts stream, Todo rows).
@@ -541,8 +509,6 @@ impl App {
             MenuTarget::ExportSubpagePreset => (0..self.export_presets.presets.len())
                 .map(|i| MenuEntry::Item(MenuCommand::ExportSubpagePreset(i), true))
                 .collect(),
-            MenuTarget::DefaultShell => default_shell_menu(self.terminal.shells.len()),
-            MenuTarget::OptionAsMeta => option_as_meta_menu(),
             &MenuTarget::Font(setting) => font_menu(setting, self.font_value(setting).as_deref()),
             MenuTarget::Project => {
                 let root = self.editor.root();
@@ -790,27 +756,6 @@ impl App {
                 });
                 table_handle_menu(*kind, self.table_has_custom_widths(*block), readonly)
             }
-            MenuTarget::TerminalTab(id) => vec![
-                MenuEntry::Item(MenuCommand::RenameTerminal, true),
-                MenuEntry::Item(MenuCommand::SplitTerminal, self.terminal_splittable(*id)),
-                MenuEntry::Separator,
-                MenuEntry::Item(MenuCommand::CloseTerminal, true),
-                MenuEntry::Item(
-                    MenuCommand::CloseOtherTerminals,
-                    self.terminal.tabs.len() > 1,
-                ),
-            ],
-            &MenuTarget::Terminal(block) => {
-                let Some(tab) = self.terminal.tab() else {
-                    return;
-                };
-                let running = tab.ended.is_none() && !self.terminal.crashed;
-                let block = block.and_then(|id| {
-                    let b = tab.blocks.iter().find(|b| b.id == id)?;
-                    Some((!b.text.is_empty(), self.terminal_can_rerun(id)))
-                });
-                terminal_menu(tab.selection_range().is_some(), running, block)
-            }
             &MenuTarget::Diff(id, right) => {
                 if self.editor.active().map(|d| d.id) != Some(id) {
                     return;
@@ -971,9 +916,6 @@ impl App {
                 }
                 items
             }
-            MenuTarget::TerminalShells => (0..self.terminal_shell_list().len())
-                .map(|i| MenuEntry::Item(MenuCommand::NewTerminalShell(i), true))
-                .collect(),
             // 目录菜单不经过这里（`App::open_crumb_menu`）。
             MenuTarget::Folder => return,
             MenuTarget::DocumentMore => self.doc_more_menu_entries(),
@@ -997,7 +939,6 @@ impl App {
             | MenuTarget::Markdown
             | MenuTarget::DocumentMore
             | MenuTarget::TableHandle { .. } => Context::Editor,
-            MenuTarget::Terminal(_) | MenuTarget::TerminalTab(_) => Context::Terminal,
             MenuTarget::SearchResult(..) => Context::Panel,
             _ => Context::Other,
         };
@@ -1026,10 +967,8 @@ impl App {
                 | MenuTarget::OpenFolderMode
                 | MenuTarget::ExternalFileOpen
                 | MenuTarget::NetworkProxy
-                | MenuTarget::DefaultShell
                 | MenuTarget::ExportPreset
                 | MenuTarget::ExportSubpagePreset
-                | MenuTarget::OptionAsMeta
                 | MenuTarget::Font(_)
                 | MenuTarget::DocumentMore
                 | MenuTarget::StatusWords
@@ -1057,10 +996,8 @@ impl App {
             MenuTarget::OpenFolderMode => Some(Setting::OpenFolder),
             MenuTarget::ExternalFileOpen => Some(Setting::ExternalFileOpen),
             MenuTarget::NetworkProxy => Some(Setting::NetworkProxy),
-            MenuTarget::DefaultShell => Some(Setting::TerminalShell),
             MenuTarget::ExportPreset => Some(Setting::ExportPreset),
             MenuTarget::ExportSubpagePreset => Some(Setting::ExportSubpagePreset),
-            MenuTarget::OptionAsMeta => Some(Setting::TerminalOptionAsMeta),
             MenuTarget::Font(setting) => Some(setting),
             _ => None,
         };

@@ -169,12 +169,7 @@ impl App {
         let (dx, dy) = match delta {
             MouseScrollDelta::LineDelta(x, y) => {
                 let (step_x, step_y) = self.wheel_step();
-                let faster = cfg!(windows)
-                    && self.pointer.modifiers.alt_key()
-                    && !self
-                        .layout
-                        .terminal
-                        .contains(self.pointer.mouse.0, self.pointer.mouse.1);
+                let faster = cfg!(windows) && self.pointer.modifiers.alt_key();
                 let gain = if faster { 3.0 } else { 1.0 };
                 (x * step_x * gain, y * step_y * gain)
             }
@@ -230,31 +225,21 @@ impl App {
 
     /// 是否对滚动量 `delta` 使用过渡：仅限鼠标滚轮的整格滚动。
     ///
-    /// 不足一格的滚动来自高精度设备，例如 Windows 的高精度触控板，事件已足够密集。鼠标位于终端时
-    /// 不使用过渡：终端把每格滚动转换为发给程序的按键，不可拆分。
+    /// 不足一格的滚动来自高精度设备，例如 Windows 的高精度触控板，事件已足够密集。
     pub(in crate::app) fn wheel_glides(&self, delta: MouseScrollDelta) -> bool {
         let MouseScrollDelta::LineDelta(x, y) = delta else {
             return false;
         };
-        let (mouse_x, mouse_y) = self.pointer.mouse;
-        (x.abs() >= 1.0 || y.abs() >= 1.0) && !self.layout.terminal.contains(mouse_x, mouse_y)
+        x.abs() >= 1.0 || y.abs() >= 1.0
     }
 
     /// 鼠标滚轮滚动一格的距离（逻辑像素），依次为横向和竖直。
     ///
-    /// - 终端中为 3 行：每行作为一次滚轮事件发给终端中的程序。
     /// - macOS 上为 3 行：系统按滚动的速度增加每格的行数。
     /// - Windows 上为 `WHEEL_NOTCH`，按系统设置的行数相对默认的 `WHEEL_LINES` 缩放；设置为
     ///   一次滚动一屏时为编辑区的一屏。横向按系统设置的字符数，每个字符一个字符宽度。
     /// - 其他系统上为 `WHEEL_NOTCH`。
     pub(in crate::app) fn wheel_step(&self) -> (f32, f32) {
-        let (x, y) = self.pointer.mouse;
-        if self.layout.terminal.contains(x, y) {
-            return (
-                self.metrics.terminal_cell * 3.0,
-                self.fonts.terminal_line_height * 3.0,
-            );
-        }
         #[cfg(target_os = "macos")]
         {
             (self.metrics.cell * 3.0, self.fonts.line_height * 3.0)

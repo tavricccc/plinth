@@ -507,7 +507,7 @@ impl App {
         let fonts = installed_fonts();
         if sub.filter == FontFilter::Recommended {
             let candidates: &[&str] = match sub.setting {
-                Setting::CodeFont | Setting::EditorFont | Setting::TerminalFont => &[
+                Setting::CodeFont | Setting::EditorFont => &[
                     "JetBrains Mono",
                     "SF Mono",
                     "Cascadia Code",

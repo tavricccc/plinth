@@ -92,8 +92,6 @@ pub enum MenuButton {
     TreeMore,
     /// 标签栏无法容纳全部标签时显示在最右端的「⌄」。
     TabList,
-    /// 终端面板标签栏上「+」右边选 shell 的按钮。
-    TerminalShells,
     /// 状态栏路径中的第几段（从 0 起）。
     Crumb(usize),
     /// 状态栏右侧的缩进、行尾等项。
@@ -144,7 +142,6 @@ pub enum MenuCommand {
     TreeMergeNotes,
     /// 在系统文件管理器中显示。
     Reveal,
-    OpenInTerminal,
     /// 只在该目录中做全局搜索。
     FindInFolder,
     CopyPath,
@@ -193,8 +190,6 @@ pub enum MenuCommand {
     RevealInTree,
     /// 标签列表：切换到指定标签，参数为 `documents` 的下标。
     ShowTab(usize),
-    /// 用第几个 shell 新建终端。
-    NewTerminalShell(usize),
     /// 项目名菜单：最近列表中的目录，参数为列表下标（从 0 起）。
     OpenRecent(usize),
     /// 项目名菜单（按住 `⌥`）：在新窗口中打开最近列表中的目录。
@@ -256,11 +251,6 @@ pub enum MenuCommand {
     NetworkProxyDirect,
     /// 设置通用页中「网络代理」菜单：输入自定义代理地址。
     NetworkProxyCustom,
-    /// 设置中「默认 Shell」菜单的一项：`None` 为系统默认，`Some(i)` 为检测到的第 `i` 个 shell
-    /// （从 0 起）。
-    DefaultShell(Option<usize>),
-    /// 设置中「默认 Shell」菜单的「自定义命令…」，进入输入框。
-    DefaultShellCustom,
     /// 在系统文件管理器中打开自定义主题包目录。
     #[cfg(not(target_arch = "wasm32"))]
     RevealTheme,
@@ -322,10 +312,7 @@ pub enum MenuCommand {
     ParagraphSpacingCustom,
     /// 设置外观页中「段落首行缩进」菜单的一项，参数为 [`FIRST_LINE_INDENT_OPTIONS`] 的序号。
     FirstLineIndent(usize),
-    /// 设置中「Meta 键」菜单的一项，参数为
-    /// [`OptionAsMeta::ALL`](plinth_config::OptionAsMeta::ALL) 中的序号（从 0 起）。
-    OptionAsMeta(usize),
-    /// 设置中字体菜单的「系统默认」（终端字体为「跟随编辑器」）。
+    /// 设置中字体菜单的「系统默认」。
     FontDefault,
     /// 设置中字体菜单的一项，参数为 [`plinth_render::installed_fonts`] 中的序号（从 0 起）。
     Font(usize),
@@ -365,28 +352,6 @@ pub enum MenuCommand {
     MarkdownLineNumbers,
     /// Markdown 代码块：显示行号和分隔线（显示时打勾）。
     MarkdownCodeLineNumbers,
-    /// 终端：查找。
-    TerminalFind,
-    /// 终端：清屏和回滚缓冲。
-    TerminalClear,
-    /// 终端：最大化面板（最大化时打勾）。
-    TerminalMaximize,
-    /// 把终端面板停靠到另一边。
-    TerminalDock,
-    NewTerminal,
-    /// 终端：拆分标签，新终端在当前终端的目录里启动。
-    SplitTerminal,
-    /// 终端标签：改名字。
-    RenameTerminal,
-    CloseTerminal,
-    /// 终端标签：关闭其他终端标签。
-    CloseOtherTerminals,
-    /// 终端：右键点着的命令块的命令行。
-    CopyCommand,
-    /// 终端：右键点着的命令块的整段输出。
-    CopyOutput,
-    /// 终端：再运行一次右键点着的命令。
-    Rerun,
     /// 搜索结果：替换这一行，`true` 是文件行（替换这个文件里剩下的全部匹配），`false` 是匹配行
     /// （只替换这一处）。
     ///
@@ -563,7 +528,6 @@ impl MenuCommand {
             MenuCommand::OpenGroup(_) => t!("menu-open-group"),
             MenuCommand::GroupFolder(..) => "",
             MenuCommand::Reveal => crate::system::reveal_label(),
-            MenuCommand::OpenInTerminal => t!("menu-open-in-terminal"),
             MenuCommand::OpenDefaultApp => t!("menu-open-default-app"),
             #[cfg(not(target_arch = "wasm32"))]
             MenuCommand::CopyFolderPrompt => t!("menu-copy-folder-prompt"),
@@ -600,12 +564,7 @@ impl MenuCommand {
             MenuCommand::RevealInTree => t!("menu-reveal-in-tree"),
             MenuCommand::OpenRecent(_)
             | MenuCommand::ShowTab(_)
-            | MenuCommand::NewTerminalShell(_)
-            | MenuCommand::DefaultShell(Some(_))
-            | MenuCommand::TerminalDock
             | MenuCommand::OpenRecentInNewWindow(_) => "",
-            MenuCommand::DefaultShell(None) => t!("settings-terminal-shell-default"),
-            MenuCommand::DefaultShellCustom => t!("settings-terminal-shell-custom"),
             MenuCommand::ExternalFileOpen(i) => plinth_config::ExternalFileOpen::ALL
                 .get(i)
                 .map_or("", |&choice| {
@@ -614,26 +573,12 @@ impl MenuCommand {
             MenuCommand::NetworkProxySystem => t!("settings-network-proxy-system"),
             MenuCommand::NetworkProxyDirect => t!("settings-network-proxy-direct"),
             MenuCommand::NetworkProxyCustom => t!("settings-network-proxy-custom"),
-            MenuCommand::OptionAsMeta(i) => plinth_config::OptionAsMeta::ALL
-                .get(i)
-                .map_or("", |&choice| crate::layout::option_as_meta_label(choice)),
             MenuCommand::TreeRefresh => t!("workspace-tree-tool-refresh"),
             MenuCommand::TreeCollapseAll => t!("menu-tree-collapse-all"),
             MenuCommand::TreeLocate => t!("menu-tree-locate"),
             MenuCommand::SelectAll => t!("cmd-select-all"),
             MenuCommand::MarkdownLineNumbers => t!("menu-markdown-line-numbers"),
             MenuCommand::MarkdownCodeLineNumbers => t!("menu-markdown-code-line-numbers"),
-            MenuCommand::TerminalFind => t!("cmd-find"),
-            MenuCommand::TerminalClear => t!("menu-terminal-clear"),
-            MenuCommand::TerminalMaximize => t!("menu-terminal-maximize"),
-            MenuCommand::NewTerminal => t!("cmd-new-terminal"),
-            MenuCommand::SplitTerminal => t!("cmd-split-terminal"),
-            MenuCommand::RenameTerminal => t!("cmd-rename-file"),
-            MenuCommand::CloseTerminal => t!("menu-terminal-close"),
-            MenuCommand::CloseOtherTerminals => t!("cmd-close-other-tabs"),
-            MenuCommand::CopyCommand => t!("menu-terminal-copy-command"),
-            MenuCommand::CopyOutput => t!("menu-terminal-copy-output"),
-            MenuCommand::Rerun => t!("menu-terminal-rerun"),
             MenuCommand::ReplaceResult(true) => t!("cmd-replace-all"),
             MenuCommand::ReplaceResult(false) => t!("cmd-replace"),
             MenuCommand::DismissResult => t!("menu-search-dismiss"),
@@ -871,7 +816,6 @@ impl MenuCommand {
     pub fn action(self) -> Option<Action> {
         Some(match self {
             MenuCommand::Reveal => Action::RevealInFinder,
-            MenuCommand::OpenInTerminal => Action::OpenInTerminal,
             MenuCommand::FindInFolder => Action::FindInFolder,
             MenuCommand::CopyPath => Action::CopyPath,
             MenuCommand::CopyRelativePath => Action::CopyRelativePath,
@@ -904,14 +848,6 @@ impl MenuCommand {
             MenuCommand::ClearSelectionAttribution => Action::ClearSelectionAttribution,
             MenuCommand::ToggleAttribution => Action::ToggleAttribution,
             MenuCommand::SelectAll => Action::SelectAll,
-            MenuCommand::TerminalFind => Action::FindInTerminal,
-            MenuCommand::TerminalClear => Action::ClearTerminal,
-            MenuCommand::TerminalMaximize => Action::MaximizeTerminal,
-            MenuCommand::TerminalDock => Action::ToggleTerminalPosition,
-            MenuCommand::NewTerminal => Action::NewTerminal,
-            MenuCommand::SplitTerminal => Action::SplitTerminal,
-            MenuCommand::RenameTerminal => Action::RenameTerminal,
-            MenuCommand::CloseTerminal => Action::CloseTerminal,
             MenuCommand::AddBookmark | MenuCommand::RemoveBookmark => Action::ToggleBookmark,
             MenuCommand::ListBookmarks => Action::ListBookmarks,
             MenuCommand::NewFile => Action::NewFile,
@@ -935,13 +871,7 @@ impl MenuCommand {
         if matches!(self, MenuCommand::NewFile | MenuCommand::NewBase) {
             return None;
         }
-        // 终端里的复制、粘贴与查找另有终端的命令和键。
-        let action = match (self.action()?, context) {
-            (Action::Copy, Context::Terminal) => Action::TerminalCopy,
-            (Action::Paste, Context::Terminal) => Action::TerminalPaste,
-            (Action::Find, Context::Terminal) => Action::FindInTerminal,
-            (action, _) => action,
-        };
+        let action = self.action()?;
         let stroke = keymap::single_stroke(action, context)?;
         match keymap::lookup(&keymap::current(), stroke, None, context) {
             keymap::Lookup::Run(actions) if actions.first() == Some(&action) => Some(stroke),
@@ -1058,10 +988,6 @@ pub enum MenuTarget {
     ParagraphSpacing,
     /// 设置外观页中的「段落首行缩进」。
     FirstLineIndent,
-    /// 设置的终端页中的「默认 Shell」。
-    DefaultShell,
-    /// 设置的终端页中的「Meta 键」。
-    OptionAsMeta,
     /// 设置中字体一行的下拉按钮。
     Font(Setting),
     /// 状态栏中一个文档的缩进。
@@ -1091,12 +1017,6 @@ pub enum MenuTarget {
     SidebarNew,
     /// 标签栏最右端「⌄」弹出的标签列表。
     TabList,
-    /// 终端面板标签栏上可选的 shell。
-    TerminalShells,
-    /// 终端标签栏上的一个标签（编号）。
-    TerminalTab(u16),
-    /// 终端面板里正在看的标签，以及右键点着的命令块（编号；没点在运行过的块上时为 `None`）。
-    Terminal(Option<u32>),
     /// 全局搜索结果里的一行：文件的路径和该文件中第几处匹配（`None` 是文件行），和
     /// `GlobalSearch::selected` 的记法相同。
     ///

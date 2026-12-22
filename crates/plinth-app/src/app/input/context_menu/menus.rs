@@ -1,4 +1,4 @@
-//! 各个菜单有哪些项：状态栏、文件树、标签、编辑区、终端、差异、日志、提交视图、项目、格式化工具。
+//! 各个菜单有哪些项：状态栏、文件树、标签、编辑区、差异、日志、提交视图、项目、格式化工具。
 
 use plinth_editor::Encoding;
 use plinth_i18n::t;
@@ -143,7 +143,6 @@ pub fn tree_menu(kind: Option<EntryKind>, can_paste: bool) -> Vec<MenuEntry> {
         Separator,
     ]);
     menu.push(Item(Reveal, true));
-    menu.push(Item(OpenInTerminal, true));
     if kind != Some(EntryKind::File) {
         menu.push(Item(FindInFolder, true));
     }
@@ -280,40 +279,6 @@ pub fn editor_menu(editable: bool, _selected: bool, bookmarked: bool) -> Vec<Men
         Item(Paste, editable),
         Item(CopyReference, true),
     ]
-}
-
-/// 返回终端里的菜单项：右键点在命令块上时（`block`：报了命令行，能不能重新运行）先是复制命令、
-/// 复制输出、重新运行；然后复制（有选区时）、粘贴（程序还在运行时）、全选，查找、清屏，最大化
-/// 面板，新建、关闭终端。
-pub fn terminal_menu(selected: bool, running: bool, block: Option<(bool, bool)>) -> Vec<MenuEntry> {
-    use MenuCommand::*;
-    use MenuEntry::{Item, Separator};
-
-    let mut menu = match block {
-        Some((text, rerun)) => vec![
-            Item(CopyCommand, text),
-            Item(CopyOutput, true),
-            Item(Rerun, rerun),
-            Separator,
-        ],
-        None => Vec::new(),
-    };
-    menu.extend([
-        Item(Copy, selected),
-        Item(Paste, running),
-        Item(SelectAll, true),
-        Separator,
-        Item(TerminalFind, true),
-        Item(TerminalClear, running),
-        Separator,
-        Item(TerminalMaximize, true),
-        Item(TerminalDock, true),
-        Separator,
-        Item(NewTerminal, true),
-        Item(SplitTerminal, running),
-        Item(CloseTerminal, true),
-    ]);
-    menu
 }
 
 /// 返回差异标签里文字的菜单项：右侧（`right`）是剪切、复制、粘贴；左侧只读，只有复制。
@@ -461,26 +426,6 @@ pub fn paragraph_spacing_menu() -> Vec<MenuEntry> {
         .collect()
 }
 
-/// 返回「Meta 键」菜单的菜单项，当前的选择打勾。
-pub fn option_as_meta_menu() -> Vec<MenuEntry> {
-    (0..plinth_config::OptionAsMeta::ALL.len())
-        .map(|i| MenuEntry::Item(MenuCommand::OptionAsMeta(i), true))
-        .collect()
-}
-
-/// 返回「默认 Shell」菜单的菜单项：系统默认、检测到的 `shells` 个 shell 和「自定义命令…」，
-/// 当前的选择打勾。
-pub fn default_shell_menu(shells: usize) -> Vec<MenuEntry> {
-    use MenuEntry::{Item, Separator};
-    let mut menu = vec![Item(MenuCommand::DefaultShell(None), true)];
-    if shells > 0 {
-        menu.push(Separator);
-        menu.extend((0..shells).map(|i| Item(MenuCommand::DefaultShell(Some(i)), true)));
-    }
-    menu.extend([Separator, Item(MenuCommand::DefaultShellCustom, true)]);
-    menu
-}
-
 /// 返回「网络代理」菜单项：跟随系统、不使用代理（直连）、自定义代理…。
 pub fn network_proxy_menu() -> Vec<MenuEntry> {
     use MenuEntry::{Item, Separator};
@@ -516,7 +461,7 @@ pub(crate) const COMMON_FONTS: &[&str] = &[
     "Ubuntu Mono",
 ];
 
-/// 返回字体菜单的菜单项：第一项是「系统默认」（终端字体为「跟随编辑器」），其后是已安装的
+/// 返回字体菜单的菜单项：第一项是「系统默认」，其后是已安装的
 /// 字族，当前的选择打勾；最后一组是子菜单「其他字体」和「后备字体」（见 [`fallback_font_menu`]）。
 ///
 /// 直接列出已安装的常用编程字体（[`COMMON_FONTS`]）和当前的字体（`current` 中的第一个）。

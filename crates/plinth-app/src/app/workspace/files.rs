@@ -279,11 +279,6 @@ impl App {
         plinth_backend::fs::exists(path)
     }
 
-    /// 终端输出中的路径 `path` 是否可以作为跳转的目标。
-    pub(in crate::app) fn terminal_target(&self, path: &Path, _numbered: bool) -> bool {
-        plinth_backend::fs::exists(path)
-    }
-
     /// 打开文件或目录 `path`；`preview` 为真时在预览标签中打开文件（见 [`Self::preview_path`]）。
     pub(in crate::app) fn open_file(&mut self, path: &Path, preview: bool) -> bool {
         self.open_file_with(path, preview, false)
@@ -348,7 +343,6 @@ impl App {
             }
             self.load_active_in_background();
             self.load_document_attribution(id);
-            self.make_room_for_editor();
             self.focus = Focus::Editor;
             self.note_recent_file();
             if was_start_home && self.state.sidebar_outline && self.outline_view_available() {
@@ -423,7 +417,6 @@ impl App {
         self.load_active_in_background();
         self.load_document_attribution(id);
 
-        self.make_room_for_editor();
         self.focus = Focus::Editor;
         self.note_recent_file();
         if was_start_home && self.state.sidebar_outline && self.outline_view_available() {
@@ -720,40 +713,6 @@ impl App {
         }
     }
 
-    /// 在外部终端中打开 `path`。
-    ///
-    /// 目录打开它自己，文件打开它所在的目录；`path` 为 `None`（没有选中项，也没有打开的文件）
-    /// 时打开工作区的目录，没有工作区时打开环境变量 `HOME` 指定的主目录（未设置时为 `/`）。
-    /// 终端程序由配置项 `terminal.external` 指定。基准测量和测试中不启动终端，只记录目录。
-    pub(in crate::app) fn open_in_terminal(&mut self, path: Option<&Path>) {
-        let dir = match path {
-            Some(path) => self.folder_of(path),
-            None => match self.editor.root() {
-                Some(root) => root.to_path_buf(),
-                None => system::home_dir().unwrap_or_else(|| PathBuf::from("/")),
-            },
-        };
-        if self.open_in_builtin_terminal(&dir) {
-            return;
-        }
-        if self.frame.bench.silent() || cfg!(test) {
-            self.opened_terminal = Some(dir.clone());
-            return;
-        }
-        if let Err(e) = system::open_terminal(&dir, self.config.external_terminal.as_deref()) {
-            let app = self.config.external_terminal.as_deref();
-            let app = app.unwrap_or(t!("workspace-terminal-app-fallback"));
-            self.notify(
-                NoticeKind::Error,
-                t!(
-                    "workspace-open-app-failed",
-                    app = app,
-                    error = e.to_string()
-                ),
-            );
-        }
-    }
-
     /// 在标签栏最右端的「⌄」下方弹出标签列表，菜单右端与按钮对齐；选择一项即切换到该标签。
     pub(in crate::app) fn open_tab_list_menu(&mut self) {
         use crate::app::input::context_menu::{MenuButton, MenuTarget, menu_below};
@@ -777,7 +736,6 @@ impl App {
         }
         self.editor.active = Some(index);
         self.load_active_in_background();
-        self.make_room_for_editor();
         self.focus = Focus::Editor;
         self.note_recent_file();
         self.relayout();
@@ -1150,7 +1108,7 @@ impl App {
         self.config.auto_save.unwrap_or(AutoSave::AfterDelay)
     }
 
-    /// 事件循环空闲时调用：焦点离开编辑区（例如切到终端）时保存当前文档；「停止输入后」时，有
+    /// 事件循环空闲时调用：焦点离开编辑区（例如切到文件树）时保存当前文档；「停止输入后」时，有
     /// 修改的文档在最后一次修改 [`AUTO_SAVE_DELAY`] 之后保存。返回下一次需要调用的时刻。
     pub(in crate::app) fn auto_save_tick(&mut self, now: Instant) -> Option<Instant> {
         if self.frame.bench.silent() {

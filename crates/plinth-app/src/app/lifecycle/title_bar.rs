@@ -60,7 +60,7 @@ impl App {
         self.sync_window_corners();
     }
 
-    /// 在顶栏右端放置窗口按钮，标签栏让出这一块；终端面板在右边时它的标签栏也让出。
+    /// 在顶栏右端放置窗口按钮，标签栏让出这一块。
     ///
     /// 不由应用绘制标题栏时为空矩形。
     pub(in crate::app) fn place_window_controls(&mut self) {

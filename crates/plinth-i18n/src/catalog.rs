@@ -23,7 +23,6 @@ catalog![
     "commands",
     "editor",
     "workspace",
-    "terminal",
     "preview",
     "settings",
     "config",

@@ -106,37 +106,6 @@ pub fn chevron_turned(
     frame.stroke(&lines, CHEVRON_STROKE, color, clip);
 }
 
-/// 绘制收起图标：朝向 `direction` 的箭头，箭头尖端外侧一条边线，表示面板收入的方向。
-///
-/// 单独的箭头是下拉菜单的图标，边线用于区分两者。
-pub fn collapse(
-    frame: &mut Frame<'_>,
-    (cx, cy): (f32, f32),
-    direction: Direction,
-    color: Color,
-    clip: Rect,
-) {
-    let (dx, dy) = match direction {
-        Direction::Up => (0.0, -1.0),
-        Direction::Down => (0.0, 1.0),
-        Direction::Right => (1.0, 0.0),
-        Direction::Left => (-1.0, 0.0),
-    };
-    chevron(
-        frame,
-        (cx - 2.0 * dx, cy - 2.0 * dy),
-        8.0,
-        direction,
-        color,
-        clip,
-    );
-    let (ex, ey) = (cx + 3.0 * dx, cy + 3.0 * dy);
-    // 边线和箭头同宽，垂直于箭头的朝向。
-    let (hx, hy) = (4.0 * dy.abs(), 4.0 * dx.abs());
-    let edge = [Stroke::Line(ex - hx, ey - hy, ex + hx, ey + hy)];
-    frame.stroke(&edge, CHEVRON_STROKE, color, clip);
-}
-
 /// 绘制弹出菜单按钮右端上下排列的一对小箭头（MingCute `chevrons_up_down`）。
 pub fn up_down(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
     ui(frame, UiIcon::ChevronsUpDown, center, 13.0, color, clip);
@@ -273,14 +242,6 @@ pub fn refresh(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Re
     ui(frame, UiIcon::RefreshCw, center, 14.0, color, clip);
 }
 
-/// 回车图标的宽度（逻辑像素）。
-pub const RETURN_KEY_WIDTH: f32 = 10.0;
-
-/// 绘制回车键（↩）图标（MingCute `corner_down_left`）。
-pub fn return_key(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
-    ui(frame, UiIcon::CornerDownLeft, center, 13.5, color, clip);
-}
-
 /// 绘制「下载」图标（MingCute `download_2`）。
 pub fn download(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
     ui(frame, UiIcon::Download, center, 13.5, color, clip);
@@ -410,18 +371,6 @@ pub fn compose_new(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip
     ui(frame, UiIcon::ComposeNew, center, 15.0, color, clip);
 }
 
-/// 绘制终端面板位置按钮的图标（MingCute `layout_right` / `layout_bottom`）。
-///
-/// 调用方传入的是切换后的位置，图标表示按下后终端面板将放置的位置。
-pub fn panel(frame: &mut Frame<'_>, center: (f32, f32), right: bool, color: Color, clip: Rect) {
-    let icon = if right {
-        UiIcon::LayoutRight
-    } else {
-        UiIcon::LayoutBottom
-    };
-    ui(frame, icon, center, 15.5, color, clip);
-}
-
 /// 绘制「分栏」图标（MingCute `columns_2`）。
 pub fn split(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
     ui(frame, UiIcon::Columns2, center, 15.0, color, clip);
@@ -440,11 +389,6 @@ pub fn split_scaled(frame: &mut Frame<'_>, center: (f32, f32), k: f32, color: Co
         return split(frame, center, color, clip);
     }
     ui(frame, UiIcon::Columns2, center, 15.0 * k, color, clip);
-}
-
-/// 绘制终端图标（MingCute `terminal_box`）。
-pub fn terminal(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
-    ui(frame, UiIcon::SquareTerminal, center, 15.5, color, clip);
 }
 
 /// 绘制书签图标，7×11：实心竖条，下端中央有一个宽 2、高 3 逻辑像素的缺口。
@@ -472,11 +416,6 @@ pub fn bookmark(frame: &mut Frame<'_>, (cx, cy): (f32, f32), color: Color, clip:
 /// 绘制「全屏」图标（MingCute `fullscreen_2`）。
 pub fn expand(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
     ui(frame, UiIcon::Fullscreen, center, 14.0, color, clip);
-}
-
-/// 绘制「退出全屏」图标（MingCute `fullscreen_exit_2`）。
-pub fn shrink(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
-    ui(frame, UiIcon::FullscreenExit, center, 14.0, color, clip);
 }
 
 /// 绘制「复制」图标（MingCute `copy_2`）。

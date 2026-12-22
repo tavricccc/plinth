@@ -186,8 +186,6 @@ pub struct Session {
     ///
     /// 位置记为视口顶边所在的顶层块（从 0 起），以及视口顶边到该块上边缘的距离与块高之比。
     pub book_places: Vec<(PathBuf, (usize, f32))>,
-    /// 终端面板；终端里没有标签时为 `None`。
-    pub terminal: Option<TerminalSession>,
     /// 附加的目录，按添加的顺序。
     pub folders: Vec<PathBuf>,
     /// 用户给这组目录起的名字；没有起名时为 `None`。
@@ -214,30 +212,6 @@ pub struct Session {
     pub window: Option<WindowFrame>,
     /// 编辑区拆分成的窗格；没有拆分时为 `None`。
     pub panes: Option<SessionPanes>,
-}
-
-/// 现场里的终端面板：各标签的工作目录（按标签栏中的顺序）、正在看的标签、面板开着没有、大小。
-///
-/// 只恢复标签和目录，里面的程序不恢复。
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct TerminalSession {
-    /// 各标签的工作目录；空路径表示打开的目录。
-    pub tabs: Vec<PathBuf>,
-    /// 各标签上用户起的名字，和 `tabs` 一一对应；空的是没起，比 `tabs` 短时后面的都没起。
-    pub names: Vec<String>,
-    /// 各标签从菜单选的 shell 的启动命令，和 `tabs` 一一对应；空的是默认 shell，比 `tabs` 短时
-    /// 后面的都是默认 shell。
-    pub shells: Vec<String>,
-    /// 正在看的标签在 `tabs` 中的下标（从 0 起）。
-    pub active: usize,
-    /// 面板是否展开。
-    pub open: bool,
-    /// 面板在编辑区下面时的高度（逻辑像素），0 表示默认值。
-    pub height: f32,
-    /// 面板在编辑区右边时的宽度（逻辑像素），0 表示默认值。
-    pub width: f32,
-    /// 面板是否最大化（铺满编辑区）。
-    pub maximized: bool,
 }
 
 /// 现场里的一个标签：已保存的文件，或未保存文档的备份。
@@ -408,38 +382,6 @@ impl State {
                 .unwrap_or_default();
             let pdf_places = read_places(s.get("pdfPlaces"));
             let book_places = read_places(s.get("bookPlaces"));
-            let terminal = s.get("terminal").and_then(Json::as_object).and_then(|t| {
-                let number = |key| {
-                    t.get(key)
-                        .and_then(Json::as_number)
-                        .filter(|n| n.is_finite() && *n >= 0.0)
-                };
-                let tabs: Vec<PathBuf> = t
-                    .get("tabs")?
-                    .as_array()?
-                    .iter()
-                    .filter_map(Json::as_str)
-                    .map(PathBuf::from)
-                    .collect();
-                let shells = t.get("shells").and_then(Json::as_array).map(|shells| {
-                    let shells = shells.iter().map(|s| s.as_str().unwrap_or_default());
-                    shells.map(str::to_owned).collect()
-                });
-                let names = t.get("names").and_then(Json::as_array).map(|names| {
-                    let names = names.iter().map(|n| n.as_str().unwrap_or_default());
-                    names.map(str::to_owned).collect()
-                });
-                (!tabs.is_empty()).then(|| TerminalSession {
-                    active: number("active").map_or(0, |n| (n as usize).min(tabs.len() - 1)),
-                    tabs,
-                    names: names.unwrap_or_default(),
-                    shells: shells.unwrap_or_default(),
-                    open: t.get("open").and_then(Json::as_bool).unwrap_or(false),
-                    height: number("height").unwrap_or(0.0) as f32,
-                    width: number("width").unwrap_or(0.0) as f32,
-                    maximized: t.get("maximized").and_then(Json::as_bool).unwrap_or(false),
-                })
-            });
             let folders = (s
                 .get("folders")
                 .and_then(Json::as_array)
@@ -520,7 +462,6 @@ impl State {
                 folds,
                 pdf_places,
                 book_places,
-                terminal,
                 folders,
                 readonly,
                 readonly_all: s.get("readOnlyAll").and_then(Json::as_bool) == Some(true),
@@ -1078,31 +1019,6 @@ impl State {
             }
             if !session.book_places.is_empty() {
                 items.push(("bookPlaces", write_places(&session.book_places)));
-            }
-            if let Some(t) = &session.terminal {
-                let number = |n: f32| Json::Number(f64::from(n));
-                let mut fields = vec![
-                    ("tabs", Json::Array(t.tabs.iter().map(path).collect())),
-                    ("active", Json::Number(t.active as f64)),
-                    ("open", Json::Bool(t.open)),
-                    ("height", number(t.height)),
-                    ("width", number(t.width)),
-                ];
-                // 没有最大化时不写。
-                if t.maximized {
-                    fields.push(("maximized", Json::Bool(true)));
-                }
-                // 都没起名字时不写。
-                if t.names.iter().any(|n| !n.is_empty()) {
-                    let names = t.names.iter().map(|n| Json::String(n.clone()));
-                    fields.push(("names", Json::Array(names.collect())));
-                }
-                // 都是默认 shell 时不写。
-                if t.shells.iter().any(|s| !s.is_empty()) {
-                    let shells = t.shells.iter().map(|s| Json::String(s.clone()));
-                    fields.push(("shells", Json::Array(shells.collect())));
-                }
-                items.push(("terminal", Json::object(fields)));
             }
             if !session.folders.is_empty() {
                 let folders = session.folders.iter().map(&path);

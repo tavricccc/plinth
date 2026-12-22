@@ -246,19 +246,19 @@ pub(super) const DEFAULT: &[PresetRow] = &[
     row(ResetFontSize, Global, &["alt+cmd+0"], &["ctrl+alt+0"]),
     row(
         ZoomIn,
-        Everywhere,
+        Global,
         &["shift+cmd+=", "cmd+numpad_add"],
         &["ctrl+shift+=", "ctrl+numpad_add"],
     ),
     row(
         ZoomOut,
-        Everywhere,
+        Global,
         &["shift+cmd+-", "cmd+numpad_subtract"],
         &["ctrl+shift+-", "ctrl+numpad_subtract"],
     ),
     row(
         ResetZoom,
-        Everywhere,
+        Global,
         &["shift+cmd+0", "cmd+numpad0"],
         &["ctrl+shift+0", "ctrl+numpad0"],
     ),
@@ -271,90 +271,7 @@ pub(super) const DEFAULT: &[PresetRow] = &[
     row(PasteEditsFromAi, Markdown, &[], &[]),
     row(MarkSelectionAsAi, Markdown, &[], &[]),
     row(ClearSelectionAttribution, Markdown, &[], &[]),
-    // 终端
-    row(ToggleTerminal, Everywhere, &["ctrl+`"], &["ctrl+`"]),
-    row(ToggleTerminalPanel, Global, &["cmd+j"], &["ctrl+j"]),
-    row(NewTerminal, Terminal, &["cmd+t"], &["ctrl+shift+t"]),
-    row(CloseTerminal, Terminal, &["cmd+w"], &["ctrl+shift+w"]),
-    row(FindInTerminal, Terminal, &["cmd+f"], &["ctrl+shift+f"]),
-    row(ClearTerminal, Terminal, &["cmd+k"], &["ctrl+shift+k"]),
-    // 单按 Ctrl 的 `ctrl+c` 只在有选区时复制（见 `App::lookup_shortcut`）。
-    row(
-        TerminalCopy,
-        Terminal,
-        &["cmd+c"],
-        &["ctrl+c", "ctrl+shift+c", "ctrl+insert"],
-    ),
-    row(
-        TerminalPaste,
-        Terminal,
-        &["cmd+v"],
-        &["ctrl+v", "ctrl+shift+v", "shift+insert"],
-    ),
-    row(SelectAll, Terminal, &["cmd+a"], &["ctrl+shift+a"]),
-    row(SplitTerminal, Terminal, &["alt+cmd+\\"], &[]),
-    row(
-        NextTerminalPane,
-        Terminal,
-        &["alt+cmd+right"],
-        &["alt+right"],
-    ),
-    row(
-        PreviousTerminalPane,
-        Terminal,
-        &["alt+cmd+left"],
-        &["alt+left"],
-    ),
-    row(NextTerminal, Terminal, &["shift+cmd+]"], &["ctrl+shift+]"]),
-    row(
-        PreviousTerminal,
-        Terminal,
-        &["shift+cmd+["],
-        &["ctrl+shift+["],
-    ),
-    row(FocusTerminal1, Terminal, &["ctrl+1"], &["ctrl+shift+1"]),
-    row(FocusTerminal2, Terminal, &["ctrl+2"], &["ctrl+shift+2"]),
-    row(FocusTerminal3, Terminal, &["ctrl+3"], &["ctrl+shift+3"]),
-    row(FocusTerminal4, Terminal, &["ctrl+4"], &["ctrl+shift+4"]),
-    row(FocusTerminal5, Terminal, &["ctrl+5"], &["ctrl+shift+5"]),
-    row(FocusTerminal6, Terminal, &["ctrl+6"], &["ctrl+shift+6"]),
-    row(FocusTerminal7, Terminal, &["ctrl+7"], &["ctrl+shift+7"]),
-    row(FocusTerminal8, Terminal, &["ctrl+8"], &["ctrl+shift+8"]),
-    row(FocusTerminal9, Terminal, &["ctrl+9"], &["ctrl+shift+9"]),
-    row(
-        ScrollTerminalTop,
-        Terminal,
-        &["cmd+home"],
-        &["ctrl+shift+home"],
-    ),
-    row(
-        ScrollTerminalBottom,
-        Terminal,
-        &["cmd+end"],
-        &["ctrl+shift+end"],
-    ),
-    row(PreviousCommand, Terminal, &["cmd+up"], &["ctrl+up"]),
-    row(NextCommand, Terminal, &["cmd+down"], &["ctrl+down"]),
-    row(FoldOutput, Terminal, &["alt+cmd+["], &[]),
-    row(UnfoldOutput, Terminal, &["alt+cmd+]"], &[]),
-    row(NextError, Terminal, &["f8"], &["f8"]),
-    row(PreviousError, Terminal, &["shift+f8"], &["shift+f8"]),
 ];
 
 /// Linux 上与 Windows 不同的键。
-pub(super) const DEFAULT_LINUX: &[PresetRow] = &[
-    row(Quit, Global, &[], &["ctrl+q"]),
-    // 单按 Ctrl 的 `ctrl+c`、`ctrl+v` 留给终端里的程序。
-    row(
-        TerminalCopy,
-        Terminal,
-        &[],
-        &["ctrl+shift+c", "ctrl+insert"],
-    ),
-    row(
-        TerminalPaste,
-        Terminal,
-        &[],
-        &["ctrl+shift+v", "shift+insert"],
-    ),
-];
+pub(super) const DEFAULT_LINUX: &[PresetRow] = &[row(Quit, Global, &[], &["ctrl+q"])];

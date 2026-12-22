@@ -1023,9 +1023,6 @@ impl App {
                 }) if roots.get(i).is_some_and(|p| self.library_root() == Some(p.as_path()))
             );
         }
-        if command == MenuCommand::TerminalMaximize {
-            return self.terminal.maximized;
-        }
         if let MenuCommand::DesktopAction(action) = command {
             return self.desktop_menu_state(action).checked;
         }
@@ -1203,19 +1200,6 @@ impl App {
                 .get(i)
                 .is_some_and(|p| p.id == self.export_presets.active_id),
             MenuCommand::ExportSubpagePreset(i) => i == self.export_subpage_selected_index(),
-            MenuCommand::DefaultShell(i) => {
-                let configured = self.configured_shell().map(|shell| shell.command);
-                let listed = i.and_then(|i| self.terminal.shells.get(i));
-                configured == listed.map(|shell| shell.command.clone())
-            }
-            MenuCommand::DefaultShellCustom => self.configured_shell().is_some_and(|configured| {
-                (self.terminal.shells.iter()).all(|shell| shell.command != configured.command)
-            }),
-            MenuCommand::OptionAsMeta(i) => {
-                let current =
-                    (self.config.option_as_meta).unwrap_or(plinth_config::OptionAsMeta::Left);
-                plinth_config::OptionAsMeta::ALL.get(i) == Some(&current)
-            }
             MenuCommand::ThemeBuiltin(i) => {
                 let dark = matches!(
                     self.overlays.context_menu.as_ref().map(|m| &m.target),

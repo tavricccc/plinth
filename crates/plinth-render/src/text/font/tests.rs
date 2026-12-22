@@ -196,7 +196,7 @@ fn faces_of_one_file_share_its_content() {
 /// 基线，整体偏上。
 #[test]
 fn fonts_without_stated_heights_measure_their_letters() {
-    let fonts = Fonts::load(&[], &[], &[], &[], 400).expect("系统中有等宽字体");
+    let fonts = Fonts::load(&[], &[], &[], 400).expect("系统中有等宽字体");
     let face = fonts.primary_face(FontKind::Mono).unwrap();
     let font = face.font();
     let stated = crate::text::glyphs::heights(font, 100.0);
@@ -310,7 +310,7 @@ fn chinese_text_finds_a_font_on_linux() {
     if !has_chinese {
         return;
     }
-    let mut fonts = Fonts::load(&[], &[], &[], &[], 400).expect("系统里有等宽字体");
+    let mut fonts = Fonts::load(&[], &[], &[], 400).expect("系统里有等宽字体");
     for kind in [FontKind::Ui, FontKind::Mono] {
         let (_, glyph) = fonts.resolve(kind, '中');
         assert_ne!(glyph, 0, "{kind:?}");
@@ -385,24 +385,23 @@ fn font_lists_fall_back_in_order() {
         path("/nonexistent/font.ttf"),
         path("/System/Library/Fonts/Hiragino Sans GB.ttc"),
     ];
-    let mut fonts = Fonts::load(&mono, &[], &[], &[], 400).expect("Monaco 是 macOS 自带字体");
+    let mut fonts = Fonts::load(&mono, &[], &[], 400).expect("Monaco 是 macOS 自带字体");
     assert_eq!(fonts.resolve(FontKind::Mono, 'a').0, MONO);
     let (slot, glyph) = fonts.resolve(FontKind::Mono, '中');
     assert!(fonts.listed[0].contains(&slot), "{slot} {:?}", fonts.listed);
     assert_ne!(glyph, 0);
     assert!(fonts.listed[0].start >= fonts.fallbacks.end);
     assert_eq!(fonts.resolve(FontKind::MonoItalic, '中').0, slot);
-    assert_eq!(fonts.resolve(FontKind::Terminal, '中').0, slot);
     assert_eq!(fonts.resolve(FontKind::Ui, '中').0, slot);
 
     // 第一个字体打不开时，第一个能打开的字体成为主字体。
-    let mut fonts = Fonts::load(&mono[1..], &[], &[], &[], 400).expect("冬青黑体是 macOS 自带字体");
+    let mut fonts = Fonts::load(&mono[1..], &[], &[], 400).expect("冬青黑体是 macOS 自带字体");
     assert_eq!(fonts.resolve(FontKind::Mono, '中').0, MONO);
 }
 
 #[test]
 fn emoji_use_the_color_font_before_symbol_fonts() {
-    let mut fonts = Fonts::load(&[], &[], &[], &[], 400).expect("系统里有等宽字体");
+    let mut fonts = Fonts::load(&[], &[], &[], 400).expect("系统里有等宽字体");
     let emoji = fonts.emoji;
     assert!(fonts.fallbacks.contains(&emoji));
     fonts.ensure_loaded(emoji);
@@ -416,7 +415,7 @@ fn emoji_use_the_color_font_before_symbol_fonts() {
         .filter(|&(_, glyph)| glyph != 0)
         .collect();
     for (c, glyph) in covered {
-        for kind in [FontKind::Mono, FontKind::Ui, FontKind::Terminal] {
+        for kind in [FontKind::Mono, FontKind::Ui] {
             let found = fonts.resolve(kind, c);
             if plinth_emoji::presentation(c) {
                 // 排在前面的符号字体、中文字体也有该字符时仍然用彩色字体。
@@ -431,7 +430,7 @@ fn emoji_use_the_color_font_before_symbol_fonts() {
 #[cfg(target_os = "macos")]
 #[test]
 fn real_bold_weight_resolves_for_latin_and_cjk_and_falls_back_when_missing() {
-    let mut fonts = Fonts::load(&[], &[], &[], &[], 400).expect("系统里有字体");
+    let mut fonts = Fonts::load(&[], &[], &[], 400).expect("系统里有字体");
     // 1. 系统 UI 字体（SFNS.ttf 可变字体）应走真实粗体 `wght` 轴，不启用模拟描边。
     let (reg_slot, _) = fonts.resolve(FontKind::Ui, 'A');
     let (bold_slot, bold_glyph, faux_bold) = fonts.resolve_bold(FontKind::Ui, 'A');
@@ -450,8 +449,7 @@ fn real_bold_weight_resolves_for_latin_and_cjk_and_falls_back_when_missing() {
 
     // 3. 无粗体变体的静态单文件字体（Monaco.ttf）应优雅回退到模拟加粗。
     let monaco = FontSpec::Path("/System/Library/Fonts/Monaco.ttf".into());
-    let mut mono_only =
-        Fonts::load(&[monaco], &[], &[], &[], 400).expect("Monaco 是 macOS 自带字体");
+    let mut mono_only = Fonts::load(&[monaco], &[], &[], 400).expect("Monaco 是 macOS 自带字体");
     let (m_reg, _) = mono_only.resolve(FontKind::Mono, 'a');
     let (m_bold, m_glyph, m_faux) = mono_only.resolve_bold(FontKind::Mono, 'a');
     assert_ne!(m_glyph, 0);
@@ -531,7 +529,7 @@ fn cjk_script_routing_prefers_cjk_slots_without_displacing_latin() {
 
 #[test]
 fn system_fallback_negative_cache_throttles_misses_and_dedups_files() {
-    let mut fonts = Fonts::load(&[], &[], &[], &[], 400).unwrap();
+    let mut fonts = Fonts::load(&[], &[], &[], 400).unwrap();
     let missing_a = '\u{E000}';
     let missing_b = '\u{E001}';
     let missing_c = '\u{E002}';
@@ -609,7 +607,7 @@ fn system_fallback_negative_cache_throttles_misses_and_dedups_files() {
     }
 
     // Loading a real font via `system_fallback_with` caches both its slot and `FontFile`.
-    let mut fresh_fonts = Fonts::load(&[], &[], &[], &[], 400).unwrap();
+    let mut fresh_fonts = Fonts::load(&[], &[], &[], 400).unwrap();
     let valid_file = FontFile::first(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../testdata/fonts/Inter-Regular.ttf"),

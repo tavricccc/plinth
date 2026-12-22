@@ -31,7 +31,9 @@ impl Config {
                 (field.read)(&mut config, value, field.key, &mut problems);
             }
         }
-        for key in object.keys().filter(|key| !Self::is_known(key)) {
+        let unknown =
+            |key: &&String| !Self::is_known(key) && !Self::RETIRED.contains(&key.as_str());
+        for key in object.keys().filter(unknown) {
             problems.push(t!("config-unknown-key", key = key.as_str()));
         }
 

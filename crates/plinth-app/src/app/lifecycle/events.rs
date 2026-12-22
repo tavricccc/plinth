@@ -189,7 +189,6 @@ impl ApplicationHandler<UserEvent> for App {
                 mono,
                 ui,
                 body,
-                terminal,
                 heading,
                 emphasis,
                 body_cjk,
@@ -199,25 +198,15 @@ impl ApplicationHandler<UserEvent> for App {
 
             // 配置中的字体找不到或无法绘制时仍使用默认字体启动，并提示用户；否则手动修改配置时写错
             // 字体名，用户只能看到设置未生效而不知道原因。仅在配置了字体时才解析字体。
-            // 列表中的字体逐个检查，提示第一个不可用的；终端字体与编辑区字体相同时不重复提示。
+            // 列表中的字体逐个检查，提示第一个不可用的。
             let missing: Vec<String> = [
-                ("editor.font", &self.config.editor_font, true),
-                ("ui.font", &self.config.ui_font, true),
-                ("markdown.bodyFont", &self.config.markdown_body_font, true),
-                (
-                    "markdown.headingFont",
-                    &self.config.markdown_heading_font,
-                    true,
-                ),
-                (
-                    "terminal.font",
-                    &self.config.terminal_font,
-                    !terminal.is_empty(),
-                ),
+                ("editor.font", &self.config.editor_font),
+                ("ui.font", &self.config.ui_font),
+                ("markdown.bodyFont", &self.config.markdown_body_font),
+                ("markdown.headingFont", &self.config.markdown_heading_font),
             ]
             .into_iter()
-            .filter(|&(_, _, own)| own)
-            .filter_map(|(key, value, _)| {
+            .filter_map(|(key, value)| {
                 let (_, name, _) = unusable_font(value)?;
                 Some(plinth_i18n::t!(
                     "workspace-font-missing-item",
@@ -240,7 +229,6 @@ impl ApplicationHandler<UserEvent> for App {
                         mono: &mono,
                         ui: &ui,
                         body: &body,
-                        terminal: &terminal,
                         heading: &heading,
                         emphasis: &emphasis,
                         body_cjk: &body_cjk,
@@ -297,9 +285,8 @@ impl ApplicationHandler<UserEvent> for App {
                     let _ = proxy.send_event(UserEvent::OfferMoveToApplications);
                 }
                 self.install_system_hooks();
-                // 启动时恢复的目录在事件循环创建之前打开，此时才能开始监视、恢复终端和侧栏。
+                // 启动时恢复的目录在事件循环创建之前打开，此时才能开始监视、恢复侧栏。
                 self.watch_folder();
-                self.restore_terminal_for_window();
                 self.restore_sidebar_for_window();
             }
 
@@ -430,7 +417,6 @@ impl ApplicationHandler<UserEvent> for App {
                     }
                     self.check_disk();
                     self.reset_blink();
-                    self.terminal_window_focused();
                     // 其他 plinth 窗口可能修改了最近列表，重新读取后开始页和项目菜单显示最新内容。
                     if let Some(path) = &self.store.state_path {
                         self.state = State::load_from(path);
@@ -458,14 +444,6 @@ impl ApplicationHandler<UserEvent> for App {
             }
             WindowEvent::ModifiersChanged(modifiers) => {
                 self.pointer.modifiers = modifiers.state();
-                let pressed = winit::keyboard::ModifiersKeyState::Pressed;
-                self.pointer.option_side = (
-                    modifiers.lalt_state() == pressed,
-                    modifiers.ralt_state() == pressed,
-                );
-                if self.terminal.open {
-                    self.update_terminal_link();
-                }
                 // 拖动文件树项时按下、松开 `⌥` 在移动与复制之间切换，放置目标和拖动卡片随之更新。
                 if self.tree_dragging().is_some() {
                     let (x, y) = self.pointer.mouse;
@@ -577,24 +555,7 @@ impl App {
             UserEvent::CopiedFolderPrompt(prompt) => self.finish_folder_prompt(prompt),
             UserEvent::Outline => self.poll_outline(),
             UserEvent::ReplaceAllConfirmed(plan) => self.replace_all_confirmed(&plan),
-            UserEvent::TerminalClose(id, whole) => self.confirmed_terminal_close(id, whole),
-            UserEvent::TerminalRestart(id) => self.confirmed_terminal_restart(id),
-            UserEvent::PythonEnvironment(venv, load) => {
-                self.answered_python_environment(venv, load)
-            }
             UserEvent::ShellCommandDone(done) => self.shell_command_done(done),
-            UserEvent::TerminalShells(shells) => {
-                self.terminal.shells = shells;
-                self.request_redraw();
-            }
-            UserEvent::TerminalPaste(id, text) => self.confirmed_terminal_paste(id, text),
-            UserEvent::TerminalQuit(ok) => {
-                if let Some(request) = self.closing.confirming.take()
-                    && ok
-                {
-                    self.request_close(request);
-                }
-            }
             UserEvent::CloseConfirmed(ok) => self.close_confirmed(ok),
             #[cfg(not(target_arch = "wasm32"))]
             UserEvent::ReplaceTheme(path) => self.replace_theme_file(&path),
@@ -684,7 +645,6 @@ impl App {
             UserEvent::PurgeTrash(item) => self.finish_trash_item(&item, true),
             UserEvent::TrashDone(outcome) => self.finish_delete_entries(*outcome),
             UserEvent::ImageReady => self.poll_images(),
-            UserEvent::Terminal => self.poll_terminal(),
         }
     }
 
@@ -734,10 +694,6 @@ impl App {
         .flatten()
         .min();
 
-        let resize = self.terminal_resize_tick(now);
-        earliest(&mut wake, resize);
-        let find = self.terminal_find_wake(now);
-        earliest(&mut wake, find);
         let pdf_tools = self.pdf_tools_tick(now);
         earliest(&mut wake, pdf_tools);
         // 当前标签正在读取且保留上一帧未绘制时，到期仍未读取完成则绘制「正在读取」。
@@ -752,7 +708,6 @@ impl App {
         }
         earliest(&mut wake, self.reading_tick(now));
         earliest(&mut wake, self.cloud_rows_tick(now));
-        earliest(&mut wake, self.terminal_settle_tick(now));
         earliest(&mut wake, self.auto_save_tick(now));
         #[cfg(not(target_arch = "wasm32"))]
         earliest(&mut wake, self.auto_sync_tick(now));
@@ -804,8 +759,7 @@ impl App {
         let blinking = now.duration_since(self.blink.epoch) < BLINK_STOP;
 
         if !self.window.focused {
-            // 窗口没有焦点时不显示光标（终端的光标改为绘制空心框），
-            // 也不停留在失焦前所处的闪烁相位。
+            // 窗口没有焦点时不显示光标，也不停留在失焦前所处的闪烁相位。
             if self.blink.visible {
                 self.blink.visible = false;
                 self.sync_blink_redraw();
@@ -913,14 +867,13 @@ impl App {
         self.save_session();
     }
 
-    /// 退出前是否需要询问用户：开了关闭前确认，存在退出时不会写入备份的未保存文档
-    /// （[`App::kept_on_quit`]），或终端中有程序在运行（[`App::terminal_busy`]）。
+    /// 退出前是否需要询问用户：开了关闭前确认，或存在退出时不会写入备份的
+    /// 未保存文档（[`App::kept_on_quit`]）。
     ///
     /// macOS 上为假时 `⌘Q`、注销和关机直接退出，退出前在 [`App::prepare_exit`] 中写入备份；为真时
     /// 取消本次退出，回到事件循环询问，注销和关机也随之中断。
     pub(crate) fn asks_before_quit(&self) -> bool {
         self.config.confirm_close == Some(true)
-            || self.terminal_busy()
             || (self.editor.documents.iter()).any(|d| d.is_dirty() && !self.kept_on_quit(d))
     }
 

@@ -664,7 +664,6 @@ impl GlyphCache {
     pub(crate) fn metrics(&self, kind: FontKind, size: f32) -> Metrics {
         let kind = match kind {
             FontKind::MonoItalic => FontKind::Mono,
-            FontKind::TerminalItalic => FontKind::Terminal,
             kind => kind,
         };
         let face = self.fonts.primary_face(kind).expect("主字体总是已加载");
@@ -757,10 +756,7 @@ impl GlyphCache {
         at: usize,
         c: char,
     ) -> Resolved {
-        let monospaced = matches!(
-            kind,
-            FontKind::Mono | FontKind::MonoItalic | FontKind::Terminal | FontKind::TerminalItalic
-        );
+        let monospaced = matches!(kind, FontKind::Mono | FontKind::MonoItalic);
         if contextual(c)
             && !monospaced
             && let Some((slot, glyph, faux_bold)) =

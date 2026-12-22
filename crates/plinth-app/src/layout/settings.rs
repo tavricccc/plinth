@@ -40,8 +40,8 @@ pub use keys::*;
 pub use meta::*;
 #[allow(unused_imports)]
 pub use pages::{
-    DEMO_CYCLE_MS, DEMO_FADE_IN_MS, DEMO_FADE_OUT_START_MS, Modules, Section, SettingDemo,
-    SettingsPage, demo_next_tick_delay_ms, search_sections,
+    DEMO_CYCLE_MS, DEMO_FADE_IN_MS, DEMO_FADE_OUT_START_MS, Section, SettingDemo, SettingsPage,
+    demo_next_tick_delay_ms, search_sections,
 };
 pub use status_bar::StatusBarChip;
 pub use sync::{SyncFolderItem, SyncFoldersLayout};

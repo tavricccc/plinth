@@ -39,8 +39,8 @@ fn the_caret_paragraph_keeps_its_look() {
     paint(&mut app);
     let shown = app.preview.markdown.full_text().unwrap();
     assert!(shown.contains("粗中文** 和"), "{shown}");
-    // 焦点移到终端后组字文字属于终端：预览不再显示，也不绘制光标、不占用候选窗的位置。
-    app.focus = Focus::Terminal;
+    // 焦点移到文件树后预览不再显示组字文字，也不绘制光标、不占用候选窗的位置。
+    app.focus = Focus::Tree;
     app.ime.cursor = None;
     paint(&mut app);
     let shown = app.preview.markdown.full_text().unwrap();

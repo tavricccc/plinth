@@ -559,7 +559,7 @@ impl App {
 
     /// 切换侧栏的显示（`⌘B`、`⌘1` 和顶栏按钮）。
     ///
-    /// 显示时焦点交给文件树或搜索输入框，隐藏时还给编辑区；焦点在终端里时保持不变。
+    /// 显示时焦点交给文件树或搜索输入框，隐藏时还给编辑区。
     pub(in crate::app) fn toggle_sidebar(&mut self) {
         if self.is_start_home() {
             return;
@@ -578,9 +578,7 @@ impl App {
         }
         if self.panels.sidebar.peek {
             self.close_sidebar_sheet();
-            if self.focus != Focus::Terminal {
-                self.focus = Focus::Editor;
-            }
+            self.focus = Focus::Editor;
             return;
         }
         if !self.panels.sidebar.visible && self.sidebar_uses_sheet() {
@@ -603,7 +601,6 @@ impl App {
             (true, SidebarView::Files) => Focus::Editor,
             (true, SidebarView::Outline) => Focus::Outline,
             (true, SidebarView::Search) => Focus::GlobalQuery,
-            (false, _) if self.focus == Focus::Terminal => Focus::Terminal,
             (false, _) => Focus::Editor,
         };
     }

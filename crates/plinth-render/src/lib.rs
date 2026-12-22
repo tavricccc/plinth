@@ -283,8 +283,6 @@ pub struct FontSet<'a> {
     pub ui: &'a [FontSpec],
     /// Markdown 正文字体。
     pub body: &'a [FontSpec],
-    /// 终端字体。
-    pub terminal: &'a [FontSpec],
     /// Markdown 标题字体。
     pub heading: &'a [FontSpec],
     /// Markdown 强调字体。
@@ -434,8 +432,7 @@ fn gamma_for(background: Color) -> [u8; 256] {
 impl Renderer {
     /// 创建渲染器，呈现到 `window`。
     ///
-    /// `mono` 和 `ui` 是用户配置的字体列表，为空时使用平台默认字体；`terminal` 是终端字体列表，
-    /// 为空时终端使用 `mono`。列表中的第一个字体缺字时依次用后面的字体。`weight` 是全部文字的
+    /// `mono` 和 `ui` 是用户配置的字体列表，为空时使用平台默认字体。列表中的第一个字体缺字时依次用后面的字体。`weight` 是全部文字的
     /// 字重。
     ///
     /// # Errors
@@ -512,8 +509,6 @@ impl Renderer {
 
     /// 创建离屏渲染器：绘制到内存而非窗口，逻辑尺寸 `width`×`height`，按 `scale` 倍缩放。
     ///
-    /// 终端使用 `mono`；需要单独的终端字体时随后调用 [`Self::set_fonts`]。
-    ///
     /// # Errors
     ///
     /// 与 [`Renderer::new`] 相同：字体加载失败时返回错误描述。
@@ -528,7 +523,6 @@ impl Renderer {
         let fonts = Fonts::load(
             mono.cloned().as_slice(),
             ui.cloned().as_slice(),
-            &[],
             &[],
             FONT_WEIGHT_NORMAL,
         )?;
@@ -722,7 +716,7 @@ impl Renderer {
 
     /// 设置界面缩放倍数 `zoom`（1 为不缩放）。
     ///
-    /// 窗口的物理尺寸不变，逻辑尺寸随之变小或变大，界面、编辑区和终端同时按该倍数放大或
+    /// 窗口的物理尺寸不变，逻辑尺寸随之变小或变大，界面和编辑区同时按该倍数放大或
     /// 缩小；字形按新的物理像素字号光栅化，缩放后仍然清晰。
     pub fn set_zoom(&mut self, zoom: f32) {
         let zoom = if zoom.is_finite() && zoom > 0.0 {

@@ -109,7 +109,6 @@ jobs:
           platform_files="$(git diff --name-only "${BASE}...${HEAD}" -- \
             crates/plinth-app/src/macos/ \
             crates/plinth-app/src/windows/ \
-            crates/plinth-pty/ \
             crates/plinth/ \
             release/ \
             Cargo.toml \
@@ -218,8 +217,7 @@ jobs:
           cache-on-failure: true
           save-if: ${{ github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main' }}
 
-      # The terminal tests start the installed shells (zsh and fish are skipped when missing); the
-      # font tests need a monospace font and a CJK font.
+      # The font tests need a monospace font and a CJK font.
       #
       # The package files are cached for each runner image: the CJK font is 61 MB, and the Ubuntu
       # mirror at times serves it at about 100 kB/s, which held this step for ten minutes. With the
@@ -301,18 +299,6 @@ jobs:
         run: |
           $argsList = $env:DOC_ARGS.Split(' ', [System.StringSplitOptions]::RemoveEmptyEntries)
           cargo test @argsList --locked --doc
-
-      # The step above runs on the system's ConPTY; this one repeats the end-to-end tests on the
-      # version the installers ship. The files are removed so the build cache never holds them.
-      - name: Test the bundled console host
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          ./release/windows/conpty.ps1 -Destination target/debug
-          cargo test -p plinth-pty --test windows --locked --no-fail-fast
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Remove-Item target/debug/conpty.dll, target/debug/OpenConsole.exe
 
   result:
     name: >-

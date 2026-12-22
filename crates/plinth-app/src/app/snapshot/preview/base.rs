@@ -51,7 +51,7 @@ fn send_named_key(app: &mut App, named: NamedKey, code: KeyCode) {
         text: None,
         repeat: false,
     };
-    app.on_key_press(&press, "", None);
+    app.on_key_press(&press, "");
 }
 
 fn type_str(app: &mut App, text: &str) {
@@ -65,7 +65,7 @@ fn type_str(app: &mut App, text: &str) {
             text: Some(s.clone()),
             repeat: false,
         };
-        app.on_key_press(&press, &s, None);
+        app.on_key_press(&press, &s);
     }
 }
 

@@ -286,7 +286,6 @@ impl App {
                     );
                 }
             }
-            MenuCommand::OpenInTerminal => self.open_in_terminal(Some(&target)),
             MenuCommand::FindInFolder => self.find_in_folder(&target),
             MenuCommand::CopyImagePixels => self.copy_image_pixels(target),
             MenuCommand::CopyPath => self.copy_path(&target, false),

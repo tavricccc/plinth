@@ -230,7 +230,7 @@ pub(in crate::view) fn draw_top_bar(app: &mut App, frame: &mut Frame<'_>) {
 /// 绘制顶栏右端的窗口按钮（最小化、最大化或还原、关闭），由应用绘制标题栏时才有。
 ///
 /// 和顶栏上其他按钮一样，悬停时铺浅色；关闭按钮悬停时铺错误色、图标换成白色，提示点击会
-/// 关掉窗口。终端面板在右边时按钮落在它的标签栏上。
+/// 关掉窗口。
 pub(in crate::view) fn draw_window_controls(app: &App, frame: &mut Frame<'_>) {
     use crate::app::WindowControl;
     #[cfg(target_arch = "wasm32")]
@@ -759,57 +759,6 @@ fn draw_tabs(app: &mut App, frame: &mut Frame<'_>) {
     app.hits.tabs = hits;
 }
 
-/// 绘制顶栏右端的终端面板开关按钮（`Layout::terminal_button`）：开启终端模块时显示，
-/// 开关模块时随按钮宽度淡入淡出；面板收着且后台有命令结束时右上角显示圆点。
-pub(in crate::view) fn draw_terminal_button(app: &App, frame: &mut Frame<'_>) {
-    let button = app.layout.terminal_button;
-    if button.w <= 0.0 {
-        return;
-    }
-    let p = &app.palette;
-    let enabled = app.terminal_enabled();
-    let opacity =
-        app.motion.module_fx.terminal.opacity(enabled) * app.terminal_button_hover_opacity();
-    if opacity <= 0.005 {
-        return;
-    }
-    let dim = if app.focus_chrome_dimmed() { 0.18 } else { 1.0 };
-    let open = app.terminal.open;
-    let pressed = enabled && open;
-    let basis = crate::ui::text_basis(app.fonts.ui, app.metrics.ui);
-    let input = if enabled {
-        app.shell_ui_input_in(app.layout.window)
-    } else {
-        disabled_input()
-    };
-    let clip = button.intersect(app.layout.window);
-    frame.with_opacity(opacity * dim, |frame| {
-        draw_cpui_icon_button(
-            frame,
-            basis,
-            button,
-            clip,
-            input,
-            pressed.then_some(p.sidebar_selected()),
-            enabled.then_some(p.hover),
-            RADIUS_ROW,
-            if open { p.text } else { p.text_muted },
-            p.text,
-            move |frame, r, color, c| {
-                icons::with_emphasized(open, || {
-                    icons::terminal(frame, center(r), color, c);
-                });
-            },
-        );
-        let unseen = app.terminal.tabs.iter().filter_map(|t| t.unseen);
-        if !open && let Some(failed) = unseen.reduce(|a, b| a || b) {
-            let dot = if failed { p.error } else { p.accent };
-            let at = Rect::new(button.right() - 7.0, button.y + 3.0, 5.0, 5.0);
-            frame.rect_clipped(at, dot, 2.5, clip);
-        }
-    });
-}
-
 /// 绘制标签栏右端的「在浏览器中打开」按钮（`Layout::browser`）：出现、消失时随按钮宽度淡入
 /// 淡出并缩放，同预览切换。
 fn draw_browser_button(app: &App, frame: &mut Frame<'_>) {
@@ -1216,46 +1165,10 @@ fn draw_connected_tab_fill(
     }
 }
 
-/// 标签的底（编辑区和终端面板的标签共用），都不带边：当前的是一块实底，颜色由主题定，带一点
-/// 强调色；悬停只铺浅色。
-///
-/// 选中与悬停的区分依靠实底与浅色，而非两种相近的灰色。
-pub(in crate::view) fn draw_tab_fill(
-    frame: &mut Frame<'_>,
-    p: &Palette,
-    tab: Rect,
-    active: bool,
-    hovered: bool,
-    clip: Rect,
-) {
-    if active {
-        frame.rect_clipped(tab, p.tab_fill, RADIUS_TAB, clip);
-    } else if hovered {
-        frame.rect_clipped(tab, p.hover, RADIUS_TAB, clip);
-    }
-}
-
 /// 标签的关闭按钮：固定在标签右端，所有标签的关闭按钮位置一致。
 pub(in crate::view) fn tab_close(tab: Rect) -> Rect {
     let y = tab.y + (tab.h - 16.0) / 2.0;
     Rect::new(tab.right() - 6.0 - 16.0, y, 16.0, 16.0)
-}
-
-/// 绘制关闭按钮；`on` 为真（鼠标在按钮上）时垫一个圆底。
-///
-/// 按钮的圆形直径为 16 逻辑像素，比其他按钮小，与标签的胶囊形状协调。
-pub(in crate::view) fn draw_tab_close(
-    frame: &mut Frame<'_>,
-    p: &Palette,
-    close: Rect,
-    on: bool,
-    clip: Rect,
-) {
-    if on {
-        frame.rect_clipped(close, p.hover, close.h / 2.0, clip);
-    }
-    let color = if on { p.text_muted } else { p.text_dim };
-    icons::close(frame, center(close), 6.5, color, clip);
 }
 
 /// 单文档模式下在顶栏左侧绘制路径面包屑，紧邻末尾保留 `+` 新建标签按钮，

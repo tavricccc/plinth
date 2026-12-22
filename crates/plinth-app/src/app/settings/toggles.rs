@@ -486,16 +486,6 @@ impl App {
             Setting::MarkdownMermaidEnabled => self.markdown_mermaid_enabled_on(),
             Setting::MarkdownDiagramCollapseTall => self.markdown_diagram_collapse_tall_on(),
             Setting::CheckUpdates => self.config.update_auto_check != Some(false),
-            Setting::TerminalModule => self.terminal_enabled(),
-            Setting::TerminalCopyOnSelect => self.config.terminal_copy_on_select == Some(true),
-            Setting::TerminalConfirmClose => self.config.terminal_confirm_close != Some(false),
-            Setting::TerminalPrompt => self.config.terminal_prompt != Some(false),
-            Setting::TerminalApplicationPriority => {
-                self.config.terminal_application_priority == Some(true)
-            }
-            Setting::TerminalShellIntegration => {
-                self.config.terminal_shell_integration != Some(false)
-            }
             Setting::ImportLocalizeImages => self.config.import_localize_images != Some(false),
             Setting::ImageEscapeUrl => self.image_escape_url(),
             Setting::ImportOpenAfter => self.config.import_open_after != Some(false),
@@ -731,14 +721,6 @@ impl App {
                 self.config.markdown_text_replacements = Some(on);
             }
             Setting::CheckUpdates => self.config.update_auto_check = Some(on),
-            Setting::TerminalModule => self.config.terminal_enabled = Some(on),
-            Setting::TerminalCopyOnSelect => self.config.terminal_copy_on_select = Some(on),
-            Setting::TerminalConfirmClose => self.config.terminal_confirm_close = Some(on),
-            Setting::TerminalPrompt => self.config.terminal_prompt = Some(on),
-            Setting::TerminalApplicationPriority => {
-                self.config.terminal_application_priority = Some(on)
-            }
-            Setting::TerminalShellIntegration => self.config.terminal_shell_integration = Some(on),
             Setting::ImportLocalizeImages => self.config.import_localize_images = Some(on),
             Setting::ImageEscapeUrl => self.config.markdown_escape_image_url = Some(on),
             Setting::ImportOpenAfter => self.config.import_open_after = Some(on),
@@ -767,10 +749,7 @@ impl App {
         }
         if matches!(
             setting,
-            Setting::LineNumbers
-                | Setting::Outline
-                | Setting::AppMenuButton
-                | Setting::TerminalModule
+            Setting::LineNumbers | Setting::Outline | Setting::AppMenuButton
         ) {
             self.relayout();
         }
@@ -782,10 +761,6 @@ impl App {
         }
         if setting == Setting::CompactFolders {
             self.apply_compact_folders();
-        }
-        // 关闭终端模块时辅助进程和里面的 shell 一起结束；开着时等用户按 ⌃` 再启动。
-        if setting == Setting::TerminalModule && !on {
-            self.stop_terminal();
         }
         self.save_config();
         self.request_redraw();

@@ -63,7 +63,6 @@ pub(crate) enum MenuAnchorIcon {
     ZoomOut,
     CommandPalette,
     NewFolder,
-    Terminal,
     Bookmark,
     Close,
     SplitRight,
@@ -112,7 +111,6 @@ impl MenuAnchorIcon {
             Self::ZoomOut => "minus.magnifyingglass",
             Self::CommandPalette => "command",
             Self::NewFolder => "folder.badge.plus",
-            Self::Terminal => "terminal",
             Self::Bookmark => "bookmark",
             Self::Close => "xmark",
             Self::SplitRight => "rectangle.split.2x1",
@@ -161,7 +159,6 @@ impl MenuAnchorIcon {
             Self::ZoomOut => UiIcon::ZoomOut,
             Self::CommandPalette => UiIcon::Command,
             Self::NewFolder => UiIcon::FolderPlus,
-            Self::Terminal => UiIcon::SquareTerminal,
             Self::Bookmark => UiIcon::Bookmark,
             Self::Close => UiIcon::X,
             Self::SplitRight => UiIcon::Columns2,
@@ -223,7 +220,6 @@ pub(crate) fn action_title(action: Action) -> &'static str {
         ToggleStatusBar => t!("menu-status-bar"),
         ToggleLineNumbers => t!("settings-line-numbers"),
         ToggleWordWrap => t!("settings-word-wrap"),
-        ToggleTerminalPanel => t!("settings-terminal-module"),
         MarkdownFocusMode => t!("settings-markdown-focus"),
         MarkdownTypewriterMode => t!("settings-markdown-typewriter"),
         MarkdownToggleTask => t!("menu-toggle-task"),
@@ -334,7 +330,6 @@ pub(crate) fn file_entries(include_close_window: bool) -> Vec<DesktopEntry> {
                 CopyRelativePath.into(),
                 CopyReference.into(),
                 Divider,
-                OpenInTerminal.into(),
             ],
         ),
         Divider,
@@ -617,10 +612,6 @@ pub(crate) fn view_entries(include_window_items: bool) -> Vec<DesktopEntry> {
         ToggleMinimap.into(),
         ToggleDiffLayout.into(),
         Divider,
-        #[cfg(not(target_arch = "wasm32"))]
-        ToggleTerminalPanel.into(),
-        #[cfg(not(target_arch = "wasm32"))]
-        EnableTerminal.into(),
         ToggleAttribution.into(),
     ];
 

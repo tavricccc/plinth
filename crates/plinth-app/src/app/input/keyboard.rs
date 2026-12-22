@@ -60,16 +60,11 @@ impl App {
             text: event.text.as_deref().map(str::to_owned),
             repeat: event.repeat,
         };
-        self.on_key_press(&press, &base, Some(event));
+        self.on_key_press(&press, &base);
     }
 
     /// 按 [`KeyPress`] 与未修饰基础字符 `base` 分发一次键盘事件。
-    pub(in crate::app) fn on_key_press(
-        &mut self,
-        event: &KeyPress,
-        base: &str,
-        raw_terminal: Option<&KeyEvent>,
-    ) {
+    pub(in crate::app) fn on_key_press(&mut self, event: &KeyPress, base: &str) {
         self.track_tap_key(event.state, &event.logical_key, event.repeat);
         if event.state != ElementState::Pressed {
             return;
@@ -173,10 +168,6 @@ impl App {
         if let Some(stroke) = stroke
             && self.on_shortcut(stroke)
         {
-            // 快捷键把焦点挪走了：标签上正在改的名字照输入的算。
-            if self.focus != Focus::TerminalRename {
-                self.finish_terminal_rename(true);
-            }
             if self.focus != Focus::BaseCell && self.preview.base.cell_edit.is_some() {
                 let _ = self.commit_base_cell();
             }
@@ -196,8 +187,6 @@ impl App {
                     | Focus::Picker
                     | Focus::Search
                     | Focus::Replace
-                    | Focus::TerminalFind
-                    | Focus::TerminalRename
                     | Focus::BaseCell
                     | Focus::BaseFilterValue
             )
@@ -232,15 +221,6 @@ impl App {
             | Focus::GlobalExclude => self.on_key_panel_field(event, base, cmd),
             Focus::Results => self.on_key_results(event),
             Focus::Outline => self.outline_key(&event.logical_key),
-            Focus::Terminal => {
-                if let Some(raw) = raw_terminal {
-                    self.on_key_terminal(raw);
-                }
-            }
-            // 这两个输入框使用终端的键位表，Windows、Linux 的 Ctrl+V 不在表中，在此处理。
-            Focus::TerminalFind | Focus::TerminalRename if cmd && base == "v" => self.paste(),
-            Focus::TerminalFind => self.on_key_terminal_find(event, base, cmd),
-            Focus::TerminalRename => self.on_key_terminal_rename(event, base, cmd),
             Focus::BaseSearch | Focus::BaseCell | Focus::BaseFilterValue => {
                 self.base_key(event, base, cmd);
             }
@@ -257,9 +237,6 @@ impl App {
             Focus::Search => Context::Find,
             Focus::Replace => Context::Replace,
             Focus::Tree => Context::Tree,
-            // 终端的查找框、标签上改名字的输入框也按终端的键位：`⌘W` 关的是终端标签，`⌘F` 回到
-            // 终端的查找，不进入编辑区（编辑用的快捷键见 `run_action`，留给输入框）。
-            Focus::Terminal | Focus::TerminalFind | Focus::TerminalRename => Context::Terminal,
             focus if focus.in_panel() => Context::Panel,
             _ => Context::Other,
         }
@@ -291,11 +268,13 @@ impl App {
         Stroke::from_event(key, base, physical, location, self.pointer.modifiers)
     }
 
-    /// 应用是否在当前的上下文中绑定了按键 `stroke`，含两步组合键的第一步。
-    #[cfg(all(test, unix, feature = "experimental-modules"))]
-    pub(in crate::app) fn binds(&self, stroke: Stroke) -> bool {
-        let lookup = self.lookup_shortcut(stroke, None);
-        !matches!(lookup, Lookup::None)
+    /// 查找在当前上下文中按下 `stroke` 的结果；`pending` 是组合键已按下的第一段。
+    pub(in crate::app) fn lookup_shortcut(
+        &self,
+        stroke: Stroke,
+        pending: Option<Stroke>,
+    ) -> Lookup {
+        keymap::lookup(&keymap::current(), stroke, pending, self.key_context())
     }
 
     /// 是否已作为快捷键处理按键 `stroke`。
@@ -303,16 +282,6 @@ impl App {
     /// 是快捷键则执行并返回 `true`；是两步组合键的第一步则等待第二步，同样返回 `true`。
     /// 不是快捷键时返回 `false`，按键交给焦点所在的部件。
     pub(in crate::app) fn on_shortcut(&mut self, stroke: Stroke) -> bool {
-        // 程序开始运行或输入策略改变后，旧的组合键等待不能继续截获程序输入。
-        if self.focus == Focus::Terminal
-            && self.pending_chord.is_some()
-            && (!self.terminal_at_prompt()
-                || self.config.terminal_application_priority == Some(true))
-        {
-            self.pending_chord = None;
-            self.status.message = None;
-        }
-
         if let Some(first) = self.pending_chord.take() {
             self.status.message = None;
             if stroke.key == keymap::KeyCode::Escape {
@@ -333,12 +302,6 @@ impl App {
         }
 
         match self.lookup_shortcut(stroke, None) {
-            Lookup::Run(actions)
-                if self.focus == Focus::Terminal
-                    && self.run_terminal_shortcut(stroke, &actions) =>
-            {
-                true
-            }
             Lookup::Run(actions) => actions
                 .into_iter()
                 .any(|a| self.run_action(self.keyboard_action(a))),
@@ -1297,7 +1260,6 @@ impl App {
                     }
                     Focus::Editor if self.diff_edit_text(&text) => {}
                     Focus::Editor => self.insert_typed_text(text),
-                    Focus::Terminal => self.terminal_commit(&text),
                     _ => {}
                 }
             }
@@ -1314,7 +1276,7 @@ impl App {
 
     /// 输入法正在组字的文字，只在焦点位于 `focus` 时返回。
     ///
-    /// 组字文字显示在焦点所在的一处：编辑区、可编辑的预览和终端都读取同一份文字，各自只在
+    /// 组字文字显示在焦点所在的一处：编辑区和可编辑的预览都读取同一份文字，各自只在
     /// 持有焦点时显示。
     pub(crate) fn preedit_at(&self, focus: Focus) -> &str {
         if self.focus == focus {
@@ -1324,7 +1286,7 @@ impl App {
         }
     }
 
-    /// 焦点所在的位置是否可以输入文字：输入框、未结束的终端，或者可以编辑文字的文档（含光标
+    /// 焦点所在的位置是否可以输入文字：输入框，或者可以编辑文字的文档（含光标
     /// 位于差异中）。输入法只在这些位置生效。
     pub(in crate::app) fn takes_text(&self) -> bool {
         if self
@@ -1334,7 +1296,6 @@ impl App {
             return true;
         }
         match self.focus {
-            Focus::Terminal => self.terminal.tab().is_some_and(|t| t.ended.is_none()),
             Focus::Editor => self.editor.active().is_some_and(|doc| {
                 let diff = doc.diff.as_deref();
                 doc.edits_text() || diff.is_some_and(|v| v.editing || v.read_caret().is_some())

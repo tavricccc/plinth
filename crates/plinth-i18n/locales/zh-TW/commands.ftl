@@ -45,9 +45,6 @@ cmd-move-to-split-down = 移到下方新窗格
 cmd-unsplit = 合併全部窗格
 cmd-next-pane = 下一個窗格
 cmd-previous-pane = 上一個窗格
-cmd-split-terminal = 分割終端機
-cmd-next-terminal-pane = 終端機中的下一個窗格
-cmd-previous-terminal-pane = 終端機中的上一個窗格
 cmd-next-tab = 下一個分頁
 cmd-previous-tab = 上一個分頁
 cmd-close-folder = 關閉資料夾
@@ -60,7 +57,6 @@ cmd-copy-active-path = 複製目前檔案的路徑
 cmd-copy-key-path = 複製鍵路徑
 cmd-reveal-active-file-in-finder = 在 Finder 中顯示目前檔案
 cmd-reveal-active-file-in-folder = 在資料夾中顯示目前檔案
-cmd-open-in-terminal = 在外部終端機中開啟
 cmd-quit = 結束
 cmd-undo = 復原
 cmd-redo = 重做
@@ -205,27 +201,6 @@ cmd-toggle-whitespace = 切換顯示空白字元
 cmd-next-difference = 下一處變更
 cmd-previous-difference = 上一處變更
 cmd-toggle-diff-layout = 切換差異單欄檢視
-cmd-toggle-terminal = 聚焦或隱藏終端機
-cmd-toggle-terminal-panel = 終端機：顯示或隱藏面板
-cmd-enable-terminal = 終端機：啟用內建終端機
-cmd-clear-terminal = 終端機：清除
-cmd-terminal-copy = 終端機：複製
-cmd-terminal-paste = 終端機：貼上
-cmd-new-terminal = 新增終端機
-cmd-close-terminal = 終端機：關閉分頁
-cmd-next-terminal = 終端機：下一個分頁
-cmd-previous-terminal = 終端機：上一個分頁
-cmd-terminal-1 = 終端機：聚焦第 1 個分頁
-cmd-terminal-2 = 終端機：聚焦第 2 個分頁
-cmd-terminal-3 = 終端機：聚焦第 3 個分頁
-cmd-terminal-4 = 終端機：聚焦第 4 個分頁
-cmd-terminal-5 = 終端機：聚焦第 5 個分頁
-cmd-terminal-6 = 終端機：聚焦第 6 個分頁
-cmd-terminal-7 = 終端機：聚焦第 7 個分頁
-cmd-terminal-8 = 終端機：聚焦第 8 個分頁
-cmd-terminal-9 = 終端機：聚焦第 9 個分頁
-cmd-find-in-terminal = 終端機：尋找
-cmd-toggle-terminal-position = 終端機：切換面板位置
 cmd-install-shell-command = Shell 指令：安裝 plinth 指令
 cmd-uninstall-shell-command = Shell 指令：解除安裝 plinth 指令
 shell-command-installed = 已安裝 plinth 指令：{ $path }
@@ -234,17 +209,6 @@ shell-command-uninstalled = 已解除安裝 plinth 指令
 shell-command-not-installed = 尚未安裝 plinth 指令
 shell-command-occupied = { $path } 已被其他程式佔用，未做修改
 shell-command-failed = 無法修改 { $path }：{ $error }
-cmd-maximize-terminal = 終端機：最大化面板
-cmd-scroll-terminal-top = 終端機：捲動到頂部
-cmd-scroll-terminal-bottom = 終端機：捲動到底部
-cmd-rename-terminal = 終端機：重新命名
-cmd-previous-command = 終端機：上一個指令
-cmd-next-command = 終端機：下一個指令
-cmd-fold-output = 終端機：摺疊指令的輸出
-cmd-unfold-output = 終端機：展開指令的輸出
-cmd-next-error = 終端機：下一處錯誤
-cmd-previous-error = 終端機：上一處錯誤
-cmd-send-to-terminal = 終端機：執行選取的程式碼
 cmd-toggle-read-only-all = 切換全部唯讀
 cmd-toggle-read-only = 切換唯讀
 cmd-toggle-preview = 切換預覽
@@ -270,7 +234,7 @@ cmd-cli-usage =
                             開啟遠端主機上的資料夾和其中的檔案（需要啟用遠端模組）
       plinth -                讀取標準輸入（例如 cargo build 2>&1 | plinth -）
       -w, --wait            檔案的分頁全部關閉後再結束（例如 git config core.editor "plinth -w"）
-      -n, --new-instance    不沿用正在執行的 Plinth，啟動新處理程序（例如在 Plinth 的終端機中執行開發版本）
+      -n, --new-instance    不沿用正在執行的 Plinth，啟動新處理程序（例如同時執行開發版本）
       -h, --help            顯示說明
       -v, --version         顯示版本號
 cmd-cli-unknown-option = 無法識別的選項「{ $flag }」
@@ -290,14 +254,12 @@ cmd-when-replace-input = 取代欄
 cmd-when-panel = 搜尋檢視
 cmd-when-tree = 檔案樹
 cmd-when-keys-page = 快速鍵搜尋
-cmd-when-terminal = 終端機
 cmd-group-writing = 寫作與格式
 cmd-group-edit = 編輯
 cmd-group-search = 尋找與導覽
 cmd-group-file = 檔案與工作區
 cmd-group-view = 檢視與視窗
 cmd-group-agent = AI 歸屬
-cmd-group-terminal = 終端機
 
 cmd-save-all = 儲存全部
 cmd-reload-all = 從磁碟重新載入所有檔案
