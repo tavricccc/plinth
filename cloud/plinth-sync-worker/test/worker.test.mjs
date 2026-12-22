@@ -249,6 +249,42 @@ test("an agent finds, reads and changes notes that devices then receive", async 
   await client.close();
 });
 
+test("a device reads the versions of a note and their text", async () => {
+  const note = "日記/貓 & 狗.md";
+  const history = (vault, query) => call("GET", `${vault}/history?${new URLSearchParams(query)}`);
+  await push("history", { [note]: "\uFEFF一\r\n", "other.md": "other" });
+  await push("history", { [note]: "二\n", "other.md": "other" });
+  await push("history", { "other.md": "other", "p.png": Buffer.from([0, 1]) });
+
+  const list = await history("history", { path: note });
+  assert.equal(list.status, 200);
+  assert.equal(list.headers.get("cache-control"), "no-store");
+  const { versions } = await list.json();
+  assert.deepEqual(versions.map((v) => [v.version, v.sha256]), [
+    [3, null],
+    [2, sha("二\n")],
+    [1, sha("\uFEFF一\r\n")],
+  ]);
+  assert.equal(versions[1].author, "sync");
+  assert.equal(versions[1].size, 4);
+  assert.ok(Math.abs(versions[1].at - Date.now() / 1000) < 60);
+
+  const first = await history("history", { path: note, version: 1 });
+  assert.deepEqual(Buffer.from(await first.arrayBuffer()), Buffer.from("\uFEFF一\r\n"));
+  for (const version of [3, 9]) {
+    assert.equal((await history("history", { path: note, version })).status, 404);
+  }
+  assert.equal((await history("history", { path: "p.png", version: 3 })).status, 404);
+  assert.deepEqual(await (await history("history", { path: "none.md" })).json(), { versions: [] });
+  assert.deepEqual(await (await history("elsewhere", { path: note })).json(), { versions: [] });
+  for (const query of [{}, { path: "../x" }, { path: note, version: "1 OR 1" }, { path: note, version: "0" }]) {
+    assert.equal((await history("history", query)).status, 400, JSON.stringify(query));
+  }
+  const target = new URL(`/v1/vaults/history/history?path=other.md`, url);
+  assert.equal((await fetch(target)).status, 401);
+  assert.equal((await fetch(target, { method: "PUT", headers: authorized, body: "" })).status, 405);
+});
+
 test("agents that write at the same time both succeed", async () => {
   await push("busy", { "log.md": "start\n" });
   const { client, tool } = await agent("busy");

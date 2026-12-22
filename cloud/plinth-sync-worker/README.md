@@ -44,6 +44,7 @@ claude.ai 網頁版的連接器只接受 OAuth 登入，不能直接用這組金
 
 - `GET/PUT /v1/vaults/{vault}/manifest.json`：檔案清單，由資料庫即時產生。讀取可帶上次的 `If-None-Match`，版本相同回 304，不重傳清單。寫入要帶 `If-Match`，版本不符回 412。
 - `GET/HEAD/PUT /v1/vaults/{vault}/objects/{sha256}.bin`：檔案內容，以雜湊命名。
+- `GET /v1/vaults/{vault}/history?path=<筆記路徑>`：這篇筆記的歷史版本，新的在前。加上 `&version=<版本>` 取得該版本的原文。
 - 每次變更都是一筆完整交易：要嘛全部寫入，要嘛完全沒寫。
 - 舊版本保留 90 天，每天自動清理一次。
 - 從「最近刪除」永久刪除（或滿 30 天過期）時，該項目的舊版本和附件會立即清除。Cloudflare D1 自己的時間點備份不受影響，會依 Cloudflare 的保留期限過期。
