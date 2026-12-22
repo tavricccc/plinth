@@ -133,7 +133,7 @@ final class LibraryTests: XCTestCase {
     }
 
     func testEmbedsTakeTheOnlyNoteOfThatName() {
-        let notes = ["a/甲.md", "a/乙.md", "乙.md", "a/b/丙.md"]
+        let notes = ["a/甲.md", "a/乙.md", "乙.md", "a/b/丙.md", "a/丁.markdown", "é.md"]
         XCTAssertEqual(Links.embed("甲", in: "", of: notes), .found("a/甲.md"))
         XCTAssertEqual(Links.embed("甲.md#一", in: "x", of: notes), .found("a/甲.md"))
         XCTAssertEqual(Links.embed("乙", in: "a", of: notes), .ambiguous(["a/乙.md", "乙.md"]))
@@ -142,7 +142,16 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(Links.embed("../甲", in: "a/b", of: notes), .found("a/甲.md"))
         XCTAssertEqual(Links.embed("../../../甲", in: "a/b", of: notes), .missing)
         XCTAssertEqual(Links.embed("b/丙", in: "a", of: notes), .missing)
-        XCTAssertEqual(Links.embed("丁", in: "", of: notes), .missing)
+        XCTAssertEqual(Links.embed("a/丁", in: "", of: notes), .found("a/丁.markdown"))
+        XCTAssertEqual(Links.embed("e\u{0301}", in: "", of: notes), .found("é.md"))
+        XCTAssertEqual(Links.embed("丁", in: "", of: notes), .found("a/丁.markdown"))
+        XCTAssertEqual(Links.embed("戊", in: "", of: notes), .missing)
+        XCTAssertEqual(NoteEmbed.found("a/甲.md").detail, "a")
+        XCTAssertNil(NoteEmbed.found("乙.md").detail)
+        XCTAssertEqual(NoteEmbed.missing.detail, "找不到這則筆記")
+        XCTAssertEqual(NoteEmbed.ambiguous(["a/乙.md", "乙.md"]).detail, "有 2 則同名筆記")
+        // Self-embeds resolve to the note itself without recursing.
+        XCTAssertEqual(Links.embed("a/甲", in: "a", of: notes), .found("a/甲.md"))
         XCTAssertEqual(Vault.path(of: Vault.url("a/b")), "a/b")
         XCTAssertEqual(Vault.path(of: Vault.root), "")
     }
@@ -324,6 +333,29 @@ final class LibraryTests: XCTestCase {
         library.close()
         XCTAssertNil(read("日記/未命名.md"))
         XCTAssertEqual(read("templates/週會.md"), "# 週會 {{date}}\n\n- [ ] 準備\n")
+    }
+
+    func testTemplatesHandleDeletionDatesAndNameCollisions() async throws {
+        UserDefaults.standard.removeObject(forKey: "recentTemplates")
+        let today = Day.stamp(of: .now)
+        try write("# {{title}} {{date}}\n", "templates/Q&A (2026) v1.2.md")
+        try write("# 舊內容\n", "工作/Q&A (2026) v1.2 \(today).md")
+        await library.refresh()
+
+        let custom = try XCTUnwrap(Capture.templates.first { $0.name == "Q&A (2026) v1.2" })
+        XCTAssertEqual(custom.text, "# Q&A (2026) v1.2 \(today)\n")
+
+        let capture = Capture(library: library)
+        capture.open(.note)
+        capture.folder = "工作"
+        capture.start(from: custom)
+        library.close()
+        XCTAssertEqual(read("工作/Q&A (2026) v1.2 \(today).md"), "# 舊內容\n")
+        XCTAssertEqual(read("工作/Q&A (2026) v1.2 \(today) 2.md"), "# Q&A (2026) v1.2 \(today)\n")
+
+        // Deleted custom template disappears immediately from the list.
+        try FileManager.default.removeItem(at: Vault.url("templates/Q&A (2026) v1.2.md"))
+        XCTAssertNil(Capture.templates.first { $0.name == "Q&A (2026) v1.2" })
     }
 
     func testShortcutsWriteWithoutOpeningTheApp() async throws {
