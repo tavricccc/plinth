@@ -40,6 +40,13 @@ struct SettingsView: View {
                 }
                 .listRowBackground(theme.popupBg.color)
 
+                Section {
+                    LabeledContent { Text(Photo.folder) } label: { Label("圖片資料夾", systemImage: "photo") }
+                } footer: {
+                    Text(verbatim: "筆記中的連結：![](\(Links.picture(Photo.folder + "/照片.jpg", from: "資料夾")))")
+                }
+                .listRowBackground(theme.popupBg.color)
+
                 Section("同步") {
                     LabeledContent {
                         TextField("", text: $server, prompt: Text(verbatim: "plinth-sync.example.workers.dev"))

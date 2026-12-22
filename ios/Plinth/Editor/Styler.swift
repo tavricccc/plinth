@@ -130,7 +130,8 @@ struct Styler {
         }
         var revealed = true
         if let picture = spans.first(where: { $0.kind == .image && $0.range == content }),
-            let url = NoteEditor.localImage(text.substring(with: picture.extra), in: folder),
+            let url = NoteEditor.localImage(text.substring(with: picture.extra), in: folder)
+                ?? RemotePicture.file(text.substring(with: picture.extra)),
             let size = PictureCache.size(of: url, fitting: width - line.indent)
         {
             revealed = isRevealed(picture.range)

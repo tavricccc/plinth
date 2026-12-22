@@ -467,6 +467,42 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(Trash.items(), [])
     }
 
+    func testPicturesOfAllNotesAreInOneFolder() throws {
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { _ in }
+        let link = try Photo.store(image, for: "一/二/a.md")
+        XCTAssertTrue(link.hasPrefix("../../assets/"), link)
+        XCTAssertNotNil(NoteEditor.localImage(link, in: Vault.url("一/二")))
+        XCTAssertTrue(try Photo.store(image, for: "b.md").hasPrefix("assets/"))
+    }
+
+    @MainActor
+    func testAPictureOnTheWebIsShownAndCanBeKept() async throws {
+        let link = "https://example.com/\(UUID().uuidString)/cover%20(1).png?w=2"
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { _ in }
+        let data = try XCTUnwrap(image.pngData())
+        let fetch = RemotePicture.fetch
+        defer { RemotePicture.fetch = fetch }
+        var requests = 0
+        RemotePicture.fetch = { _ in requests += 1; return data }
+        XCTAssertNil(RemotePicture.file(link))
+        XCTAssertNil(RemotePicture.address("http://example.com/a.png"))
+
+        let editor = NoteEditor()
+        editor.load("![圖](\(link))\n\n後文")
+        for _ in 0..<100 where RemotePicture.file(link) == nil { try await Task.sleep(for: .milliseconds(10)) }
+        let file = try XCTUnwrap(RemotePicture.file(link))
+        XCTAssertEqual(file.lastPathComponent, "cover--1.png")
+        _ = await RemotePicture.load(link)
+        XCTAssertEqual(requests, 1)
+        XCTAssertEqual(editor.text, "![圖](\(link))\n\n後文")
+
+        let span = try XCTUnwrap(editor.spans.first { $0.kind == .image })
+        XCTAssertEqual(editor.imageLink(span), link)
+        editor.relinkImage(span, to: try Photo.keep(file, for: "一/a.md"))
+        XCTAssertEqual(editor.text, "![圖](../assets/cover--1.png)\n\n後文")
+        XCTAssertEqual(try Data(contentsOf: Vault.url("assets/cover--1.png")), data)
+    }
+
     func testMovingANoteKeepsItsPictures() throws {
         try write("![](assets/x.png) ![](https://a.tw/y.png)", "一/a.md")
         try write("png", "一/assets/x.png")

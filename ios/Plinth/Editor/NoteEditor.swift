@@ -36,6 +36,8 @@ final class NoteEditor: NSObject {
     private var size: CGFloat = 17
     /// Constructs whose marks are visible.
     private var revealed: [NSRange] = []
+    /// Pictures on the web that were asked for.
+    private var requested: Set<String> = []
     /// `isFirstResponder` is still true while editing ends.
     private var isEditing = false
     /// Characters changed since the last styling: where they are now, and by how much the text grew.
@@ -230,6 +232,22 @@ final class NoteEditor: NSObject {
         }
     }
 
+    /// Address of the picture at `span`, or `nil` if the text has changed since.
+    func imageLink(_ span: Span) -> String? {
+        guard span.kind == .image, spans.contains(span) else { return nil }
+        return storage.mutableString.substring(with: span.extra)
+    }
+
+    func relinkImage(_ span: Span, to link: String) {
+        guard imageLink(span) != nil else { return }
+        var caret = selection
+        replace(span.extra, with: link)
+        if caret.location >= NSMaxRange(span.extra) {
+            caret.location += link.utf16.count - span.extra.length
+            textView.selectedRange = caret
+        }
+    }
+
     func replace(_ range: NSRange, with new: String) {
         guard let start = textView.position(from: textView.beginningOfDocument, offset: range.location),
             let end = textView.position(from: start, offset: range.length),
@@ -409,6 +427,25 @@ final class NoteEditor: NSObject {
         textView.typingAttributes = typingAttributes(styler)
         blocks.layoutChanged()
         publish()
+        loadRemotePictures(in: range)
+    }
+
+    /// Downloads pictures on the web and shows them once they are there. One that fails is not tried
+    /// again as long as the note is open.
+    private func loadRemotePictures(in range: NSRange) {
+        for span in spans where span.kind == .image && NSIntersectionRange(span.range, range).length > 0 {
+            let link = storage.mutableString.substring(with: span.extra)
+            guard RemotePicture.address(link) != nil, RemotePicture.file(link) == nil,
+                requested.insert(link).inserted
+            else { continue }
+            Task { [weak self] in
+                guard await RemotePicture.load(link) != nil else { return }
+                // Styling waits while characters are being composed.
+                while self?.pending != nil { try? await Task.sleep(for: .milliseconds(200)) }
+                guard let self else { return }
+                for span in spans where imageLink(span) == link { restyle(span.range, revealing: revealed) }
+            }
+        }
     }
 
     /// New text looks like the line it is typed into until it is styled, in the same moment.

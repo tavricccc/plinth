@@ -72,6 +72,10 @@ struct NoteScreen: View {
                     editor.removeImage(span)
                     self.reading = readingNote
                 })
+                .environment(\.keepPicture, document.isLocal ? nil : { span in
+                    keep(span)
+                    self.reading = readingNote
+                })
                 .transition(.opacity)
             }
         }
@@ -160,6 +164,7 @@ struct NoteScreen: View {
                 library.makeNote("# \(name)\n", named: name, in: folder)?.path
             }
             editor.textView.onOpenPicture = { picture = $0 }
+            editor.textView.onKeepPicture = document.isLocal ? nil : { keep($0) }
             editor.textView.onPickPhoto = { if acceptsPhotos() { isPickingPhotos = true } }
         }
         .onDisappear { document.save() }
@@ -414,6 +419,17 @@ struct NoteScreen: View {
             library.notice = .init(text: "無法儲存照片")
         }
     }
+
+    /// Saves the picture on the web at `span` in the vault, and links to that.
+    private func keep(_ span: Span) {
+        guard let file = editor.imageLink(span).flatMap(RemotePicture.file) else { return }
+        do {
+            editor.relinkImage(span, to: try Photo.keep(file, for: document.path))
+            library.notice = .init(text: "已存入筆記庫")
+        } catch {
+            library.notice = .init(text: "無法儲存圖片")
+        }
+    }
 }
 
 extension ParsedNote: Identifiable {
@@ -472,13 +488,14 @@ struct OutlineView: View {
     }
 }
 
-/// Photos of a note, stored next to it the way the desktop app does.
+/// Pictures of the notes, all in one folder that the desktop app uses as well.
 enum Photo {
+    static let folder = "assets"
     /// Small enough to sync without a storage bucket.
     private static let longestSide: CGFloat = 2000
     private static let limit = 1_300_000
 
-    /// Saves `image` and returns its path as seen from the note.
+    /// Saves `image` and returns the link to it in the note.
     @MainActor
     static func store(_ image: UIImage, for note: String) throws -> String {
         let scale = min(1, longestSide / max(image.size.width, image.size.height) / image.scale)
@@ -500,10 +517,25 @@ enum Photo {
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyyMMdd-HHmmss"
         return try Vault.locked {
-            let folder = Vault.join(Vault.folder(of: note), "assets")
             let path = Vault.freePath(formatter.string(from: .now), extension: "jpg", in: folder)
             try Vault.write(data, to: path)
-            return "assets/\((path as NSString).lastPathComponent)".replacingOccurrences(of: " ", with: "%20")
+            return Links.picture(path, from: Vault.folder(of: note))
+        }
+    }
+
+    /// Copies the picture at `file`, which is not in the vault, and returns the link to it in the note.
+    @MainActor
+    static func keep(_ file: URL, for note: String) throws -> String {
+        let data = try Data(contentsOf: file)
+        guard data.count <= limit else {
+            guard let image = UIImage(data: data) else { throw CocoaError(.fileReadCorruptFile) }
+            return try store(image, for: note)
+        }
+        return try Vault.locked {
+            let name = file.deletingPathExtension().lastPathComponent
+            let path = Vault.freePath(name, extension: file.pathExtension, in: folder)
+            try Vault.write(data, to: path)
+            return Links.picture(path, from: Vault.folder(of: note))
         }
     }
 }

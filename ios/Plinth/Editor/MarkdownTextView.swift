@@ -6,6 +6,8 @@ final class MarkdownTextView: UITextView {
     private(set) lazy var bar = KeyboardBar { [weak self] action in self?.run(action) }
     /// Asks for a picture to insert.
     var onPickPhoto: () -> Void = {}
+    /// Saves a picture on the web in the vault; `nil` where that is not possible.
+    var onKeepPicture: ((Span) -> Void)?
     /// Shows a picture on the whole screen.
     var onOpenPicture: (URL) -> Void = { _ in }
 
@@ -205,6 +207,9 @@ final class MarkdownTextView: UITextView {
                 },
                 UIAction(title: "刪除圖片", attributes: .destructive) { [weak editor] _ in editor?.removeImage(span) },
             ]
+            if let onKeepPicture, editor.imageLink(span).flatMap(RemotePicture.address) != nil {
+                button.actions.insert(UIAction(title: "存入筆記庫") { _ in onKeepPicture(span) }, at: 2)
+            }
         }
         for (start, button) in previous {
             button.removeFromSuperview()

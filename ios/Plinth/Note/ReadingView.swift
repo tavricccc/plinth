@@ -80,6 +80,7 @@ private struct NoteFolderKey: EnvironmentKey { static let defaultValue = Vault.r
 private struct ToggleTaskKey: EnvironmentKey { static let defaultValue: (Int) -> Void = { _ in } }
 
 private struct OpenPictureKey: EnvironmentKey { static let defaultValue: (URL) -> Void = { _ in } }
+private struct KeepPictureKey: EnvironmentKey { static let defaultValue: ((Span) -> Void)? = nil }
 private struct RemovePictureKey: EnvironmentKey { static let defaultValue: (Span) -> Void = { _ in } }
 
 extension EnvironmentValues {
@@ -90,6 +91,11 @@ extension EnvironmentValues {
     var removePicture: (Span) -> Void {
         get { self[RemovePictureKey.self] }
         set { self[RemovePictureKey.self] = newValue }
+    }
+    /// Saves a picture on the web in the vault; `nil` where that is not possible.
+    var keepPicture: ((Span) -> Void)? {
+        get { self[KeepPictureKey.self] }
+        set { self[KeepPictureKey.self] = newValue }
     }
 }
 
@@ -476,6 +482,7 @@ private struct PictureView: View {
     private var link: String { reference.url }
     @Environment(\.openPicture) private var openPicture
     @Environment(\.removePicture) private var removePicture
+    @Environment(\.keepPicture) private var keepPicture
     let folder: URL
     let label: String
     @State private var image: UIImage?
@@ -488,9 +495,9 @@ private struct PictureView: View {
                 Image(uiImage: image).resizable().scaledToFit()
                     .frame(maxWidth: image.size.width, maxHeight: 560, alignment: .leading)
                     .clipShape(.rect(cornerRadius: 3))
-                    .onTapGesture { if let file = NoteEditor.localImage(link, in: folder) { openPicture(file) } }
+                    .onTapGesture { if let file { openPicture(file) } }
             } else if isMissing {
-                Text("找不到圖片「\(link.removingPercentEncoding ?? link)」")
+                Text("\(isRemote ? "無法載入" : "找不到")圖片「\(link.removingPercentEncoding ?? link)」")
                     .font(.subheadline)
                     .foregroundStyle(theme.textMuted.color)
             } else {
@@ -501,6 +508,9 @@ private struct PictureView: View {
         .contextMenu {
             if let image {
                 Button("拷貝圖片", systemImage: "doc.on.doc") { UIPasteboard.general.image = image }
+            }
+            if let span = reference.span, let keepPicture, isRemote, image != nil {
+                Button("存入筆記庫", systemImage: "square.and.arrow.down") { keepPicture(span) }
             }
             if let span = reference.span {
                 Button("刪除圖片", systemImage: "trash", role: .destructive) { removePicture(span) }
@@ -513,10 +523,12 @@ private struct PictureView: View {
         }
     }
 
+    private var isRemote: Bool { RemotePicture.address(link) != nil }
+    private var file: URL? { NoteEditor.localImage(link, in: folder) ?? RemotePicture.file(link) }
+
     private func load() async {
-        let url = NoteEditor.localImage(link, in: folder)
-            ?? URL(string: link).flatMap { $0.scheme == "https" ? $0 : nil }
-        guard let url, let (data, _) = try? await URLSession.shared.data(from: url),
+        if isRemote { _ = await RemotePicture.load(link) }
+        guard let url = file, let (data, _) = try? await URLSession.shared.data(from: url),
             let picture = UIImage(data: data)
         else {
             isMissing = true

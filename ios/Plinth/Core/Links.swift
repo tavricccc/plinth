@@ -97,6 +97,11 @@ enum Links {
         return result as String
     }
 
+    /// Link to the picture at `path` in a note in `folder`.
+    static func picture(_ path: String, from folder: String) -> String {
+        escaped(relative(path, from: folder), like: "")
+    }
+
     private static func relative(_ path: String, from folder: String) -> String {
         let source = folder.split(separator: "/")
         let target = path.split(separator: "/")
