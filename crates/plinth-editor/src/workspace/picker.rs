@@ -4,9 +4,11 @@
 //! [`FileIndex::search`] 对文件表做子序列匹配和打分。
 
 mod fuzzy;
+mod note_query;
 mod scan;
 
 use fuzzy::*;
+pub use note_query::{NoteMatch, NoteMatchKind, NoteQuery};
 use scan::*;
 
 use std::collections::{HashMap, HashSet};
@@ -574,6 +576,25 @@ impl FileIndex {
         }
         scored.sort_by(order);
         scored.into_iter().map(|(_, i)| i as usize).collect()
+    }
+
+    /// Ranks the files `keep` accepts against `query`, best first.
+    pub fn search_notes(
+        &self,
+        query: &NoteQuery,
+        title_only: bool,
+        keep: impl Fn(IndexedFile<'_>) -> bool,
+    ) -> Vec<usize> {
+        let mut found: Vec<_> = (0..self.files.len())
+            .filter_map(|index| {
+                let file = self.files.get(index).filter(|file| keep(*file))?;
+                let rank = query.matches(file, title_only)?.rank;
+                self.allowed(index).then_some((rank, file.path, index))
+            })
+            .collect();
+        found.sort_unstable();
+        found.truncate(MAX_RESULTS);
+        found.into_iter().map(|(_, _, index)| index).collect()
     }
 
     /// 返回查询 `query` 在第 `index` 个文件的路径里命中的字符下标（对齐方式与打分时相同），

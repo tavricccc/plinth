@@ -217,7 +217,47 @@ impl App {
                 hits.extend(scored.into_iter().map(|(_, i)| i));
             }
         }
+        // Settings come last, only for a query: the settings window lists them all.
+        let settings = self.search_settings(&query, 8);
+        let base = palette().len() + self.extensions.templates.len();
+        hits.extend((0..settings.len()).map(|i| base + i));
+        self.overlays.picker.palette_settings = settings;
         self.overlays.picker.hits = hits;
+    }
+
+    /// The setting listed as `hit` in the command palette, if it is one.
+    pub(crate) fn palette_setting(
+        &self,
+        hit: usize,
+    ) -> Option<(crate::layout::SettingsPage, crate::layout::Setting)> {
+        let at = hit.checked_sub(palette().len() + self.extensions.templates.len())?;
+        self.overlays.picker.palette_settings.get(at).copied()
+    }
+
+    /// Flips a switch in place; any other setting opens in the settings window.
+    fn accept_setting(
+        &mut self,
+        page: crate::layout::SettingsPage,
+        setting: crate::layout::Setting,
+    ) {
+        self.close_picker();
+        if setting.control() == crate::layout::SettingControl::Switch {
+            self.settings_toggle(setting);
+            let state = if self.switch_on(setting) {
+                plinth_i18n::t!("workspace-picker-setting-on")
+            } else {
+                plinth_i18n::t!("workspace-picker-setting-off")
+            };
+            self.flash(plinth_i18n::t!(
+                "workspace-picker-setting-toggled",
+                label = setting.label(),
+                state = state
+            ));
+        } else {
+            self.open_settings_page(Some(page));
+            self.settings_open_result(setting);
+        }
+        self.request_redraw();
     }
 
     /// 执行选中的命令：关闭面板，并将该命令记为最近执行（最多保留 5 条）；危险操作需二次回车确认。
@@ -241,6 +281,10 @@ impl App {
             self.history.commands.truncate(5);
             self.run_action(action);
             self.request_redraw();
+            return;
+        }
+        if let Some((page, setting)) = self.palette_setting(hit) {
+            self.accept_setting(page, setting);
             return;
         }
         let tpl_idx = hit.saturating_sub(palette().len());

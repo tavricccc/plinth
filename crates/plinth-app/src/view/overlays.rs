@@ -9,7 +9,7 @@ use plinth_i18n::t;
 use super::*;
 use crate::app::{
     ConflictAction, DeletedAction, Focus, NoticeAction, NoticeGhost, NoticeKind, PICKER_ICON_X,
-    PICKER_ROW, PICKER_TEXT_X, PickerFilter, PickerPart, Recent, UnifiedHit, VersionAction,
+    PICKER_ROW, PICKER_TEXT_X, PickerFilter, PickerPart, Recent, VersionAction,
 };
 use crate::icons::Direction;
 use crate::layout::{PickerParts, SearchButton};
@@ -315,10 +315,7 @@ fn draw_picker_selected_pill(app: &App, frame: &mut Frame<'_>, parts: &PickerPar
         || picker.themes
         || app.picker_lists_commands()
         || app.picker_lists_symbols();
-    if !special_mode
-        && picker.unified.is_empty()
-        && (app.editor.root().is_none() || app.picker_indexing())
-    {
+    if !special_mode && (app.editor.root().is_none() || app.picker_indexing()) {
         return;
     }
 
@@ -443,14 +440,6 @@ pub(super) fn draw_picker(app: &mut App, frame: &mut Frame<'_>) {
                 "workspace-picker-folder-count",
                 count = app_mut.overlays.picker.folder_hits.len()
             )
-        } else if !app_mut.overlays.picker.unified.is_empty()
-            && (!app_mut.overlays.picker.input.text().trim().is_empty()
-                || app_mut.editor.root().is_none())
-        {
-            t!(
-                "workspace-picker-unified-results",
-                count = app_mut.overlays.picker.unified.len()
-            )
         } else {
             // 有查询时写成「命中数 / 总数」，否则只显示总数，无法看出筛选后的数量。
             let total = app_mut.overlays.picker.index.len();
@@ -537,10 +526,6 @@ pub(super) fn draw_picker(app: &mut App, frame: &mut Frame<'_>) {
     }
     if app.picker_lists_symbols() {
         draw_symbol_rows(app, frame, &parts);
-        return;
-    }
-    if !app.overlays.picker.unified.is_empty() {
-        draw_unified_rows(app, frame, &parts);
         return;
     }
     if app.editor.root().is_none() {
@@ -784,6 +769,17 @@ pub(super) fn draw_palette_rows(app: &App, frame: &mut Frame<'_>, parts: &Picker
     for i in parts.visible(scroll, app.overlays.picker.hits.len()) {
         let hit = app.overlays.picker.hits[i];
         let Some(&action) = crate::app::palette().get(hit) else {
+            if let Some(setting) = app.palette_setting(hit) {
+                let row = parts.row(i, scroll);
+                let clip = row.intersect(list);
+                draw_pick_row(app, frame, row, i, clip);
+                let first = i == 0
+                    || app
+                        .palette_setting(app.overlays.picker.hits[i - 1])
+                        .is_none();
+                draw_setting_row(app, frame, row, setting, first, clip);
+                continue;
+            }
             let Some(tpl) = app
                 .extensions
                 .templates

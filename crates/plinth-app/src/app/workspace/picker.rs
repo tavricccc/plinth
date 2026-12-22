@@ -10,23 +10,6 @@ mod dialog;
 mod headings;
 pub(crate) use headings::HeadingHit;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum UnifiedHit {
-    /// 最近打开的工作区文件（存 `FileIndex` 下标）。
-    RecentFile(usize),
-    /// 工作区文件（存 `FileIndex` 下标）。
-    File(usize),
-    /// 命令面板命令。
-    Command(crate::keymap::Action),
-    /// 扩展新建文档模板（存 `extensions.templates` 下标）。
-    Template(usize),
-    /// 设置页与设置项（开关支持就地切换，其余直接定位到设置页）。
-    Setting {
-        page: crate::layout::SettingsPage,
-        setting: crate::layout::Setting,
-    },
-}
-
 /// 快速打开面板的结果筛选模式（用于「最近打开」及文件夹子列表模式）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum PickerFilter {
@@ -182,6 +165,15 @@ impl App {
     /// 这些字符；末尾的 `:行:列` 不参与匹配。
     pub(crate) fn picker_matched(&self, i: usize) -> Vec<usize> {
         let (query, _) = split_goto(self.overlays.picker.input.text());
+        if self.product_search_dialog() {
+            let picker = &self.overlays.picker;
+            let file = picker.hits.get(i).and_then(|&i| picker.index.file(i));
+            return file
+                .and_then(|file| {
+                    plinth_editor::NoteQuery::new(query).matches(file, picker.title_only)
+                })
+                .map_or_else(Vec::new, |found| found.marks);
+        }
         self.overlays
             .picker
             .hits
@@ -263,7 +255,6 @@ impl App {
         self.overlays.picker.filter = PickerFilter::All;
         self.overlays.picker.heading_hits.clear();
         self.overlays.picker.folder_hits.clear();
-        self.overlays.picker.unified.clear();
         self.overlays.picker.armed_confirm = None;
         self.overlays.picker.title_only = false;
         self.overlays.picker.scope_folder = None;
@@ -332,7 +323,6 @@ impl App {
         self.overlays.picker.filter = PickerFilter::All;
         self.overlays.picker.heading_hits.clear();
         self.overlays.picker.folder_hits.clear();
-        self.overlays.picker.unified.clear();
         self.overlays.picker.armed_confirm = None;
         self.overlays.picker.title_only = false;
         self.overlays.picker.scope_folder = None;
@@ -574,12 +564,7 @@ impl App {
         }
         let parts = picker_parts(self, self.picker_rect());
         let list = parts.list;
-        let len = if !picker.unified.is_empty() {
-            picker.unified.len()
-        } else {
-            picker.hits.len()
-        };
-        let content = len as f32 * parts.row_height;
+        let content = picker.hits.len() as f32 * parts.row_height;
         (content > list.h).then_some((list, content))
     }
 
@@ -600,7 +585,6 @@ impl App {
         self.overlays.picker.scroll = 0.0;
         self.overlays.picker.recent = 0;
         self.overlays.picker.armed_confirm = None;
-        self.overlays.picker.unified.clear();
         self.overlays.picker.body_snippets.clear();
         if self.overlays.picker.property.is_some() {
             self.refresh_property_picker();
@@ -712,10 +696,11 @@ impl App {
             }
         }
 
-        self.refresh_unified_picker(&query);
+        self.refresh_file_picker(&query);
     }
 
-    pub(super) fn search_unified_settings(
+    /// Finds the settings that match `query`, best first, for the command palette.
+    pub(in crate::app) fn search_settings(
         &self,
         query: &str,
         limit: usize,
@@ -1029,65 +1014,6 @@ impl App {
                 return;
             }
         }
-        let selected = self.overlays.picker.selected;
-        if let Some(hit) = self.overlays.picker.unified.get(selected).copied() {
-            match hit {
-                UnifiedHit::RecentFile(index) | UnifiedHit::File(index) => {
-                    let goto = self.overlays.picker.goto.take();
-                    if let Some(path) = self.overlays.picker.index.absolute(index) {
-                        self.close_picker();
-                        self.open_path_then(&path, move |app| {
-                            if let Some(goto) = goto {
-                                app.goto_line(&goto);
-                            }
-                        });
-                    }
-                }
-                UnifiedHit::Command(action) => {
-                    if crate::app::input::palette::action_requires_confirm(action)
-                        && self.overlays.picker.armed_confirm != Some(selected)
-                    {
-                        self.overlays.picker.armed_confirm = Some(selected);
-                        self.request_redraw();
-                        return;
-                    }
-                    self.overlays.picker.armed_confirm = None;
-                    self.close_picker();
-                    self.history.commands.retain(|&a| a != action);
-                    self.history.commands.insert(0, action);
-                    self.history.commands.truncate(5);
-                    self.run_action(action);
-                }
-                UnifiedHit::Template(ti) => {
-                    if let Some(tpl) = self.extensions.templates.get(ti).cloned() {
-                        self.close_picker();
-                        self.new_file_from_template(&tpl.content);
-                    }
-                }
-                UnifiedHit::Setting { page, setting } => {
-                    if setting.control() == crate::layout::SettingControl::Switch {
-                        self.settings_toggle(setting);
-                        let state = if self.switch_on(setting) {
-                            plinth_i18n::t!("workspace-picker-setting-on")
-                        } else {
-                            plinth_i18n::t!("workspace-picker-setting-off")
-                        };
-                        self.close_picker();
-                        self.flash(plinth_i18n::t!(
-                            "workspace-picker-setting-toggled",
-                            label = setting.label(),
-                            state = state
-                        ));
-                    } else {
-                        self.close_picker();
-                        self.open_settings_page(Some(page));
-                        self.settings_open_result(setting);
-                    }
-                }
-            }
-            self.request_redraw();
-            return;
-        }
         let goto = self.overlays.picker.goto.take();
         let path = self
             .overlays
@@ -1232,8 +1158,8 @@ pub struct Picker {
     pub(crate) property: Option<PropertyPopup>,
     /// 当前查询命中的文件索引下标。
     pub(crate) hits: Vec<usize>,
-    /// 统一 `⌘P` 面板的结果明细（文档、命令、模板、设置）；专用子列表时为空。
-    pub(crate) unified: Vec<UnifiedHit>,
+    /// The settings the command palette lists after its commands and templates.
+    pub(crate) palette_settings: Vec<(crate::layout::SettingsPage, crate::layout::Setting)>,
     /// 危险操作二次回车确认已解锁的行号。
     pub(crate) armed_confirm: Option<usize>,
     /// 产品化搜索对话框：是否仅搜索文档标题/文件名。
@@ -1322,7 +1248,7 @@ impl Default for Picker {
             notebook_cache: Default::default(),
             property: None,
             hits: Vec::new(),
-            unified: Vec::new(),
+            palette_settings: Vec::new(),
             armed_confirm: None,
             title_only: false,
             scope_folder: None,

@@ -3,9 +3,9 @@
 
 use plinth_i18n::t;
 
-use super::picker_rows::{UnifiedGroup, draw_picker_badge, draw_unified_nonfile_row};
+use super::picker_rows::draw_picker_badge;
 use super::*;
-use crate::app::{Focus, PickerPart, UnifiedHit};
+use crate::app::{Focus, PickerPart};
 use crate::layout::{FOLDER_POPOVER_HEADER_H, FOLDER_POPOVER_ROW_H, PickerParts};
 
 const CARD_RADIUS: f32 = 12.0;
@@ -311,7 +311,7 @@ fn draw_results(app: &mut App, frame: &mut Frame<'_>, rect: Rect, parts: &Picker
         return;
     }
 
-    if app.editor.root().is_none() && app.overlays.picker.unified.is_empty() {
+    if app.editor.root().is_none() && app.overlays.picker.hits.is_empty() {
         let row = Rect::new(list.x, list.y, list.w, list.h.min(parts.row_height));
         ui_text(
             frame,
@@ -324,7 +324,7 @@ fn draw_results(app: &mut App, frame: &mut Frame<'_>, rect: Rect, parts: &Picker
         );
         return;
     }
-    if app.picker_indexing() && app.overlays.picker.unified.is_empty() {
+    if app.picker_indexing() && app.overlays.picker.hits.is_empty() {
         let row = Rect::new(list.x, list.y, list.w, list.h.min(parts.row_height));
         ui_text(
             frame,
@@ -344,7 +344,7 @@ fn draw_results(app: &mut App, frame: &mut Frame<'_>, rect: Rect, parts: &Picker
     }
 
     let scroll = drawn_scroll(app.overlays.picker.scroll);
-    let items = &app.overlays.picker.unified;
+    let items = &app.overlays.picker.hits;
     if items.is_empty() {
         let row = Rect::new(list.x, list.y, list.w, list.h.min(parts.row_height));
         let goto = app
@@ -383,22 +383,19 @@ fn draw_results(app: &mut App, frame: &mut Frame<'_>, rect: Rect, parts: &Picker
     let active_path = app.editor.active().and_then(|d| d.path.as_deref());
 
     for i in parts.visible(scroll, items.len()) {
-        let hit = items[i];
         let row = parts.row(i, scroll);
         let clip = row.intersect(list);
         draw_dialog_row_hover(app, frame, row, i, clip);
-
-        let group = UnifiedGroup::of(hit);
-        let is_group_head = i == 0 || UnifiedGroup::of(items[i - 1]) != group;
-
-        match hit {
-            UnifiedHit::RecentFile(index) | UnifiedHit::File(index) => {
-                draw_file_hit_row(app, frame, row, i, index, &pinned_paths, active_path, clip);
-            }
-            UnifiedHit::Command(_) | UnifiedHit::Template(_) | UnifiedHit::Setting { .. } => {
-                draw_unified_nonfile_row(app, frame, row, i, hit, is_group_head, clip);
-            }
-        }
+        draw_file_hit_row(
+            app,
+            frame,
+            row,
+            i,
+            items[i],
+            &pinned_paths,
+            active_path,
+            clip,
+        );
     }
 
     if let Some((track, content)) = app.picker_scrollbar() {
@@ -550,7 +547,7 @@ fn draw_dialog_row_hover(app: &App, frame: &mut Frame<'_>, row: Rect, i: usize, 
 fn draw_selection_pill(app: &App, frame: &mut Frame<'_>, parts: &PickerParts) {
     let picker = &app.overlays.picker;
     let empty_unified = !picker.folder_dropdown_open
-        && picker.unified.is_empty()
+        && picker.hits.is_empty()
         && !app.picker_lists_commands()
         && !app.picker_lists_symbols()
         && !app.picker_lists_headings();
@@ -577,10 +574,15 @@ fn draw_footer(app: &App, frame: &mut Frame<'_>, footer: Rect) {
         0.0,
         footer,
     );
+    let new_tab = if cfg!(target_os = "macos") {
+        "⌘↵"
+    } else {
+        "Ctrl+↵"
+    };
     let hints = [
         ("↑↓", t!("workspace-search-dialog-footer-select")),
         ("↵", t!("workspace-search-dialog-footer-open")),
-        ("⌘↵", t!("workspace-search-dialog-footer-new-tab")),
+        (new_tab, t!("workspace-search-dialog-footer-new-tab")),
         (">", t!("workspace-search-dialog-footer-commands")),
     ];
     let mut row = crate::ui::hstack::<()>()

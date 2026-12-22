@@ -70,7 +70,7 @@ pub(super) fn normalize(query: &str) -> String {
 ///
 /// `str::to_lowercase` 会把个别字符变成两个（`İ` → `i̇`），字符下标就与原路径对不上；
 /// 这里只取第一个，查询和路径使用同一个函数，因此匹配结果一致。
-fn fold(c: char) -> char {
+pub(super) fn fold(c: char) -> char {
     if c.is_ascii() {
         c.to_ascii_lowercase()
     } else {

@@ -2,8 +2,11 @@
 
 use std::collections::BTreeSet;
 
-use super::UnifiedHit;
 use crate::app::*;
+use plinth_editor::{IndexedFile, NoteQuery, PICKER_MAX_RESULTS};
+
+/// How many notes a query lists, including those found by their text.
+const QUERY_RESULTS: usize = 24;
 
 impl App {
     /// 写作工作区中按下 `⌘P` 时使用居中产品化搜索对话框，专用子面板与工程模式仍沿用各自样式。
@@ -90,8 +93,7 @@ impl App {
             let mut scored: Vec<(u32, String)> = dirs
                 .into_iter()
                 .filter_map(|dir| {
-                    crate::app::input::pinyin::fuzzy_score_with_pinyin(&q, &dir)
-                        .map(|score| (score, dir))
+                    crate::app::input::palette::rate(&q, &dir).map(|score| (score, dir))
                 })
                 .collect();
             scored.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
@@ -101,16 +103,6 @@ impl App {
         self.overlays.picker.folder_options = std::mem::take(&mut options);
         self.overlays.picker.folder_selected = self.overlays.picker.folder_selected.min(max_sel);
         self.overlays.picker.folder_scroll = 0.0;
-    }
-
-    /// 仅匹配文件名部分（用于开启「仅搜索标题」开关时屏蔽目录名与正文干扰）。
-    pub(in crate::app) fn title_only_matches_file(&self, query: &str, file_path: &str) -> bool {
-        let name = file_path.rsplit('/').next().unwrap_or(file_path);
-        let q = crate::app::input::palette::needle(query);
-        if q.is_empty() {
-            return true;
-        }
-        crate::app::input::pinyin::fuzzy_score_with_pinyin(&q, name).is_some()
     }
 
     /// 利用后台笔记索引补充命中文档正文的文章，并提取可读的单行摘要片段。
@@ -169,11 +161,7 @@ impl App {
         if !self.product_search_dialog() {
             return false;
         }
-        let selected = self.overlays.picker.selected;
-        let Some(hit) = self.overlays.picker.unified.get(selected).copied() else {
-            return false;
-        };
-        let (UnifiedHit::RecentFile(index) | UnifiedHit::File(index)) = hit else {
+        let Some(index) = self.picker_selected_file() else {
             return false;
         };
         let path_str = self
@@ -206,9 +194,7 @@ impl App {
             self.picker_accept();
             return;
         }
-        let selected = self.overlays.picker.selected;
-        if let Some(UnifiedHit::RecentFile(index) | UnifiedHit::File(index)) =
-            self.overlays.picker.unified.get(selected).copied()
+        if let Some(index) = self.picker_selected_file()
             && let Some(path) = self.overlays.picker.index.absolute(index)
         {
             let goto = self.overlays.picker.goto.take();
@@ -300,218 +286,81 @@ impl App {
         self.request_redraw();
     }
 
-    /// 组装统一单栏 `⌘P` 面板的结果列表（文档 + 命令 + 设置，兼容空工作区与拼音/首字母检索）。
-    pub(super) fn refresh_unified_picker(&mut self, query: &str) {
-        let trimmed = query.trim();
-        let mut unified = Vec::new();
-        let mut hits = Vec::new();
+    /// The file index of the selected row; `None` while the dialog lists commands, symbols or
+    /// headings.
+    fn picker_selected_file(&self) -> Option<usize> {
+        if !self.product_search_shows_filters() {
+            return None;
+        }
+        let picker = &self.overlays.picker;
+        picker.hits.get(picker.selected).copied()
+    }
 
-        if trimmed.is_empty() {
-            if self.editor.root().is_some() {
-                let mut file_hits: Vec<usize> = self
-                    .overlays
-                    .picker
-                    .index
-                    .search("")
-                    .into_iter()
-                    .filter(|&i| {
-                        self.overlays
-                            .picker
-                            .index
-                            .file(i)
-                            .is_some_and(|f| self.file_in_picker_scope(f.path))
-                    })
-                    .collect();
-                let active = self.editor.active().and_then(|d| d.path.as_deref());
-                let recent: Vec<usize> = self
-                    .history
-                    .files
-                    .iter()
-                    .filter(|p| Some(p.as_path()) != active)
-                    .filter_map(|p| self.overlays.picker.index.position_of(p))
-                    .filter(|&i| {
-                        self.overlays
-                            .picker
-                            .index
-                            .file(i)
-                            .is_some_and(|f| self.file_in_picker_scope(f.path))
-                    })
-                    .collect();
-                file_hits.retain(|i| !recent.contains(i));
-                self.overlays.picker.recent = recent.len();
-                for &idx in &recent {
-                    if unified.len() >= plinth_editor::PICKER_MAX_RESULTS {
-                        break;
-                    }
-                    unified.push(UnifiedHit::RecentFile(idx));
-                    hits.push(idx);
-                }
-                for &idx in &file_hits {
-                    if unified.len() >= plinth_editor::PICKER_MAX_RESULTS {
-                        break;
-                    }
-                    unified.push(UnifiedHit::File(idx));
-                    hits.push(idx);
-                }
+    /// Lists the files for `query`: the recent ones first while it is empty. In a library these are
+    /// only the notes, ranked by title and then by text; commands and settings stay in the command
+    /// palette.
+    pub(super) fn refresh_file_picker(&mut self, query: &str) {
+        self.overlays.picker.hits.clear();
+        if self.editor.root().is_none() {
+            return;
+        }
+        let notes_only = self.product_search_dialog();
+        let listed = |app: &App, file: IndexedFile<'_>| {
+            app.file_in_picker_scope(file.path)
+                && (!notes_only || plinth_preview::markdown::is_markdown(Path::new(file.path)))
+        };
+        let index_listed = |app: &App, index: usize| {
+            let file = app.overlays.picker.index.file(index);
+            file.is_some_and(|file| listed(app, file))
+        };
+
+        if query.trim().is_empty() {
+            let active = self.editor.active().and_then(|d| d.path.as_deref());
+            let mut hits: Vec<usize> = self
+                .history
+                .files
+                .iter()
+                .filter(|p| Some(p.as_path()) != active)
+                .filter_map(|p| self.overlays.picker.index.position_of(p))
+                .filter(|&i| index_listed(self, i))
+                .collect();
+            self.overlays.picker.recent = hits.len();
+            let rest: Vec<usize> = if notes_only {
+                (0..self.overlays.picker.index.len()).collect()
             } else {
-                // 无工作区时依然可直接从 ⌘P 启动常用命令与设置。
-                let mut seen = Vec::new();
-                for &action in &self.history.commands {
-                    if self.action_available(action) && !seen.contains(&action) {
-                        seen.push(action);
-                    }
-                }
-                for &action in crate::app::palette() {
-                    if seen.len() >= 10 {
-                        break;
-                    }
-                    if self.action_available(action) && !seen.contains(&action) {
-                        seen.push(action);
-                    }
-                }
-                for action in seen {
-                    hits.push(unified.len());
-                    unified.push(UnifiedHit::Command(action));
-                }
-                for (page, setting) in [
-                    (
-                        crate::layout::SettingsPage::Appearance,
-                        crate::layout::Setting::Theme,
-                    ),
-                    (
-                        crate::layout::SettingsPage::Editor,
-                        crate::layout::Setting::WordWrap,
-                    ),
-                    (
-                        crate::layout::SettingsPage::Keys,
-                        crate::layout::Setting::KeySearch,
-                    ),
-                ] {
-                    hits.push(unified.len());
-                    unified.push(UnifiedHit::Setting { page, setting });
-                }
-            }
+                self.overlays.picker.index.search("")
+            };
+            let rest: Vec<usize> = rest
+                .into_iter()
+                .filter(|i| !hits.contains(i) && index_listed(self, *i))
+                .take(PICKER_MAX_RESULTS.saturating_sub(hits.len()))
+                .collect();
+            hits.extend(rest);
             self.overlays.picker.hits = hits;
-            self.overlays.picker.unified = unified;
             return;
         }
 
-        // 1. 匹配的文档（含英文路径与中文拼音/首字母兜底；启用「仅搜索标题」或子文件夹范围时按需过滤）。
+        if !notes_only {
+            self.overlays.picker.hits = self.overlays.picker.index.search(query);
+            return;
+        }
         let title_only = self.overlays.picker.title_only;
-        let scoped = self.overlays.picker.scope_folder.is_some();
-        if self.editor.root().is_some() {
-            let mut file_hits: Vec<usize> = self
-                .overlays
+        let mut hits =
+            self.overlays
                 .picker
                 .index
-                .search(query)
-                .into_iter()
-                .filter(|&i| {
-                    self.overlays.picker.index.file(i).is_some_and(|file| {
-                        self.file_in_picker_scope(file.path)
-                            && (!title_only || self.title_only_matches_file(trimmed, file.path))
-                    })
-                })
-                .collect();
-            let q = crate::app::input::palette::needle(trimmed);
-            if !q.is_empty() && file_hits.len() < 16 {
-                let mut extra: Vec<(u32, usize)> = (0..self.overlays.picker.index.len())
-                    .filter(|i| !file_hits.contains(i))
-                    .filter_map(|i| {
-                        let file = self.overlays.picker.index.file(i)?;
-                        if !self.file_in_picker_scope(file.path) {
-                            return None;
-                        }
-                        let haystack = if title_only {
-                            file.path.rsplit('/').next().unwrap_or(file.path)
-                        } else {
-                            file.path
-                        };
-                        let score =
-                            crate::app::input::pinyin::fuzzy_score_with_pinyin(&q, haystack)?;
-                        Some((score, i))
-                    })
-                    .collect();
-                extra.sort_unstable();
-                for (_, i) in extra {
-                    file_hits.push(i);
-                    if file_hits.len() >= 24 {
-                        break;
-                    }
-                }
-            }
-            if !title_only
-                && self.product_search_dialog()
-                && self.overlays.picker.goto.is_none()
-                && file_hits.len() < 24
-            {
-                let body_matches =
-                    self.collect_body_search_matches(trimmed, &file_hits, 24 - file_hits.len());
-                for (idx, snippet) in body_matches {
-                    self.overlays.picker.body_snippets.insert(idx, snippet);
-                    file_hits.push(idx);
-                }
-            }
-            file_hits.truncate(24);
-            for idx in file_hits {
-                unified.push(UnifiedHit::File(idx));
-                hits.push(idx);
+                .search_notes(&NoteQuery::new(query), title_only, |file| {
+                    listed(self, file)
+                });
+        hits.truncate(QUERY_RESULTS);
+        if self.overlays.picker.goto.is_none() {
+            let room = QUERY_RESULTS - hits.len();
+            for (index, snippet) in self.collect_body_search_matches(query, &hits, room) {
+                self.overlays.picker.body_snippets.insert(index, snippet);
+                hits.push(index);
             }
         }
-
-        // 无 `:line` 跳转后缀、且未限定子目录/仅标题时追加匹配的命令与设置项。
-        if self.overlays.picker.goto.is_none() && !title_only && !scoped {
-            let palette_list = crate::app::palette();
-            let mut cmd_count = 0usize;
-            for ci in crate::app::input::palette::search_palette(trimmed) {
-                let Some(&action) = palette_list.get(ci) else {
-                    continue;
-                };
-                if !self.action_available(action) {
-                    continue;
-                }
-                hits.push(unified.len());
-                unified.push(UnifiedHit::Command(action));
-                cmd_count += 1;
-                if cmd_count >= 8 {
-                    break;
-                }
-            }
-
-            if self.extensions_enabled() && !self.extensions.templates.is_empty() {
-                let q = crate::app::input::palette::needle(trimmed);
-                if !q.is_empty() {
-                    let mut tpl_hits: Vec<(u32, usize)> = self
-                        .extensions
-                        .templates
-                        .iter()
-                        .enumerate()
-                        .filter_map(|(i, tpl)| {
-                            let score = [tpl.title.as_str(), tpl.extension_id.as_str()]
-                                .into_iter()
-                                .filter_map(|s| {
-                                    crate::app::input::pinyin::fuzzy_score_with_pinyin(&q, s)
-                                })
-                                .min()?;
-                            Some((score, i))
-                        })
-                        .collect();
-                    tpl_hits.sort_unstable();
-                    for (_, ti) in tpl_hits.into_iter().take(4) {
-                        hits.push(unified.len());
-                        unified.push(UnifiedHit::Template(ti));
-                    }
-                }
-            }
-
-            for (page, setting) in self.search_unified_settings(trimmed, 8) {
-                hits.push(unified.len());
-                unified.push(UnifiedHit::Setting { page, setting });
-            }
-        }
-
         self.overlays.picker.hits = hits;
-        self.overlays.picker.unified = unified;
     }
 }
 

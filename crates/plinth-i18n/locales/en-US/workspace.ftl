@@ -327,13 +327,7 @@ workspace-picker-files = { $count ->
         [one] { $count } file
        *[other] { $count } files
     }
-workspace-picker-placeholder = Search files, commands, or settings…
-workspace-picker-unified-results = { $count ->
-        [one] { $count } result
-       *[other] { $count } results
-    }
-workspace-picker-group-files = Document
-workspace-picker-group-commands = Command
+workspace-picker-placeholder = Search files…
 workspace-picker-group-settings = Setting
 workspace-picker-confirm-enter = Press ↩ again to confirm
 workspace-picker-setting-on = On
@@ -706,7 +700,7 @@ workspace-doc-outline-toggle = Document Outline
 workspace-doc-outline-close = Collapse Outline
 workspace-sidebar-pinned = Pinned
 workspace-search-dialog-placeholder = Search { $workspace }…
-workspace-search-dialog-placeholder-empty = Search notes, commands, or settings…
+workspace-search-dialog-placeholder-empty = Search notes…
 workspace-search-dialog-title-only = Title only
 workspace-search-dialog-scope-workspace = In { $workspace }
 workspace-search-dialog-scope-all = Entire workspace

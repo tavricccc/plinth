@@ -71,7 +71,9 @@ pub use document::{editorconfig, encoding};
 pub use navigation::{keypath, symbols};
 pub use tools::copying::Copying;
 pub use tools::shell;
-pub use workspace::picker::{FileIndex, IndexedFile, MAX_RESULTS as PICKER_MAX_RESULTS};
+pub use workspace::picker::{
+    FileIndex, IndexedFile, MAX_RESULTS as PICKER_MAX_RESULTS, NoteMatch, NoteMatchKind, NoteQuery,
+};
 pub use workspace::project_search::{
     FileResult, LineMatch, MAX_RESULTS, MAX_THREADS as MAX_SEARCH_THREADS, ProjectSearch, Query,
     ReplacePreview, replace_in_document, replace_in_file,
