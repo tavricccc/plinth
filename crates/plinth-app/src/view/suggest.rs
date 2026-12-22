@@ -4,7 +4,7 @@
 //! 列表卡片、分组分隔线、图标自绘槽与各行命中区域均由 [`crate::ui`] 声明式布局与弹出层定位
 //! 原语构建。
 
-use super::popup_menu::{MARGIN, ROW_INSET, band_ink};
+use super::popup_menu::{MARGIN, ROW_INSET};
 use super::*;
 use crate::app::preview::markdown::suggest::Hit;
 use crate::app::preview::markdown::suggest::SUGGEST_VISIBLE;
@@ -221,11 +221,7 @@ fn build_card(args: SuggestCardArgs, rows: Vec<SuggestRow>) -> Node<'static, usi
         let i = entry.index;
         let is_selected = i == selected;
         let is_hovered = !is_selected && hovered == Some(i);
-        let (ink, dim) = if is_selected {
-            band_ink(&p)
-        } else {
-            (p.text, p.text_dim)
-        };
+        let (ink, dim) = (p.text, p.text_dim);
 
         let icon_hit = entry.hit;
         let file_key = entry.icon_file;

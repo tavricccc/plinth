@@ -80,8 +80,7 @@ impl KeysLayout {
     ) -> Self {
         let x = body.x + SETTINGS_PAD;
         let w = (body.w - SETTINGS_PAD * 2.0).max(0.0);
-        let top = body.y + 4.0;
-        let list = Rect::new(body.x, top, body.w, (body.bottom() - top).max(0.0));
+        let list = body;
 
         let mut layout = KeysLayout {
             header,

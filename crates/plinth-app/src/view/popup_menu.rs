@@ -30,12 +30,6 @@ const WIDTH: (f32, f32) = (160.0, 420.0);
 pub(super) const MARGIN: f32 = 8.0;
 /// 行底色左右缩进的距离（逻辑像素）。
 pub(super) const ROW_INSET: f32 = 4.0;
-/// 选中底色上的文字颜色和次要文字颜色。
-pub(super) fn band_ink(p: &Palette) -> (Color, Color) {
-    let ink = p.text_on_accent;
-    (ink, ink.alpha(ink.a * 0.8))
-}
-
 /// 绘制窗口内的菜单（打开着时），并把各级菜单的位置记回菜单。
 pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>) {
     let workspace =
@@ -445,9 +439,7 @@ fn draw_level(
             let add_folder_action = workspace
                 && !hovered
                 && icon == Some(MenuIcon::Anchor(crate::icons::UiIcon::FolderPlus));
-            let (ink, dim) = if hovered && !workspace {
-                band_ink(p)
-            } else if add_folder_action {
+            let (ink, dim) = if add_folder_action {
                 (p.text_muted, p.text_dim)
             } else if enabled && destructive {
                 (p.error, p.text_dim)
@@ -592,7 +584,7 @@ fn draw_level(
                 .child(lead_slot)
                 .child(text_col);
             if hovered && !draw_pill {
-                band = band.bg(if workspace { p.hover } else { p.accent_fill });
+                band = band.bg(p.selected_inactive);
             }
             if !key.is_empty() {
                 band = band.child(
@@ -695,10 +687,9 @@ fn draw_level(
         let mut pill = app.motion.popup_pill.get();
         let (py, ph) = pill.step(key, target.y, target.h, app.animations_on());
         app.motion.popup_pill.set(pill);
-        let pill_bg = if workspace { p.hover } else { p.accent_fill };
         frame.rect_clipped(
             Rect::new(target.x, py, target.w, ph),
-            pill_bg,
+            p.selected_inactive,
             RADIUS_ROW,
             clip,
         );
