@@ -230,8 +230,6 @@ cmd-cli-usage =
       plinth                  恢復上次開啟的資料夾
       plinth .                開啟目前資料夾
       plinth 檔案:行[:欄]     開啟檔案並前往指定行
-      plinth ssh://主機/資料夾 [ssh://主機/檔案:行[:欄]]
-                            開啟遠端主機上的資料夾和其中的檔案（需要啟用遠端模組）
       plinth -                讀取標準輸入（例如 cargo build 2>&1 | plinth -）
       -w, --wait            檔案的分頁全部關閉後再結束（例如 git config core.editor "plinth -w"）
       -n, --new-instance    不沿用正在執行的 Plinth，啟動新處理程序（例如同時執行開發版本）

@@ -230,8 +230,6 @@ cmd-cli-usage =
       plinth                  恢复上次打开的目录
       plinth .                打开当前目录
       plinth 文件:行[:列]     打开文件并转到指定行
-      plinth ssh://主机/目录 [ssh://主机/文件:行[:列]]
-                            打开远端主机上的目录和其中的文件（需要启用远程模块）
       plinth -                读取标准输入（例如 cargo build 2>&1 | plinth -）
       -w, --wait            文件的标签页全部关闭后再退出（例如 git config core.editor "plinth -w"）
       -n, --new-instance    不复用正在运行的 Plinth，启动新进程（例如同时运行开发版本）

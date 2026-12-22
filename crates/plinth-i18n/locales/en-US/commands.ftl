@@ -230,8 +230,6 @@ cmd-cli-usage =
       plinth                  Restore the last opened folder
       plinth .                Open the current folder
       plinth file:line[:col]  Open a file and go to that line
-      plinth ssh://host/folder [ssh://host/file:line[:col]]
-                            Open a folder on a remote host and files in it (needs the Remote module)
       plinth -                Read standard input (e.g. cargo build 2>&1 | plinth -)
       -w, --wait            Exit after all of the files’ tabs are closed (e.g. git config core.editor "plinth -w")
       -n, --new-instance    Start a separate process instead of handing off to the running Plinth
