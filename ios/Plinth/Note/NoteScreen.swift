@@ -35,7 +35,7 @@ struct NoteScreen: View {
 
     private var editor: NoteEditor { document.editor }
     private var state: EditorState { editor.state }
-    private var isIdle: Bool { !state.isEditing && !state.isSelecting }
+    private var isIdle: Bool { !state.isEditing && !state.isSelecting && !state.isFinding }
 
     private var title: String {
         if state.isSelecting { return state.selectedCount == 0 ? "選取區塊" : "已選 \(state.selectedCount) 項" }
@@ -339,8 +339,8 @@ struct NoteScreen: View {
             }
             Button("大綱", systemImage: "list.bullet.indent") { outline = PlinthCore.parse(editor.text) }
             if reading == nil {
-                Button("在筆記中尋找", systemImage: "magnifyingglass") {
-                    editor.textView.findInteraction?.presentFindNavigator(showingReplace: false)
+                Button("尋找與取代", systemImage: "magnifyingglass") {
+                    editor.textView.findInteraction?.presentFindNavigator(showingReplace: true)
                 }
             }
             ShareLink("分享", item: Vault.url(document.path))

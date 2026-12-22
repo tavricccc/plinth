@@ -182,6 +182,46 @@ final class FlowTests: XCTestCase {
         capture("62-version-kept")
     }
 
+    func testFindingAndReplacing() {
+        launch("--gestures")
+        openNote("格式總覽")
+        let editor = app.textViews["editor"]
+        app.buttons["更多"].firstMatch.tap()
+        app.buttons["尋找與取代"].tap()
+        settle()
+        capture("55-find")
+        app.typeText("段")
+        XCTAssertTrue(app.staticTexts["1/3"].waitForExistence(timeout: 5))
+        capture("56-found")
+        XCTAssertFalse(app.buttons["新增"].exists, "the bar at the bottom would cover the text")
+        let replacement = app.textFields["find.replaceField"]
+        replacement.tap()
+        replacement.typeText("部分")
+        app.buttons["find.replaceButton"].tap()
+        XCTAssertTrue(app.staticTexts["1/2"].waitForExistence(timeout: 5))
+        XCTAssertTrue((editor.value as? String ?? "").contains("第一部分\n\n第二段"))
+        app.buttons["find.replaceButton"].press(forDuration: 1)
+        settle()
+        capture("57-replace-all")
+        app.buttons["全部取代"].tap()
+        settle()
+        capture("58-replaced")
+        let text = editor.value as? String ?? ""
+        XCTAssertTrue(text.contains("第一部分\n\n第二部分") && text.contains("按住一部分就能拖曳"), text)
+        app.buttons["find.doneButton"].tap()
+        settle()
+        // Taken back in one step, and brought back.
+        app.buttons["復原"].tap()
+        settle()
+        XCTAssertTrue((editor.value as? String ?? "").contains("第一部分\n\n第二段"))
+        XCTAssertTrue((editor.value as? String ?? "").contains("按住一段就能拖曳"))
+        app.buttons["重做"].tap()
+        settle()
+        back()
+        openNote("格式總覽")
+        XCTAssertEqual(editor.value as? String, text)
+    }
+
     func testFilesOutsideOfTheLibrary() {
         launch()
         XCTAssertTrue(app.buttons["採訪逐字稿"].waitForExistence(timeout: 20))

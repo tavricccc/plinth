@@ -6,6 +6,8 @@ import Foundation
 final class EditorState {
     /// The keyboard is up.
     var isEditing = false
+    /// The panel to find text takes the bottom of the screen.
+    var isFinding = false
     /// Whole blocks are being chosen.
     var isSelecting = false
     var selectedCount = 0

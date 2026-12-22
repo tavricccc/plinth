@@ -217,6 +217,18 @@ final class MarkdownTextView: UITextView {
         }
     }
 
+    // MARK: Finding
+
+    override func findInteraction(_ interaction: UIFindInteraction, didBegin session: UIFindSession) {
+        super.findInteraction(interaction, didBegin: session)
+        editor?.state.isFinding = true
+    }
+
+    override func findInteraction(_ interaction: UIFindInteraction, didEnd session: UIFindSession) {
+        super.findInteraction(interaction, didEnd: session)
+        editor?.state.isFinding = false
+    }
+
     // MARK: Pasting
 
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
