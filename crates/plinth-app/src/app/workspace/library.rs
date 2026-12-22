@@ -196,6 +196,8 @@ pub(crate) enum PreviewLine {
     Text(String),
     Heading(String),
     List(String),
+    /// 待办项和它是否已完成。
+    Task(String, bool),
     Quote(String),
     Code(String),
     Table(Box<PreviewTable>),
@@ -1423,7 +1425,11 @@ fn collect_lines(
                     if let Some(line @ PreviewLine::Text(_)) = out.get_mut(from)
                         && let PreviewLine::Text(text) = line
                     {
-                        *line = PreviewLine::List(std::mem::take(text));
+                        let text = std::mem::take(text);
+                        *line = match item.task {
+                            Some(done) => PreviewLine::Task(text, done),
+                            None => PreviewLine::List(text),
+                        };
                     }
                 }
             }

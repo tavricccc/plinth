@@ -234,6 +234,9 @@ fn draw_preview(
             PreviewLine::Heading(s) => (s.clone(), true),
             PreviewLine::Text(s) | PreviewLine::Code(s) => (s.clone(), false),
             PreviewLine::List(s) => (format!("•  {s}"), false),
+            PreviewLine::Task(s, done) => {
+                (format!("{}  {s}", if *done { "☑" } else { "☐" }), false)
+            }
             PreviewLine::Quote(s) => (format!("│ {s}"), false),
             PreviewLine::Table(table) => {
                 let area = Rect::new(x, y, width, (clip.bottom() - 10.0 - y).max(0.0));

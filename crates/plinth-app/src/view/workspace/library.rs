@@ -1103,6 +1103,12 @@ impl CardBrush<'_> {
                     frame.text(FontKind::Ui, normal, body.x, y, "•", self.p.text, clip);
                     (s, normal, FontKind::Ui, Faux::default(), normal * 1.4)
                 }
+                PreviewLine::Task(s, done) => {
+                    let side = normal * 1.05;
+                    let mark = Rect::new(body.x, y - normal * 0.36 - side * 0.5, side, side);
+                    crate::view::preview::markdown::draw_check(frame, self.p, mark, *done, clip);
+                    (s, normal, FontKind::Ui, Faux::default(), normal * 1.6)
+                }
                 PreviewLine::Quote(s) => (s, normal, FontKind::Ui, Faux::default(), normal * 1.2),
                 PreviewLine::Code(s) => (
                     s,
@@ -1134,15 +1140,23 @@ impl CardBrush<'_> {
                 frame.measure_faux(kind, faux, size, s)
             });
             let line_h = size * 1.4;
-            for s in wrapped {
+            // The lines of a code block share one background.
+            let code = |line: Option<&PreviewLine>| matches!(line, Some(PreviewLine::Code(_)));
+            let is_code = code(Some(line));
+            let joins_above = is_code && i > 0 && code(lines.get(i - 1));
+            let joins_below = is_code && code(lines.get(i + 1));
+            let last = wrapped.len().saturating_sub(1);
+            for (n, s) in wrapped.into_iter().enumerate() {
                 if y > clip.bottom() {
                     break;
                 }
-                if matches!(line, PreviewLine::Code(_)) {
-                    frame.rect_clipped(
+                if is_code {
+                    let top = if n == 0 && !joins_above { 3.0 } else { 0.0 };
+                    let bottom = if n == last && !joins_below { 3.0 } else { 0.0 };
+                    frame.rect_corners(
                         Rect::new(body.x, y - size, body.w, line_h),
                         self.p.hover,
-                        3.0,
+                        [top, top, bottom, bottom],
                         clip,
                     );
                 }
@@ -1170,7 +1184,9 @@ impl CardBrush<'_> {
                 );
                 y += line_h;
             }
-            y += normal * 0.48;
+            if !joins_below {
+                y += normal * 0.48;
+            }
         }
     }
 

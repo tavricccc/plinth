@@ -225,3 +225,16 @@ fn library_card_drag_drops_into_folder_reorders_grid_and_cancels_on_escape() {
 
     std::fs::remove_dir_all(root.parent().unwrap()).unwrap();
 }
+
+#[test]
+fn card_previews_keep_the_state_of_tasks() {
+    use crate::app::workspace::library::{PreviewLine, preview_lines};
+    assert_eq!(
+        preview_lines("- [ ] 未讀\n- [x] 讀完\n- 一般\n"),
+        [
+            PreviewLine::Task("未讀".into(), false),
+            PreviewLine::Task("讀完".into(), true),
+            PreviewLine::List("一般".into()),
+        ]
+    );
+}
