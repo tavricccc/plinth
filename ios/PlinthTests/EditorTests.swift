@@ -395,8 +395,9 @@ final class EditorTests: XCTestCase {
     }
 
     func testFindingAndReplacingSkipsCollapsedText() {
-        let text = "看到 secret 了\n\n![secret](assets/secret.png)\n\n[連結](https://secret.example)\n\n%%secret%%"
-        let editor = editor(text)
+        let text = "看到 secret 了\n\n![圖](assets/secret.png)\n\n[連結](https://secret.example)\n\n%%secret%%"
+        // Keep the caret away from the comment so it stays collapsed.
+        let editor = editor(text, caret: 0)
         let matches = editor.textView.visibleMatches(for: "secret")
         XCTAssertEqual(matches.count, 1)
         let found = (text as NSString).substring(with: matches[0])
@@ -404,7 +405,7 @@ final class EditorTests: XCTestCase {
         XCTAssertEqual(matches[0].location, (text as NSString).range(of: "secret").location)
 
         editor.textView.replaceVisibleMatches(for: "secret", with: "秘密")
-        let expected = "看到 秘密 了\n\n![secret](assets/secret.png)\n\n[連結](https://secret.example)\n\n%%secret%%"
+        let expected = "看到 秘密 了\n\n![圖](assets/secret.png)\n\n[連結](https://secret.example)\n\n%%secret%%"
         XCTAssertEqual(editor.text, expected)
         editor.textView.undoManager?.undo()
         XCTAssertEqual(editor.text, text)

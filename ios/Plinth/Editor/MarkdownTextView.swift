@@ -221,8 +221,11 @@ final class MarkdownTextView: UITextView {
 
     // MARK: Finding
 
+    /// Held strongly because `UITextSearchingFindSession` keeps a weak reference to its searcher.
+    private lazy var searcher = VisibleTextSearcher(textView: self)
+
     override func findInteraction(_ interaction: UIFindInteraction, sessionFor view: UIView) -> UIFindSession? {
-        UITextSearchingFindSession(searchableObject: VisibleTextSearcher(textView: self))
+        UITextSearchingFindSession(searchableObject: searcher)
     }
 
     override func findInteraction(_ interaction: UIFindInteraction, didBegin session: UIFindSession) {
