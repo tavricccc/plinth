@@ -851,7 +851,7 @@ impl App {
         collect_inline_images(&parsed.blocks, dark, &mut urls);
         let mut notes = HashMap::new();
         urls.retain(|(url, wiki)| {
-            let Some(name) = embedded_note(url).filter(|_| *wiki) else {
+            let Some(name) = markdown::note_links::embedded_note(url).filter(|_| *wiki) else {
                 return true;
             };
             if !notes.contains_key(url) {
@@ -1124,17 +1124,6 @@ fn collect_inline_images(
             Block::Code { .. } | Block::Math(..) | Block::Rule(_) => {}
         }
     }
-}
-
-/// Name of the note in the target of `![[…]]`; pictures and other files are none.
-fn embedded_note(target: &str) -> Option<&str> {
-    use crate::app::workspace::note_links::{Wiki, wiki_target};
-    let Wiki::Note(name, _) = wiki_target(target) else {
-        return None;
-    };
-    let path = Path::new(name);
-    let is_note = path.extension().is_none() || markdown::is_markdown(path);
-    (is_note && !name.contains([':', '?']) && !path.is_absolute()).then_some(name)
 }
 
 /// 网址图片的下载缓存目录，文件名为网址的哈希。

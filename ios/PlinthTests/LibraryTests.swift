@@ -108,6 +108,21 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual("  - 一\n    - 二".dedented, "- 一\n  - 二")
     }
 
+    func testEmbedsTakeTheOnlyNoteOfThatName() {
+        let notes = ["a/甲.md", "a/乙.md", "乙.md", "a/b/丙.md"]
+        XCTAssertEqual(Links.embed("甲", in: "", of: notes), .found("a/甲.md"))
+        XCTAssertEqual(Links.embed("甲.md#一", in: "x", of: notes), .found("a/甲.md"))
+        XCTAssertEqual(Links.embed("乙", in: "a", of: notes), .ambiguous(["a/乙.md", "乙.md"]))
+        XCTAssertEqual(Links.embed("a/乙", in: "", of: notes), .found("a/乙.md"))
+        XCTAssertEqual(Links.embed("./乙", in: "a", of: notes), .found("a/乙.md"))
+        XCTAssertEqual(Links.embed("../甲", in: "a/b", of: notes), .found("a/甲.md"))
+        XCTAssertEqual(Links.embed("../../../甲", in: "a/b", of: notes), .missing)
+        XCTAssertEqual(Links.embed("b/丙", in: "a", of: notes), .missing)
+        XCTAssertEqual(Links.embed("丁", in: "", of: notes), .missing)
+        XCTAssertEqual(Vault.path(of: Vault.url("a/b")), "a/b")
+        XCTAssertEqual(Vault.path(of: Vault.root), "")
+    }
+
     func testTasksOfAllNotesAreTickedOff() async throws {
         try write("\u{FEFF}# 題🐈\r\n\r\n- [ ] 買**貓砂**\r\n- [x] 好了\r\n- [ ] \r\n", "a.md")
         library.addTasks("澆花")

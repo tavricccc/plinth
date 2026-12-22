@@ -6,11 +6,24 @@ enum NoteLink {
 
     static func url(for link: String) -> URL? {
         if let url = URL(string: link), url.scheme != nil { return url }
+        return url("note", link)
+    }
+
+    /// Address of the note in `![[target]]`.
+    static func url(forEmbed target: String) -> URL? { url("embed", target) }
+
+    private static func url(_ kind: String, _ target: String) -> URL? {
         var parts = URLComponents()
         parts.scheme = scheme
         parts.host = "open"
-        parts.queryItems = [URLQueryItem(name: "note", value: link)]
+        parts.queryItems = [URLQueryItem(name: kind, value: target)]
         return parts.url
+    }
+
+    /// Target of `![[target]]`; `nil` for other links.
+    static func embed(of link: String) -> String? {
+        guard link.hasPrefix(scheme + ":") else { return nil }
+        return URLComponents(string: link)?.queryItems?.first { $0.name == "embed" }?.value
     }
 
     static func target(of link: String) -> String {
@@ -245,11 +258,29 @@ private struct BlockView: View {
     }
 }
 
+/// The card of `![[note]]`.
+private struct EmbedCard: View {
+    let title: String
+    let target: String
+    let size: CGFloat
+    @Environment(Library.self) private var library: Library?
+    @Environment(\.noteFolder) private var folder
+
+    var body: some View {
+        if let url = NoteLink.url(forEmbed: target) {
+            let embed = Links.embed(target, in: Vault.path(of: folder), of: library?.notes.map(\.id) ?? [])
+            PageLink(title: title, url: url, size: size, detail: embed.detail, isMissing: embed == .missing)
+        }
+    }
+}
+
 /// The card of another note.
 private struct PageLink: View {
     let title: String
     let url: URL
     let size: CGFloat
+    var detail: String?
+    var isMissing = false
     @Environment(\.theme) private var theme
     @Environment(\.openURL) private var openURL
 
@@ -257,12 +288,21 @@ private struct PageLink: View {
         Button { openURL(url) } label: {
             HStack(spacing: 13) {
                 Image(systemName: "doc.text").font(.system(size: 18, weight: .medium))
-                Text(title).font(Font(UIFont.document(size, bold: true))).multilineTextAlignment(.leading)
+                    .foregroundStyle(isMissing ? theme.textDim.color : theme.text.color)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(Font(UIFont.document(size, bold: true))).multilineTextAlignment(.leading)
+                    if let detail {
+                        Text(detail).font(Font(UIFont.document(size * 0.78)))
+                            .foregroundStyle(theme.textMuted.color).lineLimit(1)
+                    }
+                }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(theme.textDim.color)
+                if !isMissing {
+                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(theme.textDim.color)
+                }
             }
-            .foregroundStyle(theme.text.color)
+            .foregroundStyle(isMissing ? theme.textMuted.color : theme.text.color)
             .padding(.horizontal, 15)
             .frame(minHeight: size * 3.1)
             .background(theme.codeBlock.color, in: .rect(cornerRadius: 12))
@@ -367,7 +407,7 @@ private struct TableView: View {
     }
 }
 
-/// Text with its formatting; pictures stand on lines of their own.
+/// Text with its formatting; pictures and embedded notes stand on lines of their own.
 private struct RunsView: View {
     let runs: [Run]
     let size: CGFloat
@@ -379,6 +419,7 @@ private struct RunsView: View {
     private enum Piece {
         case text(AttributedString)
         case picture(url: ImageReference, label: String)
+        case note(target: String, label: String)
     }
 
     var body: some View {
@@ -399,6 +440,8 @@ private struct RunsView: View {
                         .tint(theme.ink)
                 case .picture(let url, let label):
                     PictureView(reference: url, folder: folder, label: label)
+                case .note(let target, let label):
+                    EmbedCard(title: label, target: target, size: size)
                 }
             }
         }
@@ -435,6 +478,9 @@ private struct RunsView: View {
             if let image = run.image {
                 finish()
                 pieces.append(.picture(url: image, label: run.text))
+            } else if let target = run.embed {
+                finish()
+                pieces.append(.note(target: target, label: run.text))
             } else {
                 text += styled(run)
             }

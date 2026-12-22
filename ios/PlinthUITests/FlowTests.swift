@@ -520,6 +520,37 @@ final class FlowTests: XCTestCase {
         XCTAssertEqual((app.textViews["editor"].value as? String)?.hasSuffix("a good idea indeed\n"), true)
     }
 
+    func testEmbeddedNotes() { embeddedNotes() }
+
+    func testEmbeddedNotesInTheDark() { embeddedNotes("--theme", "night") }
+
+    private func embeddedNotes(_ theme: String...) {
+        let suffix = theme.isEmpty ? "" : "-dark"
+        app.launchArguments =
+            ["--demo", "--embeds", "-AppleLanguages", "(zh-Hant)", "-AppleLocale", "zh_TW"] + theme
+        app.launch()
+        XCTAssertTrue(app.buttons["首頁"].firstMatch.waitForExistence(timeout: 20))
+        openNote("首頁")
+        capture("190-embeds" + suffix)
+        app.buttons["閱讀"].tap()
+        settle()
+        capture("191-embeds-reading" + suffix)
+
+        app.buttons["還沒寫的, 找不到這則筆記"].tap()
+        XCTAssertTrue(app.staticTexts["找不到「還沒寫的」"].waitForExistence(timeout: 5))
+        app.buttons["靈感, 有 2 則同名筆記"].tap()
+        XCTAssertTrue(app.staticTexts["選擇筆記"].waitForExistence(timeout: 5))
+        settle()
+        capture("192-same-name" + suffix)
+        app.buttons["取消"].firstMatch.tap()
+        settle()
+        app.buttons["會議紀錄, 工作"].firstMatch.tap()
+        XCTAssertTrue(app.textViews["editor"].waitForExistence(timeout: 5))
+        settle()
+        XCTAssertEqual((app.textViews["editor"].value as? String)?.contains("結論"), true)
+        capture("193-opened" + suffix)
+    }
+
     /// The icon on the home screen leads straight to the keyboard.
     func testTemplatesAndPlace() { templatesAndPlace() }
 

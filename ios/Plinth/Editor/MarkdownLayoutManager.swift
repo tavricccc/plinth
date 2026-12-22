@@ -97,10 +97,34 @@ final class MarkdownLayoutManager: NSLayoutManager {
             guard let image = symbol?.withTintColor(color, renderingMode: .alwaysOriginal) else { return }
             image.draw(at: CGPoint(x: centerX - image.size.width / 2, y: area.midY - image.size.height / 2))
         }
-        icon(kind == .page ? "chevron.right" : "arrow.up.right", 12, theme.textDim.ui, centerX: area.maxX - 20)
-        guard case .web(let link) = kind else {
-            return icon("doc.text", 18, theme.text.ui, centerX: area.minX + 24)
+        /// A second line below the text.
+        func detail(_ text: String) {
+            let size = style.textSize * 0.78
+            let truncating = NSMutableParagraphStyle()
+            truncating.lineBreakMode = .byTruncatingTail
+            (text as NSString).draw(
+                in: CGRect(
+                    x: area.minX + style.indent, y: area.midY + style.textSize * 0.14,
+                    width: area.width - style.indent - 36, height: size * 1.5),
+                withAttributes: [
+                    .font: UIFont.document(size), .foregroundColor: theme.textMuted.ui, .paragraphStyle: truncating,
+                ])
         }
+        let link: WebLink
+        switch kind {
+        case .page, .note:
+            var note: NoteEmbed?
+            if case .note(let embed) = kind { note = embed }
+            let isMissing = note == .missing
+            icon("doc.text", 18, isMissing ? theme.textDim.ui : theme.text.ui, centerX: area.minX + 24)
+            if !isMissing { icon("chevron.right", 12, theme.textDim.ui, centerX: area.maxX - 20) }
+            // While its marks are visible there is no room for more.
+            if style.lift > 0, let text = note?.detail { detail(text) }
+            return
+        case .web(let page):
+            link = page
+        }
+        icon("arrow.up.right", 12, theme.textDim.ui, centerX: area.maxX - 20)
         let frame = CGRect(x: area.minX + 11, y: area.midY - 17, width: 34, height: 34)
         let tile = UIBezierPath(roundedRect: frame, cornerRadius: 9)
         if let image = MainActor.assumeIsolated({ LinkPreviews.shared.icon(for: link) }) {
@@ -113,17 +137,7 @@ final class MarkdownLayoutManager: NSLayoutManager {
             tile.fill()
             icon("globe", 16, theme.textMuted.ui, centerX: frame.midX)
         }
-        guard link.isTitled else { return }
-        let size = style.textSize * 0.78
-        let truncating = NSMutableParagraphStyle()
-        truncating.lineBreakMode = .byTruncatingTail
-        (link.host as NSString).draw(
-            in: CGRect(
-                x: area.minX + style.indent, y: area.midY + style.textSize * 0.14,
-                width: area.width - style.indent - 36, height: size * 1.5),
-            withAttributes: [
-                .font: UIFont.document(size), .foregroundColor: theme.textMuted.ui, .paragraphStyle: truncating,
-            ])
+        if link.isTitled { detail(link.host) }
     }
 
     private func draw(

@@ -30,6 +30,14 @@ enum DemoContent {
             let text = "# 格式總覽\n\n![月亮](assets/night.png)\n\n第一段\n\n第二段\n\n> [!TIP]\n> 按住一段就能拖曳。\n"
             try? Vault.write(Data(text.utf8), to: "格式總覽.md")
         }
+        if arguments.contains("--embeds") {
+            let text = "# 首頁\n\n![[會議紀錄]]\n\n![[工作/會議紀錄#結論|星期三的會議]]\n\n![[靈感]]\n\n![[還沒寫的]]\n\n"
+                + "![[讀書筆記]]\n\n句子裡的 ![[會議紀錄]] 和 [[會議紀錄]]。\n"
+            for (path, text) in [
+                "首頁.md": text, "工作/會議紀錄.md": "# 會議紀錄\n\n## 結論\n", "讀書筆記.md": "# 讀書筆記\n",
+                "靈感.md": "一\n", "工作/靈感.md": "二\n",
+            ] { try? Vault.write(Data(text.utf8), to: path) }
+        }
         if arguments.contains("--versions") {
             try? Vault.write(Data("# 會議\n\n改到星期三下午。\n".utf8), to: "會議.md")
             try? Vault.write(Data("# 會議\n\n改到星期五上午。\n".utf8), to: "會議.sync-conflict-1700000000.md")

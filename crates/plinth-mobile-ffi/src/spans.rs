@@ -3,6 +3,7 @@
 
 use std::ops::Range;
 
+use plinth_markdown::note_links::{embed_label, embedded_note};
 use plinth_markdown::syntax::{MarkDelimiterKind, RawInlineSyntax, inspect_inline_syntax};
 use plinth_markdown::{Alert, Block, LeafRange, Markdown, ParseOptions, enter, parse};
 
@@ -59,6 +60,8 @@ pub enum Kind {
     /// Task marker through the space after the checkbox; `a` is the indent in columns, `b` is 1
     /// when checked.
     Task = 24,
+    /// What the card of `![[note]]` is called; `a..b` is the target.
+    Embed = 25,
 }
 
 /// One styled range in UTF-16 code units; the meaning of `a` and `b` depends on `kind`.
@@ -138,6 +141,13 @@ impl Collector<'_> {
         }
         for image in &syntax.images {
             let full = at(&image.full);
+            if let Some((label, target)) = embed_parts(self.text, &full) {
+                let (a, b) = (self.index.utf16(target.start), self.index.utf16(target.end));
+                self.push(Kind::Embed, label.clone(), a, b);
+                self.marker(full.start..label.start, &full);
+                self.marker(label.end..full.end, &full);
+                continue;
+            }
             let Some((alt, url)) = image_parts(self.text, &full) else {
                 continue;
             };
@@ -306,6 +316,20 @@ fn wiki_label(text: &str, full: &Range<usize>) -> Option<Range<usize>> {
     (label < inner.len()).then(|| full.start + 2 + label..full.end - 2)
 }
 
+/// Label and target of `![[target]]` or `![[target|label]]` that names a note.
+fn embed_parts(text: &str, full: &Range<usize>) -> Option<(Range<usize>, Range<usize>)> {
+    let inner = text
+        .get(full.clone())?
+        .strip_prefix("![[")?
+        .strip_suffix("]]")?;
+    let start = full.start + 3;
+    let target = inner.split('|').next().unwrap_or_default();
+    embedded_note(target)?;
+    let label = embed_label(inner);
+    let at = start + (label.as_ptr() as usize - inner.as_ptr() as usize);
+    Some((at..at + label.len(), start..start + target.len()))
+}
+
 /// Alt text and URL of `![alt](url "title")`.
 fn image_parts(text: &str, full: &Range<usize>) -> Option<(Range<usize>, Range<usize>)> {
     let source = text.get(full.clone())?;
@@ -400,6 +424,23 @@ mod tests {
             "assets/a.png"
         );
         assert_eq!(of(text, Kind::Link), ["別名", "單純"]);
+    }
+
+    #[test]
+    fn embedded_notes_expose_label_and_target() {
+        let text = "貓 ![[專案/會議.md#結論]] ![[二|別名]] ![[圖.png]]\n";
+        let units: Vec<u16> = text.encode_utf16().collect();
+        let targets: Vec<_> = spans(text)
+            .into_iter()
+            .filter(|s| s.kind == Kind::Embed)
+            .map(|s| String::from_utf16_lossy(&units[s.a..s.b]))
+            .collect();
+        assert_eq!(of(text, Kind::Embed), ["會議", "別名"]);
+        assert_eq!(targets, ["專案/會議.md#結論", "二"]);
+        assert_eq!(
+            of(text, Kind::Marker),
+            ["![[專案/", ".md#結論]]", "![[二|", "]]"]
+        );
     }
 
     #[test]

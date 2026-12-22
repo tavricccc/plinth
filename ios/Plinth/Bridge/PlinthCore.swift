@@ -157,7 +157,7 @@ struct Span: Equatable {
     enum Kind: UInt32 {
         case heading = 1, strong, emphasis, strike, highlight, code, link, math, image
         case codeBlock, quote, frontMatter, rule, table, taskDone, separator, alert
-        case marker = 20, hidden, bullet, ordered, task
+        case marker = 20, hidden, bullet, ordered, task, embed
     }
 
     var kind: Kind
@@ -168,14 +168,14 @@ struct Span: Equatable {
 
     var range: NSRange { NSRange(location: start, length: end - start) }
 
-    /// `a` and `b` as a range; only meaningful for `marker` and `image`.
+    /// `a` and `b` as a range; only meaningful for `marker`, `image` and `embed`.
     var extra: NSRange { NSRange(location: a, length: b - a) }
 
     func shifted(by delta: Int) -> Span {
         var copy = self
         copy.start += delta
         copy.end += delta
-        if kind == .marker || kind == .image {
+        if [.marker, .image, .embed].contains(kind) {
             copy.a += delta
             copy.b += delta
         }
@@ -312,6 +312,8 @@ struct Run: Decodable {
     var math: Bool
     var link: String?
     var image: ImageReference?
+    /// Target of `![[note]]`, which stands as a card.
+    var embed: String?
 }
 
 /// Associate repeated image URLs with their individual positions in document order.

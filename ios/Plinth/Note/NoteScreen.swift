@@ -2,6 +2,12 @@ import PhotosUI
 import QuickLook
 import SwiftUI
 
+/// Notes with the same name, to choose from.
+private struct Namesakes: Identifiable {
+    let paths: [String]
+    var id: [String] { paths }
+}
+
 /// One note: writing, reading, and what can be done with it.
 struct NoteScreen: View {
     let document: NoteDocument
@@ -19,6 +25,8 @@ struct NoteScreen: View {
     @State private var isMoving = false
     /// Choosing the note that the chosen blocks go to.
     @State private var isSending = false
+    /// The notes that share the name of a tapped card.
+    @State private var namesakes: Namesakes?
     @State private var isPickingPhotos = false
     @State private var photos: [PhotosPickerItem] = []
     @State private var target: Int?
@@ -112,6 +120,9 @@ struct NoteScreen: View {
         .sheet(isPresented: $isSending) {
             NotePicker(title: "移到哪則筆記", excluded: document.path, pick: send)
         }
+        .sheet(item: $namesakes) { found in
+            NotePicker(title: "選擇筆記", candidates: found.paths) { library.open($0.id) }
+        }
         .sheet(item: $versions) { VersionsView(versions: $0, shown: document.path) }
         .sheet(isPresented: $isMoving) { MoveSheet(items: [document.path]) }
         .alert("重新命名", isPresented: $isRenaming) {
@@ -123,6 +134,7 @@ struct NoteScreen: View {
         .onChange(of: document.revision) {
             if reading != nil { reading = readingNote }
         }
+        .onChange(of: library.notes.map(\.id)) { editor.embedsChanged() }
         .onChange(of: state.isEditing) { updateTitle() }
         .onChange(of: showsThoughts) {
             editor.textView.resignFirstResponder()
@@ -133,6 +145,8 @@ struct NoteScreen: View {
         .onAppear {
             updateTitle()
             editor.onOpenLink = { follow($0) }
+            editor.embed = { embed($0) }
+            editor.embedsChanged()
             editor.onPasteImages = { images in if acceptsPhotos() { images.forEach(insert) } }
             editor.onNotice = { text, undo in library.notice = .init(text: text, undo: undo) }
             editor.suggestions.notes = { library.notes.filter { $0.id != document.path } }
@@ -395,7 +409,19 @@ struct NoteScreen: View {
         reading = readingNote
     }
 
+    private func embed(_ target: String) -> NoteEmbed {
+        Links.embed(target, in: Vault.folder(of: document.path), of: library.notes.map(\.id))
+    }
+
     private func follow(_ link: String) {
+        if let target = NoteLink.embed(of: link) {
+            switch embed(target) {
+            case .found(let path): library.open(path)
+            case .missing: library.notice = .init(text: "找不到「\(Links.name(of: target))」")
+            case .ambiguous(let paths): namesakes = Namesakes(paths: paths)
+            }
+            return
+        }
         if let url = URL(string: link), let scheme = url.scheme, scheme != NoteLink.scheme {
             openURL(url)
         } else {

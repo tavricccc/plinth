@@ -22,6 +22,14 @@ enum Vault {
         isLocal(path) ? URL(filePath: path) : root.appending(path: path)
     }
 
+    /// Path of a folder in the vault; that of any other folder is empty.
+    static func path(of folder: URL) -> String {
+        let root = root.standardizedFileURL.path + "/"
+        let path = folder.standardizedFileURL.path
+        guard path.hasPrefix(root) else { return "" }
+        return path.dropFirst(root.count).precomposedStringWithCanonicalMapping
+    }
+
     static func isNote(_ path: String) -> Bool {
         noteExtensions.contains((path as NSString).pathExtension.lowercased())
     }

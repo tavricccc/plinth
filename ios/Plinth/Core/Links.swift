@@ -1,5 +1,22 @@
 import Foundation
 
+/// What `![[note]]` leads to.
+enum NoteEmbed: Equatable {
+    case found(String)
+    case missing
+    /// Several notes have that name.
+    case ambiguous([String])
+
+    /// Second line of the card.
+    var detail: String? {
+        switch self {
+        case .found(let path): Vault.folder(of: path).isEmpty ? nil : Vault.folder(of: path)
+        case .missing: "找不到這則筆記"
+        case .ambiguous(let paths): "有 \(paths.count) 則同名筆記"
+        }
+    }
+}
+
 /// Links between notes, and from notes to pictures.
 enum Links {
     /// The note that a link in the note at `path` leads to.
@@ -18,6 +35,26 @@ enum Links {
             if let match = notes.first(where: { $0 == place || $0 == place + ".md" }) { return match }
         }
         return notes.first { Vault.stem(of: $0).caseInsensitiveCompare(name) == .orderedSame }
+    }
+
+    /// The note that `![[target]]` in a note in `folder` shows. Unlike a link it takes the only note of
+    /// that name, with the rules of the desktop app, so that moving notes never makes it show another.
+    static func embed(_ target: String, in folder: String, of notes: [String]) -> NoteEmbed {
+        let name = target.prefix { $0 != "#" }.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty else { return .missing }
+        let files = ["", ".md", ".markdown"].map { name + $0 }
+        guard name.contains("/") else {
+            let found = notes.filter { note in files.contains { note == $0 || note.hasSuffix("/" + $0) } }
+            return found.count > 1 ? .ambiguous(found) : found.first.map(NoteEmbed.found) ?? .missing
+        }
+        let isRelative = name.hasPrefix("./") || name.hasPrefix("../")
+        var parts = isRelative ? folder.split(separator: "/").map(String.init) : []
+        for part in name.split(separator: "/") where part != "." {
+            guard part == ".." else { parts.append(String(part)); continue }
+            guard parts.popLast() != nil else { return .missing }
+        }
+        let path = parts.joined(separator: "/")
+        return notes.first { $0 == path || $0 == path + ".md" }.map(NoteEmbed.found) ?? .missing
     }
 
     /// Name of the note that a link means, whether it exists or not.

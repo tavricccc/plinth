@@ -17,6 +17,8 @@ final class NoteEditor: NSObject {
     var onChange: () -> Void = {}
     /// A link was tapped.
     var onOpenLink: (String) -> Void = { _ in }
+    /// What `![[…]]` leads to.
+    var embed: (String) -> NoteEmbed = { _ in .missing }
     /// Pictures were pasted.
     var onPasteImages: ([UIImage]) -> Void = { _ in }
     /// Something was done that can be taken back with the closure.
@@ -74,7 +76,7 @@ final class NoteEditor: NSObject {
     private var styler: Styler {
         Styler(
             theme: theme, size: size, width: max(textView.textContainer.size.width, 100),
-            folder: folder)
+            folder: folder, embed: embed)
     }
 
     // MARK: Content
@@ -136,6 +138,16 @@ final class NoteEditor: NSObject {
     func widthChanged() {
         blocks.layoutChanged()
         if spans.contains(where: { $0.kind == .image }) { restyle() }
+    }
+
+    /// Notes came, went or have another name.
+    func embedsChanged() {
+        guard spans.contains(where: { $0.kind == .embed }) else { return }
+        Task { [weak self] in
+            // Styling waits while characters are being composed.
+            while self?.pending != nil { try? await Task.sleep(for: .milliseconds(200)) }
+            self?.restyle()
+        }
     }
 
     // MARK: Commands
@@ -534,10 +546,24 @@ final class NoteEditor: NSObject {
     func link(at location: Int) -> String? {
         if storage.length > 0,
             let line = storage.attribute(.line, at: min(location, storage.length - 1), effectiveRange: nil) as? LineStyle,
-            case .web(let link) = line.card
-        { return link.url.absoluteString }
+            let card = line.card
+        {
+            if case .web(let link) = card { return link.url.absoluteString }
+            if case .note = card, let span = embed(in: content(of: location)) { return address(of: span) }
+        }
+        if let span = spans.first(where: { $0.kind == .embed && $0.start <= location && location <= $0.end }) {
+            return address(of: span)
+        }
         return spans.contains { $0.kind == .link && $0.start <= location && location <= $0.end }
             ? PlinthCore.link(in: text, at: location) : nil
+    }
+
+    private func embed(in range: NSRange) -> Span? {
+        spans.first { $0.kind == .embed && NSIntersectionRange($0.range, range).length > 0 }
+    }
+
+    private func address(of embed: Span) -> String? {
+        NoteLink.url(forEmbed: storage.mutableString.substring(with: embed.extra))?.absoluteString
     }
 
     func activate(_ target: Target) {
