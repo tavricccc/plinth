@@ -14,6 +14,11 @@ impl App {
         button: MouseButton,
         native_click_count: Option<u8>,
     ) {
+        self.dispatch_mouse_down(button, native_click_count);
+        self.pointer.header_hit = None;
+    }
+
+    fn dispatch_mouse_down(&mut self, button: MouseButton, native_click_count: Option<u8>) {
         self.taps.clear();
         self.scroll.keyed = false;
         let (x, y) = self.pointer.mouse;

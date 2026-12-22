@@ -1,6 +1,7 @@
 use super::*;
 
 mod attachments;
+mod header_hover;
 mod tabs_and_home;
 
 #[test]

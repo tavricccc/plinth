@@ -38,6 +38,7 @@ impl App {
     pub(crate) fn cursor_left(&mut self) {
         let prev_header_tools = self.closed_header_tools_present();
         self.pointer.cursor_inside = false;
+        self.pointer.header_hit = None;
         if self.tabs.width_lock.take().is_some() {
             self.request_redraw();
         }

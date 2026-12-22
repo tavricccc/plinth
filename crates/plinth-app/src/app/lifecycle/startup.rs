@@ -104,6 +104,7 @@ impl App {
                 drag: Drag::None,
                 last_click: None,
                 title_click: None,
+                header_hit: None,
                 close_pressed: None,
                 control_pressed: None,
                 cursor_icon: CursorIcon::Default,

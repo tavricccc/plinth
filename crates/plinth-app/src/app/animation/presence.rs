@@ -80,6 +80,9 @@ impl Presence {
 pub struct ModuleFx {
     /// 第一帧只记下有哪些，不做动画：启动时这些元素已经存在。
     primed: bool,
+    /// Off-screen tests draw the module animations at this point in time.
+    #[cfg(test)]
+    pub(in crate::app) test_elapsed: Option<Duration>,
     /// 标签栏右端「源代码 / 分栏 / 预览」三个按钮的显示状态。
     pub preview: Presence,
     /// 最近一帧绘制时三个按钮中选中的模式，供切换到不可预览的文件后按钮收起的动画使用。
@@ -115,16 +118,17 @@ impl App {
         let (mx, my) = self.pointer.mouse;
         let sb_x = self.layout.sidebar_button.x;
         let expanded = self.motion.module_fx.closed_header_tools.shown;
-        let hot_right = if self.tab_strip_shown() {
-            if expanded {
-                sb_x + SIDEBAR_TRIGGER_W + 10.0
-            } else {
-                sb_x + 14.0
-            }
-        } else if expanded {
-            sb_x + SIDEBAR_TRIGGER_W + 6.0 + 62.0 + 18.0
+        // Hidden tools show only left of the switch's centre, so they never push away the plus
+        // beside a short title.
+        let trigger_right = sb_x + SIDEBAR_TRIGGER_W * 0.5;
+        let hot_right = if !expanded {
+            trigger_right
+        } else if self.tab_strip_shown() {
+            // The tabs moved right by this much; the zone grows with them, so the pointer can
+            // follow a clipped first tab without hiding the tools again.
+            trigger_right + SIDEBAR_TRIGGER_W + SIDEBAR_TRIGGER_GAP
         } else {
-            sb_x + SIDEBAR_TRIGGER_W + 80.0
+            sb_x + SIDEBAR_TRIGGER_W + SIDEBAR_TRIGGER_GAP + 62.0 + 18.0
         };
         let in_top_left = self.pointer.cursor_inside
             && self.layout.top_bar.h > 0.0
@@ -182,10 +186,20 @@ impl App {
         } else {
             None
         };
+        #[cfg(test)]
+        let clock = clock.or_else(|| {
+            self.motion
+                .module_fx
+                .test_elapsed
+                .map(|at| Clock::stopped(MODULE_FADE, at))
+        });
         let fx = &mut self.motion.module_fx;
         fx.preview.track(preview, clock);
         fx.browser.track(browser, clock);
         fx.closed_header_tools.track(header_tools, clock);
+        if !fx.closed_header_tools.moving() {
+            self.pointer.header_hit = None;
+        }
         if !preview && !fx.preview.moving() {
             fx.preview_mode = None;
         }

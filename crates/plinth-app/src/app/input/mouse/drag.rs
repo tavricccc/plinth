@@ -84,8 +84,16 @@ impl App {
         if self.markdown_focus() && (y <= TOP_BAR_END + 12.0) != prev_top {
             self.request_redraw();
         }
-        if self.closed_header_tools_present() != prev_header_tools {
+        let header_changed = self.closed_header_tools_present() != prev_header_tools;
+        if header_changed {
             self.track_modules();
+            self.pointer.header_hit = None;
+        }
+        // The pointer may start the animation over empty space and reach the button afterwards.
+        if header_changed || prev_pointer != Some((x, y)) {
+            self.track_header_hit(x, y);
+        }
+        if header_changed {
             self.relayout();
             self.request_redraw();
         }
