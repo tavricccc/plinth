@@ -40,3 +40,39 @@ fn clamps_small_saved_frame_to_minimum_window_size() {
     assert_eq!(placed.width, MIN_WIDTH);
     assert_eq!(placed.height, MIN_HEIGHT);
 }
+
+#[test]
+fn restores_a_narrow_workspace_window_at_its_saved_width() {
+    let placed = place(&frame(Some((-600.0, 80.0)), 380.0, 640.0, 1.0), &[LEFT]);
+    assert_eq!(placed.width, 380.0);
+    assert_eq!(placed.position, Some((-600.0, 80.0)));
+}
+
+#[test]
+fn windows_work_area_keeps_normal_bounds_after_a_dpi_change() {
+    let screen = Screen {
+        x: 0.0,
+        work: Some((1920.0, 1040.0)),
+        ..LEFT
+    };
+    let saved = frame(Some((130.0, 80.0)), 1100.0, 720.0, 2.0);
+    let placed = place(&saved, &[screen]);
+    assert_eq!(placed.position, saved.position);
+    assert_eq!((placed.width, placed.height), (1100.0, 720.0));
+}
+
+#[test]
+fn windows_work_area_keeps_a_full_size_window_and_limits_oversized_bounds() {
+    let screen = Screen {
+        x: 0.0,
+        scale: 1.25,
+        work: Some((1920.0, 1040.0)),
+        ..LEFT
+    };
+    for (width, height) in [(1536.0, 832.0), (1600.0, 900.0)] {
+        let saved = frame(Some((0.0, 0.0)), width, height, 1.25);
+        let placed = place(&saved, &[screen]);
+        assert_eq!(placed.position, saved.position);
+        assert_eq!((placed.width, placed.height), (1536.0, 832.0));
+    }
+}

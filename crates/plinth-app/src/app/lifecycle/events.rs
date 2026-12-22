@@ -42,11 +42,14 @@ impl ApplicationHandler<UserEvent> for App {
                     .as_ref()
                     .map_or(crate::layout::PRODUCT_NAME, |w| w.name.as_str())
             };
-            let saved = (!(settings || standalone_doc))
-                .then(|| self.saved_window_frame())
-                .flatten();
-            // 从已有窗口打开的新窗口使用记录的大小（没有记录时使用默认大小），位置相对来源窗口向
-            // 右下方偏移。偏移后的位置与记录的位置都按当前显示器校验，不在任何显示器上时由系统决定。
+            let saved = self.saved_window_frame();
+            // A folder that remembers where its own window was opens there again. Any other window
+            // opened from an existing one uses the last recorded size and sits beside its source.
+            // Both positions are checked against the current screens.
+            let screens = screens(event_loop);
+            let own = self
+                .folder_window_frame()
+                .filter(|frame| place(frame, &screens).position.is_some());
             let (default_w, default_h) = if standalone_doc {
                 (660.0, 880.0)
             } else {
@@ -64,8 +67,8 @@ impl ApplicationHandler<UserEvent> for App {
                     maximized: false,
                 })
             });
-            let frame = cascade.or(saved);
-            let placed = frame.map(|frame| place(&frame, &screens(event_loop)));
+            let frame = own.or(cascade).or(saved);
+            let placed = frame.map(|frame| place(&frame, &screens));
             let (width, height) = if settings {
                 let side = f64::from(crate::theme::SETTINGS_W);
                 (side, side)
