@@ -1,19 +1,13 @@
 //! 配置、状态和文档共用的文件操作：plinth 的配置目录、原子写入用的临时文件和落盘。
 
-#[cfg(not(target_arch = "wasm32"))]
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
-#[cfg(not(target_arch = "wasm32"))]
 use std::sync::OnceLock;
 
-#[cfg(not(target_arch = "wasm32"))]
-pub use plinth_backend::local::{create_temporary, replace_file, sync_dir, sync_file};
+pub use plinth_backend::local::{create_temporary, replace_file, sync_file};
 
 /// 便携数据目录的名称，位于 `plinth.exe` 所在的目录中（见 [`portable_dir`]）。
 const PORTABLE_DIR: &str = "data";
-
-#[cfg(target_arch = "wasm32")]
-const _: &str = PORTABLE_DIR;
 
 /// 返回便携版的数据目录：Windows 上 `plinth.exe` 所在的目录中有 `data` 目录时为该目录，否则为
 /// `None`。结果在首次调用时确定。
@@ -21,23 +15,17 @@ const _: &str = PORTABLE_DIR;
 /// 存在时配置、状态、未保存内容的备份、崩溃日志和单实例锁都放在其中，不写入用户目录。只在
 /// Windows 上生效：便携版以 zip 分发，解压后的目录即程序所在的目录。
 pub fn portable_dir() -> Option<PathBuf> {
-    #[cfg(target_arch = "wasm32")]
-    return None;
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        static DIR: OnceLock<Option<PathBuf>> = OnceLock::new();
-        DIR.get_or_init(|| {
-            if !cfg!(windows) {
-                return None;
-            }
-            portable_dir_beside(&std::env::current_exe().ok()?)
-        })
-        .clone()
-    }
+    static DIR: OnceLock<Option<PathBuf>> = OnceLock::new();
+    DIR.get_or_init(|| {
+        if !cfg!(windows) {
+            return None;
+        }
+        portable_dir_beside(&std::env::current_exe().ok()?)
+    })
+    .clone()
 }
 
 /// 返回可执行文件 `exe` 旁边的便携数据目录；不存在或不是目录时返回 `None`。
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn portable_dir_beside(exe: &Path) -> Option<PathBuf> {
     let dir = exe.parent()?.join(PORTABLE_DIR);
     dir.is_dir().then_some(dir)
@@ -49,24 +37,18 @@ pub(crate) fn portable_dir_beside(exe: &Path) -> Option<PathBuf> {
 /// 复制哪个）：由安装版或不使用数据目录的便携版换用时，设置和最近打开的目录不会丢失。只读取
 /// 用户目录，不修改其中的文件。不是便携版时不做处理。
 pub fn import_into_portable() -> bool {
-    #[cfg(target_arch = "wasm32")]
-    return false;
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let Some(dir) = portable_dir() else {
-            return false;
-        };
-        let state = user_state_dir();
-        import_missing(
-            &dir,
-            [(user_config_dir(), "config.json"), (state, "state.json")],
-        )
-    }
+    let Some(dir) = portable_dir() else {
+        return false;
+    };
+    let state = user_state_dir();
+    import_missing(
+        &dir,
+        [(user_config_dir(), "config.json"), (state, "state.json")],
+    )
 }
 
 /// 目录 `into` 中没有 `sources` 列出的任何文件时，把各来源目录中存在的同名文件复制进来，返回
 /// 是否复制了文件；`into` 中已有其中任意一个时不做处理。
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn import_missing(into: &Path, sources: [(Option<PathBuf>, &str); 2]) -> bool {
     if sources.iter().any(|(_, name)| into.join(name).exists()) {
         return false;
@@ -126,9 +108,6 @@ pub fn ensure_logs_dir() -> std::io::Result<Option<PathBuf>> {
     let Some(dir) = logs_dir() else {
         return Ok(None);
     };
-    #[cfg(target_arch = "wasm32")]
-    plinth_backend::fs::create_dir_all(&dir)?;
-    #[cfg(not(target_arch = "wasm32"))]
     std::fs::create_dir_all(&dir)?;
     Ok(Some(dir))
 }
@@ -141,53 +120,35 @@ pub fn state_dir() -> Option<PathBuf> {
 
 /// 返回用户目录中 plinth 的配置目录，不考虑便携版；无法确定用户目录时返回 `None`。
 pub(crate) fn user_config_dir() -> Option<PathBuf> {
-    #[cfg(target_arch = "wasm32")]
-    return Some(PathBuf::from("/.config/plinth"));
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let home = || std::env::var_os("HOME").map(PathBuf::from);
+    let home = || std::env::var_os("HOME").map(PathBuf::from);
 
-        if cfg!(target_os = "macos") {
-            home().map(|home| {
-                home.join("Library")
-                    .join("Application Support")
-                    .join("plinth")
-            })
-        } else if cfg!(target_os = "windows") {
-            std::env::var_os("APPDATA")
-                .map(PathBuf::from)
-                .or_else(home)
-                .map(|dir| dir.join("plinth"))
-        } else {
-            std::env::var_os("XDG_CONFIG_HOME")
-                .map(PathBuf::from)
-                .or_else(|| home().map(|home| home.join(".config")))
-                .map(|dir| dir.join("plinth"))
-        }
+    if cfg!(windows) {
+        std::env::var_os("APPDATA")
+            .map(PathBuf::from)
+            .or_else(home)
+            .map(|dir| dir.join("plinth"))
+    } else {
+        std::env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .or_else(|| home().map(|home| home.join(".config")))
+            .map(|dir| dir.join("plinth"))
     }
 }
 
 /// 返回用户目录中存放状态文件的目录，不考虑便携版；无法确定用户目录时返回 `None`。
 pub(crate) fn user_state_dir() -> Option<PathBuf> {
-    #[cfg(target_arch = "wasm32")]
-    return Some(PathBuf::from("/.state/plinth"));
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let home = || std::env::var_os("HOME").map(PathBuf::from);
+    let home = || std::env::var_os("HOME").map(PathBuf::from);
 
-        if cfg!(target_os = "macos") {
-            user_config_dir()
-        } else if cfg!(target_os = "windows") {
-            std::env::var_os("LOCALAPPDATA")
-                .map(PathBuf::from)
-                .or_else(home)
-                .map(|dir| dir.join("plinth"))
-        } else {
-            std::env::var_os("XDG_STATE_HOME")
-                .map(PathBuf::from)
-                .or_else(|| home().map(|home| home.join(".local").join("state")))
-                .map(|dir| dir.join("plinth"))
-        }
+    if cfg!(windows) {
+        std::env::var_os("LOCALAPPDATA")
+            .map(PathBuf::from)
+            .or_else(home)
+            .map(|dir| dir.join("plinth"))
+    } else {
+        std::env::var_os("XDG_STATE_HOME")
+            .map(PathBuf::from)
+            .or_else(|| home().map(|home| home.join(".local").join("state")))
+            .map(|dir| dir.join("plinth"))
     }
 }
 
@@ -201,24 +162,18 @@ pub(crate) fn user_state_dir() -> Option<PathBuf> {
 /// 路径不存在或无法读取时返回对应的 `std::io::Error`。
 #[allow(clippy::disallowed_methods)] // 唯一直接调用 `std::fs::canonicalize` 的地方
 pub fn canonicalize(path: impl AsRef<Path>) -> std::io::Result<PathBuf> {
-    #[cfg(target_arch = "wasm32")]
-    return Ok(plinth_backend::vfs::normalize_path(path.as_ref()));
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let path = std::fs::canonicalize(path)?;
-        Ok(if cfg!(windows) {
-            simplify_verbatim(path)
-        } else {
-            path
-        })
-    }
+    let path = std::fs::canonicalize(path)?;
+    Ok(if cfg!(windows) {
+        simplify_verbatim(path)
+    } else {
+        path
+    })
 }
 
 /// 去掉 Windows 路径中不必要的 `\\?\` 前缀，见 [`canonicalize`]；去掉后含义可能改变时原样返回。
 ///
 /// 网络路径换回 `\\服务器\共享`，盘符开头的路径去掉前缀；去掉后的路径不超过 `MAX_PATH`、各段不
 /// 以点或空格结尾时才去掉。
-#[cfg(not(target_arch = "wasm32"))]
 fn simplify_verbatim(path: PathBuf) -> PathBuf {
     /// 不带 `\\?\` 前缀时路径的最大长度（`MAX_PATH`，含结尾的 NUL）。
     const MAX_PATH: usize = 260;
@@ -266,51 +221,39 @@ pub(crate) fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
 /// # Errors
 /// Returns an I/O error if the temporary file or replacement cannot be written.
 pub fn write_atomic_bytes(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    #[cfg(target_arch = "wasm32")]
-    {
-        let path = canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-        if let Some(dir) = path.parent() {
-            plinth_backend::fs::create_dir_all(dir)?;
-        }
-        return plinth_backend::fs::write(&path, bytes);
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        use std::io::Write;
+    use std::io::Write;
 
-        let path = canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-        let dir = path.parent().unwrap_or(Path::new("."));
-        std::fs::create_dir_all(dir)?;
-        let name = path
-            .file_name()
-            .map_or(Cow::Borrowed("file"), |n| n.to_string_lossy());
-        let existing = std::fs::metadata(&path).ok();
-        if existing
-            .as_ref()
-            .is_some_and(|meta| meta.permissions().readonly())
-        {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::PermissionDenied,
-                format!("file is read-only: {}", path.display()),
-            ));
-        }
-        let (temp, mut file) = create_temporary(dir, &name, existing.is_some())?;
-        let result = (|| {
-            file.write_all(bytes)?;
-            sync_file(&file)?;
-            if let Some(metadata) = &existing {
-                file.set_permissions(metadata.permissions())?;
-            }
-            drop(file);
-            replace_file(&temp, &path)?;
-            sync_dir(dir);
-            Ok(())
-        })();
-        if result.is_err() {
-            let _ = std::fs::remove_file(&temp);
-        }
-        result
+    let path = canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let dir = path.parent().unwrap_or(Path::new("."));
+    std::fs::create_dir_all(dir)?;
+    let name = path
+        .file_name()
+        .map_or(Cow::Borrowed("file"), |n| n.to_string_lossy());
+    let existing = std::fs::metadata(&path).ok();
+    if existing
+        .as_ref()
+        .is_some_and(|meta| meta.permissions().readonly())
+    {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            format!("file is read-only: {}", path.display()),
+        ));
     }
+    let (temp, mut file) = create_temporary(dir, &name, existing.is_some())?;
+    let result = (|| {
+        file.write_all(bytes)?;
+        sync_file(&file)?;
+        if let Some(metadata) = &existing {
+            file.set_permissions(metadata.permissions())?;
+        }
+        drop(file);
+        replace_file(&temp, &path)?;
+        Ok(())
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&temp);
+    }
+    result
 }
 
 #[cfg(test)]

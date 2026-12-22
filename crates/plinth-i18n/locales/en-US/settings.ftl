@@ -287,15 +287,11 @@ settings-updates-checking = Checking for updates…
 settings-updates-latest = Plinth is up to date
 settings-updates-found = A new version is available: { $version }
 settings-updates-found-download = Version { $version } is available. Click Update in the status bar to open the downloads page
-settings-updates-found-pacman = Version { $version } is available. Run sudo pacman -Syu to update
 settings-updates-found-scoop = Version { $version } is available. Run scoop update plinth to update
 settings-updates-failed = Couldn’t check for updates. Try again later.
 settings-updates-failed-because = Couldn’t check for updates: { $reason }
 settings-updates-downloading = Downloading { $version }: { $percent }%
-settings-updates-ready = { $platform ->
-    [windows] { $version } is downloaded. It installs when you restart or quit Plinth.
-   *[other] { $version } is installed. Restart Plinth to use it.
-}
+settings-updates-ready = { $version } is downloaded. It installs when you restart or quit Plinth.
 settings-updates-install-failed = Couldn’t install the update: { $error }
 settings-network-proxy-desc = Used for update checks, remote images, and sync
 
@@ -719,7 +715,6 @@ settings-heading-shortcuts-typora-desc = Allow ⌘1–⌘6 (Ctrl+1–6) to apply
 settings-tribute = Acknowledgements
 settings-tribute-desc = Built with inspiration from Winc and CPUI open-source craftsmanship
 settings-tribute-value = Winc & CPUI
-
 
 settings-status-bar-demo-heading = Notes › Typography
 settings-status-bar-demo-saved = Saved

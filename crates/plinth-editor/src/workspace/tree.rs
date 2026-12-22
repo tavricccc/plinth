@@ -9,12 +9,11 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-#[cfg(not(target_arch = "wasm32"))]
 use ignore::WalkBuilder;
 use plinth_i18n::t;
 
 use super::excludes::Excludes;
-use crate::tools::copying::Copying;
+use crate::copying::Copying;
 
 /// 文件树里一项的类型。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -218,7 +217,6 @@ pub(crate) const HIDDEN: &[&str] = &[
 ///
 /// 在版本库内时 `.gitignore` 只到版本库的根目录为止，与 Git 相同，上级目录的规则不影响版本库。
 /// 不在版本库内时 `.gitignore` 同样生效：下载的源码包也不会列出 `node_modules` 这类目录。
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn walker(dir: &Path) -> WalkBuilder {
     let mut builder = WalkBuilder::new(dir);
     // `hidden(false)` 关闭 `ignore` 对以 `.` 开头的名字的过滤：`.github`、`.editorconfig`
@@ -237,7 +235,6 @@ pub(crate) fn walker(dir: &Path) -> WalkBuilder {
 }
 
 /// 同 [`walker`]，但不遵守忽略规则，只跳过 [`HIDDEN`] 中的名字。
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn walker_with_ignored(dir: &Path) -> WalkBuilder {
     let mut builder = walker(dir);
     builder
@@ -250,7 +247,6 @@ pub(crate) fn walker_with_ignored(dir: &Path) -> WalkBuilder {
 }
 
 /// `dir` 或它的某一级上级目录是否是版本库的根目录。
-#[cfg(not(target_arch = "wasm32"))]
 fn in_repository(dir: &Path) -> bool {
     dir.ancestors().any(|dir| {
         plinth_backend::fs::exists(dir.join(".git")) || plinth_backend::fs::exists(dir.join(".jj"))
@@ -561,7 +557,6 @@ impl Workspace {
             return false;
         };
         let path = entry.path.clone();
-        #[cfg(not(target_arch = "wasm32"))]
         {
             let listed = path.parent().is_some_and(|parent| {
                 walker(parent)
@@ -590,7 +585,6 @@ impl Workspace {
         dirs_left: &mut usize,
         entries_left: &mut usize,
     ) -> bool {
-        #[cfg(not(target_arch = "wasm32"))]
         {
             let mut walk = walker(dir);
             if self.hide_dot_entries {
@@ -608,36 +602,6 @@ impl Workspace {
                     }
                     *dirs_left -= 1;
                     self.expanded.insert(item.into_path());
-                }
-            }
-            false
-        }
-        #[cfg(target_arch = "wasm32")]
-        {
-            let mut stack = vec![dir.to_path_buf()];
-            while let Some(current) = stack.pop() {
-                if *entries_left == 0 || *dirs_left == 0 {
-                    return true;
-                }
-                *dirs_left -= 1;
-                self.expanded.insert(current.clone());
-                let Ok(items) = plinth_backend::fs::read_dir(&current) else {
-                    continue;
-                };
-                for item in items.flatten() {
-                    if *entries_left == 0 {
-                        return true;
-                    }
-                    *entries_left -= 1;
-                    let Some(name) = item.name.to_str() else {
-                        continue;
-                    };
-                    if HIDDEN.contains(&name) || (self.hide_dot_entries && name.starts_with('.')) {
-                        continue;
-                    }
-                    if item.kind.is_dir() {
-                        stack.push(item.path());
-                    }
                 }
             }
             false

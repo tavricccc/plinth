@@ -342,10 +342,7 @@ workspace-picker-no-symbols = No symbols found in this file
 workspace-picker-no-matching-symbols = No matching symbols
 workspace-picker-folders-placeholder = Search by name or path…
 workspace-picker-languages-placeholder = Select a language…
-workspace-picker-folders-new-window = { $platform ->
-    [macos] ⌥↩
-   *[other] Alt+Enter
-} Open in New Window
+workspace-picker-folders-new-window = Alt+Enter Open in New Window
 workspace-picker-no-recent-folders = No recently opened folders or files
 workspace-picker-no-matching-folders = No matching folders or files
 workspace-conflict-modified = “{ $name }” was changed by another app
@@ -384,7 +381,6 @@ workspace-status-spaces = Spaces: { $size }
 workspace-status-update = Update
 workspace-status-update-restart = Restart
 workspace-status-update-retry = Retry
-workspace-status-update-pacman = Run sudo pacman -Syu to update Plinth
 workspace-status-update-scoop = Run scoop update plinth to update Plinth
 workspace-status-not-shown = Not shown: { $features }
 workspace-status-position-selected = { $position } ({ $count } selected)

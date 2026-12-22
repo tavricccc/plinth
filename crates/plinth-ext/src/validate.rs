@@ -1,9 +1,7 @@
 //! 扩展包目录与清单的纯数据校验（零 `unsafe`，不调用 `canonicalize`）。
 
 use std::collections::BTreeSet;
-#[cfg(not(target_arch = "wasm32"))]
 use std::fs;
-#[cfg(not(target_arch = "wasm32"))]
 use std::path::Path;
 use std::path::{Component, PathBuf};
 
@@ -13,7 +11,6 @@ use crate::manifest::{
     KeymapFile, Manifest, RunnerKind, RunnerSpec, SCHEMA_VERSION, SnippetsFile, Tier,
 };
 use crate::permissions::{RiskLevel, validate_permissions};
-#[cfg(not(target_arch = "wasm32"))]
 use crate::permissions::{permissions_hash, risk_level};
 
 /// 单个扩展包的体积上限（20 MiB）。
@@ -340,7 +337,6 @@ pub fn parse_keymap_file(ext: &str, text: &str) -> Result<KeymapFile, String> {
 /// 轻量级扫描扩展目录：仅校验目录名、防符号链接、`plinth-extension.toml` 与脚本标记。
 ///
 /// 适用于启动时批量扫描大量未启用扩展，避免读取模板/语言包等具体资源内容。
-#[cfg(not(target_arch = "wasm32"))]
 pub fn scan_manifest_only(dir: &Path) -> (Option<ManifestSummary>, Diagnostics) {
     let mut diag = Diagnostics::default();
     let Some((manifest, has_scripts)) = read_and_validate_manifest_header(dir, &mut diag) else {
@@ -365,7 +361,6 @@ pub fn scan_manifest_only(dir: &Path) -> (Option<ManifestSummary>, Diagnostics) 
 }
 
 /// 完整加载并校验扩展目录及其全部 L0 声明式资产（禁止符号链接与目录逃逸）。
-#[cfg(not(target_arch = "wasm32"))]
 pub fn load_dir(dir: &Path) -> (Option<LoadedExtension>, Diagnostics) {
     let mut diag = Diagnostics::default();
     let Some((manifest, has_scripts)) = read_and_validate_manifest_header(dir, &mut diag) else {
@@ -504,7 +499,6 @@ pub fn load_dir(dir: &Path) -> (Option<LoadedExtension>, Diagnostics) {
     )
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn runner_script_paths(manifest: &Manifest) -> Vec<&str> {
     let c = &manifest.contributes;
     c.fence_renderers
@@ -519,7 +513,6 @@ fn runner_script_paths(manifest: &Manifest) -> Vec<&str> {
         .collect()
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn read_and_validate_manifest_header(
     dir: &Path,
     diag: &mut Diagnostics,
@@ -578,7 +571,6 @@ fn read_and_validate_manifest_header(
     Some((manifest, has_scripts))
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn check_package_tree(root: &Path, diag: &mut Diagnostics) -> bool {
     let mut pending = vec![root.to_path_buf()];
     let mut total = 0u64;
@@ -630,7 +622,6 @@ fn check_package_tree(root: &Path, diag: &mut Diagnostics) -> bool {
     true
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn ensure_no_symlink_components(root: &Path, rel: &Path) -> Result<PathBuf, String> {
     let mut cur = root.to_path_buf();
     for component in rel.components() {
@@ -646,7 +637,6 @@ fn ensure_no_symlink_components(root: &Path, rel: &Path) -> Result<PathBuf, Stri
     Ok(cur)
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn resolve_safe_dir(root: &Path, rel: &str) -> Result<PathBuf, String> {
     let rel_path = relative_path(rel)?;
     let full = ensure_no_symlink_components(root, &rel_path)?;
@@ -657,7 +647,6 @@ fn resolve_safe_dir(root: &Path, rel: &str) -> Result<PathBuf, String> {
     Ok(full)
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn resolve_safe_file(root: &Path, rel: &str) -> Result<PathBuf, String> {
     let rel_path = relative_path(rel)?;
     let full = ensure_no_symlink_components(root, &rel_path)?;
@@ -668,7 +657,6 @@ fn resolve_safe_file(root: &Path, rel: &str) -> Result<PathBuf, String> {
     Ok(full)
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn read_limited_string(path: &Path, limit: u64) -> Result<String, String> {
     use std::io::Read;
 
@@ -683,7 +671,6 @@ fn read_limited_string(path: &Path, limit: u64) -> Result<String, String> {
     Ok(text)
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn read_ftl_dir(dir: &Path) -> Result<Vec<(String, String)>, String> {
     let mut paths = Vec::new();
     for entry in fs::read_dir(dir).map_err(|e| e.to_string())? {
@@ -711,7 +698,6 @@ fn read_ftl_dir(dir: &Path) -> Result<Vec<(String, String)>, String> {
     Ok(out)
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn read_templates_dir(dir: &Path) -> Result<Vec<LoadedTemplate>, String> {
     let mut paths = Vec::new();
     for entry in fs::read_dir(dir).map_err(|e| e.to_string())? {

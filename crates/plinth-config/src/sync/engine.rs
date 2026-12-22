@@ -977,16 +977,9 @@ fn write_sync_conflict_copy(root: &Path, rel: &str, bytes: &[u8]) -> Result<Stri
     if !is_safe_sync_rel(rel) {
         return Err(format!("Refusing unsafe sync conflict path: {rel:?}"));
     }
-    #[cfg(not(target_arch = "wasm32"))]
     let secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
-    #[cfg(target_arch = "wasm32")]
-    let secs = {
-        use std::sync::atomic::{AtomicU64, Ordering};
-        static CONFLICT_SEQ: AtomicU64 = AtomicU64::new(1);
-        CONFLICT_SEQ.fetch_add(1, Ordering::Relaxed)
-    };
     let (dir, file) = match rel.rsplit_once('/') {
         Some((d, f)) => (Some(d), f),
         None => (None, rel),

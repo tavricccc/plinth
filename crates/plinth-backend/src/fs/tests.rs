@@ -1,6 +1,6 @@
 //! 文件操作：本机路径的结果与 `std::fs` 一致。
 
-use web_time::{Duration, UNIX_EPOCH};
+use std::time::{Duration, UNIX_EPOCH};
 
 use super::*;
 

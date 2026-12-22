@@ -3,32 +3,24 @@
 //! 核心类型是 [`Editor`]（打开的 [`Document`] 与可选的 [`Workspace`]），界面层通过它的方法读写
 //! 状态，本 crate 不做绘制。所有位置都是 `char` 偏移（从 0 起），行号、列号从 0 起。
 //!
-//! 模块分工见各模块的 `//!`：`document`、`editing`、`workspace`、`navigation`、`tools`。
+//! 模块分工见各模块的 `//!`：`document`、`editing`、`workspace`、`navigation`、`copying`。
 
 // 测试直接在本机的临时目录中准备和检查文件。
 #![cfg_attr(test, allow(clippy::disallowed_methods))]
 
 pub mod background;
 pub mod backup;
+mod copying;
 pub mod diff_view;
 mod document;
 mod navigation;
 pub mod panes;
 pub mod proxy;
 pub mod scopes;
-mod tools;
 mod workspace;
 
 #[cfg(test)]
 mod test_util;
-
-/// 返回当前进程号；`wasm32` 单进程环境下返回固定值 `1`（避免 `std::process::id` 在 wasm 上 panic）。
-pub(crate) fn process_id() -> u32 {
-    #[cfg(target_arch = "wasm32")]
-    return 1;
-    #[cfg(not(target_arch = "wasm32"))]
-    return std::process::id();
-}
 
 /// 文档的标识，在同一个 [`Editor`] 内唯一。
 ///
@@ -46,6 +38,7 @@ pub struct PaneId(pub u32);
 /// 打开后每次滚动都要读磁盘，只有当整个文件读入内存的占用和耗时不可忽略时，这一代价才值得承担。
 pub const LARGE_FILE: u64 = 16 << 20;
 
+pub use copying::Copying;
 pub use document::bookmarks::{self, BookmarkMap, Bookmarks};
 pub use document::content::Content;
 pub use document::disk::{
@@ -69,8 +62,6 @@ pub use document::{
 };
 pub use document::{editorconfig, encoding};
 pub use navigation::{keypath, symbols};
-pub use tools::copying::Copying;
-pub use tools::shell;
 pub use workspace::picker::{
     FileIndex, IndexedFile, MAX_RESULTS as PICKER_MAX_RESULTS, NoteMatch, NoteMatchKind, NoteQuery,
 };
@@ -78,7 +69,6 @@ pub use workspace::project_search::{
     FileResult, LineMatch, MAX_RESULTS, MAX_THREADS as MAX_SEARCH_THREADS, ProjectSearch, Query,
     ReplacePreview, replace_in_document, replace_in_file,
 };
-#[cfg(not(target_arch = "wasm32"))]
 pub use workspace::prompt::{FolderPrompt, folder_prompt};
 pub use workspace::tree::{
     DirEntry, DirListing, DirScan, EXPAND_DIRS, Entry, EntryKind, Workspace, copy_entry, create_at,
@@ -835,7 +825,7 @@ pub fn display_path(path: &Path, root: Option<&Path>) -> String {
     path.display().to_string()
 }
 
-/// 返回规范化后的绝对路径，解析符号链接（例如 macOS 上 `/var` 解析为 `/private/var`）。
+/// 返回规范化后的绝对路径，解析符号链接。
 ///
 /// 文件不存在时，规范化其所在目录并保留原文件名，使占位标签的路径也能与已有路径比较；
 /// 所在目录同样无法规范化时返回原路径。

@@ -55,8 +55,6 @@ pub use preview::TabSurface;
 mod tests;
 
 use disk::load;
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) use plinth_config::files::sync_dir;
 
 /// 打开文件失败的原因。
 #[derive(Debug)]

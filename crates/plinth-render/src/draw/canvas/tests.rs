@@ -537,7 +537,7 @@ fn window_frame_rounds_corners_premultiplied_and_draws_single_border() {
         assert_eq!(right_mid, want_edge);
         assert_eq!(px[(h / 2) * w + w / 2], bg);
 
-        // 非透明矩形模式（如 X11 退化路径）：保留所有像素为不透明并画出四角对齐的矩形描边。
+        // 非透明矩形模式：保留所有像素为不透明并画出四角对齐的矩形描边。
         let mut opaque_px = vec![bg; w * h];
         let mut c2 = canvas(&mut opaque_px, w, h);
         c2.window_frame(12.0 * scale, scale, border, false);

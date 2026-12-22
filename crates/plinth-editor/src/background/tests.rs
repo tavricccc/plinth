@@ -2,7 +2,7 @@
 //! 没有帮手时由调用线程完成。
 
 use std::sync::mpsc;
-use web_time::Instant;
+use std::time::Instant;
 
 use super::*;
 

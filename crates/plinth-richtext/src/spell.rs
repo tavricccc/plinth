@@ -86,26 +86,7 @@ fn builtin_lexicon() -> &'static HashSet<&'static str> {
 }
 
 fn system_lexicon() -> &'static HashSet<String> {
-    SYSTEM_LEXICON.get_or_init(|| {
-        #[cfg(all(unix, not(target_arch = "wasm32")))]
-        {
-            for path in ["/usr/share/dict/words", "/usr/share/dict/american-english"] {
-                if let Ok(content) = std::fs::read_to_string(path) {
-                    let mut set = HashSet::with_capacity(65_536);
-                    for line in content.lines() {
-                        let w = line.trim();
-                        if w.len() >= 2 && w.bytes().all(|b| b.is_ascii_alphabetic()) {
-                            set.insert(w.to_ascii_lowercase());
-                        }
-                    }
-                    if !set.is_empty() {
-                        return set;
-                    }
-                }
-            }
-        }
-        HashSet::new()
-    })
+    SYSTEM_LEXICON.get_or_init(HashSet::new)
 }
 
 /// 判断是否命中内置技术/常见词表或用户自定义词典（用于系统检查器前置白名单与跨平台回退）。

@@ -32,10 +32,7 @@ impl Entry {
 /// 读取某一项或取其种类失败时该项为错误，其余各项不受影响。
 pub struct ReadDir {
     dir: Arc<Path>,
-    #[cfg(not(target_arch = "wasm32"))]
     entries: std::fs::ReadDir,
-    #[cfg(target_arch = "wasm32")]
-    entries: std::vec::IntoIter<(OsString, Kind)>,
 }
 
 impl Iterator for ReadDir {
@@ -43,12 +40,6 @@ impl Iterator for ReadDir {
 
     fn next(&mut self) -> Option<Self::Item> {
         let dir = Arc::clone(&self.dir);
-        #[cfg(target_arch = "wasm32")]
-        {
-            let (name, kind) = self.entries.next()?;
-            return Some(Ok(Entry { name, kind, dir }));
-        }
-        #[cfg(not(target_arch = "wasm32"))]
         Some(self.entries.next()?.and_then(|entry| {
             Ok(Entry {
                 name: entry.file_name(),
@@ -66,14 +57,8 @@ impl Iterator for ReadDir {
 /// 与 `std::fs::read_dir` 相同。
 pub fn read_dir(path: impl AsRef<Path>) -> io::Result<ReadDir> {
     let path = path.as_ref();
-    #[cfg(target_arch = "wasm32")]
-    return Ok(ReadDir {
-        dir: Arc::from(path),
-        entries: crate::vfs::list_dir(path)?.into_iter(),
-    });
-    #[cfg(not(target_arch = "wasm32"))]
-    return Ok(ReadDir {
+    Ok(ReadDir {
         dir: Arc::from(path),
         entries: std::fs::read_dir(path)?,
-    });
+    })
 }

@@ -149,10 +149,6 @@ editor-size-bytes = { $count ->
 
 ## External programs.
 
-editor-process-timeout = Timed out
-editor-process-too-large = Too much output
-editor-process-cancelled = Cancelled
-
 ## Why a document is read-only or can’t be edited.
 
 editor-readonly-pending = The file hasn’t been read yet

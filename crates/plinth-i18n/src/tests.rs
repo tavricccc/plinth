@@ -186,17 +186,12 @@ fn every_message_formats_without_errors() {
         let bundle = bundle(locale);
         for messages in messages(locale).values() {
             for (id, vars) in messages {
-                // 每个参数分别以单数（1）和复数（3）代入，覆盖选择表达式的各分支；
-                // `$platform` 和查找时一样总是带上，三种系统都试一遍。
-                for (n, platform) in [1, 2]
-                    .into_iter()
-                    .flat_map(|n| ["macos", "windows", "linux"].map(|platform| (n, platform)))
-                {
+                // 每个参数分别以单数（1）和复数（3）代入，覆盖选择表达式的各分支。
+                for n in [1, 2] {
                     let mut args = FluentArgs::new();
                     for var in vars {
                         args.set(var.as_str(), n);
                     }
-                    args.set("platform", platform);
                     let pattern = bundle.get_message(id).and_then(|m| m.value());
                     let pattern =
                         pattern.unwrap_or_else(|| panic!("{}：{id} 没有值", locale.tag()));
@@ -296,16 +291,13 @@ fn source_calls_match_the_catalog() {
     let catalog: Messages = messages(Locale::SOURCE).into_values().flatten().collect();
     let mut used = BTreeSet::new();
     for call in &calls {
-        let mut vars = catalog
+        let vars = catalog
             .get(&call.id)
-            .unwrap_or_else(|| panic!("{}：语言包中没有消息 {}", call.at, call.id))
-            .clone();
-        // `$platform` 由查找时自动带上（`PLATFORM`），调用处不传。
-        vars.remove("platform");
-        assert_eq!(call.args, vars, "{}：{} 的参数", call.at, call.id);
+            .unwrap_or_else(|| panic!("{}：语言包中没有消息 {}", call.at, call.id));
+        assert_eq!(&call.args, vars, "{}：{} 的参数", call.at, call.id);
         used.insert(call.id.as_str());
     }
-    // 只在其他消息中引用的（如各系统叫法不同的 `common-trash`）也算用到。
+    // 只在其他消息中引用的（如 `common-trash`）也算用到。
     let referenced = referenced_messages();
     let unused: Vec<_> = catalog
         .keys()

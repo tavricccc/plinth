@@ -8,7 +8,7 @@ use std::borrow::Cow;
 use std::ops::ControlFlow;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use web_time::{Duration, Instant};
+use std::time::{Duration, Instant};
 
 use memchr::memmem::Finder;
 use regex::{Regex, RegexBuilder};

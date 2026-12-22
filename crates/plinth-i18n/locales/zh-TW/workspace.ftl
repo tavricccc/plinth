@@ -268,10 +268,7 @@ workspace-picker-no-symbols = 此檔案中找不到符號
 workspace-picker-no-matching-symbols = 無符合的符號
 workspace-picker-folders-placeholder = 依名稱或路徑尋找…
 workspace-picker-languages-placeholder = 選擇語言…
-workspace-picker-folders-new-window = { $platform ->
-    [macos] ⌥↩
-   *[other] Alt+Enter
-} 在新視窗中開啟
+workspace-picker-folders-new-window = Alt+Enter 在新視窗中開啟
 workspace-picker-no-recent-folders = 暫無最近開啟的資料夾或檔案
 workspace-picker-no-matching-folders = 無符合的資料夾或檔案
 workspace-conflict-modified = 「{ $name }」已被其他程式修改
@@ -310,7 +307,6 @@ workspace-status-spaces = 空格：{ $size }
 workspace-status-update = 更新
 workspace-status-update-restart = 重新啟動
 workspace-status-update-retry = 重試
-workspace-status-update-pacman = 執行 sudo pacman -Syu 更新 Plinth
 workspace-status-update-scoop = 執行 scoop update plinth 更新 Plinth
 workspace-status-not-shown = 未顯示：{ $features }
 workspace-status-position-selected = { $position }（{ $count } 個字元）

@@ -2,24 +2,15 @@
 
 common-cancel = Cancel
 common-dont-ask = Don’t ask again
-common-open = Open
-common-save = Save
-common-save-as-label = Save As:
 common-list-separator = {", "}
 common-reveal-in-finder = Reveal in Finder
-common-reveal-in-folder = { $platform ->
-    [windows] Reveal in File Explorer
-   *[other] Show in Folder
-}
+common-reveal-in-folder = Reveal in File Explorer
 common-close = Close
 common-close-dialog-first = Close the open dialog first
 
 ## Move to Trash
 
-common-trash = { $platform ->
-    [windows] Recycle Bin
-   *[other] Trash
-}
+common-trash = Recycle Bin
 common-trash-confirm-folder = Move the folder “{ $name }” and its contents to the { common-trash }?
 common-trash-confirm-item = Move “{ $name }” to the { common-trash }?
 common-trash-confirm-items = { $count ->
@@ -52,9 +43,6 @@ common-delete-button = Delete Permanently
 common-deleted-item = Deleted: { $name }
 common-deleted-items = Deleted { $count } items
 common-trash-delete-failed = Couldn’t delete “{ $name }”: { $error }
-common-trash-invalid-path = Invalid path
-common-trash-no-file-manager = The system file service is unavailable
-common-trash-failed = Couldn’t move to the { common-trash }
 common-trash-failed-code = Couldn’t move to the { common-trash } (error { $code })
 common-trash-cancelled = Cancelled; nothing was moved to the { common-trash }
 common-trash-unsupported = Moving to the Recycle Bin isn’t supported on this platform
@@ -73,11 +61,6 @@ app-move-detail-image = Plinth is running from a disk image and can’t update i
 app-move-button = Move to Applications Folder
 app-move-stay = Don’t Move
 app-move-failed = Couldn’t move to the Applications folder: { $error }
-app-move-target-running = The copy of Plinth in the Applications folder is running. Quit it first
-app-move-trash-failed = Couldn’t move “{ $path }” to the Trash
-app-move-copy-failed = Copying failed ({ $status })
-app-move-relaunch-failed = Couldn’t relaunch Plinth: { $error }
-app-move-unknown-location = Couldn’t determine where Plinth is
 close-confirm-quit = Quit?
 close-confirm-window = Close this window?
 net-proxy = Couldn’t connect to the proxy server

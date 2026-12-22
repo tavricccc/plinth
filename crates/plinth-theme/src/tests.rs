@@ -74,7 +74,6 @@ fn schema_element_contract_matches_resolver() {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn checks_font_paths_and_package_size() {
     use std::fs;
@@ -189,7 +188,6 @@ fn rejects_control_bidi_metacharacters_and_oversized_fields() {
     assert!(err.to_string().contains("fonts.license"), "{err}");
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn rejects_excessive_package_depth_and_entry_counts() {
     use std::fs;

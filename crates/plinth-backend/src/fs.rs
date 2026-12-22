@@ -26,10 +26,7 @@ pub use crate::meta::{Kind, Metadata, Stamp, Unix};
 ///
 /// 与 `std::fs::metadata` 相同。
 pub fn metadata(path: impl AsRef<Path>) -> io::Result<Metadata> {
-    #[cfg(target_arch = "wasm32")]
-    return crate::vfs::metadata(path.as_ref());
-    #[cfg(not(target_arch = "wasm32"))]
-    return std::fs::metadata(path.as_ref()).map(|m| Metadata::from(&m));
+    std::fs::metadata(path.as_ref()).map(|m| Metadata::from(&m))
 }
 
 /// 返回 `path` 的文件信息，不跟随符号链接。
@@ -38,10 +35,7 @@ pub fn metadata(path: impl AsRef<Path>) -> io::Result<Metadata> {
 ///
 /// 与 `std::fs::symlink_metadata` 相同。
 pub fn symlink_metadata(path: impl AsRef<Path>) -> io::Result<Metadata> {
-    #[cfg(target_arch = "wasm32")]
-    return crate::vfs::metadata(path.as_ref());
-    #[cfg(not(target_arch = "wasm32"))]
-    return std::fs::symlink_metadata(path.as_ref()).map(|m| Metadata::from(&m));
+    std::fs::symlink_metadata(path.as_ref()).map(|m| Metadata::from(&m))
 }
 
 /// 对若干路径逐个取文件信息（跟随符号链接），结果与 `paths` 的顺序一一对应。
@@ -85,10 +79,7 @@ pub fn exists(path: impl AsRef<Path>) -> bool {
 ///
 /// 与 `std::fs::read` 相同。
 pub fn read(path: impl AsRef<Path>) -> io::Result<Vec<u8>> {
-    #[cfg(target_arch = "wasm32")]
-    return crate::vfs::read(path.as_ref());
-    #[cfg(not(target_arch = "wasm32"))]
-    return std::fs::read(path);
+    std::fs::read(path)
 }
 
 /// 读取 `path` 的全部内容并按 UTF-8 解码。
@@ -97,10 +88,7 @@ pub fn read(path: impl AsRef<Path>) -> io::Result<Vec<u8>> {
 ///
 /// 与 `std::fs::read_to_string` 相同。
 pub fn read_to_string(path: impl AsRef<Path>) -> io::Result<String> {
-    #[cfg(target_arch = "wasm32")]
-    return crate::vfs::read_to_string(path.as_ref());
-    #[cfg(not(target_arch = "wasm32"))]
-    return std::fs::read_to_string(path);
+    std::fs::read_to_string(path)
 }
 
 /// 返回符号链接 `path` 指向的目标。
@@ -109,11 +97,5 @@ pub fn read_to_string(path: impl AsRef<Path>) -> io::Result<String> {
 ///
 /// 与 `std::fs::read_link` 相同。
 pub fn read_link(path: impl AsRef<Path>) -> io::Result<PathBuf> {
-    #[cfg(target_arch = "wasm32")]
-    {
-        let _ = path;
-        return Err(io::Error::from(io::ErrorKind::Unsupported));
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    return std::fs::read_link(path);
+    std::fs::read_link(path)
 }

@@ -1,9 +1,7 @@
 //! 常驻行带线程池：在主线程与少量按需创建的辅助线程间并行混合像素行带。
 //!
 //! 线程池同一时刻只运行一个并行任务；当池正在执行任务时嵌套提交的新任务在调用方线程顺序执行。
-//! `wasm32` 目标退化为纯单线程顺序执行。
 
-#[cfg(not(target_arch = "wasm32"))]
 mod pool {
     #![allow(unsafe_code)]
 
@@ -355,40 +353,6 @@ mod pool {
                 std::ptr::copy_nonoverlapping(row.as_ptr(), base.at((to + r) * stride + x0), width)
             };
         }
-    }
-}
-
-#[cfg(target_arch = "wasm32")]
-mod pool {
-    use std::ops::Range;
-
-    /// `wasm32` 目标始终使用单线程顺序执行。
-    pub(crate) fn threads() -> usize {
-        1
-    }
-
-    /// `wasm32` 目标直接顺序执行整个画布行带。
-    pub(crate) fn bands(
-        px: &mut [u32],
-        _stride: usize,
-        _threads: usize,
-        _work: usize,
-        f: impl Fn(usize, &mut [u32]) + Sync,
-    ) {
-        f(0, px);
-    }
-
-    /// `wasm32` 目标退回串行 `copy_within` 路径。
-    pub(crate) fn move_rows(
-        _px: &mut [u32],
-        _stride: usize,
-        _threads: usize,
-        _columns: (usize, usize),
-        _rows: Range<usize>,
-        _dy: i32,
-        _seam: &mut Vec<u32>,
-    ) -> bool {
-        false
     }
 }
 

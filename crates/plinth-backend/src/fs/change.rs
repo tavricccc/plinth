@@ -3,9 +3,6 @@
 #[cfg(test)]
 mod tests;
 
-#[cfg(target_arch = "wasm32")]
-use std::io;
-#[cfg(not(target_arch = "wasm32"))]
 use std::io::{self, Write};
 use std::path::Path;
 
@@ -15,10 +12,7 @@ use std::path::Path;
 ///
 /// 与 `std::fs::create_dir` 相同。
 pub fn create_dir(path: impl AsRef<Path>) -> io::Result<()> {
-    #[cfg(target_arch = "wasm32")]
-    return crate::vfs::create_dir(path.as_ref());
-    #[cfg(not(target_arch = "wasm32"))]
-    return std::fs::create_dir(path);
+    std::fs::create_dir(path)
 }
 
 /// 创建目录 `path` 及其不存在的各级上级目录；目录已存在时成功。
@@ -27,10 +21,7 @@ pub fn create_dir(path: impl AsRef<Path>) -> io::Result<()> {
 ///
 /// 与 `std::fs::create_dir_all` 相同。
 pub fn create_dir_all(path: impl AsRef<Path>) -> io::Result<()> {
-    #[cfg(target_arch = "wasm32")]
-    return crate::vfs::create_dir_all(path.as_ref());
-    #[cfg(not(target_arch = "wasm32"))]
-    return std::fs::create_dir_all(path);
+    std::fs::create_dir_all(path)
 }
 
 /// 新建文件 `path` 并写入 `contents`；`path` 上已有任何条目时不覆盖。
@@ -41,21 +32,16 @@ pub fn create_dir_all(path: impl AsRef<Path>) -> io::Result<()> {
 ///
 /// `path` 已存在时返回 [`io::ErrorKind::AlreadyExists`]；其余与创建和写入文件相同。
 pub fn create_new(path: impl AsRef<Path>, contents: &[u8]) -> io::Result<()> {
-    #[cfg(target_arch = "wasm32")]
-    return crate::vfs::create_new(path.as_ref(), contents);
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let path = path.as_ref();
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(path)?;
-        if let Err(error) = file.write_all(contents) {
-            let _ = std::fs::remove_file(path);
-            return Err(error);
-        }
-        Ok(())
+    let path = path.as_ref();
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)?;
+    if let Err(error) = file.write_all(contents) {
+        let _ = std::fs::remove_file(path);
+        return Err(error);
     }
+    Ok(())
 }
 
 /// 把 `contents` 写入 `path`，文件已存在时覆盖全部内容。
@@ -66,10 +52,7 @@ pub fn create_new(path: impl AsRef<Path>, contents: &[u8]) -> io::Result<()> {
 ///
 /// 与 `std::fs::write` 相同。
 pub fn write(path: impl AsRef<Path>, contents: impl AsRef<[u8]>) -> io::Result<()> {
-    #[cfg(target_arch = "wasm32")]
-    return crate::vfs::write(path.as_ref(), contents.as_ref());
-    #[cfg(not(target_arch = "wasm32"))]
-    return std::fs::write(path, contents);
+    std::fs::write(path, contents)
 }
 
 /// 把 `from` 改名为 `to`。
@@ -78,10 +61,7 @@ pub fn write(path: impl AsRef<Path>, contents: impl AsRef<[u8]>) -> io::Result<(
 ///
 /// 与 `std::fs::rename` 相同。
 pub fn rename(from: impl AsRef<Path>, to: impl AsRef<Path>) -> io::Result<()> {
-    #[cfg(target_arch = "wasm32")]
-    return crate::vfs::rename(from.as_ref(), to.as_ref(), true);
-    #[cfg(not(target_arch = "wasm32"))]
-    return std::fs::rename(from, to);
+    std::fs::rename(from, to)
 }
 
 /// 移动文件、目录或链接。目标已存在时保留双方并返回错误，绝不退回可覆盖的改名。
@@ -91,13 +71,10 @@ pub fn rename(from: impl AsRef<Path>, to: impl AsRef<Path>) -> io::Result<()> {
 /// 目标已存在、跨卷、平台或文件系统不支持不覆盖的改名，或文件系统操作失败。
 pub fn rename_no_replace(from: impl AsRef<Path>, to: impl AsRef<Path>) -> io::Result<()> {
     let (from, to) = (from.as_ref(), to.as_ref());
-    #[cfg(target_arch = "wasm32")]
-    return crate::vfs::rename(from, to, false);
-    #[cfg(not(target_arch = "wasm32"))]
-    return local_rename_no_replace(from, to);
+    local_rename_no_replace(from, to)
 }
 
-#[cfg(any(target_vendor = "apple", target_os = "linux"))]
+#[cfg(unix)]
 #[allow(unsafe_code)]
 fn local_rename_no_replace(from: &Path, to: &Path) -> io::Result<()> {
     use std::ffi::CString;
@@ -105,20 +82,7 @@ fn local_rename_no_replace(from: &Path, to: &Path) -> io::Result<()> {
     let from = CString::new(from.as_os_str().as_bytes())?;
     let to = CString::new(to.as_os_str().as_bytes())?;
     // SAFETY: 两个以 NUL 结尾的字符串在调用期间有效。
-    #[cfg(target_vendor = "apple")]
     let result = unsafe { libc::renamex_np(from.as_ptr(), to.as_ptr(), libc::RENAME_EXCL) };
-    // SAFETY: 同上。
-    #[cfg(target_os = "linux")]
-    let result = unsafe {
-        libc::syscall(
-            libc::SYS_renameat2,
-            libc::AT_FDCWD,
-            from.as_ptr(),
-            libc::AT_FDCWD,
-            to.as_ptr(),
-            libc::RENAME_NOREPLACE,
-        )
-    };
     if result == 0 {
         Ok(())
     } else {
@@ -165,16 +129,6 @@ fn wide(path: &Path) -> io::Result<Vec<u16>> {
     Ok(full)
 }
 
-#[cfg(not(any(
-    windows,
-    target_vendor = "apple",
-    target_os = "linux",
-    target_arch = "wasm32"
-)))]
-fn local_rename_no_replace(_: &Path, _: &Path) -> io::Result<()> {
-    Err(io::ErrorKind::Unsupported.into())
-}
-
 /// 把文件 `from` 的内容和权限复制到 `to`，返回复制的字节数；`to` 已存在时覆盖。
 ///
 /// # Errors
@@ -199,9 +153,6 @@ pub fn copy_watched(
     if !watch(0) {
         return Err(io::ErrorKind::Interrupted.into());
     }
-    #[cfg(target_arch = "wasm32")]
-    let copied = crate::vfs::copy(from.as_ref(), to.as_ref())?;
-    #[cfg(not(target_arch = "wasm32"))]
     let copied = std::fs::copy(from, to)?;
     watch(copied);
     Ok(copied)
@@ -216,7 +167,7 @@ pub fn set_mode(path: impl AsRef<Path>, mode: u32) -> io::Result<()> {
     let (path, mode) = (path.as_ref(), mode & 0o7777);
     #[cfg(unix)]
     return std::fs::set_permissions(path, std::os::unix::fs::PermissionsExt::from_mode(mode));
-    #[cfg(not(unix))]
+    #[cfg(windows)]
     {
         let _ = (path, mode);
         Ok(())
@@ -232,24 +183,16 @@ pub fn set_mode(path: impl AsRef<Path>, mode: u32) -> io::Result<()> {
 ///
 /// 读取或创建链接失败时返回对应的 `io::Error`。
 pub fn copy_symlink(from: impl AsRef<Path>, to: impl AsRef<Path>) -> io::Result<()> {
-    #[cfg(target_arch = "wasm32")]
-    {
-        let _ = (from.as_ref(), to.as_ref());
-        return Err(io::Error::from(io::ErrorKind::Unsupported));
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let (from, to) = (from.as_ref(), to.as_ref());
-        let target = std::fs::read_link(from)?;
-        #[cfg(unix)]
-        return std::os::unix::fs::symlink(target, to);
-        #[cfg(windows)]
-        return if std::fs::metadata(from).is_ok_and(|m| m.is_dir()) {
-            std::os::windows::fs::symlink_dir(target, to)
-        } else {
-            std::os::windows::fs::symlink_file(target, to)
-        };
-    }
+    let (from, to) = (from.as_ref(), to.as_ref());
+    let target = std::fs::read_link(from)?;
+    #[cfg(unix)]
+    return std::os::unix::fs::symlink(target, to);
+    #[cfg(windows)]
+    return if std::fs::metadata(from).is_ok_and(|m| m.is_dir()) {
+        std::os::windows::fs::symlink_dir(target, to)
+    } else {
+        std::os::windows::fs::symlink_file(target, to)
+    };
 }
 
 /// 删除文件 `path`（符号链接删除链接本身）。
@@ -258,10 +201,7 @@ pub fn copy_symlink(from: impl AsRef<Path>, to: impl AsRef<Path>) -> io::Result<
 ///
 /// 与 `std::fs::remove_file` 相同。
 pub fn remove_file(path: impl AsRef<Path>) -> io::Result<()> {
-    #[cfg(target_arch = "wasm32")]
-    return crate::vfs::remove_file(path.as_ref());
-    #[cfg(not(target_arch = "wasm32"))]
-    return std::fs::remove_file(path);
+    std::fs::remove_file(path)
 }
 
 /// 删除 `path`：文件和符号链接删除其本身，目录连同其中的全部内容一起删除。不可恢复。
@@ -271,15 +211,10 @@ pub fn remove_file(path: impl AsRef<Path>) -> io::Result<()> {
 /// `path` 不存在，或其中有无法删除的项时返回对应的 `std::io::Error`；后一种情况下已删除的
 /// 部分不恢复。
 pub fn remove_all(path: impl AsRef<Path>) -> io::Result<()> {
-    #[cfg(target_arch = "wasm32")]
-    return crate::vfs::remove_all(path.as_ref());
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let path = path.as_ref();
-        if std::fs::symlink_metadata(path)?.is_dir() {
-            std::fs::remove_dir_all(path)
-        } else {
-            std::fs::remove_file(path)
-        }
+    let path = path.as_ref();
+    if std::fs::symlink_metadata(path)?.is_dir() {
+        std::fs::remove_dir_all(path)
+    } else {
+        std::fs::remove_file(path)
     }
 }

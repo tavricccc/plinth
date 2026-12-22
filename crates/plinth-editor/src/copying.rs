@@ -1,6 +1,5 @@
 //! 复制文件和目录的过程：逐项复制，以及供界面读取的进度和取消的入口。
 
-#[cfg(not(target_arch = "wasm32"))]
 mod moving;
 #[cfg(test)]
 mod tests;
@@ -118,14 +117,7 @@ fn copy_tree(
     Ok(())
 }
 
-/// 把符号链接 `from` 复制为指向同一目标的符号链接 `to`。
-#[cfg(unix)]
-pub(crate) fn copy_symlink(from: &Path, to: &Path) -> io::Result<()> {
-    plinth_backend::fs::copy_symlink(from, to)
-}
-
 /// 其他平台上创建符号链接需要额外权限，复制链接指向的内容。
-#[cfg(not(unix))]
 pub(crate) fn copy_symlink(from: &Path, to: &Path) -> io::Result<()> {
     plinth_backend::fs::copy(from, to).map(drop)
 }

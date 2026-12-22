@@ -293,7 +293,7 @@ pub(super) fn changes_size(changes: &[Change]) -> usize {
 
 /// 估算 `text` 占用的堆内存（字节）：按容量计，并向上取整到 16 字节。
 ///
-/// macOS 的分配器以 16 字节为单位分配小块内存。整个文件转换行尾这类操作每行记一处修改，每处只有
+/// 分配器以 16 字节为单位分配小块内存。整个文件转换行尾这类操作每行记一处修改，每处只有
 /// 一两个字符，只按文本长度计算时会把撤销栈的占用低估一半以上，[`MAX_UNDO_BYTES`] 不起作用。
 fn heap(text: &String) -> usize {
     text.capacity().next_multiple_of(16)

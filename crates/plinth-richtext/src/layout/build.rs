@@ -216,7 +216,7 @@ impl Laid {
                 let keep = *old == hash
                     && !later.window.contains(&i)
                     && !reuse.contains_key(&hash)
-                    && web_time::Instant::now() >= later.deadline;
+                    && std::time::Instant::now() >= later.deadline;
                 keep.then(|| Arc::clone(block))
             });
             if kept.is_some() {

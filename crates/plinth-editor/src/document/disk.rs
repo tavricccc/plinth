@@ -10,7 +10,6 @@ use super::progress::{Counted, ReadProgress};
 
 mod append;
 pub(crate) mod hash;
-#[cfg(not(target_arch = "wasm32"))]
 mod legacy_large;
 mod save_job;
 pub use save_job::{HandedSave, SaveJob, Saved};
@@ -1055,7 +1054,6 @@ fn load_as(path: &Path, encoding: Encoding) -> Result<Loaded, OpenError> {
             };
             return Ok(loaded_large(large, encoding, mtime, size));
         }
-        #[cfg(not(target_arch = "wasm32"))]
         if let Some(codec) = legacy_large::supported(encoding) {
             let size = opened.metadata.len;
             let (large, damaged) = legacy_large::decode(opened, codec, None)?;
@@ -1148,7 +1146,6 @@ fn load_with(
             (true, true) => Encoding::Utf8Bom,
             (true, false) => Encoding::Utf8,
         };
-        #[cfg(not(target_arch = "wasm32"))]
         if encoding == Encoding::Lossy {
             let mut raw = plinth_backend::fs::open(path, 0)?;
             if raw.metadata.len == size && raw.metadata.modified == mtime {
@@ -1275,10 +1272,7 @@ fn large_encoding(encoding: Encoding) -> bool {
     if matches!(encoding, Encoding::Utf8 | Encoding::Utf8Bom) {
         return true;
     }
-    #[cfg(not(target_arch = "wasm32"))]
-    return legacy_large::supported(encoding).is_some();
-    #[cfg(target_arch = "wasm32")]
-    return false;
+    legacy_large::supported(encoding).is_some()
 }
 
 fn loaded_large(large: LargeText, encoding: Encoding, mtime: Option<Stamp>, len: u64) -> Loaded {
@@ -1332,7 +1326,6 @@ fn write_large(
         ..SaveOptions::default()
     };
     save_with_options(target, &options, |out| {
-        #[cfg(not(target_arch = "wasm32"))]
         if let Some(codec) = legacy_large::supported(encoding) {
             return large.write_chunks(|chunk| legacy_large::encode(out, codec, chunk));
         }

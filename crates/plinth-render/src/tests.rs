@@ -1,81 +1,7 @@
 //! `Renderer` 的测试：整帧绘制的透明度与裁剪、模拟粗体和斜体、多个窗口共用的字形缓存，
 //! 以及由系统提供的字形轮廓。
 
-use std::path::PathBuf;
-
 use super::*;
-
-#[cfg(target_os = "macos")]
-#[test]
-fn multilingual_text_shapes_with_system_fallbacks() {
-    let mut renderer = Renderer::offscreen(40.0, 40.0, 1.0, Color::hex(0), None, None).unwrap();
-    renderer.draw(|frame| {
-        let mut glyphs = |text: &str| {
-            frame
-                .glyphs
-                .visual_clusters(FontKind::Body, Faux::default(), 16.0, text)
-                .iter()
-                .flat_map(|cluster| cluster.glyphs.iter())
-                .map(|glyph| (glyph.resolved.slot, glyph.resolved.glyph))
-                .collect::<Vec<_>>()
-        };
-        for sample in [
-            "العربية 09:30",
-            "עִבְרִית",
-            "पुस्तकालय",
-            "গ্রন্থাগার",
-            "ห้องสมุด",
-            "បណ្ណាល័យ",
-            "မြန်မာ",
-            "አማርኛ",
-        ] {
-            let selected = glyphs(sample);
-            assert!(!selected.is_empty(), "{sample}");
-            assert!(
-                selected.iter().all(|&(_, id)| id != 0),
-                "{sample}: {selected:?}"
-            );
-        }
-        assert_eq!(glyphs("한글"), glyphs("한글"));
-        let isolated = glyphs("ب");
-        assert_ne!(glyphs("بب"), isolated.repeat(2));
-        let thai_base = frame.measure(FontKind::Body, 16.0, "ห");
-        let thai_with_mark = frame.measure(FontKind::Body, 16.0, "ห้");
-        assert!((thai_base - thai_with_mark).abs() < 0.1);
-        let breaks: Vec<_> = line_breaks("ห้องสมุดเปิด").collect();
-        assert!(
-            breaks[8],
-            "Thai permits a line break between ห้องสมุด and เปิด"
-        );
-    });
-}
-
-/// 用字体 `font` 的 `kind` 字形画字符 `c`，返回字形上半部分与下半部分墨迹的平均横坐标
-/// （物理像素）。
-#[cfg(target_os = "macos")]
-fn lean(font: &str, kind: FontKind, c: char) -> (f32, f32) {
-    let spec = FontSpec::Path(font.into());
-    let mut renderer =
-        Renderer::offscreen(40.0, 40.0, 1.0, Color::hex(0x000000), Some(&spec), None).unwrap();
-    renderer.draw(|frame| {
-        let all = frame.bounds();
-        frame.cell_char(kind, 30.0, 5.0, 32.0, 30.0, 1, c, Color::hex(0xffffff), all);
-    });
-    let image = renderer.image().unwrap();
-    let w = image.width as usize;
-    let mean_x = |rows: std::ops::Range<usize>| {
-        let (mut sum, mut n) = (0.0, 0.0);
-        for y in rows {
-            for x in 0..w {
-                let ink = (image.pixels[y * w + x] & 0xff) as f32;
-                sum += ink * x as f32;
-                n += ink;
-            }
-        }
-        sum / n
-    };
-    (mean_x(6..18), mean_x(18..30))
-}
 
 #[test]
 fn opacity_fades_everything_drawn_inside_it() {
@@ -120,7 +46,7 @@ fn zoom_scales_drawing_without_resizing_the_image() {
 
 #[test]
 fn faux_bold_is_heavier_and_wider() {
-    // 西文取自界面字体，中文落到后备字体（macOS 15 起苹方的轮廓由系统提供）：两种字形都加粗。
+    // 西文取自界面字体，中文落到后备字体：两种字形都加粗。
     for c in ['H', '中'] {
         let ink = |bold: bool| {
             let mut renderer =
@@ -163,24 +89,6 @@ fn faux_bold_is_heavier_and_wider() {
             assert!(bold_advance >= regular_advance, "{c}");
         }
     }
-}
-
-#[test]
-#[cfg(target_os = "macos")]
-fn fonts_without_italics_are_slanted_to_the_right() {
-    // Monaco 没有斜体：正体竖直，斜体由正体斜切而成，上半部分比下半部分靠右。
-    let monaco = "/System/Library/Fonts/Monaco.ttf";
-    let (top, bottom) = lean(monaco, FontKind::Mono, '|');
-    assert!((top - bottom).abs() < 0.5, "正体是竖直的：{top} {bottom}");
-    let (top, bottom) = lean(monaco, FontKind::MonoItalic, '|');
-    assert!(top > bottom + 1.0, "斜体向右倾：{top} {bottom}");
-    // 注释里的中文落到后备字体（苹方，由系统提供轮廓）上，同样斜切。
-    let (upright_top, upright_bottom) = lean(monaco, FontKind::Mono, '中');
-    let (top, bottom) = lean(monaco, FontKind::MonoItalic, '中');
-    assert!(
-        top - bottom > upright_top - upright_bottom + 1.0,
-        "中文也向右倾：{top} {bottom}"
-    );
 }
 
 #[test]
@@ -319,62 +227,6 @@ fn base_rects_look_the_same_declared_or_not() {
     assert_eq!(draw(Some(&sheer), &sheer), draw(None, &sheer));
 }
 
-/// 字重对有字重轴的字体、没有字重轴的字体和轮廓由系统提供的字体都生效，字宽不变。
-#[cfg(target_os = "macos")]
-#[test]
-fn font_weight_changes_the_ink_of_every_kind_of_font() {
-    let sf = FontSpec::Path("/System/Library/Fonts/SFNSMono.ttf".into());
-    let monaco = FontSpec::Path("/System/Library/Fonts/Monaco.ttf".into());
-    let ink = |spec: &FontSpec, weight: u16, c: char| {
-        let mut renderer =
-            Renderer::offscreen(60.0, 40.0, 1.0, Color::hex(0x000000), None, None).unwrap();
-        renderer
-            .set_fonts(
-                FontSet {
-                    mono: std::slice::from_ref(spec),
-                    ..FontSet::default()
-                },
-                weight,
-            )
-            .unwrap();
-        let mut advance = 0.0;
-        renderer.draw(|frame| {
-            let all = frame.bounds();
-            let text = c.to_string();
-            advance = frame.text(
-                FontKind::Mono,
-                30.0,
-                5.0,
-                32.0,
-                &text,
-                Color::hex(0xffffff),
-                all,
-            );
-        });
-        let image = renderer.image().unwrap();
-        let sum: u32 = image.pixels.iter().map(|p| p & 0xff).sum();
-        (sum, advance)
-    };
-    for (spec, c, has_axis) in [(&sf, 'H', true), (&monaco, 'H', false), (&sf, '中', false)] {
-        let (regular, width) = ink(spec, FONT_WEIGHT_NORMAL, c);
-        let (bold, bold_width) = ink(spec, 700, c);
-        let (light, light_width) = ink(spec, 300, c);
-        assert!(
-            bold as f32 > regular as f32 * 1.15,
-            "{c}：{regular} → {bold}"
-        );
-        assert_eq!((bold_width, light_width), (width, width), "{c}");
-        if has_axis {
-            assert!(
-                (light as f32) < regular as f32 * 0.95,
-                "{c}：{regular} → {light}"
-            );
-        } else {
-            assert_eq!(light, regular, "{c}");
-        }
-    }
-}
-
 /// 缩放绘制位图：每个目标像素取最近的源像素，超出裁剪范围的部分不绘制。
 #[test]
 fn scaled_pixels_take_the_nearest_source_pixel() {
@@ -430,17 +282,9 @@ fn translucent_checkers_draw_only_the_visible_cells() {
     );
 }
 
-/// 背景图在窗口背景、声明的底色和之后以这些颜色填充的矩形之下透出，颜色为「图片 × 不透明度 +
-/// 当前平台上带微调指令的等宽字体：macOS 与 Linux 取随系统或 CI 安装的字体，Windows 取系统字体；
-/// 文件不存在时返回 `None`。
+/// 系统中带微调指令的等宽字体；文件不存在时返回 `None`。
 fn hinted_font() -> Option<FontSpec> {
-    let path = if cfg!(target_os = "macos") {
-        PathBuf::from("/System/Library/Fonts/Supplemental/Andale Mono.ttf")
-    } else if cfg!(windows) {
-        text::font_path::windows_fonts().join("consola.ttf")
-    } else {
-        PathBuf::from("/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf")
-    };
+    let path = text::font_path::windows_fonts().join("consola.ttf");
     path.is_file().then_some(FontSpec::Path(path))
 }
 
@@ -454,8 +298,6 @@ fn hinting_sharpens_horizontal_stems_and_keeps_advances() {
     let draw = |hinting: bool| {
         let black = Color::hex(0x000000);
         let mut renderer = Renderer::offscreen(120.0, 24.0, 1.0, black, Some(&font), None).unwrap();
-        // 使用灰度抗锯齿避免 Linux fontconfig 覆盖微调开关或启用亚像素滤波影响边缘统计。
-        renderer.set_text_antialias(TextAntialias::Grayscale);
         renderer.set_hinting(hinting);
         let mut end = 0.0;
         renderer.draw(|frame| {
@@ -588,94 +430,6 @@ fn visual_clusters_cache_hits_promotes_and_invalidates_on_set_fonts() {
     cache.set_fonts(Fonts::load(&[], &[], &[], 400).unwrap());
     let after_reset = cache.visual_clusters(FontKind::Body, Faux::default(), 16.0, sample);
     assert!(!Rc::ptr_eq(&still_cached, &after_reset));
-}
-
-#[cfg(target_os = "macos")]
-#[test]
-fn text_family_renders_requested_family_and_falls_back_cleanly() {
-    let mut r1 = Renderer::offscreen(240.0, 48.0, 1.0, Color::hex(0xffffff), None, None).unwrap();
-    let mut r2 = Renderer::offscreen(240.0, 48.0, 1.0, Color::hex(0xffffff), None, None).unwrap();
-    let mut w_mono = 0.0;
-    let mut w_prop = 0.0;
-    r1.draw(|frame| {
-        let clip = frame.bounds();
-        w_mono = frame.text_family(
-            "Menlo",
-            14.0,
-            10.0,
-            28.0,
-            "iiii WWWW 永字",
-            Color::hex(0x111111),
-            clip,
-        );
-    });
-    r2.draw(|frame| {
-        let clip = frame.bounds();
-        w_prop = frame.text_family(
-            "Helvetica",
-            14.0,
-            10.0,
-            28.0,
-            "iiii WWWW 永字",
-            Color::hex(0x111111),
-            clip,
-        );
-    });
-    assert_ne!(
-        r1.image().unwrap().pixels,
-        r2.image().unwrap().pixels,
-        "Menlo and Helvetica specimens must render distinctly"
-    );
-    assert!(
-        w_mono > w_prop,
-        "Menlo fixed advance should exceed Helvetica 'iiii'"
-    );
-
-    // Same renderer drawing multiple families at the exact same size must never collide on scaler slots.
-    let mut mixed_a =
-        Renderer::offscreen(240.0, 48.0, 1.0, Color::hex(0xffffff), None, None).unwrap();
-    let mut mixed_b =
-        Renderer::offscreen(240.0, 48.0, 1.0, Color::hex(0xffffff), None, None).unwrap();
-    mixed_a.draw(|frame| {
-        let clip = frame.bounds();
-        frame.text_family(
-            "Menlo",
-            14.0,
-            10.0,
-            20.0,
-            "Abc 123",
-            Color::hex(0x111111),
-            clip,
-        );
-        frame.text_family(
-            "Helvetica",
-            14.0,
-            10.0,
-            40.0,
-            "Abc 123",
-            Color::hex(0x111111),
-            clip,
-        );
-    });
-    mixed_b.draw(|frame| {
-        let clip = frame.bounds();
-        frame.text_family(
-            "Helvetica",
-            14.0,
-            10.0,
-            40.0,
-            "Abc 123",
-            Color::hex(0x111111),
-            clip,
-        );
-    });
-    let row_y = 26..48;
-    let slice_a = &mixed_a.image().unwrap().pixels[row_y.start * 240..row_y.end * 240];
-    let slice_b = &mixed_b.image().unwrap().pixels[row_y.start * 240..row_y.end * 240];
-    assert_eq!(
-        slice_a, slice_b,
-        "previewing Menlo before Helvetica at the same size must not corrupt Helvetica glyphs"
-    );
 }
 
 #[test]
@@ -1073,104 +827,6 @@ fn within_damage_and_cell_painter_skip_off_damage_content() {
         &full_px[10 * 200..40 * 200]
     );
     assert!(partial_px[70 * 200..].iter().all(|&p| p == bg.argb()));
-}
-
-#[test]
-fn subpixel_antialias_renders_rgb_fringes_and_falls_back_on_transparent() {
-    let mut renderer = Renderer::offscreen(200.0, 48.0, 1.0, Color::hex(0xffffff), None, None)
-        .expect("系统里有界面字体");
-    renderer.set_text_antialias(TextAntialias::Subpixel(SubpixelOrder::Rgb));
-    assert_eq!(
-        renderer.text_antialias(),
-        TextAntialias::Subpixel(SubpixelOrder::Rgb)
-    );
-    renderer.draw(|frame| {
-        let all = frame.bounds();
-        frame.text(
-            FontKind::Ui,
-            14.0,
-            10.0,
-            28.0,
-            "Sharp",
-            Color::hex(0x000000),
-            all,
-        );
-    });
-    let subpixel = &renderer.image().unwrap().pixels;
-    assert!(
-        subpixel.iter().any(|&p| ((p >> 16) & 0xff) != (p & 0xff)),
-        "LCD subpixel rendering should differ between R and B channels on glyph edges"
-    );
-
-    renderer.set_text_antialias(TextAntialias::Grayscale);
-    renderer.draw(|frame| {
-        let all = frame.bounds();
-        frame.text(
-            FontKind::Ui,
-            14.0,
-            10.0,
-            28.0,
-            "Sharp",
-            Color::hex(0x000000),
-            all,
-        );
-    });
-    let gray = &renderer.image().unwrap().pixels;
-    assert!(
-        gray.iter()
-            .all(|&p| ((p >> 16) & 0xff) == ((p >> 8) & 0xff) && ((p >> 8) & 0xff) == (p & 0xff))
-    );
-
-    renderer.set_text_antialias(TextAntialias::Subpixel(SubpixelOrder::Rgb));
-    let transparent = renderer.draw_transparent(200.0, 48.0, |frame| {
-        let all = frame.bounds();
-        frame.text(
-            FontKind::Ui,
-            14.0,
-            10.0,
-            28.0,
-            "Sharp",
-            Color::hex(0x000000),
-            all,
-        );
-    });
-    assert!(transparent.pixels.iter().any(|&p| (p >> 24) > 0));
-    assert!(
-        transparent
-            .pixels
-            .iter()
-            .all(|&p| ((p >> 16) & 0xff) == ((p >> 8) & 0xff) && ((p >> 8) & 0xff) == (p & 0xff))
-    );
-}
-
-#[test]
-fn desktop_monochrome_antialias_thresholds_coverage() {
-    let mut renderer = Renderer::offscreen(200.0, 48.0, 1.0, Color::hex(0xffffff), None, None)
-        .expect("系统里有界面字体");
-    renderer.set_text_antialias(TextAntialias::System);
-    assert!(renderer.set_desktop_text_settings(DesktopTextSettings {
-        antialias: Some(DesktopAntialias::None),
-        hinting: Some(true),
-    }));
-    assert!(!renderer.set_desktop_text_settings(DesktopTextSettings {
-        antialias: Some(DesktopAntialias::None),
-        hinting: Some(true),
-    }));
-    renderer.draw(|frame| {
-        let all = frame.bounds();
-        frame.text(
-            FontKind::Ui,
-            14.0,
-            10.0,
-            28.0,
-            "Sharp",
-            Color::hex(0x000000),
-            all,
-        );
-    });
-    let px = &renderer.image().unwrap().pixels;
-    assert!(px.contains(&0xff00_0000));
-    assert!(px.iter().all(|&p| p == 0xffff_ffff || p == 0xff00_0000));
 }
 
 #[test]

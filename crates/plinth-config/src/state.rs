@@ -1173,7 +1173,6 @@ impl State {
     ///
     /// 写回失败时返回对应的 `std::io::Error`。
     pub fn update(path: &Path, change: impl FnOnce(&mut State)) -> (State, std::io::Result<()>) {
-        #[cfg(not(target_arch = "wasm32"))]
         let lock = path.parent().and_then(|dir| {
             std::fs::create_dir_all(dir).ok()?;
             let file = std::fs::OpenOptions::new()
@@ -1188,7 +1187,6 @@ impl State {
         let mut state = State::load_from(path);
         change(&mut state);
         let result = state.save_to(path);
-        #[cfg(not(target_arch = "wasm32"))]
         drop(lock);
         (state, result)
     }
@@ -1338,13 +1336,7 @@ fn remember_recent_path(paths: &mut Vec<PathBuf>, file: &Path) {
 
 /// 返回状态文件的路径；无法确定用户目录时返回 `None`。
 ///
-/// 各平台按自己的约定：
-///
-/// - macOS：`~/Library/Application Support/plinth/state.json`
-/// - Linux：`$XDG_STATE_HOME/plinth/state.json`，未设置时为 `~/.local/state/plinth/state.json`
-/// - Windows：`%LOCALAPPDATA%\plinth\state.json`（不随账户漫游：内容都是本机路径）
-///
-/// 便携版放在便携数据目录中（见 [`crate::files::portable_dir`]）。
+/// Windows 上是 `%LOCALAPPDATA%\plinth\state.json`（不随账户漫游：内容都是本机路径），便携版放在便携数据目录中（见 [`crate::files::portable_dir`]）。
 pub fn state_path() -> Option<PathBuf> {
     let dir = crate::files::portable_dir().or_else(crate::files::user_state_dir)?;
     Some(dir.join("state.json"))

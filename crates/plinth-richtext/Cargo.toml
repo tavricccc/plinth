@@ -11,7 +11,6 @@ homepage.workspace = true
 [dependencies]
 plinth-theme.workspace = true
 ropey.workspace = true
-web-time.workspace = true
 plinth-core.workspace = true
 plinth-markdown.workspace = true
 plinth-render.workspace = true

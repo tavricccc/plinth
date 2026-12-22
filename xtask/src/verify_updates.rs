@@ -1,4 +1,4 @@
-//! 核对发布构建生成的 appcast 签名与各平台安装包载荷签名是否一致。
+//! 核对发布构建生成的 appcast 签名与安装包载荷签名是否一致。
 
 use std::path::{Path, PathBuf};
 
@@ -6,67 +6,25 @@ use ed25519_dalek::{Signature, VerifyingKey};
 
 const SPARKLE: &str = "http://www.andymatuschak.org/xml-namespaces/sparkle";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Platform {
-    LinuxX64,
-    WindowsX64,
-}
+/// 签名的更新清单在 `updates` 目录中的文件名。
+const FEED: &str = "appcast-windows.xml";
 
-impl Platform {
-    fn parse(s: &str) -> Result<Self, String> {
-        match s {
-            "linux-x64" => Ok(Self::LinuxX64),
-            "windows-x64" => Ok(Self::WindowsX64),
-            other => Err(format!("不支持的更新校验平台：{other}")),
-        }
-    }
+/// 各安装包：（清单中的 `installer`，所在目录，文件名在版本号之后的部分）。
+const PACKAGES: [(&str, &str, &str); 2] = [
+    ("nsis", "nsis", "windows-x64-setup.exe"),
+    ("msi", "msi", "windows-x64.msi"),
+];
 
-    fn os(self) -> &'static str {
-        match self {
-            Self::LinuxX64 => "linux",
-            Self::WindowsX64 => "windows",
-        }
-    }
-
-    fn feed_file(self) -> &'static str {
-        match self {
-            Self::LinuxX64 => "appcast-linux.xml",
-            Self::WindowsX64 => "appcast-windows.xml",
-        }
-    }
-
-    fn arch(self) -> &'static str {
-        match self {
-            Self::LinuxX64 | Self::WindowsX64 => "x86_64",
-        }
-    }
-
-    fn packages(self) -> &'static [(Option<&'static str>, &'static str, &'static str)] {
-        match self {
-            Self::LinuxX64 => &[(None, "appimage", "linux-x64.AppImage")],
-            Self::WindowsX64 => &[
-                (Some("nsis"), "nsis", "windows-x64-setup.exe"),
-                (Some("msi"), "msi", "windows-x64.msi"),
-            ],
-        }
-    }
-}
-
-/// 解析 CLI 参数并校验指定平台的签名 appcast 与安装包。
+/// 解析 CLI 参数并校验签名的 appcast 与安装包。
 ///
 /// # Errors
 ///
 /// 参数有误、`PLINTH_UPDATE_PUBLIC_KEY` 缺失或无效、文件读取失败、XML 或签名不匹配时返回错误。
 pub fn run(args: &[String]) -> Result<(), String> {
-    let mut platform = None;
     let mut bundle = None;
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         match arg.as_str() {
-            "--platform" => {
-                let value = iter.next().ok_or("--platform 后面要跟平台名称")?;
-                platform = Some(Platform::parse(value)?);
-            }
             "--bundle" => {
                 let value = iter.next().ok_or("--bundle 后面要跟目录路径")?;
                 bundle = Some(PathBuf::from(value));
@@ -74,27 +32,25 @@ pub fn run(args: &[String]) -> Result<(), String> {
             other => return Err(format!("verify-updates 不认识参数 {other}")),
         }
     }
-    let platform = platform.ok_or("verify-updates 需要 --platform <linux-x64|windows-x64>")?;
     let bundle = bundle.ok_or("verify-updates 需要 --bundle <目录>")?;
     let encoded = std::env::var("PLINTH_UPDATE_PUBLIC_KEY")
         .map_err(|_| "未设置环境变量 PLINTH_UPDATE_PUBLIC_KEY".to_owned())?;
-    verify_bundle(platform, &bundle, &encoded, plinth_version::VERSION)
+    verify_bundle(&bundle, &encoded, plinth_version::VERSION)
 }
 
-/// 核对 `bundle` 目录下指定平台的 appcast 与对应更新包，确认版本号、文件长度及 Ed25519 签名全部匹配。
+/// 核对 `bundle` 目录下的 appcast 与对应更新包，确认版本号、文件长度及 Ed25519 签名全部匹配。
 ///
 /// # Errors
 ///
 /// 公钥无效、appcast 签名失败、XML 缺少对应条目或载荷长度/签名不匹配时返回错误描述。
 pub fn verify_bundle(
-    platform: Platform,
     bundle: &Path,
     encoded_public_key: &str,
     expected_version: &str,
 ) -> Result<(), String> {
     let key = parse_public_key(encoded_public_key)
         .ok_or("PLINTH_UPDATE_PUBLIC_KEY 不是有效的 Ed25519 公钥")?;
-    let feed_path = bundle.join("updates").join(platform.feed_file());
+    let feed_path = bundle.join("updates").join(FEED);
     let feed_bytes =
         std::fs::read(&feed_path).map_err(|e| format!("无法读取 {}：{e}", feed_path.display()))?;
     let signed = signed_part(&feed_bytes, &key)
@@ -104,17 +60,13 @@ pub fn verify_bundle(
     let doc = roxmltree::Document::parse(xml)
         .map_err(|e| format!("无法解析 {}：{e}", feed_path.display()))?;
 
-    for &(installer, directory, suffix) in platform.packages() {
-        let item = newest_for_installer(&doc, platform.os(), platform.arch(), installer)
-            .ok_or_else(|| {
-                format!(
-                    "{} 中找不到 os={} arch={} installer={:?} 的更新条目",
-                    feed_path.display(),
-                    platform.os(),
-                    platform.arch(),
-                    installer
-                )
-            })?;
+    for &(installer, directory, suffix) in &PACKAGES {
+        let item = newest_for_installer(&doc, installer).ok_or_else(|| {
+            format!(
+                "{} 中找不到 installer={installer} 的更新条目",
+                feed_path.display()
+            )
+        })?;
         if item.version != expected_version {
             return Err(format!(
                 "appcast 版本 {} 与预期版本 {expected_version} 不符",
@@ -186,12 +138,7 @@ fn signed_part<'a>(feed: &'a [u8], key: &VerifyingKey) -> Option<&'a [u8]> {
         .map(|()| signed)
 }
 
-fn newest_for_installer(
-    doc: &roxmltree::Document<'_>,
-    os: &str,
-    arch: &str,
-    installer: Option<&str>,
-) -> Option<Item> {
+fn newest_for_installer(doc: &roxmltree::Document<'_>, installer: &str) -> Option<Item> {
     let items = doc.descendants().filter(|n| n.has_tag_name("item"));
     let parsed = items.filter_map(|node| {
         let text = |name: &str| {
@@ -203,9 +150,9 @@ fn newest_for_installer(
         let version = text("shortVersionString").or_else(|| text("version"))?;
         let enclosure = node.children().find(|c| {
             c.has_tag_name("enclosure")
-                && c.attribute((SPARKLE, "os")) == Some(os)
-                && c.attribute("arch") == Some(arch)
-                && installer.is_none_or(|kind| c.attribute("installer") == Some(kind))
+                && c.attribute((SPARKLE, "os")) == Some("windows")
+                && c.attribute("arch") == Some("x86_64")
+                && c.attribute("installer") == Some(installer)
         })?;
         let signature = enclosure.attribute((SPARKLE, "edSignature"))?;
         Some(Item {
@@ -262,42 +209,17 @@ mod tests {
     }
 
     #[test]
-    fn verify_bundle_accepts_valid_linux_and_windows_appcasts_and_rejects_tampering() {
+    fn verify_bundle_accepts_valid_appcasts_and_rejects_tampering() {
         let dir =
             std::env::temp_dir().join(format!("plinth-verify-updates-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("updates")).unwrap();
-        std::fs::create_dir_all(dir.join("appimage")).unwrap();
         std::fs::create_dir_all(dir.join("nsis")).unwrap();
         std::fs::create_dir_all(dir.join("msi")).unwrap();
 
         let key = SigningKey::from_bytes(&[9; 32]);
         let pub_b64 = encode_base64(key.verifying_key().as_bytes());
         let ver = "1.2.3";
-
-        let appimage = b"fake-appimage-bytes";
-        std::fs::write(
-            dir.join(format!("appimage/Plinth-{ver}-linux-x64.AppImage")),
-            appimage,
-        )
-        .unwrap();
-        let linux_xml = format!(
-            "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n\
-             <rss version=\"2.0\" xmlns:sparkle=\"{SPARKLE}\"><channel><title>plinth</title>\
-             <item><title>{ver}</title><sparkle:version>{ver}</sparkle:version>\
-             <sparkle:shortVersionString>{ver}</sparkle:shortVersionString>\
-             <enclosure url=\"https://example.com/a\" length=\"{}\" \
-             type=\"application/octet-stream\" sparkle:os=\"linux\" arch=\"x86_64\" \
-             sparkle:edSignature=\"{}\"/></item></channel></rss>\n",
-            appimage.len(),
-            encode_base64(&key.sign(appimage).to_bytes())
-        );
-        std::fs::write(
-            dir.join("updates/appcast-linux.xml"),
-            sign_feed(&linux_xml, &key),
-        )
-        .unwrap();
-        verify_bundle(Platform::LinuxX64, &dir, &pub_b64, ver).unwrap();
 
         let nsis = b"fake-nsis";
         let msi = b"fake-msi-bytes";
@@ -330,15 +252,15 @@ mod tests {
             sign_feed(&win_xml, &key),
         )
         .unwrap();
-        verify_bundle(Platform::WindowsX64, &dir, &pub_b64, ver).unwrap();
+        verify_bundle(&dir, &pub_b64, ver).unwrap();
 
         // 篡改载荷后校验必须失败。
         std::fs::write(
-            dir.join(format!("appimage/Plinth-{ver}-linux-x64.AppImage")),
+            dir.join(format!("nsis/Plinth-{ver}-windows-x64-setup.exe")),
             b"tampered-bytes!!!!!",
         )
         .unwrap();
-        assert!(verify_bundle(Platform::LinuxX64, &dir, &pub_b64, ver).is_err());
+        assert!(verify_bundle(&dir, &pub_b64, ver).is_err());
 
         let _ = std::fs::remove_dir_all(&dir);
     }

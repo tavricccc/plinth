@@ -7,8 +7,8 @@ use skrifa::{DrawMemory, Font, PathSink, ScalerFont};
 use zeno::{Fill, Style, Vector};
 
 use crate::text::face::postscript_name;
+use crate::text::glyph_path::GlyphPath;
 use crate::text::glyphs::{Glyph, cap_color_glyph, mask};
-use crate::text::system_outline::GlyphPath;
 
 /// 允许解码的内嵌彩色字形位图最大像素数，防止异常畸形表耗尽内存。
 const STRIKE_PIXELS: usize = 1024 * 1024;
@@ -57,7 +57,7 @@ fn layered(font: &Font, glyph: u16, size: f32, dx: f32, slant: f32) -> Option<Gl
         .layers
         .iter()
         .map(|(path, color)| {
-            let (coverage, at) = mask(path, Style::Fill(Fill::NonZero), None, offset);
+            let (coverage, at) = mask(path, Style::Fill(Fill::NonZero), offset);
             (coverage, at, color)
         })
         .collect();

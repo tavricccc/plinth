@@ -1,10 +1,8 @@
 //! 字体名解析的测试：路径与名字的检查、CoreText 查询，以及系统保留名的处理。
 
-#[cfg(not(target_os = "macos"))]
 use super::*;
 use crate::text::font_list::{FontError, FontSpec};
 
-#[cfg(not(target_os = "macos"))]
 #[test]
 fn family_file_names_prefer_regular_to_alphabetically_earlier_weights() {
     let files: Vec<_> = [
@@ -65,27 +63,4 @@ fn check_tells_a_missing_font_from_one_that_cannot_be_drawn() {
     );
 
     let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[cfg(target_os = "macos")]
-#[test]
-fn coretext_finds_the_system_monospace_font() {
-    let found = FontSpec::Name("Menlo".into())
-        .resolve()
-        .expect("Menlo 是 macOS 自带字体");
-    assert!(found.path.to_string_lossy().contains("Menlo"));
-    // 字族名取常规体；PostScript 名指定的是集合中的哪一个字体。
-    assert_eq!(found.postscript.as_deref(), Some("Menlo-Regular"));
-    let bold = FontSpec::Name("Menlo-Bold".into()).resolve().unwrap();
-    assert_eq!(bold.postscript.as_deref(), Some("Menlo-Bold"));
-}
-
-#[cfg(target_os = "macos")]
-#[test]
-fn coretext_does_not_report_a_substitute_as_a_hit() {
-    // 按名字创建字体时，CoreText 对不认识的名字会改用 Helvetica，前缀也会被当成 Helvetica；
-    // 这两种结果都不算找到。以 `.` 开头的系统保留名同理。
-    for name in ["Plinth 绝不会装的字体", "H", "Helvet", ".SF NS Mono", ""] {
-        assert_eq!(FontSpec::Name(name.into()).resolve(), None, "{name:?}");
-    }
 }

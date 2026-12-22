@@ -363,23 +363,6 @@ fn regexes_with_newlines_match_across_lines_in_every_file() {
     let _ = fs::remove_dir_all(&dir);
 }
 
-#[cfg(unix)]
-#[test]
-fn searches_links_to_files_but_does_not_enter_links_to_directories() {
-    use std::os::unix::fs::symlink;
-
-    let dir = scratch("links");
-    write(&dir, "lib/a.rs", b"needle\n");
-    symlink(dir.join("lib/a.rs"), dir.join("link.rs")).unwrap();
-    symlink(dir.join("lib"), dir.join("lib-link")).unwrap();
-    symlink(dir.join("missing.rs"), dir.join("broken.rs")).unwrap();
-
-    let found = search(&dir, &query("needle"));
-    assert_eq!(files(&found), ["lib/a.rs", "link.rs"]);
-
-    let _ = fs::remove_dir_all(&dir);
-}
-
 #[test]
 fn replace_preview_revalidates_regex_groups_before_writing() {
     let dir = scratch("changed-preview");

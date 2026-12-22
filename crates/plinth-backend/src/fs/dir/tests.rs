@@ -29,7 +29,7 @@ fn entries_carry_their_name_kind_and_path() {
     // 符号链接不跟随：指向目录的链接仍是链接。
     #[cfg(unix)]
     let link = Some(item("link", Kind::Symlink));
-    #[cfg(not(unix))]
+    #[cfg(windows)]
     let link = None;
     let expected: Vec<_> = [
         Some(item("a.txt", Kind::File)),

@@ -117,7 +117,7 @@ fn staging_dir(to: &Path) -> io::Result<PathBuf> {
     let parent = to.parent().ok_or(io::ErrorKind::InvalidInput)?;
     loop {
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
-        let dir = parent.join(format!(".plinth-move-{}-{n}.tmp", crate::process_id()));
+        let dir = parent.join(format!(".plinth-move-{}-{n}.tmp", std::process::id()));
         match fs::create_dir(&dir) {
             Ok(()) => return Ok(dir),
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}

@@ -252,7 +252,6 @@ impl WorkspaceRegistry {
 
     /// Saves the registry to `workspaces_path()`.
     pub fn save(&self) {
-        #[cfg(not(target_arch = "wasm32"))]
         if let Some(path) = workspaces_path() {
             let _ = self.save_to(&path);
         }
@@ -274,7 +273,6 @@ impl WorkspaceRegistry {
     /// # Errors
     ///
     /// Returns an I/O error if the parent directory cannot be created or the file cannot be written.
-    #[cfg(not(target_arch = "wasm32"))]
     pub fn save_to(&self, path: &Path) -> std::io::Result<()> {
         crate::files::write_atomic(path, &to_json(self).write(0))
     }
@@ -427,16 +425,9 @@ fn workspace_id_for(path: &Path) -> String {
 }
 
 fn now_unix_secs() -> u64 {
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_secs())
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        0
-    }
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
 }
 
 fn parse_registry(json: &Json) -> Option<WorkspaceRegistry> {
@@ -506,7 +497,6 @@ fn parse_registry(json: &Json) -> Option<WorkspaceRegistry> {
     })
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn to_json(registry: &WorkspaceRegistry) -> Json {
     let entries = registry
         .workspaces

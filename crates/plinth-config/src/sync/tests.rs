@@ -472,20 +472,6 @@ fn a_new_modification_time_alone_does_not_rewrite_the_manifest() {
     assert_eq!(store.get_object("manifest.json").unwrap(), before);
 }
 
-/// 只有区分大小写的文件系统才会出现仅大小写不同的两个文件。
-#[cfg(target_os = "linux")]
-#[test]
-fn skipped_files_are_not_deleted_from_the_remote() {
-    let (a, a_state) = (temp_dir("skip-a"), temp_dir("skip-a-state"));
-    let store = NamedStore::new("skip");
-    std::fs::write(a.join("b.md"), "lower").unwrap();
-    sync(&a, &a_state, &store).unwrap();
-    std::fs::write(a.join("B.md"), "upper").unwrap();
-    sync(&a, &a_state, &store).unwrap();
-    let (manifest, _) = store.get_object("manifest.json").unwrap().unwrap();
-    assert!(String::from_utf8(manifest).unwrap().contains("\"b.md\""));
-}
-
 #[test]
 fn starter_notes_stay_local_until_edited_and_yield_to_real_notes() {
     use plinth_markdown::daily::DateKey;

@@ -1,6 +1,6 @@
 //! 文件信息与种类，供本机与远端文件操作共用。
 
-use web_time::{SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 /// 文件的种类。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,7 +32,6 @@ impl Kind {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 impl From<std::fs::FileType> for Kind {
     fn from(file_type: std::fs::FileType) -> Self {
         if file_type.is_symlink() {
@@ -121,15 +120,8 @@ pub struct Metadata {
 }
 
 /// 返回本机文件元数据是否标记为云盘仅在线占位文件；读取这类文件的内容会触发云盘回源下载。
-#[cfg(not(target_arch = "wasm32"))]
 #[must_use]
 pub fn is_cloud_placeholder(metadata: &std::fs::Metadata) -> bool {
-    #[cfg(target_os = "macos")]
-    {
-        use std::os::macos::fs::MetadataExt;
-        const SF_DATALESS: u32 = 0x4000_0000;
-        metadata.st_flags() & SF_DATALESS != 0
-    }
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
@@ -142,7 +134,7 @@ pub fn is_cloud_placeholder(metadata: &std::fs::Metadata) -> bool {
                 | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS)
             != 0
     }
-    #[cfg(not(any(target_os = "macos", windows)))]
+    #[cfg(unix)]
     {
         let _ = metadata;
         false
@@ -166,7 +158,6 @@ impl Metadata {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 impl From<&std::fs::Metadata> for Metadata {
     fn from(metadata: &std::fs::Metadata) -> Self {
         let kind = Kind::from(metadata.file_type());
@@ -181,7 +172,7 @@ impl From<&std::fs::Metadata> for Metadata {
                 ino: metadata.ino(),
             })
         };
-        #[cfg(not(unix))]
+        #[cfg(windows)]
         let unix = None;
         Self {
             kind,

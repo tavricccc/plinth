@@ -131,10 +131,6 @@ editor-size-bytes = { $count } 字节
 
 ## 外部程序。
 
-editor-process-timeout = 超时
-editor-process-too-large = 输出过多
-editor-process-cancelled = 已取消
-
 ## 只读和不能编辑的原因。
 
 editor-readonly-pending = 文件尚未读取

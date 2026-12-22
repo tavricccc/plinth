@@ -283,15 +283,11 @@ settings-updates-checking = 正在檢查更新…
 settings-updates-latest = Plinth 已是最新版本
 settings-updates-found = 有可用的新版本：{ $version }
 settings-updates-found-download = 有可用的新版本：{ $version }，點選狀態列的「更新」開啟下載頁
-settings-updates-found-pacman = 有可用的新版本：{ $version }，執行 sudo pacman -Syu 更新
 settings-updates-found-scoop = 有可用的新版本：{ $version }，執行 scoop update plinth 更新
 settings-updates-failed = 無法檢查更新，請稍後重試
 settings-updates-failed-because = 無法檢查更新：{ $reason }
 settings-updates-downloading = 正在下載 { $version }：{ $percent }%
-settings-updates-ready = { $platform ->
-    [windows] { $version } 已下載，重新啟動或結束 Plinth 時安裝
-   *[other] { $version } 已安裝，重新啟動 Plinth 後生效
-}
+settings-updates-ready = { $version } 已下載，重新啟動或結束 Plinth 時安裝
 settings-updates-install-failed = 無法安裝更新：{ $error }
 settings-network-proxy-desc = 用於檢查更新、載入網路圖片和同步
 
@@ -715,7 +711,6 @@ settings-heading-shortcuts-typora-desc = 在原始碼編輯狀態下同樣支援
 settings-tribute = 特別致謝
 settings-tribute-desc = 感謝 Winc 與 CPUI 開源工程美學與互動靈感啟發
 settings-tribute-value = Winc & CPUI
-
 
 settings-status-bar-demo-heading = 範例文件 › 排版設定
 settings-status-bar-demo-saved = 已儲存

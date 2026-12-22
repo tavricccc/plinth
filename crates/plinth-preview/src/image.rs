@@ -2,8 +2,7 @@
 //! [`crate::svg`] 按显示大小现场绘制。
 //!
 //! 解码在后台线程进行，标签先打开。很大的图先缩到长边不超过 `KEEP_MAX`（2560 像素）再保留：
-//! 一张 4000×3000 的照片按 RGBA8 原样保留要 48 MB，缩小后约 20 MB。PNG 边解码边缩小；macOS
-//! 上要缩小的 JPEG 由 `ImageIO` 按目标大小解码（见 `raster/imageio.rs`）。
+//! 一张 4000×3000 的照片按 RGBA8 原样保留要 48 MB，缩小后约 20 MB。PNG 边解码边缩小。
 
 use std::path::Path;
 use std::sync::Arc;

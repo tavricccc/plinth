@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use plinth_i18n::t;
 
 use super::{DirEntry, EntryKind, HIDDEN, natural_cmp};
-use crate::tools::copying::{self, Copying};
+use crate::copying::{self, Copying};
 
 /// 在工作区 `root` 的 `dir` 目录中新建文件或目录 `name`，返回新建后的完整路径。
 ///
@@ -158,7 +158,7 @@ fn rename_case(path: &Path, target: &Path) -> io::Result<()> {
         .file_name()
         .map(|n| n.to_string_lossy())
         .unwrap_or_default();
-    let temp = path.with_file_name(format!(".{name}.{}.rename", crate::process_id()));
+    let temp = path.with_file_name(format!(".{name}.{}.rename", std::process::id()));
     plinth_backend::fs::rename_no_replace(path, &temp)?;
     if let Err(e) = plinth_backend::fs::rename_no_replace(&temp, target) {
         if let Err(rollback) = plinth_backend::fs::rename_no_replace(&temp, path) {
@@ -233,21 +233,8 @@ fn free_name(dir: &Path, name: &Path) -> PathBuf {
         .expect("总能找到没被占用的名字")
 }
 
-/// 是否两个路径指向磁盘上的同一项：不区分大小写的文件系统上，`a` 和 `A` 就是同一项。
-///
-/// 区分大小写的文件系统上它们是两个文件，把其中一个改成另一个的名字会覆盖对方。
-#[cfg(unix)]
-fn same_entry(a: &Path, b: &Path) -> bool {
-    let identity = |path: &Path| {
-        let unix = plinth_backend::fs::symlink_metadata(path).ok()?.unix?;
-        Some((unix.dev, unix.ino))
-    };
-    identity(a).is_some_and(|a| Some(a) == identity(b))
-}
-
 /// 是否两个路径指向同一项：非 Unix 平台（即 Windows）按文件系统不区分大小写处理，
 /// 名字只有大小写不同的两个路径视为同一项。
-#[cfg(not(unix))]
 fn same_entry(a: &Path, b: &Path) -> bool {
     let lower = |p: &Path| p.file_name().map(|n| n.to_string_lossy().to_lowercase());
     a.parent() == b.parent() && lower(a) == lower(b)

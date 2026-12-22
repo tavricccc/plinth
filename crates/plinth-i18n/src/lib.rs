@@ -143,33 +143,16 @@ fn bundle(locale: Locale) -> &'static Bundle {
     })
 }
 
-/// 所有消息都能用的变量 `$platform`：当前系统的名称，取 `macos`、`windows` 或 `linux`。
-///
-/// 其他类 Unix 系统也记为 `linux`。用于各系统叫法不同的词，例如 `common-trash`（「废纸篓」与
-/// 「回收站」）。
-pub const PLATFORM: &str = if cfg!(target_os = "macos") {
-    "macos"
-} else if cfg!(windows) {
-    "windows"
-} else {
-    "linux"
-};
-
-/// 在 `locale` 中查找消息 `id` 并代入 `args`，总是额外带上 [`PLATFORM`]。
+/// 在 `locale` 中查找消息 `id` 并代入 `args`。
 ///
 /// 当前语言缺少该消息时改用源语言 [`Locale::SOURCE`]；两者都没有时返回 `id` 本身，
 /// 使界面上出现可辨认的 id 而不是空白。
 fn lookup(locale: Locale, id: &str, args: Option<&FluentArgs>) -> String {
-    let mut all = FluentArgs::new();
-    all.set("platform", PLATFORM);
-    for (name, value) in args.into_iter().flat_map(FluentArgs::iter) {
-        all.set(name.to_owned(), value.clone());
-    }
     for locale in [locale, Locale::SOURCE] {
         let bundle = bundle(locale);
         if let Some(pattern) = bundle.get_message(id).and_then(|message| message.value()) {
             let mut errors = Vec::new();
-            let text = bundle.format_pattern(pattern, Some(&all), &mut errors);
+            let text = bundle.format_pattern(pattern, args, &mut errors);
             debug_assert!(errors.is_empty(), "{}：{id}：{errors:?}", locale.tag());
             return text.into_owned();
         }
@@ -199,7 +182,8 @@ fn intern_static(text: String) -> &'static str {
 
 fn format_with_overlay(overlay: &ExternalOverlay, id: &str, args: Option<&FluentArgs>) -> String {
     let mut all = FluentArgs::new();
-    all.set("platform", PLATFORM);
+    // 外部语言包可以用 `$platform` 区分系统。
+    all.set("platform", "windows");
     for (name, value) in args.into_iter().flat_map(FluentArgs::iter) {
         all.set(name.to_owned(), value.clone());
     }
