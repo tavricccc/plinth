@@ -1,6 +1,6 @@
 //! 在后台保存文档（见 plinth-editor 的 `Document::begin_save`）。
 //!
-//! [`App::write_document_with`] 传入 `background` 时走后台，`⌘S` 和自动保存不会阻塞界面。关闭标签、
+//! [`App::write_document_with`] 传入 `background` 时走后台，`Ctrl+S` 和自动保存不会阻塞界面。关闭标签、
 //! 关闭窗口、退出、提交和合并之前的保存需要立即知道结果，仍在界面线程上完成，开始之前先等该文档在
 //! 后台的那次保存完成（[`App::wait_for_save`]），两次写入不会颠倒。后台保存期间不同步磁盘，否则
 //! 自己写出的文件会被当成其他程序的修改而报冲突，此时文档仍算未保存。

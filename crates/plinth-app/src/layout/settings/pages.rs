@@ -141,10 +141,6 @@ impl SettingsPage {
 
     /// 返回这一页的各组设置项，组内的项从上到下排列。
     pub fn sections(self) -> Vec<Section> {
-        self.sections_for_platform(false)
-    }
-
-    pub(crate) fn sections_for_platform(self, macos: bool) -> Vec<Section> {
         let group = |title, items| Section {
             title: Some(title),
             demo: None,
@@ -157,14 +153,13 @@ impl SettingsPage {
         };
         match self {
             SettingsPage::General => {
-                let mut app_items = vec![Setting::ExternalFileOpen, Setting::RestoreWindow];
-                if macos {
-                    app_items.push(Setting::QuitOnLastWindowClose);
-                }
-                app_items.push(Setting::NetworkProxy);
-                app_items.push(Setting::ResetWarnings);
+                let app_items = vec![
+                    Setting::ExternalFileOpen,
+                    Setting::RestoreWindow,
+                    Setting::NetworkProxy,
+                    Setting::ResetWarnings,
+                ];
 
-                #[allow(unused_mut)]
                 let mut sections = vec![
                     group(t!("settings-section-language"), vec![Setting::Language]),
                     group(t!("settings-section-application"), app_items),
@@ -180,30 +175,21 @@ impl SettingsPage {
                     ));
                 }
 
-                {
-                    let mut os = Vec::new();
-                    if macos {
-                        os.push(Setting::DefaultMarkdownApp);
-                    }
-                    os.push(Setting::ShellCommand);
-                    if macos {
-                        os.push(Setting::FinderService);
-                    }
-                    sections.push(group(t!("settings-section-os"), os));
-                }
+                sections.push(group(
+                    t!("settings-section-os"),
+                    vec![Setting::ShellCommand],
+                ));
 
                 sections
             }
             SettingsPage::Appearance => {
-                let mut interface_items = vec![
+                let interface_items = vec![
                     Setting::LayoutPreset,
                     Setting::IconStyle,
                     Setting::UiZoom,
                     Setting::UiAnimations,
+                    Setting::AppMenuButton,
                 ];
-                if !macos {
-                    interface_items.push(Setting::AppMenuButton);
-                }
                 vec![
                     group(
                         t!("settings-section-theme"),
@@ -439,12 +425,11 @@ impl SettingsPage {
                 ),
             ],
             SettingsPage::Workspaces => {
-                let mut folder_items = Vec::new();
-                folder_items.push(Setting::WorkspaceNewManaged);
-                folder_items.push(Setting::SyncAddFolder);
-                if macos || true {
-                    folder_items.push(Setting::SyncAddICloudFolder);
-                }
+                let folder_items = vec![
+                    Setting::WorkspaceNewManaged,
+                    Setting::SyncAddFolder,
+                    Setting::SyncAddICloudFolder,
+                ];
                 vec![
                     group(t!("cloud-library"), vec![Setting::CloudServer]),
                     group(t!("settings-section-sync-folders"), folder_items),

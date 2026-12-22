@@ -342,11 +342,11 @@ struct UpdateButton {
 /// 更新按钮的图标，表示更新进行到哪一步。
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum UpdateIcon {
-    /// 找到了新版本，点了下载安装（macOS 上打开 Sparkle 的更新窗口）。
+    /// 找到了新版本，点了下载安装。
     Download,
     /// 正在下载，已下载的百分比。
     Progress(u8),
-    /// 已经装好（Windows 上为已下载），点了重新启动。
+    /// 已经下载好，点了重新启动。
     Restart,
     /// 下载或安装失败，点了重试。
     Retry,
@@ -385,8 +385,6 @@ impl UpdateButton {
 }
 
 /// 返回状态栏上的更新按钮；后台检查没有找到新版本时为 `None`。
-///
-/// macOS 上下载、安装和重新启动都在 Sparkle 的窗口里进行，按钮一直是「更新」。
 fn update_button(app: &App) -> Option<UpdateButton> {
     if !crate::SHOW_UPDATES {
         return None;

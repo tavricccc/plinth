@@ -118,7 +118,7 @@ fn tab_moves_a_list_item_with_its_children() {
 }
 
 /// 代码块的新建与删除：输入第三个反引号即补上闭围栏；回车进入代码块；空的代码块按一次删除键
-/// 整块删除；有内容时在开围栏上删除只移除两行围栏；⌘↩ 在代码块之后另起一段。
+/// 整块删除；有内容时在开围栏上删除只移除两行围栏；Ctrl+Enter 在代码块之后另起一段。
 #[test]
 fn code_blocks_are_created_and_removed_as_a_whole() {
     use winit::keyboard::{Key, NamedKey};
@@ -145,7 +145,7 @@ fn code_blocks_are_created_and_removed_as_a_whole() {
     app.run(plinth_editor::Command::Newline);
     settle(&mut app);
     assert_eq!(with_caret(&app), "前文\n\n```\n|\n```\n\n后文\n");
-    // 有内容：在内容开头按删除键不删除；⌘↩ 到代码块之后。
+    // 有内容：在内容开头按删除键不删除；Ctrl+Enter 到代码块之后。
     app.run(plinth_editor::Command::Insert("x".into()));
     app.run(plinth_editor::Command::MoveLeft {
         word: false,

@@ -94,11 +94,6 @@ impl Fade {
         }
     }
 
-    /// Clamps current value into `0.0..=1.0`.
-    pub(crate) fn unit(&self) -> f32 {
-        self.p.clamp(0.0, 1.0)
-    }
-
     /// Advances the scalar spring by `dt` seconds; returns `true` while still moving.
     pub(crate) fn step(&mut self, dt: f32) -> bool {
         if self.p == self.to && self.v == 0.0 {

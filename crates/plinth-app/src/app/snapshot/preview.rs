@@ -189,7 +189,7 @@ fn html_preview_renders_static_content_and_preserves_the_source() {
     shoot(&mut dark_app, "html-preview-dark");
 }
 
-/// 按住 ⌘（其他平台为 Ctrl）在 `at` 处单击。
+/// 按住 Ctrl 在 `at` 处单击。
 fn command_click(app: &mut App, at: (f32, f32)) {
     app.pointer.modifiers = winit::keyboard::ModifiersState::CONTROL;
     super::click(app, at);

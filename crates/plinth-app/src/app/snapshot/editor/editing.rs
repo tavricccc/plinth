@@ -189,8 +189,8 @@ fn editorconfig_sets_indentation_and_tidies_on_save() {
     assert_eq!(doc.indent(), plinth_core::Indent::Spaces(2));
     assert_eq!(app.editor.active_tab_width(), 2);
 
-    // ⌘S：删除行尾空白，行尾统一为 LF，并补上末尾换行符（`insert_final_newline`）。
-    // ⌘Z 一次撤销全部清理。
+    // Ctrl+S：删除行尾空白，行尾统一为 LF，并补上末尾换行符（`insert_final_newline`）。
+    // Ctrl+Z 一次撤销全部清理。
     let end = app.editor.active().unwrap().text().end_pos();
     app.select(end, end);
     app.run(Command::Insert("x = 2  ".into()));
@@ -391,7 +391,7 @@ fn word_wrap_folds_long_lines_to_the_editor_width() {
     paint(&mut app);
     assert_eq!(app.row_count(), 64);
 
-    // 开启自动换行（`⌥Z`）：长行折为多段显示，不再横向滚动，并在状态栏给出提示。
+    // 开启自动换行（`Alt+Z`）：长行折为多段显示，不再横向滚动，并在状态栏给出提示。
     app.run_action(Action::ToggleWordWrap);
     assert_eq!(app.config.word_wrap, Some(true));
     assert_eq!(app.status.message.as_deref(), Some("已开启自动换行"));
@@ -426,7 +426,7 @@ fn word_wrap_folds_long_lines_to_the_editor_width() {
     assert!(doc.rows_of(1) > rows);
     assert_eq!(doc.line_of_row(doc.scroll_line as usize), 1);
 
-    // 再按 ⌥Z 关闭：每个文本行只占一个显示行。
+    // 再按 Alt+Z 关闭：每个文本行只占一个显示行。
     app.run_action(Action::ToggleWordWrap);
     paint(&mut app);
     assert_eq!(app.row_count(), 64);

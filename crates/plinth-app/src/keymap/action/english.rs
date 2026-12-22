@@ -245,8 +245,6 @@ impl Action {
             NextDifference => "Go to Next Difference",
             PreviousDifference => "Go to Previous Difference",
             ToggleDiffLayout => "Toggle Inline Diff",
-            InstallShellCommand => "Shell Command: Install plinth Command",
-            UninstallShellCommand => "Shell Command: Uninstall plinth Command",
             TogglePreview => "Toggle Preview",
             MarkdownSourceMode => "Toggle Source Mode",
             ToggleHideMarkdownSyntax => "Toggle Hide Markdown Syntax",

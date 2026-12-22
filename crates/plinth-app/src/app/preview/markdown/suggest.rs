@@ -82,7 +82,7 @@ pub(crate) struct Suggest {
 }
 
 impl Suggest {
-    /// 切换文档或重置预览会话时清空宿主的候选与触发镜像状态，保留最近语言历史。
+    /// 切换文档或重置预览会话时清空候选与触发镜像状态，保留最近语言历史。
     pub(super) fn reset_for_doc_change(&mut self) {
         self.at = None;
         self.token = None;

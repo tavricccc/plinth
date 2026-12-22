@@ -137,7 +137,6 @@ impl FontSubpageLayout {
         // 统一字库卡片：第一行搜索栏 + 刷新按钮，第二行 5 段国际化筛选胶囊，下方实时字体列表。
         let own_top = y;
         let mut own_rows = Vec::new();
-        let mut import = Rect::default();
         y += FONT_CHAIN_ROW_H;
         for (idx, family) in plinth_render::installed_fonts().iter().enumerate() {
             if !family.is_imported() {
@@ -153,7 +152,7 @@ impl FontSubpageLayout {
             own_rows.push((idx, row, delete));
             y += row.h;
         }
-        import = Rect::new(x, y, group_w, FONT_CHAIN_ROW_H);
+        let import = Rect::new(x, y, group_w, FONT_CHAIN_ROW_H);
         y += import.h;
         let own_card = Rect::new(x, own_top, group_w, y - own_top);
         y += 14.0;

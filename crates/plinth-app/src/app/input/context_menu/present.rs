@@ -16,7 +16,7 @@ impl App {
         }
     }
 
-    /// 处理右键点击（macOS 上也包括 `⌃` 单击）：点在文件树里弹出文件树菜单，
+    /// 处理右键点击：点在文件树里弹出文件树菜单，
     /// 点在编辑区里弹出编辑区菜单。
     ///
     /// 文件树中点中的那一行先被选中，点在空白处表示根目录。其他位置没有菜单。设置浮层或
@@ -141,10 +141,9 @@ impl App {
             return;
         } else if self.markdown_context_target(x, y) {
             MenuTarget::Markdown
-        } else if true
-            && self
-                .shown_picture()
-                .is_some_and(|(_, area)| area.contains(x, y))
+        } else if self
+            .shown_picture()
+            .is_some_and(|(_, area)| area.contains(x, y))
             && !self.over_corner_card(x, y)
             && let Some(path) = self.editor.active().and_then(|doc| doc.path.clone())
         {
@@ -811,41 +810,23 @@ impl App {
         });
         self.set_hover(Hover::None);
 
-        // 没有系统菜单（macOS 以外的平台，以及没有窗口的测试中）：在窗口里画出来，由应用自己
-        // 处理悬停、点击和按键，打开期间菜单按钮保持按下的样子。
-        // The menu of the quick capture panel belongs to a panel drawn in the window.
-        let in_capture = matches!(
-            self.overlays.context_menu.as_ref().map(|m| &m.target),
-            Some(MenuTarget::CaptureTemplate)
-        );
-        if app_menu || workspace_menu || in_capture || true || self.window.handle.is_none() {
-            let mut rows = self.popup_rows(&entries, context, popup_anchor_mode, &mut 0);
-            if app_menu {
-                rows.insert(0, PopupRow::Query(String::new()));
-            }
-            if let Some(menu) = &mut self.overlays.context_menu {
-                let mut popup = PopupMenu::new(rows, at, (at_checked, right_aligned));
-                popup.min_width = if app_menu { 236.0 } else { min_width };
-                if app_menu {
-                    popup.search_placeholder = Some(t!("menu-search-commands").to_owned());
-                }
-                menu.popup = Some(popup);
-            }
-            self.request_redraw();
-            return;
+        let mut rows = self.popup_rows(&entries, context, popup_anchor_mode, &mut 0);
+        if app_menu {
+            rows.insert(0, PopupRow::Query(String::new()));
         }
-
-        // 菜单打开期间系统在跟踪菜单事件，窗口不会重绘，因此先把选中的行同步绘制一次，
-        // 再弹出菜单。
-        self.paint_now();
+        if let Some(menu) = &mut self.overlays.context_menu {
+            let mut popup = PopupMenu::new(rows, at, (at_checked, right_aligned));
+            popup.min_width = if app_menu { 236.0 } else { min_width };
+            if app_menu {
+                popup.search_placeholder = Some(t!("menu-search-commands").to_owned());
+            }
+            menu.popup = Some(popup);
+        }
+        self.request_redraw();
     }
 
-    /// 是否给菜单项 `command` 打勾。
-    ///
     /// 在 `(x, y)`（图标位的左上角）绘制菜单项图标 `icon`，图标位的尺寸见
     /// [`MenuIcon::size`]。
-    ///
-    /// 窗口的深浅外观跟随主题，菜单跟随窗口，因此图标颜色与菜单的深浅外观一致。
     pub(crate) fn draw_menu_icon(
         &self,
         frame: &mut plinth_render::Frame<'_>,
@@ -943,8 +924,8 @@ impl App {
         self.open_button_menu(MenuButton::Project, MenuTarget::Project, menu_below(hit));
     }
 
-    /// 从按钮 `button` 上弹出 `target` 的菜单（在 `at` 处，见 [`App::open_context_menu`]）：系统
-    /// 菜单开着期间按钮画成按下的样子，菜单关掉以后还原。
+    /// 从按钮 `button` 上弹出 `target` 的菜单（在 `at` 处，见 [`App::open_context_menu`]）：菜单
+    /// 开着期间按钮画成按下的样子。
     pub(in crate::app) fn open_button_menu(
         &mut self,
         button: MenuButton,
@@ -953,21 +934,11 @@ impl App {
     ) {
         self.overlays.menu_button = Some(button);
         self.open_context_menu(target, at);
-        // 系统菜单关掉以后才返回；窗口内的菜单还开着，关掉时再放开按钮。
+        // 菜单没有内容、没有弹出时放开按钮。
         if self.popup().is_none() {
             self.overlays.menu_button = None;
         }
         self.request_redraw();
-    }
-
-    /// 立即同步绘制一帧，不等待下一轮事件循环。
-    pub(in crate::app) fn paint_now(&mut self) {
-        self.relayout();
-        if let Some(mut renderer) = self.frame.renderer.take() {
-            self.declare_base(&mut renderer);
-            renderer.draw(|frame| view::draw(self, frame));
-            self.frame.renderer = Some(renderer);
-        }
     }
 }
 

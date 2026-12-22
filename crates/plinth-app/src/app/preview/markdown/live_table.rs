@@ -418,7 +418,7 @@ impl App {
         true
     }
 
-    /// 在光标所在的表格之后另起一段（⌘⇧↩）。
+    /// 在光标所在的表格之后另起一段（Ctrl+Shift+Enter）。
     pub(super) fn live_leave_table(&mut self) -> bool {
         let Some(leaf) = self.live_leaf().filter(|l| l.table) else {
             return false;

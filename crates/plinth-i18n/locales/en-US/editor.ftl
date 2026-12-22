@@ -10,7 +10,6 @@ editor-open-in-browser = View in Browser
 editor-open-anyway = Open as Text
 editor-open-with-default-app = Open with Default App
 editor-retry = Retry
-editor-welcome-open = Open File or Folder
 editor-welcome-open-file = Open File
 editor-welcome-open-folder = Open Folder
 editor-welcome-new-file = New Note

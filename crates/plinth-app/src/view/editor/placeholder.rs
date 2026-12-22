@@ -137,8 +137,7 @@ pub(super) fn draw_welcome(app: &App, frame: &mut Frame<'_>) {
         Settings,
     }
 
-    // 只有 macOS 的选择器能同时选文件和目录，其他平台上打开文件和打开目录是两项。
-    let mut items = vec![
+    let items = [
         (
             Icon::OpenFile,
             t!("editor-welcome-open-file"),
@@ -149,8 +148,6 @@ pub(super) fn draw_welcome(app: &App, frame: &mut Frame<'_>) {
             t!("editor-welcome-open-folder"),
             Action::OpenFolder,
         ),
-    ];
-    items.extend([
         (Icon::New, t!("editor-welcome-new-file"), Action::NewFile),
         (
             Icon::Quick,
@@ -172,7 +169,7 @@ pub(super) fn draw_welcome(app: &App, frame: &mut Frame<'_>) {
             t!("editor-welcome-settings"),
             Action::Settings,
         ),
-    ]);
+    ];
     // 一行的高度与整列的宽度（逻辑像素）。
     const ROW: f32 = 36.0;
     const WIDTH: f32 = 280.0;

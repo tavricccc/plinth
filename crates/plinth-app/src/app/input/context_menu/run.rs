@@ -4,7 +4,7 @@ use plinth_i18n::t;
 
 use super::*;
 
-/// 后台删除或移入废纸篓完成后的结果。
+/// 后台删除或移入回收站完成后的结果。
 #[derive(Debug)]
 pub(crate) struct TrashOutcome {
     targets: Vec<(PathBuf, PathBuf)>,
@@ -965,12 +965,12 @@ impl App {
         })
     }
 
-    /// 删除前先确认（[`App::show_confirm`]），确认后移到废纸篓。
+    /// 删除前先确认（[`App::show_confirm`]），确认后移到回收站。
     pub(in crate::app) fn ask_delete(&mut self, path: &Path) {
         self.ask_delete_all(vec![path.to_path_buf()], false);
     }
 
-    /// 一次删除 `paths` 里的各项（文件树里多选时）；`permanent` 时不经废纸篓，确认时说明无法恢复。
+    /// 一次删除 `paths` 里的各项（文件树里多选时）；`permanent` 时不经回收站，确认时说明无法恢复。
     ///
     /// 打开的目录、附加的目录本身和它们以外的路径不删；一项都不剩时什么也不做。
     pub(in crate::app) fn ask_delete_all(&mut self, mut paths: Vec<PathBuf>, permanent: bool) {
@@ -1049,7 +1049,7 @@ impl App {
         (message, detail.to_string(), button.to_string())
     }
 
-    /// 把 `paths` 里的各项删除：`permanent` 时直接删除，否则移到废纸篓。
+    /// 把 `paths` 里的各项删除：`permanent` 时直接删除，否则移到回收站。
     ///
     /// 其中文件对应的标签：没有修改的关闭，有修改的保留，内容仍在，保存时会重新创建文件。
     /// 某一项删除失败时提示原因，其余各项仍然删除。
@@ -1115,7 +1115,7 @@ impl App {
     }
 
     /// 删除完成：关闭对应的标签，更新文件树并提示；`results` 是 `paths` 中各项的结果，
-    /// `permanent` 表示没有经过废纸篓。
+    /// `permanent` 表示没有经过回收站。
     fn entries_deleted(
         &mut self,
         paths: Vec<(PathBuf, PathBuf)>,
@@ -1160,7 +1160,7 @@ impl App {
             .collect();
         self.close_documents(&ids);
 
-        // 选中原位置上的下一行，便于继续用 `⌘⌫` 连续删除。
+        // 选中原位置上的下一行，便于继续用 `Delete` 连续删除。
         let mut pruned_pins = false;
         if let Some(ws) = &mut self.editor.workspace {
             pruned_pins = ws.prune_pinned_notes(|pin| {

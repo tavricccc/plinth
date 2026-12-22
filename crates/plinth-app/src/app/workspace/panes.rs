@@ -394,7 +394,7 @@ impl App {
             .collect()
     }
 
-    /// `(x, y)` 是否被浮在窗格上面的提示框、菜单、对话框、设置或 `⌘P` 面板盖住：盖住时点击、
+    /// `(x, y)` 是否被浮在窗格上面的提示框、菜单、对话框、设置或 `Ctrl+P` 面板盖住：盖住时点击、
     /// 滚动和悬停都交给它们。
     pub(in crate::app) fn overlay_covers(&self, x: f32, y: f32) -> bool {
         self.overlays.alert.is_some()

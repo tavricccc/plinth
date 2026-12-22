@@ -80,7 +80,6 @@ impl Setting {
             Setting::CompactFolders => t!("settings-compact-folders"),
             Setting::FilesVisibility => t!("settings-files-visibility"),
             Setting::FilesExclude => t!("settings-files-exclude"),
-            Setting::DefaultMarkdownApp => t!("settings-default-markdown-app"),
             Setting::MarkdownLineNumbers => t!("settings-markdown-line-numbers"),
             Setting::MarkdownCodeLineNumbers => t!("settings-markdown-code-line-numbers"),
             Setting::MarkdownPreserveLineBreaks => t!("settings-markdown-preserve-line-breaks"),
@@ -97,10 +96,8 @@ impl Setting {
             Setting::NetworkProxy => t!("settings-network-proxy"),
             Setting::ResetWarnings => t!("settings-reset-warnings"),
             Setting::ShellCommand => t!("settings-shell-command"),
-            Setting::FinderService => t!("settings-finder-service"),
             Setting::KeySearch => t!("settings-key-search"),
             Setting::ExternalFileOpen => t!("settings-external-file-open"),
-            Setting::QuitOnLastWindowClose => t!("settings-quit-on-last-window"),
             Setting::WordCountUnit => t!("settings-status-bar-word-count-display"),
             Setting::UiAnimations => t!("settings-ui-animations"),
             Setting::AutoSpaceCjk => t!("settings-auto-space-cjk"),
@@ -198,7 +195,6 @@ impl Setting {
     /// 返回名称下方的说明文字；没有说明时返回 `None`。
     pub fn description(self) -> Option<&'static str> {
         match self {
-            Setting::Language if false => Some(t!("settings-language-menu-desc")),
             Setting::AppMenuButton => Some(t!("settings-app-menu-button-desc")),
             Setting::MarkdownHideSyntax => Some(t!("settings-markdown-hide-syntax-desc")),
             Setting::MarkdownAutoPair => Some(t!("settings-markdown-auto-pair-desc")),
@@ -241,7 +237,6 @@ impl Setting {
             Setting::CompactFolders => Some(t!("settings-compact-folders-desc")),
             Setting::FilesVisibility => Some(t!("settings-files-visibility-desc")),
             Setting::FilesExclude => Some(t!("settings-files-exclude-desc")),
-            Setting::DefaultMarkdownApp => Some(t!("settings-default-markdown-app-desc")),
             Setting::LineNumbers => Some(t!("settings-line-numbers-desc")),
             Setting::DiffInline => Some(t!("settings-diff-inline-desc")),
             Setting::AgentInstallSkill => Some(t!("settings-agent-install-skill-desc")),
@@ -253,16 +248,7 @@ impl Setting {
             Setting::Updates => Some(t!("settings-updates-off")),
             Setting::NetworkProxy => Some(t!("settings-network-proxy-desc")),
             Setting::ResetWarnings => Some(t!("settings-reset-warnings-desc")),
-            // The row is as high as the text that is shown, so the state is told apart here.
-            Setting::ShellCommand => Some(match crate::shell_command::placement() {
-                Some(placement) if crate::shell_command::is_installed(&placement) => {
-                    t!("settings-shell-command-installed")
-                }
-                Some(_) => t!("settings-shell-command-desc"),
-                None if false => t!("settings-shell-command-unbundled"),
-                None => t!("settings-shell-command-managed"),
-            }),
-            Setting::FinderService => Some(t!("settings-finder-service-desc")),
+            Setting::ShellCommand => Some(t!("settings-shell-command-managed")),
             Setting::AutoSpaceCjk => Some(t!("settings-auto-space-cjk-desc")),
             Setting::AutoPairCjk => Some(t!("settings-auto-pair-cjk-desc")),
             Setting::CornerQuotes => Some(t!("settings-corner-quotes-desc")),
@@ -420,7 +406,6 @@ impl Setting {
             | Setting::LineNumbers
             | Setting::DiffInline
             | Setting::UiAnimations
-            | Setting::QuitOnLastWindowClose
             | Setting::MarkdownLineNumbers
             | Setting::MarkdownCodeLineNumbers
             | Setting::MarkdownPreserveLineBreaks
@@ -506,9 +491,7 @@ impl Setting {
             | Setting::ExportPresetsFile => SettingControl::Button,
             Setting::ShellCommand => SettingControl::Button,
             Setting::Updates
-            | Setting::DefaultMarkdownApp
             | Setting::ResetWarnings
-            | Setting::FinderService
             | Setting::WorkspaceConfig
             | Setting::CleanUnusedImages
             | Setting::ImportOutsideImages

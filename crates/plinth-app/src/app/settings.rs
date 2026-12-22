@@ -33,16 +33,8 @@ use plinth_i18n::t;
 
 use super::input::context_menu::{MenuTarget, menu_below};
 use super::*;
-use crate::keymap::{self, Os, Stroke};
+use crate::keymap::{self, Stroke};
 use crate::layout::{KeyRows, KeysLayout, SettingsMeasure, SettingsView};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum DefaultMarkdownStatus {
-    Default,
-    #[default]
-    Available,
-    Unavailable,
-}
 
 /// 设置浮层的状态。
 #[derive(Debug, Default)]
@@ -114,8 +106,6 @@ pub struct SettingsState {
     /// 卡片相对窗口中央的偏移（逻辑像素），拖动标题行时改变；窗口存在期间保留，再次打开时
     /// 卡片仍在原处。
     pub offset: (f32, f32),
-    /// macOS 默认 Markdown 文档打开方式的当前状态。
-    pub default_markdown_status: DefaultMarkdownStatus,
     /// 当前活跃的设置二级详情页（字体、导出预设或同步配置，互斥）。
     pub subpage: Option<ActiveSubpage>,
 }
@@ -282,22 +272,6 @@ impl App {
             }
             // 不支持应用内更新时不显示「检查更新」按钮。
             SettingsPart::Action(Setting::Updates) if !self.updates_supported() => None,
-            SettingsPart::Action(Setting::AgentInstallCli)
-                if crate::shell_command::agent_cli_installed()
-                    || crate::shell_command::bundled_agent_cli().is_none() =>
-            {
-                None
-            }
-            SettingsPart::Action(Setting::DefaultMarkdownApp)
-                if self.settings.default_markdown_status != DefaultMarkdownStatus::Available =>
-            {
-                None
-            }
-            SettingsPart::Action(Setting::ShellCommand)
-                if crate::shell_command::placement().is_none() =>
-            {
-                None
-            }
             SettingsPart::Action(setting) if setting.control() == SettingControl::Button => self
                 .settings_button_spec(setting)
                 .filter(|spec| spec.enabled)
@@ -408,10 +382,7 @@ impl App {
                 .map_or(0.0, |spec| measure(self.fonts.ui, spec.label)),
         };
         if self.settings.standalone {
-            // macOS draws the native buttons over the content. Keep their clearance
-            // constant in window points even when Plinth's UI zoom changes.
-            let chrome = 0.0;
-            SettingsLayout::compute_window(self.layout.window, chrome, &view, &mut measure)
+            SettingsLayout::compute_window(self.layout.window, &view, &mut measure)
         } else {
             SettingsLayout::compute(self.layout.window, &view, &mut measure)
         }
@@ -509,8 +480,7 @@ impl App {
         let query = self.settings.keys_query.text();
         let recorded = self.settings.keys_recorded;
         let keep = |row: &keymap::Row| {
-            row.action.available_in_build()
-                && keymap::row_matches(row, query, Os::CURRENT, recorded)
+            row.action.available_in_build() && keymap::row_matches(row, query, recorded)
         };
         let body = layout.body;
         let header = layout.keys_header;
@@ -528,7 +498,7 @@ impl App {
     ///
     /// 最多记录两个按键（两步组合键），第三个按键重新开始记录。
     pub(super) fn record_stroke(&mut self, stroke: Stroke) {
-        let label = stroke.label(Os::CURRENT);
+        let label = stroke.label();
         let field = &mut self.settings.keys_query;
         let text = if self.settings.keys_recorded && field.text().split(' ').count() == 1 {
             format!("{} {label}", field.text())
@@ -543,9 +513,6 @@ impl App {
     }
 
     /// 开始（`on` 为 `true`）或停止录制按键。
-    ///
-    /// macOS 上菜单栏中带快捷键的菜单项（「设置…」的 ⌘,、「退出」的 ⌘Q 等）先于窗口收到按键；
-    /// 录制期间暂停这些快捷键，按键照常送到窗口、写进搜索框。
     pub(in crate::app) fn set_recording(&mut self, on: bool) {
         if self.settings.recording == on {
             return;
@@ -574,7 +541,7 @@ impl App {
         })
     }
 
-    /// 处理「通用」页「检查更新」项的点击：macOS 上由 Sparkle 弹出更新窗口，其他平台在后台
+    /// 处理「通用」页「检查更新」项的点击：在后台
     /// 检查更新，结果显示在该页和状态栏上。
     ///
     /// 当前版本不检查更新，或正在检查、下载时忽略本次点击。
@@ -617,7 +584,7 @@ impl App {
             .effective_update_channel(plinth_version::VERSION)
     }
 
-    /// 将当前更新通道同步到后台更新器（macOS Sparkle / 非 macOS 更新器）。
+    /// 将当前更新通道同步到后台更新器。
     pub(crate) fn sync_update_channel(&self) {
         let channel = self.effective_update_channel();
         crate::updates::set_channel(channel);

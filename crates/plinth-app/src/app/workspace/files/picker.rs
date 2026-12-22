@@ -1,4 +1,4 @@
-//! 各平台文件选择面板与窗口事件的连接。
+//! 系统文件选择面板与窗口事件的连接。
 
 use std::path::{Path, PathBuf};
 
@@ -25,9 +25,6 @@ impl App {
     }
 
     /// 弹出系统的打开或另存为面板，选择完成后经事件循环回到 `on_picked`。
-    ///
-    /// macOS 上是系统的面板；Windows 上是系统的文件对话框；其他 Unix 平台通过 XDG 桌面门户由
-    /// 桌面环境显示面板（`portal.rs`），门户不可用时说明原因（`App::pick_failed`）。
     pub(in crate::app) fn pick(&mut self, kind: Pick) {
         self.pick_in_directory(kind, None);
     }

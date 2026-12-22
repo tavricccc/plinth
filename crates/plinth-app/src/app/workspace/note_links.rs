@@ -41,7 +41,6 @@ pub(crate) enum WikiResult<'a> {
 /// One parsed note link citation.
 #[derive(Clone)]
 pub(crate) struct Citation {
-    pub(crate) label: String,
     pub(crate) syntax: LinkSyntax,
     pub(crate) target: String,
 }
@@ -192,17 +191,9 @@ fn normalize(path: &Path) -> Option<PathBuf> {
 }
 
 fn citations(text: &str) -> impl Iterator<Item = Citation> + '_ {
-    extract(text).map(|link| {
-        let label = if link.label.is_empty() {
-            &link.target
-        } else {
-            &link.label
-        };
-        Citation {
-            label: label.chars().take(100).collect(),
-            syntax: link.syntax,
-            target: link.target,
-        }
+    extract(text).map(|link| Citation {
+        syntax: link.syntax,
+        target: link.target,
     })
 }
 

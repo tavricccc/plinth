@@ -46,7 +46,6 @@ use plinth::{Envelope, Plinth};
 ///
 /// 无需窗口的情形（输出用法或版本、把目标交给已在运行的 plinth、参数有误）直接返回或退出进程。
 pub fn run() {
-    shell_command::enter_real_path();
     crash::install();
     windows::attach_console();
     // `--help` 和无法识别的选项不需要窗口，先处理参数；用法与错误信息按系统语言输出。
@@ -420,7 +419,7 @@ fn hand_over(args: &cli::Args) -> bool {
             col: None,
         });
     }
-    instance::forward_to_app(&targets, instance::launch_token().as_deref())
+    instance::forward_to_app(&targets)
 }
 
 /// 设置界面语言。

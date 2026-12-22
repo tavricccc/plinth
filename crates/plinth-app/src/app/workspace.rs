@@ -10,7 +10,6 @@ use std::collections::HashMap;
 use super::*;
 
 pub(super) mod background_save;
-pub(crate) mod cloud;
 pub(super) mod compare;
 pub(super) mod copying;
 pub(crate) mod doc_chrome;
@@ -161,9 +160,9 @@ pub(in crate::app) struct ClosedNote {
 pub(crate) struct History {
     /// 最近切换到的文件，最近的在前。
     ///
-    /// 快速打开（`⌘P`）未输入查询时先列出这些文件（当前文件除外），回车即可切回上一个文件。
+    /// 快速打开（`Ctrl+P`）未输入查询时先列出这些文件（当前文件除外），回车即可切回上一个文件。
     pub(in crate::app) files: Vec<PathBuf>,
-    /// 最近关闭的文档，⇧⌘T 按关闭的相反顺序重新打开。
+    /// 最近关闭的文档，Ctrl+Shift+T 按关闭的相反顺序重新打开。
     pub(in crate::app) closed: Vec<ClosedNote>,
     /// 测试覆盖本地版本历史目录时使用的临时根目录；运行时为 `None`。
     pub(crate) local_history_root: Option<PathBuf>,

@@ -380,7 +380,7 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
         app.overlays.picker.open && app.overlays.picker.places.is_none() && !property_open;
     app.track_card(Card::Bar, bar_open);
     app.track_card(Card::Picker, picker_open);
-    // 先绘制正在淡出的卡片：在 ⌘P 面板中按 ⌃G 时，跳转条绘制在淡出的面板之上。
+    // 先绘制正在淡出的卡片：在 Ctrl+P 面板中打开跳转条时，跳转条绘制在淡出的面板之上。
     draw_card_ghost(app, frame, Card::Bar);
     draw_card_ghost(app, frame, Card::Picker);
     if bar_open {
@@ -619,23 +619,6 @@ fn draw_editor_edge(app: &App, frame: &mut Frame<'_>) {
     }
 }
 
-/// 为客户端自绘标题栏的 Linux 窗口裁出透明外圆角并绘制 1 px 外描边。
-///
-/// 须在整帧主体与所有浮层（含设置快照/动画）绘制完成之后最后执行，确保外缘和圆角不受
-/// 遮盖，也不会被缓存进主区快照。
-pub(crate) fn draw_window_frame(app: &App, frame: &mut Frame<'_>) {
-    let Some((radius, transparent_corners)) = app.window_frame_chrome() else {
-        return;
-    };
-    let border = if app.palette.dark {
-        Color::hex(0xffffff).alpha(if app.window.focused { 0.12 } else { 0.08 })
-    } else {
-        Color::hex(0x000000).alpha(if app.window.focused { 0.14 } else { 0.09 })
-    };
-    let zoom = app.zoom();
-    frame.window_frame(radius / zoom, 1.0 / zoom, border, transparent_corners);
-}
-
 /// 拖动文件经过窗口时，为松手后接收该文件的窗格（含标题行）绘制放置目标底色。
 ///
 /// 底色与文件树中放置目标的颜色相同；拖到文件树上时由文件树标出目标目录。
@@ -655,18 +638,6 @@ fn draw_file_drop(app: &App, frame: &mut Frame<'_>) {
             l.top_bar.w,
             l.editor.bottom() - l.top_bar.y,
         ),
-        Some(DropZone::NotebookSwitch) => {
-            if l.sidebar.w > 0.0 {
-                l.sidebar
-            } else {
-                Rect::new(
-                    l.top_bar.x,
-                    l.top_bar.y,
-                    l.top_bar.w,
-                    l.editor.bottom() - l.top_bar.y,
-                )
-            }
-        }
         Some(DropZone::Tree(_)) | None => return,
     };
     let area = area.inset(6.0, 6.0);
@@ -771,13 +742,13 @@ fn draw_notebook_drag_pill(app: &App, frame: &mut Frame<'_>, drag: &crate::app::
     );
 }
 
-/// 在鼠标右下方画拖动时的卡片和名称 `name`（按住 `⌥` 时注明复制），返回卡片、图标的横坐标和
+/// 在鼠标右下方画拖动时的卡片和名称 `name`（按住 `Alt` 时注明复制），返回卡片、图标的横坐标和
 /// 中线。
 fn draw_drag_card(app: &App, frame: &mut Frame<'_>, name: Cow<'_, str>) -> (Rect, f32, f32) {
     let p = &app.palette;
     let window = app.layout.window;
     let (x, y) = app.mouse();
-    // 按住 ⌥ 松开时执行复制。
+    // 按住 Alt 松开时执行复制。
     let name = if app.pointer.modifiers.alt_key() {
         Cow::Owned(t!("workspace-tree-drag-copy", name = name.as_ref()))
     } else {

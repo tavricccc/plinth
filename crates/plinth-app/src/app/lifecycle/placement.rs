@@ -1,11 +1,9 @@
 //! 窗口的大小和位置：关闭时记下，建窗口时按当前的显示器校验以后沿用。
 
-#![cfg_attr(target_arch = "wasm32", allow(dead_code))]
-
 use std::time::{Duration, Instant};
 
 use plinth_config::WindowFrame;
-use winit::dpi::{LogicalPosition, PhysicalPosition, PhysicalSize, Position};
+use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event_loop::ActiveEventLoop;
 
 use crate::app::App;
@@ -27,9 +25,7 @@ const VISIBLE_MARGIN: f64 = 128.0;
 
 /// 窗口大小或位置最后一次变化之后，等待多久再记录窗口的大小和位置。
 ///
-/// macOS 的缩放和还原动画逐帧改变窗口大小，除最后几帧外 `isZoomed` 均为否，动画中的大小不能当作
-/// 正常大小记录。在 Apple M4 Pro、macOS 27.2 上实测，缩放和还原动画各约 340 ms；取 500 ms，
-/// 记录时动画已结束。
+/// 取 500 ms（经验值）：拖动窗口边缘或标题栏期间不反复记录。
 pub(in crate::app) const FRAME_SETTLE: Duration = Duration::from_millis(500);
 
 /// 一台显示器。
@@ -45,8 +41,8 @@ pub(super) struct Screen {
     pub height: f64,
     /// 缩放比例。
     pub scale: f64,
-    /// 可用区域（显示器减去任务栏等系统保留区域）的宽度和高度（物理像素）；只在 Windows 上
-    /// 读取，其他系统为 `None`。
+    /// 可用区域（显示器减去任务栏等系统保留区域）的宽度和高度（物理像素）；读不到时
+    /// 为 `None`。
     pub work: Option<(f64, f64)>,
 }
 
@@ -93,7 +89,7 @@ pub(super) fn place(frame: &WindowFrame, screens: &[Screen]) -> Placement {
     }
 }
 
-/// 新窗口相对打开它的窗口往右下错开的距离（逻辑像素）：与 macOS 标题栏的高度接近，层叠的
+/// 新窗口相对打开它的窗口往右下错开的距离（逻辑像素）：与标题栏的高度接近，层叠的
 /// 各窗口露出标题栏。
 const CASCADE: f64 = 28.0;
 
@@ -103,18 +99,9 @@ pub(super) fn cascaded((x, y): (f64, f64), scale: f64) -> (f64, f64) {
     (x + CASCADE * scale, y + CASCADE * scale)
 }
 
-/// 物理像素的坐标换成建窗口用的位置。
-///
-/// macOS 的坐标按各显示器自己的缩放比例换算，建窗口时不知道窗口会落在哪一台，用记录时的比例
-/// 换回逻辑坐标；其他系统的物理坐标在所有显示器之间是连续的，直接使用。
-pub(super) fn window_position((x, y): (f64, f64), scale: f64) -> Position {
-    PhysicalPosition::new(x, y).into()
-}
-
 /// 新建的设置窗口按来源窗口的外框居中，并限制在来源显示器内。
 ///
-/// 物理像素的外框包含原生标题栏与边框，不受界面缩放影响。Wayland 等不支持窗口坐标的平台
-/// 继续由系统定位；最小化的来源窗口也不用于定位。
+/// 物理像素的外框包含原生标题栏与边框，不受界面缩放影响。最小化的来源窗口不用于定位。
 pub(super) fn center_settings(window: &winit::window::Window, owner: &winit::window::Window) {
     if owner.is_minimized() == Some(true) {
         return;
@@ -190,9 +177,9 @@ pub(super) fn screens(event_loop: &ActiveEventLoop) -> Vec<Screen> {
 }
 
 impl App {
-    /// 用于新建设置窗口居中的来源句柄；窗口隐藏或尚未创建时为 `None`。
+    /// 用于新建设置窗口居中的来源句柄；窗口已关闭或尚未创建时为 `None`。
     pub(crate) fn settings_window_owner(&self) -> Option<std::sync::Arc<winit::window::Window>> {
-        self.window.handle.clone().filter(|_| !self.window.hidden)
+        self.window.handle.clone().filter(|_| !self.window.closed)
     }
 
     /// 安排在 [`FRAME_SETTLE`] 之后记录窗口的大小和位置；在此之前再次调用时推迟到新的时刻。
@@ -219,7 +206,7 @@ impl App {
             return;
         };
         if self.settings.standalone
-            || self.window.hidden
+            || self.window.closed
             || window.is_minimized() == Some(true)
             || window.is_maximized()
             || window.fullscreen().is_some()
@@ -242,11 +229,11 @@ impl App {
         });
     }
 
-    /// 返回窗口此刻要记下的大小和位置，含是否最大化；不记录窗口位置或窗口隐藏时为 `None`。
+    /// 返回窗口此刻要记下的大小和位置，含是否最大化；不记录窗口位置或窗口已关闭时为 `None`。
     pub(in crate::app) fn window_frame_now(&mut self) -> Option<WindowFrame> {
         if self.settings.standalone
             || self.config.restore_window == Some(false)
-            || self.window.hidden
+            || self.window.closed
         {
             return None;
         }

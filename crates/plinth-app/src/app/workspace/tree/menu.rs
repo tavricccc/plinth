@@ -70,7 +70,7 @@ impl App {
                 plinth_preview::image::is_image(p) || plinth_preview::image::is_svg(p)
             });
             let can_export =
-                true && !is_image_or_svg && path.is_some_and(plinth_preview::markdown::is_markdown);
+                !is_image_or_svg && path.is_some_and(plinth_preview::markdown::is_markdown);
             return notebook_note_first_file_menu(
                 can_paste,
                 is_image_or_svg,
@@ -577,16 +577,15 @@ fn notebook_note_first_file_menu(
         Item(TreeExport(ExportFormat::Latex), can_export),
         Item(TreeExport(ExportFormat::Rtf), can_export),
     ]);
-    let mut file_ops = Vec::new();
-    file_ops.push(Item(OpenDefaultApp, true));
-    file_ops.extend([
+    let mut file_ops = vec![
+        Item(OpenDefaultApp, true),
         Item(Reveal, true),
         Item(CopyPath, true),
         Item(CopyRelativePath, true),
         Separator,
         Item(Cut, true),
         Item(Copy, true),
-    ]);
+    ];
     if can_paste {
         file_ops.push(Item(Paste, true));
     }
@@ -600,9 +599,9 @@ fn notebook_note_first_file_menu(
         file_ops.push(Item(CopyImagePixels, true));
     }
 
-    let mut menu = vec![Item(TreePinNote(!pinned), true)];
-    menu.push(Item(OpenInStandaloneWindow, true));
-    menu.extend([
+    vec![
+        Item(TreePinNote(!pinned), true),
+        Item(OpenInStandaloneWindow, true),
         Item(TreeOpenSplitRight, true),
         Item(SplitDown, true),
         Separator,
@@ -620,6 +619,5 @@ fn notebook_note_first_file_menu(
         Item(Delete, true),
         Separator,
         Submenu(t!("menu-tree-file-ops-group").to_owned(), None, file_ops),
-    ]);
-    menu
+    ]
 }

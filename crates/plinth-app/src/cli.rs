@@ -179,7 +179,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Args, String> {
                 _ => {}
             }
         }
-        // 系统打开 `plinth://` 链接时把整个链接作为参数传进来（Windows、Linux）。
+        // 系统打开 `plinth://` 链接时把整个链接作为参数传进来。
         let text = arg.to_string_lossy();
         let scheme = text.split_once("://").map(|(scheme, _)| scheme);
         if scheme.is_some_and(|s| s.eq_ignore_ascii_case(LINK_SCHEME)) {
@@ -242,18 +242,6 @@ pub fn link(url: &str) -> Option<Target> {
     };
     let target = target(OsString::from(path));
     target.path.is_absolute().then_some(target)
-}
-
-/// 返回把 `target` 交给另一个 plinth 进程时的参数：绝对路径，有行号时加上 `:行[:列]`（从 1 起）。
-pub fn argument(target: &Target) -> OsString {
-    let mut arg = OsString::from(absolute(&target.path));
-    if let Some(line) = target.line {
-        arg.push(format!(":{}", line + 1));
-        if let Some(col) = target.col {
-            arg.push(format!(":{}", col + 1));
-        }
-    }
-    arg
 }
 
 /// 返回 `path` 的规范绝对路径。

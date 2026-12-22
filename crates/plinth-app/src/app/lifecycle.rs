@@ -8,7 +8,6 @@ pub(super) mod alert;
 pub(crate) mod appearance;
 pub(super) mod backup;
 pub(super) mod closing;
-pub(super) mod corners;
 pub(super) mod discarded;
 pub(super) mod events;
 pub(super) mod notice;
@@ -16,7 +15,6 @@ pub(super) mod one_off;
 pub(in crate::app) mod placement;
 pub(super) mod redraw;
 pub(super) mod relayout;
-pub(super) mod shell_command;
 pub(super) mod startup;
 pub(super) mod title_bar;
 pub(super) mod window;
@@ -95,7 +93,7 @@ pub(crate) struct FrameState {
     pub(in crate::app) renderer: Option<Renderer>,
     /// 动画下一帧的绘制时刻（没有显示链接时按计时器安排）。
     pub(in crate::app) next_frame: Option<Instant>,
-    /// 显示器每刷新一次触发一次回调；有动画时据此绘制下一帧（macOS 14 起、Windows）。
+    /// 显示器每刷新一次触发一次回调；有动画时据此绘制下一帧。
     pub(in crate::app) display_link: Option<crate::windows::DisplayLink>,
     /// 相邻两帧的间隔；动画开始时按窗口所在显示器的刷新率计算。
     pub(in crate::app) frame_interval: Duration,

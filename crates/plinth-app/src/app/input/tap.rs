@@ -60,7 +60,7 @@ impl App {
         }
     }
 
-    /// 单按了一下修饰键 `bit`：非 macOS 端单按 `Alt` 开关主菜单；其余与上一下同键且间隔不超过
+    /// 单按了一下修饰键 `bit`：单按 `Alt` 开关主菜单；其余与上一下同键且间隔不超过
     /// [`DOUBLE_TAP`] 时执行对应的命令。
     fn tap(&mut self, bit: Mods) {
         // 设置浮层、弹窗和警告框是模态的，快捷键不传到下层。
@@ -83,7 +83,7 @@ impl App {
         match self.taps.last.take() {
             Some((last, at)) if last == bit && now.duration_since(at) <= DOUBLE_TAP => {
                 if let Lookup::Run(actions) = self.lookup_shortcut(stroke, Some(stroke)) {
-                    let _ = (actions.into_iter()).any(|a| self.run_action(self.keyboard_action(a)));
+                    let _ = (actions.into_iter()).any(|a| self.run_action(a));
                 }
             }
             _ => self.taps.last = Some((bit, now)),

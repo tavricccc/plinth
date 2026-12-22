@@ -15,7 +15,7 @@ use plinth_editor::{Command, EntryKind, segment_name};
 
 use crate::app::{App, Focus, ResultRow};
 use crate::field::{TextField, Unit};
-use crate::keymap::{self, Action, Context, Lookup, Os, Stroke};
+use crate::keymap::{self, Action, Context, Lookup, Stroke};
 use crate::theme::KEYS_ROW;
 
 /// 文件树键入跳转的重置间隔（毫秒，经验值）。
@@ -24,7 +24,7 @@ use crate::theme::KEYS_ROW;
 /// 停顿后的新一次查找也不会接在旧字符之后。
 const TYPE_RESET: std::time::Duration = std::time::Duration::from_millis(800);
 
-/// 与平台无关的按键描述，供桌面事件循环与 `wasm32` 宿主共用。
+/// 一次按键中分发时用到的部分；测试直接构造，`winit` 的 [`KeyEvent`] 不能构造。
 #[derive(Clone)]
 pub(in crate::app) struct KeyPress {
     pub state: ElementState,
@@ -146,7 +146,7 @@ impl App {
             return;
         }
 
-        // 启用 Typora 风格标题快捷键时，源码/实时 Markdown 下均支持 ⌘1–⌘6 快速套用对应级标题。
+        // 启用 Typora 风格标题快捷键时，源码/实时 Markdown 下均支持 Ctrl+1–Ctrl+6 快速套用对应级标题。
         if self.config.markdown_heading_shortcuts_typora == Some(true)
             && self.focus == Focus::Editor
             && self.active_is_markdown()
@@ -290,13 +290,9 @@ impl App {
                 return true;
             }
             match self.lookup_shortcut(stroke, Some(first)) {
-                Lookup::Run(actions)
-                    if actions
-                        .iter()
-                        .any(|&a| self.run_action(self.keyboard_action(a))) => {}
+                Lookup::Run(actions) if actions.iter().any(|&a| self.run_action(a)) => {}
                 _ => {
-                    let keys =
-                        format!("{} {}", first.label(Os::CURRENT), stroke.label(Os::CURRENT));
+                    let keys = format!("{} {}", first.label(), stroke.label());
                     self.flash(plinth_i18n::t!("cmd-chord-unassigned", keys = keys));
                 }
             }
@@ -304,12 +300,10 @@ impl App {
         }
 
         match self.lookup_shortcut(stroke, None) {
-            Lookup::Run(actions) => actions
-                .into_iter()
-                .any(|a| self.run_action(self.keyboard_action(a))),
+            Lookup::Run(actions) => actions.into_iter().any(|a| self.run_action(a)),
             Lookup::Chord => {
                 self.pending_chord = Some(stroke);
-                let key = stroke.label(Os::CURRENT);
+                let key = stroke.label();
                 // 状态栏提示在第二步到来之前一直保留，不自动消失（`StatusState::until` 为 `None`）。
                 self.status.message = Some(plinth_i18n::t!("cmd-chord-pending", key = key));
                 self.status.until = None;
@@ -345,23 +339,14 @@ impl App {
         }
 
         let shift = self.pointer.modifiers.shift_key();
-        // 带 `⌘` / `Ctrl` 但键位表中没有的组合不处理，不会被当作输入或移动。
-        let control = cmd || (false && self.pointer.modifiers.control_key());
-
-        // macOS：`⌘←` / `⌘→` 到行首行尾，`⌘↑` / `⌘↓` 到文件首尾，`⌥←` / `⌥→` 按词移动；
-        // 其他平台用 `Ctrl←` / `Ctrl→` 按词移动。
+        // `Ctrl+←` / `Ctrl+→` 按词移动。
         let extend = shift;
         let word = cmd;
-        let jump = false && cmd;
 
         let command = match &event.logical_key {
-            Key::Named(NamedKey::ArrowLeft) if jump => Command::LineStart { extend },
-            Key::Named(NamedKey::ArrowRight) if jump => Command::LineEnd { extend },
-            Key::Named(NamedKey::ArrowUp) if jump => Command::DocStart { extend },
-            Key::Named(NamedKey::ArrowDown) if jump => Command::DocEnd { extend },
             Key::Named(NamedKey::ArrowLeft) => Command::MoveLeft { word, extend },
             Key::Named(NamedKey::ArrowRight) => Command::MoveRight { word, extend },
-            // 移动行、复制行在键位表中定义；没有匹配的 `⌥↑` / `⌥↓` 组合不处理。
+            // 移动行、复制行在键位表中定义；没有匹配的 `Alt+↑` / `Alt+↓` 组合不处理。
             Key::Named(NamedKey::ArrowUp | NamedKey::ArrowDown)
                 if self.pointer.modifiers.alt_key() =>
             {
@@ -375,7 +360,7 @@ impl App {
             Key::Named(NamedKey::End) if cmd => Command::DocEnd { extend },
             Key::Named(NamedKey::Home) => Command::LineStart { extend },
             Key::Named(NamedKey::End) => Command::LineEnd { extend },
-            Key::Named(NamedKey::Enter | NamedKey::Tab) if control => return,
+            Key::Named(NamedKey::Enter | NamedKey::Tab) if cmd => return,
             Key::Named(NamedKey::Enter) => Command::Newline,
             Key::Named(NamedKey::Tab) if shift => Command::Outdent,
             Key::Named(NamedKey::Tab) => Command::Indent,
@@ -392,8 +377,9 @@ impl App {
                 return;
             }
             _ => {
-                // 普通字符输入；输入法提交的文字由 `Ime::Commit` 处理。
-                if !control
+                // 普通字符输入；输入法提交的文字由 `Ime::Commit` 处理。带 `Ctrl` 但键位表中没有的
+                // 组合不当作输入。
+                if !cmd
                     && let Some(text) = &event.text
                     && !text.chars().any(char::is_control)
                 {
@@ -417,7 +403,7 @@ impl App {
     ///
     /// - 查找输入框中，`↩` 查找下一个，`⇧↩` 查找上一个；替换输入框中，`↩` 替换当前匹配
     ///   （全部替换在键位表中定义）。
-    /// - `↑` / `↓`（或 `⌥↑` / `⌥↓`）翻阅历史，翻过最新一条时清空；`⇧↑` / `⇧↓` 选到开头或末尾。
+    /// - `↑` / `↓`（或 `Alt+↑` / `Alt+↓`）翻阅历史，翻过最新一条时清空；`⇧↑` / `⇧↓` 选到开头或末尾。
     /// - `Tab` 在两个输入框之间切换。其余按键交给输入框。
     fn on_key_search(&mut self, event: &KeyPress, base: &str, cmd: bool) {
         let shift = self.pointer.modifiers.shift_key();
@@ -574,7 +560,7 @@ impl App {
     /// - 在字体输入框里：`↩` 提交（名字不对时停留在输入框），`Esc` 放弃这次改动（不关闭浮层），
     ///   `Tab` 离开输入框并跳到下一项（名字不对时退回原值），其余交给输入框。
     /// - 不在输入框里：`↑` `↓`（`Tab` / `⇧Tab`）在设置项之间移动，`←` `→` 改值，`↩` 或空格激活，
-    ///   `Esc`、`⌘,` 或 `⌘W` 关闭浮层。
+    ///   `Esc`、`Ctrl+,` 或 `Ctrl+W` 关闭浮层。
     fn on_key_settings(&mut self, event: &KeyPress, base: &str, cmd: bool) {
         let shift = self.pointer.modifiers.shift_key();
 
@@ -715,7 +701,7 @@ impl App {
 
     /// 处理表单对话框打开时的全部按键。
     ///
-    /// `Tab`、`⇧Tab` 在各部件之间移动键盘焦点，`Esc`、`⌘W` 关闭对话框。焦点在名称上时
+    /// `Tab`、`⇧Tab` 在各部件之间移动键盘焦点，`Esc`、`Ctrl+W` 关闭对话框。焦点在名称上时
     /// `↩` 创建，其余按键交给输入框；焦点在其他部件上时，空格和 `↩` 激活该部件。
     fn on_key_dialog(&mut self, event: &KeyPress, base: &str, cmd: bool) {
         if !self.dialog_key(&event.logical_key, base, cmd) {
@@ -812,11 +798,9 @@ impl App {
 
     /// 处理快速打开面板中的按键。
     ///
-    /// `↑` `↓`（macOS 上还有 `⌃P` / `⌃N`）在结果之间移动选中项，`↩` 打开，`Esc` 关闭面板。
+    /// `↑` `↓` 在结果之间移动选中项，`↩` 打开，`Esc` 关闭面板。
     /// 其余按键交给输入框，因为面板的输入部分就是一个普通的单行输入框。
     fn on_key_picker(&mut self, event: &KeyPress, base: &str, cmd: bool) {
-        let ctrl = false && self.pointer.modifiers.control_key();
-
         if self.overlays.picker.input.is_multiline() && self.overlays.picker.property.is_some() {
             match event.logical_key {
                 Key::Named(NamedKey::Escape) => self.close_picker(),
@@ -845,14 +829,6 @@ impl App {
                     return;
                 }
                 Key::Named(NamedKey::ArrowUp) => {
-                    self.move_folder_dropdown(false);
-                    return;
-                }
-                Key::Character(c) if ctrl && c.as_str() == "n" => {
-                    self.move_folder_dropdown(true);
-                    return;
-                }
-                Key::Character(c) if ctrl && c.as_str() == "p" => {
                     self.move_folder_dropdown(false);
                     return;
                 }
@@ -887,15 +863,6 @@ impl App {
                 self.picker_move(false);
                 return;
             }
-            // macOS 上 `⌃N` / `⌃P` 也可以上下选择（Cocoa 文本系统的标准按键绑定）。
-            Key::Character(c) if ctrl && c.as_str() == "n" => {
-                self.picker_move(true);
-                return;
-            }
-            Key::Character(c) if ctrl && c.as_str() == "p" => {
-                self.picker_move(false);
-                return;
-            }
             _ => {}
         }
 
@@ -904,23 +871,15 @@ impl App {
 
     /// 处理输入框通用的按键：移动光标、选择、删除、剪贴板、撤销和键入。
     ///
-    /// macOS：`⌥` 按词，`⌘←` / `⌘→` 到开头末尾，`⌘⌫` 删到开头；其他平台 `Ctrl` 按词。
-    /// `Shift` 扩展选区。
+    /// `Ctrl` 按词，`Shift` 扩展选区。
     ///
-    /// `⌘V` 粘贴是全局快捷键，按焦点分派，见 `App::paste`。
+    /// `Ctrl+V` 粘贴是全局快捷键，按焦点分派，见 `App::paste`。
     pub(in crate::app) fn on_key_field(&mut self, event: &KeyPress, base: &str, cmd: bool) {
         let shift = self.pointer.modifiers.shift_key();
-        let mac = false;
-        let unit = if mac && cmd {
-            Unit::Line
-        } else if (mac && self.pointer.modifiers.alt_key()) || (!mac && cmd) {
-            Unit::Word
-        } else {
-            Unit::Char
-        };
+        let unit = if cmd { Unit::Word } else { Unit::Char };
 
         if cmd
-            && let Some(action) = keymap::field_edit_action(base, shift, mac)
+            && let Some(action) = keymap::field_edit_action(base, shift)
             && action != keymap::Action::Paste
             && self.run_field_edit_action(action)
         {
@@ -933,42 +892,9 @@ impl App {
                 false
             }
         };
-        // 移到文字的开头或末尾。
-        let edge = |forward: bool| {
-            move |f: &mut TextField| {
-                f.move_to_edge(forward, shift);
-                false
-            }
-        };
-
-        // macOS 的文本输入约定：`⌃A` `⌃E` 到段首、段尾，`⌃F` `⌃B` 前后移动一个字符，`⌃N` `⌃P`
-        // 下移、上移一行，`⌃D` `⌃H` 删除后一个、前一个字符，`⌃K` 删除到段尾。
-        if mac && !cmd && self.pointer.modifiers.control_key() {
-            match base {
-                "a" => return self.edit_field(movement(false, Unit::Paragraph)),
-                "e" => return self.edit_field(movement(true, Unit::Paragraph)),
-                "f" => return self.edit_field(movement(true, Unit::Char)),
-                "b" => return self.edit_field(movement(false, Unit::Char)),
-                "n" | "p" => {
-                    return self.edit_field(|f| {
-                        f.move_vertical(base == "n", shift);
-                        false
-                    });
-                }
-                "d" => return self.edit_field(|f| f.delete(Unit::Char, true)),
-                "h" => return self.edit_field(|f| f.delete(Unit::Char, false)),
-                "k" => return self.edit_field(|f| f.delete(Unit::Paragraph, true)),
-                _ => {}
-            }
-        }
-
         match &event.logical_key {
             Key::Named(NamedKey::ArrowLeft) => self.edit_field(movement(false, unit)),
             Key::Named(NamedKey::ArrowRight) => self.edit_field(movement(true, unit)),
-            // `⌘↑` `⌘↓`（macOS）到文字的开头、末尾。
-            Key::Named(key @ (NamedKey::ArrowUp | NamedKey::ArrowDown)) if mac && cmd => {
-                self.edit_field(edge(*key == NamedKey::ArrowDown));
-            }
             // `↑` `↓`：多行输入框中上移、下移一个显示行，已在第一行、最后一行时到文字的开头、
             // 末尾；单行输入框中直接到开头、末尾。
             Key::Named(key @ (NamedKey::ArrowUp | NamedKey::ArrowDown)) => {
@@ -982,11 +908,14 @@ impl App {
                     false
                 });
             }
-            // `Home` `End` 到行首、行尾；其他平台上加 `Ctrl` 到文字的开头、末尾。
+            // `Home` `End` 到行首、行尾；加 `Ctrl` 到文字的开头、末尾。
             Key::Named(key @ (NamedKey::Home | NamedKey::End)) => {
                 let forward = *key == NamedKey::End;
-                if cmd && !mac {
-                    self.edit_field(edge(forward));
+                if cmd {
+                    self.edit_field(|f| {
+                        f.move_to_edge(forward, shift);
+                        false
+                    });
                 } else {
                     self.edit_field(movement(forward, Unit::Line));
                 }

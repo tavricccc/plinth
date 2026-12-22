@@ -661,7 +661,7 @@ impl App {
 
     /// 处理差异标签中的滚动按键。
     ///
-    /// `↑` `↓` 滚动一行，翻页键滚动一屏，`⌘↑` `⌘↓`（其他系统为 `Ctrl+Home` `Ctrl+End`）
+    /// `↑` `↓` 滚动一行，翻页键滚动一屏，`Ctrl+Home` `Ctrl+End`
     /// 与 `Home` `End` 跳到开头和结尾，`←` `→` 横向滚动。其他按键不处理。
     pub(super) fn diff_key(&mut self, key: &Key, cmd: bool) {
         let page = self.visible_lines().saturating_sub(1).max(1) as f64;

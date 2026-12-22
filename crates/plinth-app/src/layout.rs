@@ -3,12 +3,9 @@
 //! 坐标和尺寸的单位均为逻辑像素，原点在窗口左上角。[`Layout::compute`] 根据窗口大小和界面
 //! 状态一次算出主要区域；查找条、快速打开面板、设置页等的内部部件由各自的 `*Parts` 类型计算。
 
-use std::sync::atomic::{AtomicU32, Ordering};
-
 use plinth_render::{Color, Frame, Rect};
 
 use crate::app::{PICKER_PAD, PICKER_ROW, PLACES_FOOTER};
-use crate::icons;
 use crate::keymap;
 use crate::theme::*;
 
@@ -52,9 +49,9 @@ pub struct Layout {
     pub card_radius: f32,
     /// 侧栏和编辑区之间可拖动的分隔条。
     pub splitter: Rect,
-    /// 非 macOS 桌面端左上角主菜单按钮（`☰`）；macOS 与独立设置窗口为空矩形。
+    /// 左上角主菜单按钮（`☰`）；独立设置窗口为空矩形。
     pub app_menu_button: Rect,
-    /// 侧栏开关按钮：固定在红绿灯右侧，侧栏展开、收起时都不动。
+    /// 侧栏开关按钮：固定在左上角，侧栏展开、收起时都不动。
     pub sidebar_button: Rect,
     /// 编辑区卡片顶部的顶栏。
     pub top_bar: Rect,
@@ -88,7 +85,7 @@ pub struct Layout {
     pub minimap: Rect,
     /// 悬浮在编辑区右上角的查找条，展开替换时为两行高；关闭时尺寸为 0。
     pub search: Rect,
-    /// 快速打开面板（⌘P）：输入框加结果列表；关闭时尺寸为 0。
+    /// 快速打开面板（Ctrl+P）：输入框加结果列表；关闭时尺寸为 0。
     pub picker: Rect,
     /// 窗口底部的状态栏。
     pub status: Rect,
@@ -144,18 +141,13 @@ impl Layout {
         let body_h = status.y.max(0.0);
         let top_bar = Rect::new(main_x, m, main_w, TOP_BAR);
 
-        // 侧栏开关固定在红绿灯右侧，侧栏展开、收起和动画期间位置不变，连续点击时无需重新定位。
+        // 侧栏开关固定在左上角，侧栏展开、收起和动画期间位置不变，连续点击时无需重新定位。
         // 侧栏收起时顶栏内容从开关右侧开始，与开关相隔 `HEAD_GAP`；
         // 侧栏展开时开关右边是视图切换图标（`view_tabs`）。
         let button_y = m + (TOP_BAR - BUTTON) / 2.0;
-        let sidebar_button = Rect::new(
-            first_button_x(icons::SIDEBAR_WIDTH),
-            button_y,
-            BUTTON,
-            BUTTON,
-        );
+        let sidebar_button = Rect::new(8.0, button_y, BUTTON, BUTTON);
         let head_x = (main_x + HEAD_INSET).max(sidebar_button.right() + HEAD_GAP);
-        // 顶栏内容延伸到右端：查找由快捷键打开，设置的入口位于菜单栏和命令面板中。
+        // 顶栏内容延伸到右端：查找由快捷键打开，设置的入口位于主菜单和命令面板中。
         let head = Rect::new(
             head_x,
             m,

@@ -1,5 +1,5 @@
-//! 最近打开的目录（`⌃R`）的测试：列出与筛选、再按一次往下选、打开、移除、已不存在的目录，
-//! 按住 `⌥` 在新窗口打开，以及同名目录的区分。
+//! 最近打开的目录的测试：列出与筛选、再按一次往下选、打开、移除、已不存在的目录，
+//! 按住 `Alt` 在新窗口打开，以及同名目录的区分。
 
 use super::*;
 use crate::keymap::Action;
@@ -51,7 +51,7 @@ fn recent_folders_are_listed_filtered_and_opened_from_the_keyboard() {
     app.picker_refresh();
     assert!(app.overlays.picker.folders && !app.picker_lists_symbols());
 
-    // `⌘P` 换成文件列表，`⌃R` 再换回来。
+    // `Ctrl+P` 换成文件列表，再执行一次命令 再换回来。
     app.run_action(Action::QuickOpen);
     assert!(app.overlays.picker.open && !app.overlays.picker.folders);
     app.run_action(Action::OpenRecent);

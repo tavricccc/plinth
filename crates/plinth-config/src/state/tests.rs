@@ -149,7 +149,6 @@ fn sample() -> State {
         sidebar_outline: true,
         draft_sidebar_open: Some(false),
         nearby_notes_hidden: true,
-        stay_outside_applications: true,
         panel_width: Some(360.0),
         preview_modes: [
             ("markdown".into(), "preview".into()),

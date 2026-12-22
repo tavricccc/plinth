@@ -232,7 +232,6 @@ impl App {
             settings: SettingsState::default(),
             trash: crate::system::move_to_trash,
             closing: Default::default(),
-            ask_on_quit: Arc::new(AtomicBool::new(false)),
             deleted_told: HashSet::new(),
             auto_save_watch: Default::default(),
             notice: Default::default(),
@@ -264,14 +263,9 @@ impl App {
         }
     }
 
-    /// 注册 macOS 的系统回调：菜单栏的「设置…」「更新日志」、右键菜单和目录菜单的选中项、`⌘Q`
-    /// 和应用内更新（菜单中的「检查更新」、定时检查）。
-    ///
-    /// 回调只向事件循环发送一个事件，由事件循环处理。没有需要询问的内容（未保存的修改）时，`⌘Q` 的拦截回调返回 `true`，允许退出；否则返回 `false` 取消本次退出，并
-    /// 发送 `QuitRequested`，由事件循环询问。
+    /// 启动应用内更新的定时检查，并按最近列表核对系统的跳转列表。
     pub(super) fn install_system_hooks(&mut self) {
-        // 其他平台：以 AppImage 运行或由安装包安装时由应用自行更新（`updates.rs`），
-        // 结果同样交给应用层。
+        // 由安装包安装时由应用自行更新（`updates.rs`），结果交给应用层。
         if crate::SHOW_UPDATES {
             self.sync_update_channel();
             if let Some(proxy) = self
@@ -294,7 +288,7 @@ impl App {
                 );
             }
         }
-        // 系统中的最近目录（程序坞菜单、任务栏跳转列表）独立保存：启动时按当前的最近列表核对
+        // 任务栏跳转列表中的最近目录由系统保存：启动时按当前的最近列表核对
         // 一次，之后随列表变化重写。
         self.sync_system_recents();
     }

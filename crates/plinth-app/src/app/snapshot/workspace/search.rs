@@ -211,7 +211,7 @@ fn showing_only_matching_lines_hides_the_rest_until_turned_off() {
     let mut app = app_with(&file, false);
     let rows = |app: &App| app.editor.active().unwrap().row_count();
 
-    // ⌘F 搜索 `ERROR` 并开启「只显示匹配的行」：只剩四行。
+    // Ctrl+F 搜索 `ERROR` 并开启「只显示匹配的行」：只剩四行。
     app.run_action(Action::Find);
     app.bars.find.input.set_text("ERROR");
     app.bars.search.set_query("ERROR");

@@ -80,8 +80,6 @@ unic-langid = "0.9"
 sys-locale = "0.3"
 # 声明式面板的 Flexbox 布局计算（仅启用 flexbox，不引入 CSS Grid 和解析器）。
 taffy = { version = "0.16", default-features = false, features = ["std", "taffy_tree", "flexbox"] }
-# `plinth-app` 中的计时，直接重导出 `std::time`；改用标准库后可以去掉。
-web-time = "1.1"
 getrandom = "0.2"
 # 磁盘冲突检测、同步的内容哈希：有 SHA 指令的 CPU 上比手写实现快数倍。
 sha2 = { version = "0.10", default-features = false }

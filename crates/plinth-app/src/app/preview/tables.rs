@@ -385,7 +385,7 @@ impl App {
     }
 
     /// 处理焦点在表格上时的按键，返回是否处理了：方向键移动当前格（按着 `⇧` 扩大选区，按着
-    /// `⌘`（其他平台 `Ctrl`）到表格边缘），Tab、回车向右、向下（按着 `⇧` 向左、向上），翻页键
+    /// `Ctrl` 到表格边缘），Tab、回车向右、向下（按着 `⇧` 向左、向上），翻页键
     /// 按一屏移动，Home、End 到行首、行尾，Esc 只留当前格（只有一格时收起它的卡片）。
     pub(crate) fn table_key(&mut self, key: &Key, cmd: bool) -> bool {
         if !self.table_focused() {

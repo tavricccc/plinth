@@ -215,7 +215,7 @@ pub fn search_result_menu(file: bool, replace: bool) -> Vec<MenuEntry> {
 /// 「格式化选中部分」）、修复问题，最后是剪切、复制、粘贴。
 ///
 /// `bookmarked` 决定「添加书签」「删除书签」哪个可用。没有选区时剪切、复制作用于光标所在的整行，
-/// 与 `⌘X`、`⌘C` 相同；只读的文件不能格式化、剪切、粘贴。格式化和修复总是可以点击，无法执行时
+/// 与 `Ctrl+X`、`Ctrl+C` 相同；只读的文件不能格式化、剪切、粘贴。格式化和修复总是可以点击，无法执行时
 /// 点击后说明原因。「粘贴」不检查剪贴板里有没有文字：弹出菜单不应读取其他应用复制的内容。
 ///
 /// `bookmarked` 表示光标所在行有书签，`bookmarks` 表示文档里有书签，`cursors` 表示现在有多个光标。
@@ -279,22 +279,17 @@ pub fn diff_menu(right: bool) -> Vec<MenuEntry> {
     vec![Item(Cut, true), Item(Copy, true), Item(Paste, true)]
 }
 
-/// 返回项目名菜单的菜单项：最近的目录（不含当前目录；按住 `⌥` 时是「在新窗口中打开」），之后是
+/// 返回项目名菜单的菜单项：最近的目录（不含当前目录），之后是
 /// 「新建窗口」「打开目录…」「关闭目录」。
 ///
 /// `recent` 为最近列表的长度，`current` 为当前目录在最近列表中的位置，`opened` 表示是否已经
 /// 打开目录（没有打开时「关闭目录」不可用）。
 pub fn project_menu(recent: usize, current: Option<usize>, opened: bool) -> Vec<MenuEntry> {
-    use MenuEntry::{Alternate, Item, Separator};
+    use MenuEntry::{Item, Separator};
 
     let mut menu: Vec<MenuEntry> = (0..recent)
         .filter(|&i| Some(i) != current)
-        .flat_map(|i| {
-            [
-                Item(MenuCommand::OpenRecent(i), true),
-                Alternate(MenuCommand::OpenRecentInNewWindow(i), true),
-            ]
-        })
+        .map(|i| Item(MenuCommand::OpenRecent(i), true))
         .collect();
     if !menu.is_empty() {
         menu.push(Separator);
@@ -408,7 +403,7 @@ pub fn network_proxy_menu() -> Vec<MenuEntry> {
     ]
 }
 
-/// 字体菜单中直接列出的常用编程字体：各平台自带的等宽字体和常见的开源编程字体，按字母顺序。
+/// 字体菜单中直接列出的常用编程字体：系统自带的等宽字体和常见的开源编程字体，按字母顺序。
 ///
 /// 系统声明等宽的字体还包括泰文、日文字体和符号字体，全部直接列出时难以找到编程字体，因此只
 /// 直接列出这些，其余的等宽字体排在「其他字体」的最前面。

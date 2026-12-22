@@ -147,7 +147,7 @@ impl App {
     }
 
     /// 第 `index` 个链接是否为 `[TOC]` 目录项锚点：在实时预览中可直接单击跳转；正文中的
-    /// `#锚点` 与 `[[#标题]]` 统一为普通单击进入编辑、按住 `⌘`/`Ctrl` 单击跳转。
+    /// `#锚点` 与 `[[#标题]]` 统一为普通单击进入编辑、按住 `Ctrl`/`Ctrl` 单击跳转。
     pub(crate) fn markdown_link_is_anchor(&self, index: usize) -> bool {
         self.hits.markdown_direct_links.contains(&index)
     }

@@ -1,4 +1,4 @@
-//! Notion 风格产品化 `⌘P` 搜索对话框的状态筛选、范围限定与正文全文摘要检索。
+//! Notion 风格产品化 `Ctrl+P` 搜索对话框的状态筛选、范围限定与正文全文摘要检索。
 
 use std::collections::BTreeSet;
 
@@ -9,7 +9,7 @@ use plinth_editor::{IndexedFile, NoteQuery, PICKER_MAX_RESULTS};
 const QUERY_RESULTS: usize = 24;
 
 impl App {
-    /// 写作工作区中按下 `⌘P` 时使用居中产品化搜索对话框，专用子面板与工程模式仍沿用各自样式。
+    /// 写作工作区中按下 `Ctrl+P` 时使用居中产品化搜索对话框，专用子面板与工程模式仍沿用各自样式。
     pub(crate) fn product_search_dialog(&self) -> bool {
         let p = &self.overlays.picker;
         p.open

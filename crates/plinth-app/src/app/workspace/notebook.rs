@@ -169,7 +169,7 @@ impl App {
 
         match (notebook, self.panels.sidebar.view) {
             (true, SidebarView::Files | SidebarView::Outline | SidebarView::Search) => {
-                // 写作工作区侧栏：顶行（0..40）只留红绿灯与侧栏开关；主栏首行（42..72）左放工作区切换、
+                // 写作工作区侧栏：顶行（0..40）只留侧栏开关；主栏首行（42..72）左放工作区切换、
                 // 右放方框写字新建按钮；第二行（78..108）放搜索胶囊；底栏左放设置按钮。
                 nav.files_tab = Rect::default();
                 nav.outline = Rect::default();

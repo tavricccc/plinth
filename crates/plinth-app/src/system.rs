@@ -13,9 +13,6 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// 返回「显示文件所在位置」按钮上的文字（按当前界面语言）。
-///
-/// 文字随平台改变：macOS 上取自 `common-reveal-in-finder`，其他平台取自
-/// `common-reveal-in-folder`。
 pub fn reveal_label() -> &'static str {
     plinth_i18n::t!("common-reveal-in-folder")
 }
@@ -24,7 +21,7 @@ pub fn reveal_label() -> &'static str {
 ///
 /// # Errors
 ///
-/// 无法启动系统的打开命令（`open`、`rundll32`、`xdg-open`）时返回 `io::Error`。
+/// 无法启动系统的打开命令（`rundll32`）时返回 `io::Error`。
 pub fn open_with_default_app(path: &Path) -> io::Result<()> {
     // 不经过 `cmd /C start`：`cmd` 会解释参数中的 `&`、`|`、`%`，网址或文件名中的这些
     // 字符可以拼出另一条命令。`url.dll` 的 `FileProtocolHandler` 按默认应用打开网址和文件，
@@ -64,20 +61,12 @@ impl SyncProvider {
     }
 }
 
-/// macOS stores iCloud Drive and app containers under the user's Library/Mobile Documents.
+/// Whether `path` lies in the folder that iCloud for Windows keeps in sync.
 pub(crate) fn is_icloud_folder(path: &Path) -> bool {
-    if false
-        && path
-            .ancestors()
-            .any(|dir| dir.ends_with("Library/Mobile Documents"))
-    {
-        return true;
-    }
-    return path.components().any(|comp| {
+    path.components().any(|comp| {
         let text = comp.as_os_str().to_string_lossy();
         text.eq_ignore_ascii_case("iCloudDrive") || text.eq_ignore_ascii_case("iCloud Drive")
-    });
-    false
+    })
 }
 
 /// 根据本地路径推断目录是否处于常见系统云盘客户端托管之下。
@@ -113,24 +102,12 @@ pub(crate) fn icloud_drive_root() -> Option<PathBuf> {
     root.is_dir().then_some(root)
 }
 
-/// 本机 iCloud 快捷目录来源类型（已签名专属图标容器 或 无签名回退标准云盘）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum IcloudFolderKind {
-    /// 无签名 / ad-hoc 构建下的标准 iCloud 云盘 `Plinth` 目录。
-    StandardDrive,
-}
-
-/// 优先探测 macOS 专属 iCloud Ubiquity Container；未签名或无容器权限时平滑回退至标准 iCloud Drive `Plinth`。
-pub(crate) fn resolve_icloud_folder() -> Option<(PathBuf, IcloudFolderKind)> {
-    icloud_drive_root().map(|root| (root.join("Plinth"), IcloudFolderKind::StandardDrive))
-}
-
-/// 返回本机一键创建或接入的标准 iCloud `Plinth` 工作区路径（专属容器可用时自动升级）。
+/// 返回本机一键创建或接入的 iCloud 云盘中的 `Plinth` 工作区路径。
 pub(crate) fn default_icloud_folder() -> Option<PathBuf> {
-    resolve_icloud_folder().map(|(path, _)| path)
+    icloud_drive_root().map(|root| root.join("Plinth"))
 }
 
-/// 返回当前用户的主目录：Unix 取 `HOME`，Windows 优先取 `USERPROFILE`（其次 `HOME`）。
+/// 返回当前用户的主目录：优先取 `USERPROFILE`，其次 `HOME`。
 pub(crate) fn home_dir() -> Option<PathBuf> {
     let home = std::env::var_os("USERPROFILE")
         .filter(|h| !h.is_empty())
@@ -154,13 +131,12 @@ pub(crate) fn abbreviate_home(path: &Path) -> String {
 }
 
 pub(crate) fn is_dataless(metadata: &std::fs::Metadata) -> bool {
-    return plinth_backend::is_cloud_placeholder(metadata);
+    plinth_backend::is_cloud_placeholder(metadata)
 }
 
 /// 用默认浏览器打开本地网页 `path`。
 ///
-/// macOS 上交给系统中负责打开 `https` 链接的应用，因为 `.html` 文件的默认应用可能是编辑器；
-/// 其他平台上 `.html` 的默认应用通常是浏览器，因此按默认应用打开。
+/// `.html` 的默认应用通常是浏览器，因此按默认应用打开。
 ///
 /// # Errors
 ///
@@ -172,7 +148,7 @@ pub fn open_in_browser(path: &Path) -> io::Result<()> {
 /// 可以交给系统打开的链接协议。
 ///
 /// 链接来自文档和终端中程序的输出，不可信，显示的文字也可以与实际地址不同。交给系统打开时，
-/// `file:` 会运行 `.app`、`.command`，`smb:` 会挂载远程目录，其他协议会启动注册了该协议的
+/// `file:` 会运行本地程序，其他协议会启动注册了该协议的
 /// 应用。因此只放行网页和邮件，本地文件由调用方在编辑区中打开。
 const URL_SCHEMES: &[&str] = &["http", "https", "mailto"];
 
@@ -198,27 +174,22 @@ pub fn open_url(url: &str) -> io::Result<()> {
     open_with_default_app(Path::new(url))
 }
 
-/// 把文件或目录移到废纸篓（回收站）。
-///
-/// macOS 和 Windows 上交给系统；其他 Unix 平台按 freedesktop.org 的 Trash 规范写入回收站，与
-/// 文件管理器共用同一个回收站。
+/// 把文件或目录移到回收站。
 ///
 /// # Errors
 ///
-/// 系统拒绝移动、用户取消、`path` 无法转换时返回 `io::Error`；平台没有回收站时返回
-/// `io::ErrorKind::Unsupported`。
+/// 系统拒绝移动、用户取消、`path` 无法转换时返回 `io::Error`。
 pub fn move_to_trash(path: &Path) -> io::Result<()> {
     crate::windows::move_to_recycle_bin(path)
 }
 
 /// 在文件管理器中显示并选中 `path`。
 ///
-/// macOS 以外的 Unix 平台上经 D-Bus 的 `org.freedesktop.FileManager1` 接口请桌面的文件管理器
-/// 选中它；没有该服务时只打开所在的目录。`path` 不存在时打开其父目录。
+/// `path` 不存在时打开其父目录。
 ///
 /// # Errors
 ///
-/// 无法启动系统的文件管理器命令时返回 `io::Error`；D-Bus 的调用在后台进行，不报告错误。
+/// 无法启动系统的文件管理器命令时返回 `io::Error`。
 pub fn reveal_in_file_manager(path: &Path) -> io::Result<()> {
     if !path.exists() {
         let folder = path.parent().unwrap_or(path);

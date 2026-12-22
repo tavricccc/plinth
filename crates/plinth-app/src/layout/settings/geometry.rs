@@ -254,24 +254,23 @@ impl SettingsLayout {
         view: &SettingsView<'_>,
         measure: &mut dyn FnMut(SettingsMeasure<'_>) -> f32,
     ) -> Self {
-        Self::compute_at(settings_card(window, view.offset), view, measure, None)
+        Self::compute_at(settings_card(window, view.offset), view, measure, false)
     }
 
     /// Lay out the native settings window without a card margin or a second close button.
     pub(crate) fn compute_window(
         window: Rect,
-        chrome: f32,
         view: &SettingsView<'_>,
         measure: &mut dyn FnMut(SettingsMeasure<'_>) -> f32,
     ) -> Self {
-        Self::compute_at(window, view, measure, Some(chrome))
+        Self::compute_at(window, view, measure, true)
     }
 
     fn compute_at(
         card: Rect,
         view: &SettingsView<'_>,
         measure: &mut dyn FnMut(SettingsMeasure<'_>) -> f32,
-        chrome: Option<f32>,
+        standalone: bool,
     ) -> Self {
         let &SettingsView {
             page,
@@ -291,10 +290,9 @@ impl SettingsLayout {
             status_bar_mode,
         } = view;
         let searching = !query.trim().is_empty();
-        let standalone = chrome.is_some();
 
         let nav = Rect::new(card.x, card.y, SETTINGS_NAV_W.min(card.w * 0.38), card.h);
-        let top = card.y + chrome.unwrap_or_default().min(card.h);
+        let top = card.y;
         // 搜索框与右侧标题行垂直居中对齐，各页列在其下。
         let search = Rect::new(
             nav.x + 8.0,
@@ -322,7 +320,7 @@ impl SettingsLayout {
             card.bottom() - top,
         );
         let header = Rect::new(right.x, right.y, right.w, SETTINGS_HEADER.min(right.h));
-        let close = if chrome.is_some() {
+        let close = if standalone {
             Rect::default()
         } else {
             Rect::new(

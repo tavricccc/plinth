@@ -75,7 +75,7 @@ pub(crate) fn probe_in(
     probe
 }
 
-/// 扫描当前宿主机的 CLI Agent 与 Skill 安装状态（Web 端返回已探测空状态）。
+/// 扫描本机的 CLI Agent 与 Skill 安装状态。
 pub(crate) fn probe_host() -> AgentProbe {
     let home = std::env::var_os("HOME")
         .or_else(|| std::env::var_os("USERPROFILE"))

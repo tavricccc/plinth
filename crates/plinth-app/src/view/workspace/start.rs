@@ -34,8 +34,6 @@ fn app_icon() -> Option<&'static plinth_preview::image::Pixels> {
 }
 
 /// 「开始」一段的操作：操作、用于显示快捷键的键位表动作；行上的文字见 [`action_label`]。
-///
-/// 只有 macOS 的选择器能同时选文件和目录，其他平台上打开文件和打开目录是两项。
 const ACTIONS: &[(StartAction, Action)] = &[
     (StartAction::Settings, Action::Settings),
     (StartAction::NewFile, Action::NewFile),
@@ -43,18 +41,12 @@ const ACTIONS: &[(StartAction, Action)] = &[
     (StartAction::OpenFolder, Action::OpenFolder),
 ];
 
-/// 返回「开始」一段要显示的操作。
-fn actions() -> &'static [(StartAction, Action)] {
-    ACTIONS
-}
-
 /// 返回「开始」一段中操作 `action` 所在按钮上的文字。
 fn action_label(action: StartAction) -> &'static str {
     match action {
         StartAction::Settings => t!("workspace-start-settings"),
         StartAction::NewFile => t!("workspace-start-new-file"),
         StartAction::OpenFolder => t!("workspace-start-open-folder"),
-        _ if false => t!("workspace-start-open"),
         _ => t!("workspace-start-open-file"),
     }
 }
@@ -65,7 +57,7 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>) {
     let recent_notes = app.state.recent_files.len().min(MAX_RECENT_NOTES);
     let recent = app.state.recent.len().min(MAX_SHOWN);
 
-    let actions_h = SECTION_TITLE + actions().len() as f32 * ACTION_ROW;
+    let actions_h = SECTION_TITLE + ACTIONS.len() as f32 * ACTION_ROW;
     let notes_h = if recent_notes > 0 {
         SECTION_GAP + SECTION_TITLE + recent_notes as f32 * RECENT_ROW
     } else {
@@ -98,7 +90,7 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>) {
 fn draw_actions(app: &mut App, frame: &mut Frame<'_>, x: f32, y: f32, w: f32, clip: Rect) -> f32 {
     let p = &app.palette;
     let mut y = section_title(app, frame, t!("workspace-start-section-start"), x, y, w);
-    let actions = actions();
+    let actions = ACTIONS;
     if actions.is_empty() || w <= 0.0 {
         return y;
     }
@@ -361,10 +353,10 @@ fn action_icon(app: &App, frame: &mut Frame<'_>, action: StartAction, row: Rect,
     match action {
         StartAction::Settings => icons::gear(frame, (cx, cy), color, clip),
         StartAction::NewFile => icons::new_file(frame, (cx - 6.0, cy - 7.5), color, clip),
-        StartAction::Open if true => {
+        StartAction::Open => {
             icons::files(frame, (cx, cy), 1.0, color, clip);
         }
-        StartAction::Open | StartAction::OpenFolder => {
+        StartAction::OpenFolder => {
             icons::folder(frame, (cx - 7.5, cy - 6.0), true, color, clip);
         }
         StartAction::Recent(_)

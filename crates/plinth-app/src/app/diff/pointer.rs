@@ -133,8 +133,8 @@ impl App {
     ///
     /// 行为同编辑区：单击放置光标（`⇧` 单击扩大选区），双击选词，三击或点击行号选整行，
     /// 按住后继续拖动时按相同单位扩展。左侧只读，选中后可以复制；右侧不是工作区文件时同样只读。
-    /// 右侧是工作区文件时可以编辑，之后输入的文字写入右侧文件；`⌥` 单击添加或移除光标，
-    /// `⌥` 拖动添加一个选区，`⇧⌥` 拖动进行列选择。点在选区外时收起选区。
+    /// 右侧是工作区文件时可以编辑，之后输入的文字写入右侧文件；`Alt` 单击添加或移除光标，
+    /// `Alt` 拖动添加一个选区，`Alt+Shift` 拖动进行列选择。点在选区外时收起选区。
     pub(in crate::app) fn click_diff(&mut self, x: f32, y: f32) -> bool {
         // 过渡期间行的位置逐帧变化：先结束过渡，点击按最终的排版判定。
         self.finish_diff_fold(true);
@@ -225,7 +225,7 @@ impl App {
         let mut drag = true;
         let add = alt && !on_gutter;
         if add {
-            // `⌥` 单击添加或移除一个光标；点在已有光标上时移除该光标，不继续拖动。
+            // `Alt` 单击添加或移除一个光标；点在已有光标上时移除该光标，不继续拖动。
             if count == 1 {
                 let before = doc.selections().0.len();
                 doc.record_cursors();
@@ -235,7 +235,7 @@ impl App {
                 drag = false;
             }
         } else {
-            // 普通点击恢复为单光标；点击前的光标可以用 ⌘U 恢复。
+            // 普通点击恢复为单光标；点击前的光标可以用 Ctrl+U 恢复。
             doc.record_cursors();
             doc.collapse_selections();
         }
@@ -297,7 +297,7 @@ impl App {
         }
     }
 
-    /// 在右侧开始列选择（`⇧⌥` 拖动、中键拖动）：先在按下处放置一个光标，拖动时选择一列。
+    /// 在右侧开始列选择（`Alt+Shift` 拖动、中键拖动）：先在按下处放置一个光标，拖动时选择一列。
     pub(in crate::app) fn start_diff_columns(&mut self, x: f32, y: f32) {
         self.focus = Focus::Editor;
         self.ime.preedit.clear();

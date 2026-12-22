@@ -1,6 +1,6 @@
 //! 处理从系统文件管理器等来源拖入窗口的文件和目录。
 //!
-//! 拖动经过窗口时标出松手后的落点：拖目录到笔记侧栏会切换工作区，普通文件树接收副本，落在其他位置（编辑区等）时打开。
+//! 拖动经过窗口时标出松手后的落点：文件树接收副本，落在其他位置（编辑区等）时打开。
 //!
 //! 系统只在拖入窗口、拖出窗口和松手时各通知一次（`HoveredFile`、`HoveredFileCancelled`、
 //! `DroppedFile`），拖动移动过程中既没有通知也没有鼠标移动事件。经过窗口期间按 [`POLL`] 的间隔
@@ -21,8 +21,6 @@ const POLL: Duration = Duration::from_micros(16_667);
 pub enum DropZone {
     /// 文件树中的目录：文件复制进去。
     Tree(PathBuf),
-    /// 我的文档：打开这个目录并切换工作区，不复制。
-    NotebookSwitch,
     /// 将图片嵌入当前正在编辑的 Markdown 笔记中。
     EmbedImage,
     /// 将非图片文件作为相对路径 Markdown 链接插入当前编辑中的笔记。
@@ -163,10 +161,10 @@ impl App {
     /// 返回拖入中的文件此刻的位置（逻辑像素）。
     ///
     /// 系统在拖动期间不发送鼠标移动事件，需要向系统查询；查不到时（测试中没有窗口）使用最后一次
-    /// 鼠标移动的位置。Wayland 上 winit 不传递拖入的文件，不会走到这里。
+    /// 鼠标移动的位置。
     fn drop_point(&self) -> (f32, f32) {
-        let query = crate::windows::mouse_location;
-        if let Some((x, y)) = self.window.handle.as_ref().and_then(|w| query(w)) {
+        let window = self.window.handle.as_ref();
+        if let Some((x, y)) = window.and_then(|w| crate::windows::mouse_location(w)) {
             return (x / self.zoom(), y / self.zoom());
         }
         self.pointer.mouse
@@ -242,10 +240,6 @@ impl App {
             && plinth_backend::fs::is_file(path)
             && plinth_editor::paste::is_markdown_image(path);
         let into = match self.path_drop_zone(x, y, self.writing_workspace() && is_dir, is_image) {
-            DropZone::NotebookSwitch => {
-                self.open_folder(path);
-                return;
-            }
             DropZone::EmbedImage | DropZone::InsertLink => {
                 self.insert_dropped_file_link(path);
                 return;

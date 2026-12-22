@@ -171,7 +171,7 @@ pub(crate) struct MarkdownPreview {
     pub height: f32,
     /// 选中的文字：起点和终点（整份文字里的字符偏移，见 `laid::Laid::text`）。
     pub selection: Option<(usize, usize)>,
-    /// 最近一次点击是否在预览上：为真时分栏中的 ⌘C、⌘A、⌘F 作用于预览；点击左侧文字后
+    /// 最近一次点击是否在预览上：为真时分栏中的 Ctrl+C、Ctrl+A、Ctrl+F 作用于预览；点击左侧文字后
     /// 恢复为作用于文字。
     pub focused: bool,
 

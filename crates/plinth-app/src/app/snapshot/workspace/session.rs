@@ -175,7 +175,7 @@ fn quitting_keeps_unsaved_changes_for_next_time() {
     next.backup_tick(Instant::now() + Duration::from_secs(5));
     assert!(next.backup.job.is_none());
 
-    // ⌘Z 撤销回磁盘上的内容后，文档不再有未保存的修改：对应的备份删除；保存后的备份同样删除。
+    // Ctrl+Z 撤销回磁盘上的内容后，文档不再有未保存的修改：对应的备份删除；保存后的备份同样删除。
     next.show_document(0);
     next.run(Command::Undo);
     assert!(!next.editor.documents[0].is_dirty());
@@ -337,7 +337,7 @@ fn with_hot_exit_off_quitting_asks_and_then_drops_the_backups() {
     app.request_close_window();
     assert!(app.closing.prompt.is_some());
     app.answer_save_prompt(SaveChoice::Cancel);
-    assert!(!app.window.hidden && !app.closing.quit_requested);
+    assert!(!app.window.closed && !app.closing.quit_requested);
     assert!(app.editor.workspace.is_some() && !app.editor.documents.is_empty());
 
     // 不保存：退出并删除备份，下次启动不恢复。
@@ -639,11 +639,15 @@ fn windows_without_a_folder_back_up_into_separate_slots() {
     // 第二个无目录窗口不再因为取不到 `empty` 的锁而失去备份。
     assert_eq!(Backups::folderless(&root, 0).read_all().len(), 1);
     assert_eq!(Backups::folderless(&root, 1).read_all().len(), 1);
-    let doc = second.editor.active().unwrap();
-    assert!(second.kept_on_quit(doc), "退出时这份内容已有备份，不必询问");
 
     // 再写一遍不会在两个槽位之间来回搬：内容没变时不重写。
     back_up_now(&mut second);
     assert_eq!(Backups::folderless(&root, 1).read_all().len(), 1);
+
+    second.request_quit();
+    assert!(
+        second.closing.prompt.is_none() && second.closing.quit_requested,
+        "退出时这份内容已有备份，不必询问"
+    );
     let _ = std::fs::remove_dir_all(&root);
 }

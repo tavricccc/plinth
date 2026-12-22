@@ -14,7 +14,7 @@ pub enum CloseRequest {
     Documents(Vec<DocumentId>),
     /// 退出：关闭所有文档。
     Quit,
-    /// 关闭窗口而不退出应用（macOS）：关闭所有文档和目录，隐藏窗口。
+    /// 还有别的窗口时关闭本窗口：关闭所有文档和目录。
     CloseWindow,
     /// 切换到另一个目录：关闭所有文档，再打开该目录。
     Switch(PathBuf),
@@ -36,8 +36,7 @@ pub enum SaveChoice {
 impl SaveChoice {
     /// 提示框按钮的顺序，下标即按钮序号。
     ///
-    /// `NSAlert` 的按钮按序号从右向左排列，因此从右向左依次为：保存（`↩`，默认按钮）、
-    /// 取消（`Esc`）、不保存（`⌘D`）。
+    /// 依次为保存（回车，默认按钮）、取消（`Esc`）、不保存（`Ctrl+D`）。
     const BUTTONS: [SaveChoice; 3] = [SaveChoice::Save, SaveChoice::Cancel, SaveChoice::Discard];
 
     /// 返回按钮序号 `index` 对应的选择；序号超出范围时视为取消。
@@ -109,7 +108,7 @@ impl App {
         }
     }
 
-    /// 处理退出请求：`⌘Q`、程序坞菜单中的「退出」、命令面板中的「退出」。
+    /// 处理退出请求。
     ///
     /// 下次启动时打开当前目录（设置中关掉了「启动时打开上次的目录」时除外）。
     pub(crate) fn request_quit(&mut self) {
@@ -124,30 +123,24 @@ impl App {
         }
     }
 
-    /// 处理关闭窗口：标题栏的关闭按钮、`⇧⌘W`，以及没有打开文档时的 `⌘W`；开了关闭前确认
-    /// 时先询问。
+    /// 处理关闭窗口：标题栏的关闭按钮、`Ctrl+Shift+W`，以及没有打开文档时的 `Ctrl+W`；开了
+    /// 关闭前确认时先询问。
     pub(in crate::app) fn request_close_window(&mut self) {
         if !self.ask_before_close(CloseRequest::CloseWindow) {
             self.close_window_confirmed();
         }
     }
 
-    /// 关闭最后一个窗口时是否自动退出进程（macOS 取决于设置，其余平台恒为是）。
-    pub(crate) fn quits_on_last_window_close(&self) -> bool {
-        true || self.config.quit_on_last_window_close == Some(true)
-    }
-
     /// 开了关闭前确认时弹出确认框并返回真，确认后由 [`UserEvent::CloseConfirmed`] 继续
-    /// `request`；没开、窗口已隐藏时返回假。
+    /// `request`；没开、窗口已关闭时返回假。
     fn ask_before_close(&mut self, request: CloseRequest) -> bool {
         if self.closing.confirming.is_some() {
             return true;
         }
-        if self.config.confirm_close != Some(true) || self.window.hidden {
+        if self.config.confirm_close != Some(true) || self.window.closed {
             return false;
         }
-        let quits = request == CloseRequest::Quit
-            || (!self.link.shared.others() && self.quits_on_last_window_close());
+        let quits = request == CloseRequest::Quit || !self.link.shared.others();
         let (message, button) = if quits {
             (t!("close-confirm-quit"), t!("cmd-quit"))
         } else {
@@ -175,12 +168,10 @@ impl App {
 
     /// 关闭窗口，不再询问是否关闭。
     ///
-    /// macOS 上关闭窗口不退出应用：关闭目录和所有标签，隐藏窗口，应用留在程序坞中，点击
-    /// 图标时窗口带着开始页回来，退出用 ⌘Q；其他平台上关闭窗口就是退出，还有别的窗口时只关闭
-    /// 当前窗口。开着目录的窗口与退出一样不逐个询问，未保存的内容写入备份；没开目录的窗口逐个
-    /// 询问。
+    /// 关闭最后一个窗口就是退出，还有别的窗口时只关闭当前窗口。开着目录的窗口与退出一样不逐个
+    /// 询问，未保存的内容写入备份；没开目录的窗口逐个询问。
     fn close_window_confirmed(&mut self) {
-        if self.link.shared.others() || !self.quits_on_last_window_close() {
+        if self.link.shared.others() {
             self.request_close(CloseRequest::CloseWindow);
         } else {
             self.request_quit();
@@ -189,7 +180,7 @@ impl App {
 
     /// 退出还没有结果：正在问要不要保存、在等另存为面板、在为关闭而格式化，或者在确认关闭。
     ///
-    /// 应用层据此判断一次 ⌘Q 是还在进行还是被取消了。
+    /// 应用层据此判断一次退出是还在进行还是被取消了。
     pub(crate) fn closing_pending(&self) -> bool {
         self.closing.prompt.is_some()
             || self.closing.continuation.is_some()
@@ -223,7 +214,7 @@ impl App {
         }
         // 后台在存的大文件先存完：要不要问、备份哪些，都按存完以后的样子算。
         self.wait_for_saves();
-        // 已经在询问时（例如提示框打开期间再次按 `⌘Q`）不再询问第二次。
+        // 已经在询问时（例如提示框打开期间再次退出）不再询问第二次。
         if self.closing.prompt.is_some() {
             return;
         }
@@ -435,24 +426,22 @@ impl App {
         self.request_redraw();
     }
 
-    /// 关闭窗口而不退出应用（macOS）；询问过的文档都已保存或放弃。
+    /// 关闭本窗口，其他窗口留着；询问过的文档都已保存或放弃。
     ///
     /// 与退出时一样留下已备份的内容，并记下目录的现场；再把这些备份交给磁盘保管（不随标签
-    /// 关闭而删除），关闭所有文档和目录，隐藏窗口。`state.last` 保留，窗口记住这个目录：点击
-    /// 程序坞图标重新打开窗口、或下次启动时，标签和未保存的内容都恢复。
+    /// 关闭而删除），关闭所有文档和目录。`state.last` 保留：再次打开这个目录时，标签和未保存的
+    /// 内容都恢复。
     fn close_window_now(&mut self) {
         self.remember_window();
         self.quit_backups();
         self.remember_session();
         self.leave_backups_on_disk();
         self.close_all_documents();
-        let folder = self.editor.root().map(Path::to_path_buf);
-        if folder.is_some() {
+        if self.editor.root().is_some() {
             self.close_folder_keeping_last();
         }
         self.close_settings();
         self.hide_window();
-        self.window.reopen_folder = folder;
     }
 
     fn close_all_documents(&mut self) {
@@ -582,7 +571,7 @@ impl App {
         }
     }
 
-    /// 重新打开最近关闭的文档（`⇧⌘T`），恢复未命名草稿内容与关闭时的光标位置。
+    /// 重新打开最近关闭的文档（`Ctrl+Shift+T`），恢复未命名草稿内容与关闭时的光标位置。
     ///
     /// 文件已不存在时跳过该项，继续向更早的记录查找；文件已经打开时直接切换过去。
     /// 没有可重新打开的文档时在状态栏提示。

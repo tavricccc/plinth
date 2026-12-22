@@ -4,12 +4,11 @@ use plinth_config::WindowFrame;
 
 use super::placement::{
     DEFAULT_HEIGHT, DEFAULT_WIDTH, MIN_HEIGHT, MIN_WIDTH, NEARBY_WIDTH, place, screens,
-    window_position,
 };
 use super::*;
 
 impl ApplicationHandler<UserEvent> for App {
-    /// 在事件循环结束前保存会话状态；关闭窗口、`⌘Q`、程序坞中的「退出」都经由此处。
+    /// 在事件循环结束前保存会话状态；关闭窗口和退出都经由此处。
     fn exiting(&mut self, _event_loop: &ActiveEventLoop) {
         self.prepare_exit();
     }
@@ -94,18 +93,14 @@ impl ApplicationHandler<UserEvent> for App {
             && owner.is_minimized() != Some(true)
             && let Ok(at) = owner.outer_position()
         {
-            let (at, scale) = owner
-                .current_monitor()
-                .map_or((at, owner.scale_factor()), |m| {
-                    (m.position(), m.scale_factor())
-                });
-            attributes = attributes
-                .with_position(window_position((f64::from(at.x), f64::from(at.y)), scale));
+            let at = owner.current_monitor().map_or(at, |m| m.position());
+            attributes = attributes.with_position(at);
         }
         if let (Some(frame), Some(placed)) = (frame, placed) {
             attributes = attributes.with_maximized(frame.maximized);
             if let Some(at) = placed.position {
-                attributes = attributes.with_position(window_position(at, frame.scale));
+                attributes =
+                    attributes.with_position(winit::dpi::PhysicalPosition::new(at.0, at.1));
             }
         }
 
@@ -199,12 +194,10 @@ impl ApplicationHandler<UserEvent> for App {
         self.frame.renderer = Some(renderer);
         self.measure_fonts();
         self.window.handle = Some(window.clone());
-        self.sync_window_corners();
         self.touch.window_input = crate::windows::WindowInput::new(&window);
         self.note_window_frame();
         window.set_ime_allowed(true);
         self.sync_zoom();
-        self.place_traffic_lights();
         if !settings {
             self.install_system_hooks();
             // 启动时恢复的目录在事件循环创建之前打开，此时才能开始监视、恢复侧栏。
@@ -286,15 +279,10 @@ impl ApplicationHandler<UserEvent> for App {
                     self.measure_fonts();
                 }
 
-                // 先摆放窗口控制按钮，并同步窗口圆角，布局按本次状态计算。
-                self.place_traffic_lights();
-                self.sync_window_corners();
                 self.relayout();
                 self.clamp_scroll();
-                // 拖动边缘或双击标题栏缩放时，窗口大小每改变一帧，winit 同步发出该事件，新的窗口
-                // 大小随这一帧的 Core Animation 事务提交。在此同步绘制，新画面在同一事务中提交，
-                // 与窗口大小同时显示。若只标记待重绘，绘制会推迟到之后的事件循环，其间显示上一帧
-                // 的画面（固定在左上角），画面与窗口大小不一致。
+                // 拖动边缘时窗口大小每改变一次，winit 同步发出该事件：在此同步绘制，新画面与窗口
+                // 大小同时显示，不会在下一轮事件循环之前停留在上一帧的画面。
                 self.request_redraw();
                 self.redraw();
             }
@@ -349,7 +337,7 @@ impl ApplicationHandler<UserEvent> for App {
             WindowEvent::ModifiersChanged(modifiers) => {
                 self.pointer.modifiers = modifiers.state();
                 self.switcher_modifiers();
-                // 拖动文件树项时按下、松开 `⌥` 在移动与复制之间切换，放置目标和拖动卡片随之更新。
+                // 拖动文件树项时按下、松开 `Alt` 在移动与复制之间切换，放置目标和拖动卡片随之更新。
                 if self.tree_dragging().is_some() {
                     let (x, y) = self.pointer.mouse;
                     self.drag_tree_item(x, y);
@@ -371,7 +359,6 @@ impl ApplicationHandler<UserEvent> for App {
             | WindowEvent::MouseWheel { .. }
                 if self.touch_blocks_mouse() => {}
             // 窗口在光标所在位置被其他窗口遮挡时不响应移动，悬停状态按光标离开处理。
-            WindowEvent::CursorMoved { .. } if !self.under_cursor() => self.cursor_left(),
             WindowEvent::CursorMoved { position, .. } => {
                 self.frame.frame_log.pointer_moved();
                 self.pointer.cursor_inside = true;
@@ -439,29 +426,22 @@ impl App {
             UserEvent::CopiedFolderPrompt(prompt) => self.finish_folder_prompt(prompt),
             UserEvent::Outline => self.poll_outline(),
             UserEvent::ReplaceAllConfirmed(plan) => self.replace_all_confirmed(&plan),
-            UserEvent::ShellCommandDone(done) => self.shell_command_done(done),
             UserEvent::CloseConfirmed(ok) => self.close_confirmed(ok),
             UserEvent::FolderDropAsk(path, into) => self.ask_folder_drop(&path, into),
             UserEvent::FolderDropped(path, into, add, remember) => {
                 self.folder_drop_chosen(&path, into, add, remember);
             }
             UserEvent::Indexed => self.picker_indexed(),
-            UserEvent::QuitRequested => self.ask_quit(),
             UserEvent::SaveChoice(choice) => self.answer_save_prompt(choice),
             UserEvent::Overwrite(id, choice) => self.answer_overwrite(id, choice),
             UserEvent::RecreateDeleted(id) => {
                 self.save_by_id(id);
             }
-            UserEvent::FolderItem(path) => self.open_path(&path),
-            UserEvent::NewWindow => self.new_window(None),
             // 应用层在将事件分发给窗口之前已处理。
             UserEvent::Launched(_, answer) => {
                 let _ = answer.send(false);
             }
-            UserEvent::Opened(_)
-            | UserEvent::UpdateFound(_)
-            | UserEvent::UpdateTick
-            | UserEvent::UpdateState(_) => {}
+            UserEvent::UpdateFound(_) | UserEvent::UpdateTick | UserEvent::UpdateState(_) => {}
             UserEvent::Move(paths, dir, never_ask) => self.confirm_move(&paths, &dir, never_ask),
             UserEvent::OpenFolderIn(path, new_window, never_ask) => {
                 self.open_folder_in(&path, new_window, never_ask);
@@ -473,24 +453,6 @@ impl App {
             UserEvent::Copied(copies, failures, copying) => {
                 self.copy_finished(&copying);
                 self.copied_into_tree(copies, failures);
-            }
-            UserEvent::Reopen => self.reopen_window(),
-            // 只有 macOS 发出这两个事件。
-            UserEvent::OfferMoveToApplications | UserEvent::MoveToApplications(..) => {}
-            UserEvent::TrafficLightsMoved => {
-                self.place_traffic_lights();
-                self.relayout();
-                self.request_redraw();
-            }
-            UserEvent::OpenSettings => self.open_settings(),
-            // 编号为所弹出菜单中的序号，按记录的菜单查找对应的命令。
-            UserEvent::MenuCommand(tag) => {
-                let command = self.overlays.context_menu.as_ref().and_then(|menu| {
-                    input::context_menu::MenuEntry::command_at(&menu.entries, tag)
-                });
-                if let Some(command) = command {
-                    self.run_menu_command(command);
-                }
             }
             UserEvent::Delete(paths, permanent) => self.delete_entries(&paths, permanent),
             UserEvent::ImportOutsideImages(images) => self.copy_outside_images(images),
@@ -590,7 +552,6 @@ impl App {
             }
         }
         earliest(&mut wake, self.reading_tick(now));
-        earliest(&mut wake, self.cloud_rows_tick(now));
         earliest(&mut wake, self.auto_save_tick(now));
         earliest(&mut wake, self.auto_sync_tick(now));
         earliest(&mut wake, self.saved_notice_tick(now));
@@ -748,28 +709,10 @@ impl App {
         self.save_session();
     }
 
-    /// 退出前是否需要询问用户：开了关闭前确认，或存在退出时不会写入备份的
-    /// 未保存文档（[`App::kept_on_quit`]）。
-    ///
-    /// macOS 上为假时 `⌘Q`、注销和关机直接退出，退出前在 [`App::prepare_exit`] 中写入备份；为真时
-    /// 取消本次退出，回到事件循环询问，注销和关机也随之中断。
-    pub(crate) fn asks_before_quit(&self) -> bool {
-        self.config.confirm_close == Some(true)
-            || (self.editor.documents.iter()).any(|d| d.is_dirty() && !self.kept_on_quit(d))
-    }
-
-    /// 光标闪烁状态变化时同步画面：主编辑区已启用硬件光标层且无浮层遮挡时只切换 `CALayer.hidden`，
-    /// 否则回退到局部浮层或整窗重绘。
+    /// 光标闪烁状态变化时同步画面：光标在主编辑区且没有被浮层遮挡时只重绘它所在的一行，
+    /// 否则重绘浮层或整个窗口。
     fn sync_blink_redraw(&mut self) {
-        let visible = self.blink.visible;
-        if self.hardware_caret_eligible()
-            && let Some(renderer) = &mut self.frame.renderer
-            && renderer.has_hardware_carets()
-        {
-            renderer.set_hardware_caret_visible(visible);
-            return;
-        }
-        if self.hardware_caret_eligible()
+        if self.caret_unobscured()
             && let Some(doc) = self.editor.active()
             && matches!(doc.tab_surface(), plinth_editor::TabSurface::Text)
             && doc.extra_selections().is_empty()

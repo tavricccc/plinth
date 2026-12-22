@@ -1,4 +1,4 @@
-//! Restrained semantic anchor mapping for native macOS and in-window popup/context menus.
+//! Restrained semantic anchor mapping for popup and context menus.
 
 use crate::app::desktop_menu::spec::{self, MenuAnchorIcon};
 use crate::keymap::Action;

@@ -520,7 +520,7 @@ impl App {
         }
     }
 
-    /// 打开大纲并将焦点交给大纲（`⌘7`）；独立文档窗口中用作开关纯大纲侧栏。
+    /// 打开大纲并将焦点交给大纲（`Ctrl+7`）；独立文档窗口中用作开关纯大纲侧栏。
     pub(in crate::app) fn show_outline(&mut self) {
         if self.window.standalone_doc {
             if self.panels.sidebar.visible && self.panels.sidebar.view == SidebarView::Outline {

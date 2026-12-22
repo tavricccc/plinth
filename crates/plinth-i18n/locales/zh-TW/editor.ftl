@@ -10,7 +10,6 @@ editor-open-in-browser = 在瀏覽器中檢視
 editor-open-anyway = 以文字開啟
 editor-open-with-default-app = 用預設應用程式開啟
 editor-retry = 重試
-editor-welcome-open = 開啟檔案或資料夾
 editor-welcome-open-file = 開啟檔案
 editor-welcome-open-folder = 開啟資料夾
 editor-welcome-new-file = 新增筆記

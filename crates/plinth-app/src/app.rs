@@ -62,7 +62,7 @@ pub(crate) use lifecycle::title_bar::resize_cursor;
 use lifecycle::window::frame_interval;
 pub(crate) use scroll::ScrollTarget;
 pub(crate) use settings::shortcuts::KeyEdit;
-pub use settings::{DefaultMarkdownStatus, DialogCache, SettingsState};
+pub use settings::{DialogCache, SettingsState};
 pub(crate) use status::language_picker::LanguageRow;
 pub use status::motion::{StatusEntry, StatusKey, StatusMotion, StatusRow};
 pub use status::status_bar::{StatusItem, indent_label};
@@ -91,7 +91,6 @@ pub use workspace::tree_label::{LabelCause, LabelView, TreeLabels};
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -128,28 +127,13 @@ pub enum UserEvent {
     Searched,
     /// 快速打开的文件索引已建好。
     Indexed,
-    /// macOS 上按下 ⌘Q（或程序坞中的「退出」）。
-    ///
-    /// 系统侧的退出已被取消，由事件循环按关闭窗口的规则处理。
-    QuitRequested,
-    /// 菜单栏的「设置…」（或 ⌘,）被触发；设置已打开时关闭设置。
-    OpenSettings,
-    /// macOS 标题栏重排或全屏过渡后，校正红绿灯位置并重新布局（见 `crate::macos::TrafficLights`）。
-    TrafficLightsMoved,
-    /// 询问是否将应用移到「应用程序」文件夹（见 `crate::macos::install`）；在窗口显示后处理，
-    /// 提示框依附于窗口。
-    OfferMoveToApplications,
-    /// 「移到「应用程序」文件夹」提示框中的选择：是否移动，以及是否勾选「不再询问」。
-    MoveToApplications(bool, bool),
     /// 后台检查更新发现了新版本（参数为版本号），或状态栏上的更新提示需要收起（`None`）。
     UpdateFound(Option<String>),
     /// 定时检查更新的时刻已到；设置中开启自动检查时执行检查。
     UpdateTick,
     /// 应用内更新的状态发生变化。
     UpdateState(crate::plinth::UpdateState),
-    /// 右键菜单中选中一项，参数是 `AppKit` 菜单项的编号（`tag`）。
-    MenuCommand(isize),
-    /// 删除确认框中确认了删除，参数是要删除的各个路径，以及是否不经废纸篓直接删除。
+    /// 删除确认框中确认了删除，参数是要删除的各个路径，以及是否不经回收站直接删除。
     Delete(Vec<PathBuf>, bool),
     /// 确认框中确认了把这些库外图片复制进库。
     ImportOutsideImages(std::collections::BTreeSet<PathBuf>),
@@ -163,8 +147,6 @@ pub enum UserEvent {
     ApplyLinkRewrites(Box<crate::app::workspace::link_rewrite::LinkRewritePlan>),
     /// 「要保存修改吗」提示框中的一个按钮被点击。
     SaveChoice(SaveChoice),
-    /// 状态栏路径的目录菜单中选中了一个文件。
-    FolderItem(PathBuf),
     /// 文件树拖动后确认了「移动」：第一个参数中的各个路径移入第二个参数指定的目录；
     /// 勾选「不再询问」时第三个参数为 `true`。
     Move(Vec<PathBuf>, PathBuf, bool),
@@ -180,13 +162,6 @@ pub enum UserEvent {
     ///
     /// 由应用层决定切换到哪个窗口或新建窗口，并经通道答复是否接收；该事件不会分发到窗口。
     Launched(crate::instance::Launch, std::sync::mpsc::Sender<bool>),
-    /// 系统交来要打开的文件和目录（拖到程序坞图标上、文件管理器中的「打开方式」、
-    /// `plinth://` 链接）。
-    ///
-    /// 处理方式同 [`UserEvent::Launched`]：由应用层决定在哪个窗口打开。
-    Opened(Vec<crate::cli::Target>),
-    /// 程序坞菜单中选择了「新建窗口」。
-    NewWindow,
     /// 保存磁盘上已被修改的文档时，提示框上选择了是否覆盖。
     Overwrite(DocumentId, OverwriteChoice),
     /// 确认重建已从磁盘删除的文件。
@@ -200,14 +175,10 @@ pub enum UserEvent {
     Pasted(Vec<PathBuf>, Option<String>, Arc<plinth_editor::Copying>),
     /// 拖进文件树的文件和目录已在后台复制完成：各个副本的路径、复制失败的说明，以及这次复制。
     Copied(Vec<PathBuf>, Vec<String>, Arc<plinth_editor::Copying>),
-    /// 窗口已关闭时点击了程序坞中的图标（macOS）：重新显示窗口。
-    Reopen,
     /// 后台已重新比较完一个差异标签。
     Rediffed,
     /// 后台已提取完大纲的符号。
     Outline,
-    /// 需要授权的 `plinth` 命令安装或卸载已结束。
-    ShellCommandDone(crate::shell_command::Done),
     /// 关闭前确认（`confirm_close`）的结果：用户确认时为真，取消时为假。
     CloseConfirmed(bool),
     /// 拖放结束后询问拖入的目录怎样处理：目录，以及落在文件树上时的目标目录。
@@ -234,7 +205,7 @@ pub enum UserEvent {
     PrintDone(Box<crate::app::export::ExportOutcome>),
     /// Permanently remove a confirmed item from Recently Deleted.
     PurgeTrash(plinth_config::sync::trash::Item),
-    /// 后台删除或移入废纸篓完成。
+    /// 后台删除或移入回收站完成。
     TrashDone(Box<crate::app::input::context_menu::TrashOutcome>),
     NotebookSearchScanned,
     /// 笔记链接索引已在后台更新。
@@ -246,6 +217,7 @@ pub enum UserEvent {
     /// Markdown 英文拼写候选扫描已在后台完成。
     SpellScanned,
     /// 粘贴内容中的网络图片已在后台完成本地化。
+    #[cfg_attr(test, allow(dead_code))] // 测试不下载网络图片
     PasteImagesLocalized,
     /// 后台已保存一个大文件。
     Saved,
@@ -266,7 +238,7 @@ pub enum UserEvent {
 /// 编辑区顶部输入条的当前用途。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PromptKind {
-    /// 跳转到行（`⌃G`）。
+    /// 跳转到行。
     GoTo,
 }
 
@@ -298,7 +270,7 @@ pub enum Focus {
     GlobalExclude,
     /// 侧栏搜索面板的结果列表。
     Results,
-    /// 快速打开的输入框（⌘P）。
+    /// 快速打开的输入框（Ctrl+P）。
     Picker,
     /// 设置浮层中正在编辑的字体名输入框。
     Setting,
@@ -384,7 +356,7 @@ pub enum Hover {
     Suggest(usize),
     /// 格式工具栏中的按钮。
     SelectionTool(crate::app::preview::markdown::toolbar::Tool),
-    /// 可编辑的 Markdown 预览中鼠标下的链接（单击放置光标，`⌘` 单击才打开）。
+    /// 可编辑的 Markdown 预览中鼠标下的链接（单击放置光标，`Ctrl` 单击才打开）。
     MarkdownLinkText(usize),
     /// 可编辑的 Markdown 预览中图片的把手。
     ImageHandle,
@@ -402,7 +374,6 @@ pub enum Hover {
     TreeRow(usize),
     /// Hovering over a directory row's `+` / `…` quick action button.
     TreeRowAction(usize, TreeRowAction),
-    CloudBadge(usize),
     Splitter,
     /// 文件视图中大纲标题行的上沿（上下拖动可调整大纲的高度）。
     OutlineDivider,
@@ -469,7 +440,6 @@ impl Hover {
                 )
                 | Hover::TreeMore
                 | Hover::TreeRowAction(..)
-                | Hover::CloudBadge(_)
                 | Hover::AppMenuButton
                 | Hover::SidebarButton
                 | Hover::WorkspaceHistory(_)
@@ -535,11 +505,11 @@ enum Drag {
     SelectLine {
         line: usize,
     },
-    /// 列选择：`⇧⌥` 拖动或中键拖动；`anchor` 是按下处的（行，显示列）。
+    /// 列选择：`Alt+Shift` 拖动或中键拖动；`anchor` 是按下处的（行，显示列）。
     Columns {
         anchor: (usize, usize),
     },
-    /// `⌥` 拖动：添加一个选区；`origin` 是按下处的位置（字符偏移）。
+    /// `Alt` 拖动：添加一个选区；`origin` 是按下处的位置（字符偏移）。
     AddSelect {
         origin: usize,
     },
@@ -616,13 +586,13 @@ enum Drag {
     /// 在当前持有焦点的输入框中拖选文字。
     Field,
     /// 在差异右侧拖选：`unit` 为扩展单位（字、词或行），`origin` 为按下时选中的范围
-    /// （右侧文档中的字符偏移）；`add` 为 `true` 时表示 `⌥` 拖动，只修改主选区并保留其余光标。
+    /// （右侧文档中的字符偏移）；`add` 为 `true` 时表示 `Alt` 拖动，只修改主选区并保留其余光标。
     DiffSelect {
         unit: diff::SelectUnit,
         origin: (usize, usize),
         add: bool,
     },
-    /// 在差异右侧进行列选择（`⇧⌥` 拖动、中键拖动）；`anchor` 是按下处的（行，显示列）。
+    /// 在差异右侧进行列选择（`Alt+Shift` 拖动、中键拖动）；`anchor` 是按下处的（行，显示列）。
     DiffColumns {
         anchor: (usize, usize),
     },
@@ -781,7 +751,7 @@ pub struct App {
     pub(crate) disk: workspace::DiskState,
     /// 本窗口最近关闭的标签、最近切换到的文件和最近使用的命令。
     pub(crate) history: workspace::History,
-    /// 两段组合键（如 `⌘K ⌘S`）的第一段，正在等待第二段。
+    /// 两段组合键（如 `Ctrl+K Ctrl+S`）的第一段，正在等待第二段。
     pub(crate) pending_chord: Option<crate::keymap::Stroke>,
     /// 单按修饰键的状态，用于连按两下修饰键的快捷键。
     pub(crate) taps: input::tap::Taps,
@@ -790,12 +760,10 @@ pub struct App {
     pub settings: SettingsState,
 
     // 右键菜单、关闭和退出
-    /// 删除文件使用的函数：正常运行时移到废纸篓，测试中替换为直接删除，避免写入用户的废纸篓。
+    /// 删除文件使用的函数：正常运行时移到回收站，测试中替换为直接删除，避免写入用户的回收站。
     pub trash: fn(&Path) -> std::io::Result<()>,
     /// 关闭与退出流程的状态。
     pub closing: lifecycle::closing::Closing,
-    /// 退出前是否需要询问用户（各窗口共用同一个值，见 [`crate::plinth::Shared::ask_on_quit`]）。
-    pub(crate) ask_on_quit: Arc<AtomicBool>,
 
     // 状态栏消息和悬停提示
     /// 文件已从磁盘删除、自动保存因此未写入且已提示过用户的文档；失去焦点时不再重复提示。
@@ -919,7 +887,7 @@ impl App {
         self.pointer.drag != Drag::None
     }
 
-    /// 是否按下主修饰键：macOS 上为 ⌘，其他系统上为 Ctrl（用于单击多选、比较、打开链接）。
+    /// 是否按下 Ctrl（用于单击多选、比较、打开链接）。
     pub(crate) fn command_held(&self) -> bool {
         self.pointer.modifiers.control_key()
     }
@@ -1017,8 +985,8 @@ impl App {
         self.blink.visible = true;
     }
 
-    /// 主编辑区当前是否满足使用 macOS 硬件光标层的条件（窗口聚焦、位于编辑区、无输入法组字且无浮层遮挡）。
-    pub(crate) fn hardware_caret_eligible(&self) -> bool {
+    /// 主编辑区的光标是否没有被遮挡（窗口聚焦、位于编辑区、无输入法组字且无浮层），闪烁时可以只重绘它所在的一行。
+    pub(crate) fn caret_unobscured(&self) -> bool {
         self.window.focused
             && self.focus == Focus::Editor
             && self.ime.preedit.is_empty()
@@ -1060,7 +1028,7 @@ impl App {
     /// 在每帧绘制之前推进搜索：继续搜索一个时间片；等待中的跳转已有结果时执行跳转，并按
     /// 搜索结果过滤行。
     fn advance_search(&mut self) {
-        // 查找条关闭时也可能有等待中的跳转：⌘G、F3 在大文件中一个时间片内没有搜到下一处。
+        // 查找条关闭时也可能有等待中的跳转：Ctrl+G、F3 在大文件中一个时间片内没有搜到下一处。
         let searching = self.bars.find.open || self.bars.find.pending_jump.is_some();
         if searching && let Some((id, _)) = self.update_diff_find(plinth_editor::SearchPass::Frame)
         {

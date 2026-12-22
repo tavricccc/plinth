@@ -103,18 +103,7 @@ impl App {
             Target::Status(item) => Hover::Status(item),
             Target::TreeDisclosure(row) => Hover::TreeRow(row),
             Target::TreeRowAction(row, action) => Hover::TreeRowAction(row, action),
-            Target::Tree(row) => row.map_or(Hover::None, |row| {
-                if self
-                    .hits
-                    .cloud_badges
-                    .iter()
-                    .any(|(badge, _)| badge.contains(x, y))
-                {
-                    Hover::CloudBadge(row)
-                } else {
-                    Hover::TreeRow(row)
-                }
-            }),
+            Target::Tree(row) => row.map_or(Hover::None, Hover::TreeRow),
             Target::Placeholder(action) => Hover::Placeholder(action),
             Target::Diff(target) => Hover::Diff(target),
             Target::Start(action) => Hover::Start(action),

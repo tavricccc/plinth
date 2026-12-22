@@ -84,7 +84,7 @@ fn folding_from_keys_the_gutter_and_the_dots() {
     click(&mut app, plain);
     assert!(folded(&app).is_empty());
 
-    // ⌘K ⌘0 全部折叠，⌘K ⌘J 全部展开。
+    // Ctrl+K Ctrl+0 全部折叠，Ctrl+K Ctrl+J 全部展开。
     assert!(press(&mut app, &["cmd"], Char('k')));
     assert!(press(&mut app, &["cmd"], Char('0')));
     assert_eq!(folded(&app), [(2, 66), (3, 63), (65, 66)]);

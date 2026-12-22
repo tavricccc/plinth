@@ -16,29 +16,26 @@ pub(crate) mod sync;
 pub(crate) mod themes;
 
 pub use about::*;
-#[allow(unused_imports)]
 pub use catalog::{
     CONTENT_WIDTH_OPTIONS, FIRST_LINE_INDENT_OPTIONS, FONT_SIZE_OPTIONS, LETTER_SPACING_OPTIONS,
     LINE_HEIGHT_OPTIONS, Label, PARAGRAPH_SPACING_OPTIONS, Setting, SettingControl,
-    content_width_full_label, content_width_full_parts, content_width_label,
-    content_width_option_parts, first_line_indent_label, font_size_label, font_size_option_parts,
-    letter_spacing_label, letter_spacing_option_parts, line_height_label, line_height_option_parts,
+    content_width_full_parts, content_width_label, content_width_option_parts,
+    first_line_indent_label, font_size_label, font_size_option_parts, letter_spacing_label,
+    letter_spacing_option_parts, line_height_label, line_height_option_parts,
     paragraph_spacing_label, paragraph_spacing_option_parts,
 };
 pub(crate) use catalog::{OPEN_FOLDER_OPTIONS, language_label, open_folder_label};
 pub use controls::*;
 pub use fonts::FontSubpageLayout;
 pub(crate) use geometry::SettingsMeasure;
-#[allow(unused_imports)]
 pub use geometry::{
-    SettingDemoSlot, SettingRow, SettingsLayout, SettingsPart, SettingsView, description_lines,
-    description_room, settings_thumb, settings_track,
+    SettingRow, SettingsLayout, SettingsPart, SettingsView, description_lines, description_room,
+    settings_thumb, settings_track,
 };
 pub use keys::*;
 pub use meta::*;
-#[allow(unused_imports)]
 pub use pages::{
-    DEMO_CYCLE_MS, DEMO_FADE_IN_MS, DEMO_FADE_OUT_START_MS, Section, SettingDemo, SettingsPage,
+    DEMO_CYCLE_MS, DEMO_FADE_IN_MS, DEMO_FADE_OUT_START_MS, SettingDemo, SettingsPage,
     demo_next_tick_delay_ms, search_sections,
 };
 pub use status_bar::StatusBarChip;

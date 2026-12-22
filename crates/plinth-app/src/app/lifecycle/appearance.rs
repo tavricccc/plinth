@@ -15,7 +15,7 @@ impl App {
         f32::from(self.config.ui_zoom.unwrap_or(100)) / 100.0
     }
 
-    /// 把界面缩放倍数交给渲染器和红绿灯；新窗口建好时与缩放改变时调用。
+    /// 把界面缩放倍数交给渲染器；新窗口建好时与缩放改变时调用。
     pub(in crate::app) fn sync_zoom(&mut self) {
         let zoom = self.zoom();
         if let Some(renderer) = &mut self.frame.renderer {
@@ -27,11 +27,9 @@ impl App {
 
     /// 按配置应用界面缩放：整个窗口按新的倍数绘制，窗口的物理尺寸不变。
     ///
-    /// 布局按新的逻辑尺寸重新计算，红绿灯随顶栏的高度重新摆放；编辑区首行不变，滚动位置只限制
-    /// 回有效范围。
+    /// 布局按新的逻辑尺寸重新计算；编辑区首行不变，滚动位置只限制回有效范围。
     pub(in crate::app) fn apply_zoom(&mut self) {
         self.sync_zoom();
-        self.place_traffic_lights();
         self.relayout();
         self.clamp_scroll();
         self.request_redraw();
@@ -354,14 +352,13 @@ impl App {
         }
     }
 
-    /// 切到 `theme`：换成对应的配色，并重新摆放标题栏按钮。
+    /// 切到 `theme`：换成对应的配色。
     pub(in crate::app) fn set_theme(&mut self, theme: Theme) {
         self.select_theme(theme == Theme::Dark);
         if let Some(renderer) = &mut self.frame.renderer {
             renderer.set_background(self.palette.frame_bg);
         }
 
-        self.place_traffic_lights();
         self.request_redraw();
     }
 

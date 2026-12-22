@@ -120,7 +120,7 @@ fn pending_bold_typing_boundary_exit_and_backspace_cleanup() {
     settle(&mut app);
 
     let rev_before = app.editor.active().unwrap().revision;
-    // 无选区按 ⌘B 记录待输入格式，不向原文写空 `****`。
+    // 无选区按 Ctrl+B 记录待输入格式，不向原文写空 `****`。
     app.live_format("**");
     assert_eq!(app.editor.active().unwrap().revision, rev_before);
 
@@ -131,7 +131,7 @@ fn pending_bold_typing_boundary_exit_and_backspace_cleanup() {
     assert!(raw.contains("hello **hi**world"), "{raw}");
     assert!(!app.preview.markdown.full_text().unwrap().contains("**"));
 
-    // 再按一次 ⌘B 从闭合 `**` 内侧跳出到末尾，继续输入 "!" 不带粗体。
+    // 再按一次 Ctrl+B 从闭合 `**` 内侧跳出到末尾，继续输入 "!" 不带粗体。
     app.live_format("**");
     app.run(plinth_editor::Command::Insert("!".into()));
     settle(&mut app);
@@ -198,7 +198,7 @@ fn link_and_math_popovers_edit_and_unlink_cleanly() {
             .expect("hovering link shows LinkHoverCard");
         assert_eq!(hover.label, "文档");
         assert_eq!(hover.url, "https://a.test");
-        assert!(!app.hardware_caret_eligible());
+        assert!(!app.caret_unobscured());
         hover
             .buttons
             .iter()
@@ -207,11 +207,11 @@ fn link_and_math_popovers_edit_and_unlink_cleanly() {
             .expect("Edit button rendered")
     };
 
-    // 3. 点击悬停条上的「编辑」展开 LinkPopover；此时硬件光标层仍被禁用以避免穿帮。
+    // 3. 点击悬停条上的「编辑」展开 LinkPopover；此时光标仍算被遮挡。
     super::click(&mut app, edit_btn);
     settle(&mut app);
     assert!(app.preview.markdown.link_hover.is_none());
-    assert!(!app.hardware_caret_eligible());
+    assert!(!app.caret_unobscured());
     {
         let pop = app
             .preview
@@ -230,7 +230,7 @@ fn link_and_math_popovers_edit_and_unlink_cleanly() {
     let raw = doc_text(&app);
     assert!(raw.contains("[指南](https://b.test/guide)"), "{raw}");
 
-    // 4. ⌘K 直接对当前链接/选区打开编辑浮层；验证 Esc 关闭与取消链接。
+    // 4. Ctrl+K 直接对当前链接/选区打开编辑浮层；验证 Esc 关闭与取消链接。
     let guide_at = raw.find("指南").unwrap() + "指".len();
     click_raw(&mut app, guide_at);
     settle(&mut app);
@@ -291,7 +291,7 @@ fn link_and_math_popovers_edit_and_unlink_cleanly() {
     let math_at = raw.find("$x^2$").unwrap() + 2;
     click_raw(&mut app, math_at);
     settle(&mut app);
-    assert!(!app.hardware_caret_eligible());
+    assert!(!app.caret_unobscured());
     {
         let pop = app
             .preview

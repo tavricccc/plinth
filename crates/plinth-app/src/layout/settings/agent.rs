@@ -135,7 +135,6 @@ pub(crate) fn compute(
     let start_y = body.y + 4.0 - scroll;
 
     let cli_installed = crate::shell_command::agent_cli_installed();
-    let cli_bundled = crate::shell_command::bundled_agent_cli().is_some();
 
     let mut y = start_y;
     let mut cards = Vec::with_capacity(4);
@@ -229,17 +228,7 @@ pub(crate) fn compute(
     cards.push(prompt_card);
 
     // 3. CLI (`plinth-cli`)
-    let cli_action = if cli_installed {
-        Some((t!("settings-agent-card-cli-done"), None, true))
-    } else if cli_bundled {
-        Some((
-            t!("settings-agent-card-cli-install"),
-            Some(SettingsPart::Action(Setting::AgentInstallCli)),
-            false,
-        ))
-    } else {
-        None
-    };
+    let cli_action = cli_installed.then(|| (t!("settings-agent-card-cli-done"), None, true));
     let cli_card = build_snippet_card(
         CardBuildArgs {
             x,

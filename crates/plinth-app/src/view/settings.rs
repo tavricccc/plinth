@@ -1,4 +1,4 @@
-//! 设置浮层（⌘,）的绘制：盖住整个窗口的模态卡片，左侧是分类栏，右侧是当前页。
+//! 设置浮层（Ctrl+,）的绘制：盖住整个窗口的模态卡片，左侧是分类栏，右侧是当前页。
 //!
 //! 分类、滚动位置和控件状态来自 `app::settings`；本模块按 [`SettingsLayout`] 给出的
 //! 几何绘制，并记录当前页中各控件的可点击区域。
@@ -98,7 +98,7 @@ pub(crate) fn draw_cached(app: &mut App, frame: &mut Frame<'_>) -> bool {
 }
 
 /// 绘制动画途中的一帧：恢复底下的窗口、压上淡入淡出的遮罩（一次绘制完成）；卡片当作一个图层叠
-/// 上去，与 `⌘P` 面板、输入条用同一套方式（`super::blend_card`、`dialog_curve`）。
+/// 上去，与 `Ctrl+P` 面板、输入条用同一套方式（`super::blend_card`、`dialog_curve`）。
 fn draw_motion(app: &App, frame: &mut Frame<'_>, layout: &SettingsLayout) {
     let p = &app.palette;
     let curve = match app.settings.motion {
@@ -504,8 +504,6 @@ fn draw_row(
                         Setting::AgentInstallCli => {
                             if crate::shell_command::agent_cli_installed() {
                                 t!("settings-agent-install-cli-done")
-                            } else if crate::shell_command::bundled_agent_cli().is_some() {
-                                t!("settings-agent-install-cli-desc")
                             } else {
                                 t!("settings-agent-install-cli-missing")
                             }
@@ -513,17 +511,6 @@ fn draw_row(
                         Setting::WorkspaceConfig if app.settings_workspace_config().is_none() => {
                             t!("settings-workspace-config-no-folder")
                         }
-                        Setting::DefaultMarkdownApp => match app.settings.default_markdown_status {
-                            crate::app::DefaultMarkdownStatus::Default => {
-                                t!("settings-default-markdown-app-done")
-                            }
-                            crate::app::DefaultMarkdownStatus::Available => {
-                                t!("settings-default-markdown-app-desc")
-                            }
-                            crate::app::DefaultMarkdownStatus::Unavailable => {
-                                t!("settings-default-markdown-app-missing")
-                            }
-                        },
                         _ => setting.description().unwrap_or_default(),
                     };
                     let size = app.fonts.ui_small;

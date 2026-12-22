@@ -1,4 +1,4 @@
-//! 窗口内绘制的菜单：没有系统菜单可用时（macOS 以外的平台，以及没有窗口的测试中），
+//! 窗口内绘制的菜单：
 //! 右键菜单和按钮菜单在窗口里画出来，由应用自己处理悬停、点击和按键。
 //!
 //! 菜单项从 [`MenuEntry`] 生成，编号与系统菜单相同，选中后按编号找回命令，交给
@@ -42,7 +42,7 @@ pub(crate) enum MenuIcon {
     Folders,
     /// 目录菜单中的文件：文件类型的记号和它在深色、浅色配色下的颜色（同文件树）。
     File(icons::FileGlyph, [u32; 2]),
-    /// Windows / Linux 窗口内菜单的单色矢量锚点图标。
+    /// 菜单的单色矢量锚点图标。
     Anchor(crate::icons::UiIcon),
 }
 
@@ -508,7 +508,7 @@ impl App {
                     *numbered += 1;
                     let mut key = command
                         .shortcut(context)
-                        .map(|s| s.label(keymap::Os::CURRENT))
+                        .map(|s| s.label())
                         .unwrap_or_default();
                     if key.is_empty() && matches!(command, MenuCommand::DesktopAction(Action::Quit))
                     {
@@ -538,8 +538,6 @@ impl App {
                         ),
                     });
                 }
-                // 按住 `⌥` 才出现的备选项不显示，只占一个编号。
-                MenuEntry::Alternate(..) => *numbered += 1,
                 MenuEntry::Submenu(title, submenu_icon, items) => {
                     let child_mode = match anchor_mode {
                         PopupAnchorMode::AppMenuRoot => PopupAnchorMode::TopLevelOnly,
@@ -681,9 +679,7 @@ impl App {
             self.overlays.context_menu.as_ref().map(|m| &m.target),
             Some(MenuTarget::NotebookWorkspaces { .. })
         );
-        let right_click = button == MouseButton::Right
-            || (false && button == MouseButton::Left && self.pointer.modifiers.control_key());
-        if is_workspace_menu && right_click {
+        if is_workspace_menu && button == MouseButton::Right {
             let hit_tag = {
                 let Some(popup) = self.popup() else {
                     return false;

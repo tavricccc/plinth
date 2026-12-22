@@ -7,14 +7,7 @@ use super::*;
 impl App {
     /// 返回命令 `command` 的菜单项文字。
     pub(crate) fn menu_label(&self, command: MenuCommand) -> MenuLabel {
-        let workspace_menu = matches!(
-            self.overlays.context_menu.as_ref().map(|menu| &menu.target),
-            Some(MenuTarget::NotebookWorkspaces { .. } | MenuTarget::NotebookWorkspaceItem(_))
-        );
         match command {
-            MenuCommand::Reveal if workspace_menu && false => {
-                MenuLabel::plain(t!("workspace-show-in-finder"))
-            }
             MenuCommand::WorkspacePinToggle => {
                 let pinned = matches!(
                     self.overlays.context_menu.as_ref().map(|menu| &menu.target),

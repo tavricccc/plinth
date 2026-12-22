@@ -22,7 +22,7 @@ def main():
     pass
 ";
 
-/// 打开写有 [`PYTHON`] 的 `tool.py`，按 `⌘7` 展开大纲。
+/// 打开写有 [`PYTHON`] 的 `tool.py`，按 `Ctrl+7` 展开大纲。
 fn outline_app(name: &str, dark: bool) -> (App, PathBuf) {
     let dir = sample_folder(name);
     let file = dir.join("tool.py");

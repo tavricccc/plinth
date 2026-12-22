@@ -90,7 +90,6 @@ impl App {
         };
         let started = Instant::now();
         self.declare_base(&mut renderer);
-        renderer.prepare_hardware_caret_visible(self.blink.visible);
         let scrolled = self.begin_scroll_frame();
         let pending_damage = std::mem::replace(&mut self.frame.damage, FrameDamage::Idle);
         let scale = renderer.scale_factor();
@@ -125,7 +124,6 @@ impl App {
                 && prev.editor_focused == cur.editor_focused
                 && prev.dark == cur.dark
                 && prev.hover == cur.hover
-                && self.window_frame_chrome().is_none()
             {
                 let dy = prev.scroll_y - cur.scroll_y;
                 let corner_r = if self.layout.card.w > 0.0 && self.layout.card_radius > 0.25 {
@@ -212,7 +210,6 @@ impl App {
                 && prev.editor_focused == cur.editor_focused
                 && prev.dark == cur.dark
                 && prev.hover == cur.hover
-                && self.window_frame_chrome().is_none()
             {
                 let dy = prev.scroll_y - cur.scroll_y;
                 let floating_h = if cur.status_mode == plinth_config::StatusBarMode::Floating {
@@ -300,14 +297,12 @@ impl App {
             crate::frame_log::in_draw_phase(|| {
                 renderer.draw_timed(|frame| {
                     view::draw(self, frame);
-                    view::draw_window_frame(self, frame);
                 })
             })
         } else {
             renderer
                 .draw(|frame| {
                     view::draw(self, frame);
-                    view::draw_window_frame(self, frame);
                 })
                 .then_some(Duration::ZERO)
         };
@@ -343,8 +338,8 @@ impl App {
         let searching = self.bars.find.open || self.bars.find.pending_jump.is_some();
         self.frame.dirty |=
             self.caches.highlight_pending || (searching && !self.bars.search.is_complete());
-        // 动画帧按显示器的刷新率安排。winit 在 macOS 上请求重画后立即绘制，不等待屏幕刷新，
-        // 因此不能直接置 `dirty`，否则绘制频率会远高于刷新率。
+        // 动画帧按显示器的刷新率安排。不能直接置 `dirty`，否则绘制
+        // 频率会远高于刷新率。
         self.schedule_frame(started);
         self.update_ime_area();
         self.frame.presented += 1;

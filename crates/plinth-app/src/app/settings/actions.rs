@@ -34,46 +34,20 @@ impl App {
             }
             Setting::AgentInstallCli => {
                 let installed = crate::shell_command::agent_cli_installed();
-                let bundled = crate::shell_command::bundled_agent_cli().is_some();
                 let label = if installed {
                     t!("settings-cli-installed")
                 } else {
                     t!("settings-install-cli")
                 };
-                normal(label, !installed && bundled)
+                normal(label, false)
             }
             Setting::WorkspaceConfig => normal(
                 t!("settings-workspace-config-open"),
                 self.settings_workspace_config().is_some(),
             ),
-            Setting::DefaultMarkdownApp => {
-                let status = self.settings.default_markdown_status;
-                let label = if status == crate::app::DefaultMarkdownStatus::Default {
-                    t!("settings-is-default")
-                } else {
-                    t!("settings-set-default")
-                };
-                normal(
-                    label,
-                    status == crate::app::DefaultMarkdownStatus::Available,
-                )
-            }
             Setting::ResetWarnings => normal(t!("settings-reset-warnings-btn"), true),
-            Setting::ShellCommand => {
-                let (label, enabled) = match crate::shell_command::placement() {
-                    Some(placement) => {
-                        if crate::shell_command::is_installed(&placement) {
-                            (t!("settings-uninstall-cli"), true)
-                        } else {
-                            (t!("settings-install-cli"), true)
-                        }
-                    }
-                    None if false => (t!("settings-install-cli"), false),
-                    None => (t!("settings-cli-installed"), false),
-                };
-                normal(label, enabled)
-            }
-            Setting::FinderService => normal(t!("settings-finder-service-btn"), true),
+            // 安装包已经把 `plinth` 放进 `PATH`，没有要安装的。
+            Setting::ShellCommand => normal(t!("settings-cli-installed"), false),
             Setting::WorkspaceNewManaged => normal(t!("settings-workspace-new-managed-btn"), true),
             Setting::SyncAddICloudFolder => normal(t!("settings-sync-add-icloud-btn"), true),
             Setting::SyncAddFolder => normal(t!("settings-sync-add-folder-btn"), true),
@@ -147,21 +121,6 @@ impl App {
             }
             Setting::AgentSetupPrompt => {
                 copy_and_mark(self, AGENT_PROMPT);
-                return;
-            }
-            Setting::AgentInstallCli => {
-                self.settings.selected = setting;
-                match crate::shell_command::install_agent_cli() {
-                    Ok(_) => {
-                        self.refresh_agent_probe();
-                        self.flash_done(t!("settings-cli-installed-toast"));
-                    }
-                    Err(e) => self.notify(
-                        NoticeKind::Error,
-                        t!("settings-cli-install-failed", error = e.to_string()),
-                    ),
-                }
-                self.request_redraw();
                 return;
             }
             Setting::AgentCliExamples => {
@@ -273,16 +232,6 @@ impl App {
                 self.sync_form_remove();
                 return;
             }
-            Setting::DefaultMarkdownApp => {
-                self.settings.selected = setting;
-                #[cfg(test)]
-                if self.settings.default_markdown_status == DefaultMarkdownStatus::Available {
-                    self.settings.default_markdown_status = DefaultMarkdownStatus::Default;
-                    self.flash_done(t!("settings-default-markdown-app-toast"));
-                }
-                self.request_redraw();
-                return;
-            }
             Setting::ResetWarnings => {
                 self.settings.selected = setting;
                 self.config.open_folder_in_new_window = None;
@@ -290,22 +239,6 @@ impl App {
                 self.config.drop_folder = None;
                 self.save_config();
                 self.flash_done(t!("settings-reset-warnings-toast"));
-                self.request_redraw();
-                return;
-            }
-            Setting::ShellCommand => {
-                self.settings.selected = setting;
-                if let Some(placement) = crate::shell_command::placement() {
-                    if crate::shell_command::is_installed(&placement) {
-                        self.uninstall_shell_command();
-                    } else {
-                        self.install_shell_command();
-                    }
-                }
-                return;
-            }
-            Setting::FinderService => {
-                self.settings.selected = setting;
                 self.request_redraw();
                 return;
             }

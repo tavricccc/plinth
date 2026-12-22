@@ -271,4 +271,3 @@ workspace-template-picker-count = { $count } 个模板
 print-preparing = 正在生成用于打印的 PDF…
 print-ready = 已生成打印 PDF 并交由系统查看器打开
 print-failed = 打印失败：{ $error }
-print-web-unsupported = 网页端预览暂不支持直接打印

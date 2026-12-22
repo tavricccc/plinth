@@ -48,7 +48,7 @@ pub(in crate::app) struct SaveBatch {
 /// 系统文件对话框的用途。
 #[derive(Debug, Clone)]
 pub enum Pick {
-    /// 可选择文件和目录（`⌘O`）。
+    /// 可选择文件和目录（`Ctrl+O`）。
     Open,
     /// 只能选择目录。
     OpenFolder,
@@ -102,7 +102,7 @@ impl App {
         self.open_file(path);
     }
 
-    /// 从窗口外打开了文件 `path`（命令行、文件管理器、程序坞、拖入、「打开」面板）：记入最近
+    /// 从窗口外打开了文件 `path`（命令行、文件管理器、跳转列表、拖入、「打开」面板）：记入最近
     /// 打开的文件；目录不记。
     pub(in crate::app) fn note_opened_file(&mut self, path: &Path) {
         let path = plinth_config::files::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
@@ -200,8 +200,8 @@ impl App {
 
     /// 在 `from`（文件或目录）移到 `to` 之后，同步更新各处的记录。
     ///
-    /// 已打开的文档、`⌘P` 面板的最近文件、已关闭标签（`⇧⌘T`）的记录和后退前进历史都换成新路径；
-    /// `⌘P` 的文件表只更新 `from` 和 `to` 这两项；全局搜索结果重新搜索。
+    /// 已打开的文档、`Ctrl+P` 面板的最近文件、已关闭标签（`Ctrl+Shift+T`）的记录和后退前进历史都换成新路径；
+    /// `Ctrl+P` 的文件表只更新 `from` 和 `to` 这两项；全局搜索结果重新搜索。
     pub(in crate::app) fn paths_moved(&mut self, from: &Path, to: &Path) {
         self.editor.moved(from, to);
         self.invalidate_flat_notes();
@@ -539,7 +539,7 @@ impl App {
         }
     }
 
-    /// 保存当前文档（`⌘S`）。
+    /// 保存当前文档（`Ctrl+S`）。
     ///
     /// 未命名的文档弹出「另存为」面板；开启了「保存时格式化」时先格式化再保存。
     pub(in crate::app) fn save_active(&mut self) {
@@ -745,7 +745,7 @@ impl App {
 
     /// 返回是否保存成功：保存标签 `id`（给出 `to` 时另存为到该路径），并在状态栏提示结果。
     ///
-    /// 另存为会产生新文件，文件树和 `⌘P` 的文件表随之更新。
+    /// 另存为会产生新文件，文件树和 `Ctrl+P` 的文件表随之更新。
     pub(in crate::app) fn save_document(&mut self, id: DocumentId, to: Option<PathBuf>) -> bool {
         self.write_document(id, to, false)
     }
@@ -764,7 +764,7 @@ impl App {
     /// 返回是否保存成功；行为与 [`App::write_document`] 相同，但 `background` 为 `true` 时在后台
     /// 写出（见 `background_save.rs`），返回值表示是否已经开始写，保存结果在完成后再提示。
     ///
-    /// 只有 `⌘S` 和自动保存使用后台写出：其他保存随后要关闭、提交，必须等写完。
+    /// 只有 `Ctrl+S` 和自动保存使用后台写出：其他保存随后要关闭、提交，必须等写完。
     pub(in crate::app) fn write_document_with(
         &mut self,
         id: DocumentId,
@@ -937,8 +937,8 @@ impl App {
     /// 窗口重新获得焦点时检查外部修改。
     ///
     /// 所有已打开的文档都与磁盘比对，因为不在已打开目录中的文件不受监视。目录处于监视状态时，
-    /// 文件树和 `⌘P` 的文件表已经保持最新；没有监视（启动监视失败）时，重读文件树，并让
-    /// `⌘P` 的文件表在下次使用时于后台重新遍历。
+    /// 文件树和 `Ctrl+P` 的文件表已经保持最新；没有监视（启动监视失败）时，重读文件树，并让
+    /// `Ctrl+P` 的文件表在下次使用时于后台重新遍历。
     pub(in crate::app) fn check_disk(&mut self) {
         self.sync_documents(|_| true);
         self.preview.markdown.images.evict_changed_local();

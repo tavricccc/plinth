@@ -1761,7 +1761,6 @@ dependencies = [
  "roxmltree",
  "serde_json",
  "unicode-segmentation",
- "web-time",
  "windows",
  "windows-core",
  "windows-sys 0.59.0",

@@ -69,20 +69,20 @@ impl MenuLabel {
 /// 菜单项左边图标的宽和高（逻辑像素），等于 `icons::folder` 绘制的目录图标的尺寸 15×12。
 const MENU_ICON: (f32, f32) = (15.0, 12.0);
 
-/// 系统菜单在第一项上方留出的空白（逻辑像素）。
+/// 菜单在第一项上方留出的空白（逻辑像素）。
 ///
-/// 弹出位置是第一项的左上角，因此菜单外框比内容高出此值。5 为 macOS 26 上的实测值。
+/// 弹出位置是第一项的左上角，因此菜单外框比内容高出此值。
 const MENU_TOP_PADDING: f32 = 5.0;
 
 /// 按钮下方弹出的菜单与按钮的间距（逻辑像素，经验值），所有按钮菜单（包括「⋯」）共用。
 const MENU_GAP: f32 = 4.0;
 
-/// 弹出系统菜单的按钮。
+/// 弹出菜单的按钮。
 ///
 /// 菜单打开期间，按钮绘制为按下的样子。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MenuButton {
-    /// 非 macOS 桌面端顶栏左上角的主菜单按钮（`☰`）。
+    /// 顶栏左上角的主菜单按钮（`☰`）。
     AppMenu,
     /// 侧栏顶部的项目名。
     Project,
@@ -172,7 +172,7 @@ pub enum MenuCommand {
     CaptureTemplate(usize),
     /// 项目名菜单：最近列表中的目录，参数为列表下标（从 0 起）。
     OpenRecent(usize),
-    /// 项目名菜单（按住 `⌥`）：在新窗口中打开最近列表中的目录。
+    /// 在新窗口中打开最近列表中的目录。
     OpenRecentInNewWindow(usize),
     /// 项目菜单：新建窗口。
     NewWindow,
@@ -773,10 +773,10 @@ impl MenuCommand {
 
     /// 返回菜单右侧显示的快捷键：在此菜单弹出位置可用的单个按键。
     ///
-    /// 两步组合键无法写入系统菜单，因此不返回。同一个键在这里先给了别的命令时也不返回：
-    /// 搜索面板里 `⌥⌘C` 是「区分大小写」开关，写在「复制路径」旁边时按下它不会生效。
+    /// 两步组合键不写在菜单里，因此不返回。同一个键在这里先给了别的命令时也不返回：
+    /// 搜索面板里 `Alt+C` 是「区分大小写」开关，写在「复制路径」旁边时按下它不会生效。
     pub fn shortcut(self, context: Context) -> Option<Stroke> {
-        // 右键菜单中的「新建文件…」是在点中的目录里新建，与 `⌘N` 新建未命名文档不同，
+        // 右键菜单中的「新建文件…」是在点中的目录里新建，与 `Ctrl+N` 新建未命名文档不同，
         // 因此不显示快捷键。
         if matches!(self, MenuCommand::NewFile | MenuCommand::NewBase) {
             return None;
@@ -808,7 +808,7 @@ pub enum TableMenuKind {
 /// 菜单所作用的目标：右键点击的位置，或弹出菜单的按钮。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MenuTarget {
-    /// 非 macOS 桌面端顶栏左上角的主菜单。
+    /// 顶栏左上角的主菜单。
     AppMenu,
     /// 文件树中的一项；`None` 表示空白处，即根目录。
     Tree(Option<PathBuf>),
@@ -940,8 +940,6 @@ pub enum MenuEntry {
     Heading(String),
     /// 一条命令，布尔值表示是否可用。
     Item(MenuCommand, bool),
-    /// 按住 `⌥` 时代替前一项显示的命令（系统菜单的备选项），布尔值表示是否可用。
-    Alternate(MenuCommand, bool),
     /// 分隔线。
     Separator,
     /// 子菜单，参数为标题、可选语义锚点图标和子项。
@@ -956,14 +954,13 @@ impl MenuEntry {
     /// 菜单 `entries` 里第 `tag` 个命令：按显示顺序从 1 起数，子菜单里的也数进去，分隔线和子
     /// 菜单的标题不算；0 和超出的编号是「没有」。
     ///
-    /// 系统菜单上每一项的编号（`NSMenuItem` 的 tag）就是该序号（`App::prepare_menu` 按同样
-    /// 的顺序编）。选中以后按弹出时记下的这份菜单（[`ContextMenu`]）找回命令，编号只在这一个
+    /// 菜单上每一项的编号就是该序号（`App::popup_rows` 按同样的顺序编）。选中以后按弹出时记下的这份菜单（[`ContextMenu`]）找回命令，编号只在这一个
     /// 菜单里有意义。
     pub fn command_at(entries: &[MenuEntry], tag: isize) -> Option<MenuCommand> {
         fn walk(entries: &[MenuEntry], seen: &mut isize, tag: isize) -> Option<MenuCommand> {
             for entry in entries {
                 match entry {
-                    MenuEntry::Item(command, _) | MenuEntry::Alternate(command, _) => {
+                    MenuEntry::Item(command, _) => {
                         *seen += 1;
                         if *seen == tag {
                             return Some(*command);
@@ -985,9 +982,7 @@ impl MenuEntry {
     /// `entries`（含子菜单）中是否包含可用的 `command`。
     pub(crate) fn offers(entries: &[MenuEntry], command: MenuCommand) -> bool {
         entries.iter().any(|entry| match entry {
-            MenuEntry::Item(c, enabled) | MenuEntry::Alternate(c, enabled) => {
-                *c == command && *enabled
-            }
+            MenuEntry::Item(c, enabled) => *c == command && *enabled,
             MenuEntry::Submenu(_, _, items) => MenuEntry::offers(items, command),
             MenuEntry::Separator | MenuEntry::Heading(_) => false,
         })

@@ -50,6 +50,8 @@ fn retired(id: &str) -> bool {
                 | "moveTabToWindow"
                 | "moveToSplitRight"
                 | "moveToSplitDown"
+                | "installShellCommand"
+                | "uninstallShellCommand"
         )
 }
 
@@ -85,11 +87,11 @@ impl Custom {
         (custom, problems)
     }
 
-    /// 返回写入配置文件的内容：命令名 → `os` 上的按键写法。
-    pub fn to_config(&self, os: Os) -> BTreeMap<String, Vec<String>> {
+    /// 返回写入配置文件的内容：命令名 → 按键写法。
+    pub fn to_config(&self) -> BTreeMap<String, Vec<String>> {
         (self.entries.iter())
             .map(|(action, keys)| {
-                let specs = keys.iter().map(|&(a, b)| binding_spec(a, b, os)).collect();
+                let specs = keys.iter().map(|&(a, b)| binding_spec(a, b)).collect();
                 (action.id(), specs)
             })
             .collect()
@@ -125,12 +127,12 @@ impl Custom {
         }
     }
 
-    /// 在 `os` 的默认键位表上应用改过的键，生效范围小的绑定在前。
+    /// 在默认键位表上应用改过的键，生效范围小的绑定在前。
     ///
     /// 改过的命令在默认表中的各生效范围内使用新键；表中没有该命令时在所有区域生效。范围重叠的同一个键，以及与新键的第一段相同的单键或组合键，
     /// 都从其他命令上去掉；两个改过的命令抢同一个键时，排在后面的命令得到该键。
-    pub fn apply(&self, os: Os) -> Vec<Binding> {
-        let defaults = default_bindings(os);
+    pub fn apply(&self) -> Vec<Binding> {
+        let defaults = default_bindings();
         let mut table = defaults.clone();
         let mut added: Vec<Binding> = Vec::new();
         for (action, keys) in &self.entries {

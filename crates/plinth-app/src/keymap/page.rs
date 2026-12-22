@@ -18,8 +18,8 @@ pub struct Row {
     pub display_keys: Vec<String>,
 }
 
-/// 把 `os` 上的绑定表 `table` 按分组列出「快捷键」页要展示的命令，没有键的命令也列出。
-pub(super) fn rows(table: &[Binding], os: Os) -> Vec<(Group, Vec<Row>)> {
+/// 把绑定表 `table` 按分组列出「快捷键」页要展示的命令，没有键的命令也列出。
+pub(super) fn rows(table: &[Binding]) -> Vec<(Group, Vec<Row>)> {
     Group::ALL
         .into_iter()
         .map(|group| {
@@ -30,8 +30,8 @@ pub(super) fn rows(table: &[Binding], os: Os) -> Vec<(Group, Vec<Row>)> {
             {
                 let mut mine: Vec<Row> = Vec::new();
                 for b in table.iter().filter(|b| b.action == action) {
-                    let label = b.label(os);
-                    let spaced = b.spaced_label(os);
+                    let label = b.label();
+                    let spaced = b.spaced_label();
                     match mine.iter_mut().find(|r| r.when == b.when) {
                         Some(row) => {
                             if !row.keys.contains(&label) {
@@ -78,10 +78,10 @@ pub(super) fn rows(table: &[Binding], os: Os) -> Vec<(Group, Vec<Row>)> {
 
 /// 返回 `row` 是否匹配「快捷键」页的搜索词 `query`。
 ///
-/// 普通搜索匹配命令的中英文名或键（如 `cmd k`、`ctrl+shift+p`），不区分大小写，忽略空格和加号。
-/// `recorded` 为 `true` 时，`query` 是录制的键（`⌘K`、`⌘K ⌘S`），只匹配以所录各段开头的键，
+/// 普通搜索匹配命令的中英文名或键（如 `ctrl k`、`ctrl+shift+p`），不区分大小写，忽略空格和加号。
+/// `recorded` 为 `true` 时，`query` 是录制的键（`Ctrl+K`、`Ctrl+K Ctrl+S`），只匹配以所录各段开头的键，
 /// 不匹配名字。
-pub fn row_matches(row: &Row, query: &str, os: Os, recorded: bool) -> bool {
+pub fn row_matches(row: &Row, query: &str, recorded: bool) -> bool {
     let query = query.trim();
     if query.is_empty() {
         return true;
@@ -99,30 +99,18 @@ pub fn row_matches(row: &Row, query: &str, os: Os, recorded: bool) -> bool {
     {
         return true;
     }
-    let wanted = normalize_keys(query, os);
-    !wanted.is_empty()
-        && row
-            .keys
-            .iter()
-            .any(|k| normalize_keys(k, os).contains(&wanted))
+    let wanted = normalize_keys(query);
+    !wanted.is_empty() && row.keys.iter().any(|k| normalize_keys(k).contains(&wanted))
 }
 
-/// 把键规范化后再比较：转小写，去掉空格和加号，macOS 上把 cmd、shift 等词换成对应符号。
-fn normalize_keys(text: &str, os: Os) -> String {
+/// 把键规范化后再比较：转小写，去掉空格和加号。
+fn normalize_keys(text: &str) -> String {
     let mut out = String::new();
     for word in text
         .to_lowercase()
         .split(|c: char| c.is_whitespace() || c == '+')
     {
-        let word = match (os, word) {
-            (Os::Mac, "cmd" | "command" | "meta") => "⌘",
-            (Os::Mac, "ctrl" | "control") => "⌃",
-            (Os::Mac, "alt" | "option" | "opt") => "⌥",
-            (Os::Mac, "shift") => "⇧",
-            (_, "control") => "ctrl",
-            (_, w) => w,
-        };
-        out.push_str(word);
+        out.push_str(if word == "control" { "ctrl" } else { word });
     }
     out
 }

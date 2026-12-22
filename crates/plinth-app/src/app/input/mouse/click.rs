@@ -108,7 +108,7 @@ impl App {
             return;
         }
 
-        // 中键在编辑区的文字上拖动时进行列选择，效果等同于 `⇧⌥` 拖动。
+        // 中键在编辑区的文字上拖动时进行列选择，效果等同于 `Alt+Shift` 拖动。
         if button == MouseButton::Middle
             && !self.settings.open
             && self.overlays.form_dialog.is_none()
@@ -135,10 +135,8 @@ impl App {
             return;
         }
 
-        // 右键菜单。macOS 上 `⌃` 加单击也弹出这个菜单，这是系统约定。
-        let control_click =
-            false && button == MouseButton::Left && self.pointer.modifiers.control_key();
-        if button == MouseButton::Right || control_click {
+        // 右键菜单。
+        if button == MouseButton::Right {
             // 全屏查看的图上不提供右键菜单，被遮住的预览也不响应。
             if self
                 .preview
@@ -409,7 +407,7 @@ impl App {
             Target::Suggest(row) => self.accept_suggest(row),
             Target::SelectionTool(tool) => self.run_selection_tool(tool),
             Target::Diff(target) => self.press_diff(target),
-            // 按住 `⌥` 点击最近的目录时在新窗口中打开，与项目菜单中 `⌥` 的含义保持统一。
+            // 按住 `Alt` 点击最近的目录时在新窗口中打开，与项目菜单中 `Alt` 的含义保持统一。
             Target::Start(crate::app::StartAction::Recent(i))
                 if self.pointer.modifiers.alt_key() =>
             {

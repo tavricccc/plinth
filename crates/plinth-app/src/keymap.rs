@@ -1,10 +1,10 @@
-//! 键位表：每个命令在三个系统上的快捷键。
+//! 键位表：每个命令的快捷键。
 //!
 //! 当前的键位表由 Plinth 默认写作键位表（[`default_bindings`]）和用户改过的键（[`Custom`]）合成，见 [`install`]。
 //! 按键处理、右键菜单、欢迎页和设置中的「快捷键」页都从当前的键位表读取快捷键。
 //!
 //! 一个命令可以对应多个键，每个键在表中占一条 [`Binding`]。
-//! 两段组合键（如 `⌘K ⌘S`）在按下第一段后返回 [`Lookup::Chord`]。
+//! 两段组合键（如 `Ctrl+K Ctrl+S`）在按下第一段后返回 [`Lookup::Chord`]。
 
 use plinth_i18n::t;
 use winit::keyboard::{Key, KeyLocation, ModifiersState, NamedKey, PhysicalKey};
@@ -25,38 +25,20 @@ pub use presets::default_bindings;
 pub use spec::*;
 pub use table::*;
 
-/// 操作系统，决定快捷键的默认键位和显示写法。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Os {
-    /// macOS。
-    Mac,
-    /// Windows。
-    Windows,
-    /// Linux 及其他类 Unix 系统。
-    Linux,
-}
-
-impl Os {
-    /// 当前编译目标对应的系统。
-    pub const CURRENT: Os = Os::Windows;
-}
-
 /// 修饰键的位集合。
-///
-/// `META` 在 macOS 上是 ⌘，在其他系统上是 Win / Super 键。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Mods(u8);
 
 impl Mods {
     /// 没有修饰键。
     pub const NONE: Mods = Mods(0);
-    /// Ctrl 键（macOS 上的 ⌃）。
+    /// Ctrl 键。
     pub const CTRL: Mods = Mods(1);
     /// Shift 键。
     pub const SHIFT: Mods = Mods(2);
-    /// Alt 键（macOS 上的 ⌥）。
+    /// Alt 键。
     pub const ALT: Mods = Mods(4);
-    /// macOS 上的 ⌘，其他系统上的 Win / Super 键。
+    /// Win 键。
     ///
     /// 置位为 `8`（`1 << 3`），与其余修饰键的位互不重叠。
     pub const META: Mods = Mods(8);
@@ -260,33 +242,26 @@ impl Stroke {
         })
     }
 
-    /// 返回按键的显示文字。
-    ///
-    /// macOS 上是 `⌥⇧⌘F`，其他系统上是 `Shift+Alt+F`。
-    pub fn label(self, os: Os) -> String {
-        self.format(os, false)
+    /// 返回按键的显示文字，如 `Shift+Alt+F`。
+    pub fn label(self) -> String {
+        self.format(false)
     }
 
-    /// 返回带视觉留白的按键文字，供设置页胶囊展示（如 macOS 上的 `⌥ ⇧ ⌘ F`，其他系统上的 `Shift + Alt + F`）。
-    pub fn spaced_label(self, os: Os) -> String {
-        self.format(os, true)
+    /// 返回带视觉留白的按键文字，供设置页胶囊展示（如 `Shift + Alt + F`）。
+    pub fn spaced_label(self) -> String {
+        self.format(true)
     }
 
-    fn format(self, os: Os, spaced: bool) -> String {
+    fn format(self, spaced: bool) -> String {
         let key = match self.key {
             KeyCode::Char(c) => c.to_uppercase().collect(),
             KeyCode::Numpad(c) => format!("NumPad{c}"),
             KeyCode::F(n) => format!("F{n}"),
-            KeyCode::Enter if os == Os::Mac => "↩".into(),
             KeyCode::Enter => "Enter".into(),
-            KeyCode::Backspace if os == Os::Mac => "⌫".into(),
             KeyCode::Backspace => "Backspace".into(),
-            KeyCode::Delete if os == Os::Mac => "⌦".into(),
             KeyCode::Delete => "Delete".into(),
-            KeyCode::Tab if os == Os::Mac => "⇥".into(),
             KeyCode::Tab => "Tab".into(),
             KeyCode::Space => "Space".into(),
-            KeyCode::Escape if os == Os::Mac => "⎋".into(),
             KeyCode::Escape => "Esc".into(),
             KeyCode::Up => "↑".into(),
             KeyCode::Down => "↓".into(),
@@ -299,40 +274,20 @@ impl Stroke {
             KeyCode::Insert => "Insert".into(),
             KeyCode::Tap => String::new(),
         };
-        let m = self.mods;
-        if os == Os::Mac {
-            // macOS 上修饰键的显示顺序：⌃⌥⇧⌘。
-            let mut parts: Vec<String> = [
-                (Mods::CTRL, "⌃"),
-                (Mods::ALT, "⌥"),
-                (Mods::SHIFT, "⇧"),
-                (Mods::META, "⌘"),
-            ]
-            .into_iter()
-            .filter(|&(bit, _)| m.has(bit))
-            .map(|(_, symbol)| symbol.to_owned())
-            .collect();
-            if !key.is_empty() {
-                parts.push(key);
-            }
-            parts.join(if spaced { " " } else { "" })
-        } else {
-            let meta = if os == Os::Windows { "Win" } else { "Super" };
-            let mut parts: Vec<&str> = [
-                (Mods::CTRL, "Ctrl"),
-                (Mods::SHIFT, "Shift"),
-                (Mods::ALT, "Alt"),
-                (Mods::META, meta),
-            ]
-            .into_iter()
-            .filter(|&(bit, _)| m.has(bit))
-            .map(|(_, name)| name)
-            .collect();
-            if !key.is_empty() {
-                parts.push(&key);
-            }
-            parts.join(if spaced { " + " } else { "+" })
+        let mut parts: Vec<&str> = [
+            (Mods::CTRL, "Ctrl"),
+            (Mods::SHIFT, "Shift"),
+            (Mods::ALT, "Alt"),
+            (Mods::META, "Win"),
+        ]
+        .into_iter()
+        .filter(|&(bit, _)| self.mods.has(bit))
+        .map(|(_, name)| name)
+        .collect();
+        if !key.is_empty() {
+            parts.push(&key);
         }
+        parts.join(if spaced { " + " } else { "+" })
     }
 }
 
@@ -394,8 +349,6 @@ pub enum When {
     Markdown,
     /// 编辑区和查找条（含替换输入）。
     EditorOrFind,
-    /// 查找条的替换输入里。
-    ReplaceInput,
     /// 侧栏的搜索面板。
     Panel,
     /// 文件树。
@@ -425,7 +378,6 @@ impl When {
             When::Editor => EDITOR,
             When::Markdown => MARKDOWN,
             When::EditorOrFind => EDITOR | FIND | REPLACE,
-            When::ReplaceInput => REPLACE,
             When::Panel => PANEL,
             When::Tree => TREE,
             When::KeysPage => KEYS,
@@ -451,7 +403,6 @@ impl When {
             When::Editor => Some(t!("cmd-when-editor")),
             When::Markdown => Some(t!("cmd-when-markdown")),
             When::EditorOrFind => Some(t!("cmd-when-editor-or-find")),
-            When::ReplaceInput => Some(t!("cmd-when-replace-input")),
             When::Panel => Some(t!("cmd-when-panel")),
             When::Tree => Some(t!("cmd-when-tree")),
             When::KeysPage => Some(t!("cmd-when-keys-page")),
@@ -522,8 +473,8 @@ thread_local! {
 
 /// 用默认写作键位和用户改过的键 `custom` 合成键位表；同一进程中的各窗口共用。
 pub fn install(custom: &Custom) {
-    let table: std::sync::Arc<[Binding]> = custom.apply(Os::CURRENT).into();
-    let rows = rows(&table, Os::CURRENT).into();
+    let table: std::sync::Arc<[Binding]> = custom.apply().into();
+    let rows = rows(&table).into();
     let active = std::sync::Arc::new(Active { table, rows });
     #[cfg(not(test))]
     {
@@ -551,7 +502,7 @@ fn active() -> std::sync::Arc<Active> {
     active()
 }
 
-/// 返回当前编译目标系统上正在使用的绑定表。
+/// 返回正在使用的绑定表。
 pub fn current() -> std::sync::Arc<[Binding]> {
     active().table.clone()
 }
@@ -615,7 +566,7 @@ pub fn lookup(
     }
 }
 
-/// 返回 `action` 在当前系统上的第一个键的显示文字。
+/// 返回 `action` 的第一个键的显示文字。
 ///
 /// 显示文字供菜单和欢迎页使用。
 ///
@@ -624,7 +575,7 @@ pub fn shortcut(action: Action) -> Option<String> {
     current()
         .iter()
         .find(|b| b.action == action)
-        .map(|b| b.label(Os::CURRENT))
+        .map(|b| b.label())
 }
 
 /// 返回 `action` 在 `context` 中可用的单段按键（不含组合键）。
@@ -647,9 +598,9 @@ const FIELD_EDIT_KEYS: [(Action, char, bool); 6] = [
     (Action::SelectAll, 'a', false),
 ];
 
-pub(crate) fn field_edit_action(base: &str, shift: bool, mac: bool) -> Option<Action> {
+pub(crate) fn field_edit_action(base: &str, shift: bool) -> Option<Action> {
     let &[key] = base.as_bytes() else { return None };
-    if !mac && key == b'y' {
+    if key == b'y' {
         return Some(Action::Redo);
     }
     FIELD_EDIT_KEYS

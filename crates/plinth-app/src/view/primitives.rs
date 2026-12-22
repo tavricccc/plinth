@@ -235,7 +235,7 @@ pub(in crate::view) fn draw_card_frame(
 /// 把存下的卡片快照 `shot`（原位于 `rect`）作为一个图层叠加绘制。
 ///
 /// 整张快照按 `fade` 调整不透明度、以中心缩放 `scale`，阴影和细边绘制在缩放后的位置上，与
-/// 快照一同淡入淡出。设置浮层、`⌘P` 面板、输入条的出现和消失都用这种方式：逐个图形分别
+/// 快照一同淡入淡出。设置浮层、`Ctrl+P` 面板、输入条的出现和消失都用这种方式：逐个图形分别
 /// 叠加不透明度时，半透明卡片会透出下层内容和自身边框，边缘模糊。
 pub(in crate::view) fn blend_card(
     frame: &mut Frame<'_>,
@@ -256,7 +256,7 @@ pub(in crate::view) fn blend_card(
     frame.blend_snapshot(shot, radius, fade, scale);
 }
 
-/// 绘制一张带出现、消失动画的浮层卡片（`⌘P` 面板、输入条）。
+/// 绘制一张带出现、消失动画的浮层卡片（`Ctrl+P` 面板、输入条）。
 ///
 /// `draw` 绘制卡片内容，卡片位于 `rect`。淡入期间先绘制并保存卡片快照，再恢复卡片下方
 /// （含阴影范围）的画面，之后整张淡入并放大；其余时间每帧也保存一份快照，关闭后由
@@ -268,8 +268,7 @@ pub(in crate::view) fn draw_moving_card(
     rect: Rect,
     draw: impl FnOnce(&mut App, &mut Frame<'_>),
 ) {
-    // 两份快照复用上一帧的缓冲区：面板打开期间每帧都要保存快照，若每帧新分配数 MB，
-    // macOS 的分配器会保留已释放的大块内存，物理内存占用增加数十 MB。
+    // 两份快照复用上一帧的缓冲区：面板打开期间每帧都要保存快照，不必每帧新分配数 MB。
     let mut shot = app
         .card_fx(card)
         .shot

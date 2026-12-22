@@ -10,7 +10,6 @@ editor-open-in-browser = 在浏览器中查看
 editor-open-anyway = 以文本打开
 editor-open-with-default-app = 用默认应用打开
 editor-retry = 重试
-editor-welcome-open = 打开文件或目录
 editor-welcome-open-file = 打开文件
 editor-welcome-open-folder = 打开目录
 editor-welcome-new-file = 新建笔记

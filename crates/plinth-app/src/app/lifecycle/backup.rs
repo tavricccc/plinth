@@ -643,17 +643,6 @@ impl App {
         }
     }
 
-    /// 文档 `doc` 退出时是否会写进备份、不必询问：开着热退出，文档可以备份，且之前已为它写过
-    /// 备份（备份目录可用，写入没有失败）。
-    ///
-    /// 只看内存里的状态，不碰磁盘；每处理完一批事件都调用。
-    pub(crate) fn kept_on_quit(&self, doc: &plinth_editor::Document) -> bool {
-        self.config.hot_exit != Some(false)
-            && self.backup.job.is_none()
-            && Backups::wanted(doc)
-            && self.backup.written.contains_key(&doc.id)
-    }
-
     /// 退出前备份全部未保存的内容：等待后台正在写的一批完成，再同步写入内容或头部有变化的文档
     /// （见 [`App::backup_plan`]）。
     ///
@@ -713,7 +702,7 @@ impl App {
     ///
     /// 本进程不再记着这些备份，之后关闭标签时不会删除，以后打开该目录时由 `restore_tabs` 读回；
     /// 锁放开以后，在本进程中重新打开该目录时也能再取到锁。在已记下现场、准备关闭所有标签时
-    /// 调用（macOS 上关闭窗口）。
+    /// 调用。
     pub(super) fn leave_backups_on_disk(&mut self) {
         self.collect_backups(true);
         self.backup.written.clear();

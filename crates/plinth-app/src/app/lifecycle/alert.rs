@@ -1,9 +1,7 @@
 //! 提示框：确认操作、选择怎么处理（保存修改、在哪里打开目录……）。
 //!
 //! 调用方用 [`App::show_alert`]、[`App::show_confirm`] 给出文字和按钮，以及选中按钮以后要
-//! 处理的事件。macOS 上弹出系统的提示框（sheet），选中后把事件送回事件循环；其他平台在窗口
-//! 里画一张卡片，由应用自己处理点击和按键，选中后直接处理事件。打开期间是
-//! 模态的：悬停、点击、按键只给提示框。
+//! 处理的事件。提示框画成窗口里的一张卡片，由应用自己处理点击和按键。打开期间是模态的：悬停、点击、按键只给提示框。
 
 use plinth_i18n::t;
 use winit::keyboard::{Key, NamedKey};
@@ -15,7 +13,7 @@ use super::*;
 pub(crate) enum AlertKey {
     /// Esc：「取消」。
     Escape,
-    /// ⌘ 加此字母（其他平台是 Ctrl），例如「不保存」的 ⌘D。
+    /// Ctrl 加此字母，例如「不保存」的 Ctrl+D。
     Command(char),
 }
 
@@ -26,7 +24,7 @@ pub(crate) struct AlertButton {
     pub title: String,
     /// 快捷键；`None` 时第一个按钮按 ↩ 触发（默认按钮），其余没有快捷键。
     pub key: Option<AlertKey>,
-    /// 是否为危险操作：文字用错误色（macOS 11 起系统画成红字）。
+    /// 是否为危险操作：文字用错误色。
     pub destructive: bool,
 }
 
@@ -129,7 +127,7 @@ impl InAppAlert {
         self.hits.at(x, y).copied()
     }
 
-    /// 按键 `key`（`command` 为按着 ⌘，其他平台是 Ctrl）对应的按钮。
+    /// 按键 `key`（`command` 为按着 Ctrl）对应的按钮。
     fn button_for(&self, key: &Key, command: bool) -> Option<usize> {
         match key {
             Key::Named(NamedKey::Enter) => {
@@ -264,7 +262,7 @@ impl App {
 
     /// 按键：窗口内的提示框打开时返回 `true`，其他快捷键都不处理。
     ///
-    /// ↩ 选中默认按钮，Esc 选中「取消」，⌘ 加字母（其他平台是 Ctrl）选中绑了该字母的按钮，
+    /// ↩ 选中默认按钮，Esc 选中「取消」，Ctrl 加字母选中绑了该字母的按钮，
     /// 空格切换勾选框。
     pub(in crate::app) fn alert_key(&mut self, key: &Key, command: bool) -> bool {
         let Some(alert) = &mut self.overlays.alert else {

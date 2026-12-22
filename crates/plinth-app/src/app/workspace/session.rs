@@ -5,13 +5,13 @@ use super::*;
 /// 开始页（没有打开目录时）上可以点击的项。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StartAction {
-    /// 打开应用设置（`⌘,`）。
+    /// 打开应用设置（`Ctrl+,`）。
     Settings,
-    /// 新建未命名文件（`⌘N`）。
+    /// 新建未命名文件（`Ctrl+N`）。
     NewFile,
-    /// macOS 上打开文件或目录（`⌘O`），选择器中都能选；其他平台上只打开文件（`Ctrl+O`）。
+    /// 打开文件（`Ctrl+O`）。
     Open,
-    /// 打开目录（`Ctrl+K Ctrl+O`）；只在选择器不能同时选文件和目录的平台上显示。
+    /// 打开目录。
     OpenFolder,
     /// 打开最近列表中的目录，参数为列表下标（从 0 起）。
     Recent(usize),
@@ -136,7 +136,6 @@ impl App {
 
     /// 立即打开目录 `path`，并按 `restore_saved_files` 决定是否重新打开上次已保存的标签。
     pub(crate) fn open_folder_now_with(&mut self, path: &Path, restore_saved_files: bool) {
-        self.window.reopen_folder = None;
         if let Err(e) = self.editor.open_folder(path) {
             let name = plinth_editor::display_name(path);
             self.notify(
@@ -275,8 +274,8 @@ impl App {
         self.close_folder_keeping_last();
     }
 
-    /// 同 [`Self::close_folder_now`]，但不清除 `state.last`：macOS 上关闭窗口（应用留在程序坞里）
-    /// 时用，之后退出仍要在下次启动时回到该目录。
+    /// 同 [`Self::close_folder_now`]，但不清除 `state.last`：关闭窗口时
+    /// 用，下次启动时仍要回到该目录。
     pub(in crate::app) fn close_folder_keeping_last(&mut self) {
         self.editor.workspace = None;
         // 标签都关了，没有要备份的：放开这个目录的备份锁（见 `release_folder_lock`）。
@@ -293,8 +292,8 @@ impl App {
 
     /// 清除与上一个目录相关的状态。
     ///
-    /// 包括输入框和浮层、全局搜索结果、`⌘P` 面板的文件表、文件树的滚动位置和动画、
-    /// 已关闭标签的记录（`⇧⌘T`）以及后退前进历史。
+    /// 包括输入框和浮层、全局搜索结果、`Ctrl+P` 面板的文件表、文件树的滚动位置和动画、
+    /// 已关闭标签的记录（`Ctrl+Shift+T`）以及后退前进历史。
     fn reset_folder_views(&mut self) {
         self.reset_library();
         // 输入框和浮层中保存的行号、路径属于旧目录，在新目录中无效。
@@ -389,19 +388,13 @@ impl App {
 
     /// 退出前调用：记录当前目录的现场，以及下次启动时要打开的目录。
     ///
-    /// 没有打开目录（例如 macOS 上先关闭了窗口），或设置中关掉了「启动时打开上次的目录」时，
+    /// 没有打开目录，或设置中关掉了「启动时打开上次的目录」时，
     /// 下次启动显示开始页；只是 `last` 指向的目录正开在另一个窗口里时不清，那是它记下的。
     /// 目录的现场仍然记下，以后打开它时恢复标签和未保存的内容。
     pub(in crate::app) fn save_session(&mut self) {
         let reopen =
             self.config.effective_startup_behavior() != plinth_config::StartupBehavior::NewFile;
-        let root = self.editor.root().map(Path::to_path_buf).or_else(|| {
-            // macOS 上关掉的窗口记着关闭前开着的目录，退出时仍以它为下次启动打开的目录。
-            self.window
-                .reopen_folder
-                .clone()
-                .filter(|_| self.window.hidden)
-        });
+        let root = self.editor.root().map(Path::to_path_buf);
         let shared = self.link.shared.clone();
         self.update_state(|state| match root {
             Some(root) if reopen => state.last = Some(root),
@@ -524,7 +517,7 @@ impl App {
             .or(self.state.folderless_session.as_ref())
             .and_then(|s| s.window);
         let window = self.window_frame_now().or(earlier);
-        let hidden = self.window.hidden;
+        let closed = self.window.closed;
         self.update_state(|state| {
             let session = Session {
                 folder: folder.clone().unwrap_or_default(),
@@ -550,7 +543,7 @@ impl App {
             };
             if folder.is_some() {
                 state.set_session(session);
-            } else if !hidden || !session.tabs.is_empty() {
+            } else if !closed || !session.tabs.is_empty() {
                 state.folderless_session = (!session.tabs.is_empty()).then_some(session);
             }
         });
@@ -585,8 +578,8 @@ impl App {
         self.sync_system_recents();
     }
 
-    /// 把最近打开的目录和文件交给系统：macOS 的最近文档列表（程序坞菜单）、Windows 的任务栏
-    /// 跳转列表。没有状态文件（测试、测量）时不做任何事，其他平台没有对应的入口。
+    /// 把最近打开的目录和文件交给系统：任务栏的跳转列表。没有状态文件
+    /// （测试、测量）时不做任何事。
     pub(in crate::app) fn sync_system_recents(&self) {
         let (folders, files) = (&self.state.recent, &self.state.recent_files);
         if let Some(path) = &self.store.state_path {
@@ -594,14 +587,14 @@ impl App {
         }
     }
 
-    /// 新建窗口（`⇧⌘N`）；带 `folder` 时在新窗口中打开它（已经开在某个窗口里就切到该窗口）。
+    /// 新建窗口（`Ctrl+Shift+N`）；带 `folder` 时在新窗口中打开它（已经开在某个窗口里就切到该窗口）。
     pub(in crate::app) fn new_window(&mut self, folder: Option<PathBuf>) {
         self.link
             .shared
             .request(crate::plinth::Request::NewWindow(folder));
     }
 
-    /// 在新窗口中打开最近列表中的第 `index` 个目录（项目菜单里按住 `⌥`、开始页上按住 `⌥` 单击）。
+    /// 在新窗口中打开最近列表中的第 `index` 个目录（项目菜单里按住 `Alt`、开始页上按住 `Alt` 单击）。
     pub(in crate::app) fn open_recent_in_new_window(&mut self, index: usize) {
         let Some(folder) = self.state.recent.get(index).cloned() else {
             return;

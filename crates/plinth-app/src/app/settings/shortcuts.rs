@@ -67,7 +67,6 @@ impl App {
                     if edit.pending.is_some() {
                         self.slide_key_rows(Some(edit.action));
                     }
-                    self.suspend_menu_keys(false);
                     if !self.current_keys(edit.action).is_empty() {
                         self.remove_shortcuts(edit.action);
                     }
@@ -96,7 +95,7 @@ impl App {
     pub(in crate::app) fn change_shortcuts(&mut self, change: impl FnOnce(&mut Custom)) {
         let (mut custom, _) = Custom::from_config(&self.config.shortcuts);
         change(&mut custom);
-        self.config.shortcuts = custom.to_config(Os::CURRENT);
+        self.config.shortcuts = custom.to_config();
         self.save_config();
         self.reinstall_keymap();
     }
@@ -116,7 +115,7 @@ impl App {
 
     /// 开始原位录制命令 `action` 的新快捷键。
     ///
-    /// 录制期间按键都记作新键，不执行；macOS 上菜单栏的快捷键暂停。
+    /// 录制期间按键都记作新键，不执行。
     pub(in crate::app) fn start_key_edit(&mut self, action: Action) {
         self.set_recording(false);
         if let Some(prev) = self.settings.key_edit.as_ref()
@@ -129,7 +128,6 @@ impl App {
             action,
             pending: None,
         });
-        self.suspend_menu_keys(true);
         self.focus = Focus::Settings;
         self.reveal_key_row(action, false);
         self.request_redraw();
@@ -165,7 +163,6 @@ impl App {
             if edit.pending.is_some() {
                 self.slide_key_rows(Some(edit.action));
             }
-            self.suspend_menu_keys(false);
             self.request_redraw();
         }
     }
@@ -192,7 +189,6 @@ impl App {
             KeyCode::Backspace | KeyCode::Delete if plain && edit.pending.is_none() => {
                 let action = edit.action;
                 self.settings.key_edit = None;
-                self.suspend_menu_keys(false);
                 if !self.current_keys(action).is_empty() {
                     self.remove_shortcuts(action);
                 } else {
@@ -223,7 +219,6 @@ impl App {
         if collapse {
             self.slide_key_rows(Some(edit.action));
         }
-        self.suspend_menu_keys(false);
         self.request_redraw();
         let Some(new) = edit.pending else {
             return;
@@ -272,7 +267,7 @@ impl App {
         found
     }
 
-    /// 新按下的快捷键是否会取代文字输入：单段、不带 Ctrl、Alt、⌘ 的按键（功能键等除外），且该
+    /// 新按下的快捷键是否会取代文字输入：单段、不带 Ctrl、Alt 的按键（功能键等除外），且该
     /// 命令在编辑区或输入框中生效。
     pub(crate) fn key_edit_takes_typing(&self) -> bool {
         use keymap::{KeyCode, Mods, When};
@@ -309,11 +304,6 @@ impl App {
     /// 恢复全部命令的默认快捷键。
     pub(in crate::app) fn reset_all_shortcuts(&mut self) {
         self.change_shortcuts(|custom| *custom = Custom::default());
-    }
-
-    /// 暂停（`on` 为真）或恢复 macOS 菜单栏中的快捷键，使按键送到窗口。
-    fn suspend_menu_keys(&self, on: bool) {
-        let _ = on;
     }
 }
 

@@ -306,9 +306,9 @@ impl App {
     fn start_touch_window(&mut self, (x, y): Point, operation: WindowTouch) {
         if operation == WindowTouch::Move
             && self.title_bar_pressed(x, y)
-            && self.title_bar_zooms_at(x)
+            && self.title_bar_double_click_zooms(x)
         {
-            self.title_bar_double_click();
+            self.toggle_maximized();
             return;
         }
         let Some(window) = &self.window.handle else {

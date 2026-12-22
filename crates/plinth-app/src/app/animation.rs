@@ -1,7 +1,7 @@
 //! 动画共用的时钟。
 //!
-//! 侧栏开关、目录展开收起、代码折叠展开、`⌘P` 面板高度变化都用 [`Clock`] 计算进度；
-//! 设置浮层、`⌘P` 面板和跳转条等输入条的出现、消失使用同一条曲线（[`dialog_curve`]、
+//! 侧栏开关、目录展开收起、代码折叠展开、`Ctrl+P` 面板高度变化都用 [`Clock`] 计算进度；
+//! 设置浮层、`Ctrl+P` 面板和跳转条等输入条的出现、消失使用同一条曲线（[`dialog_curve`]、
 //! [`CardFx`]）。动画结束后由 [`App::settle_animations`] 统一清除。
 //! 文件树工具栏的收起动画目标随宽度连续变化，不使用时钟，见 `tool_fold.rs`；
 //! 随状态出现、消失的界面元素见 `presence.rs`。
@@ -26,7 +26,7 @@ pub(super) const OUTLINE_GLIDE: Duration = Duration::from_millis(220);
 pub(super) const DIFF_PULSE: Duration = Duration::from_millis(600);
 /// 代码折叠、展开的动画时长，取 [`TREE_ANIMATION`]，使两种展开收起的节奏统一。
 pub(super) const FOLD_ANIMATION: Duration = TREE_ANIMATION;
-/// `⌘P` 面板高度变化的动画时长，取 [`TREE_ANIMATION`]。
+/// `Ctrl+P` 面板高度变化的动画时长，取 [`TREE_ANIMATION`]。
 pub(super) const PICKER_ANIMATION: Duration = TREE_ANIMATION;
 /// 选中段、开关圆钮滑到新位置的动画时长（取自调参）。
 pub(super) const SLIDE: Duration = Duration::from_millis(150);
@@ -49,8 +49,6 @@ pub(super) const TOC_FLASH: Duration = Duration::from_millis(1200);
 /// 切换侧栏视图时，视图切换中选中段滑到新位置的时长，取 [`SLIDE`]。
 pub(super) const VIEW_SLIDE: Duration = SLIDE;
 /// 设置中开关切换时圆钮滑动、底色渐变的时长，取 [`SLIDE`]。
-///
-/// macOS 系统开关的动画约为 0.2 秒；此处的开关更小，滑动距离更短，因此时长略短。
 pub(super) const SWITCH_SLIDE: Duration = SLIDE;
 /// 位置浮窗（定义、用法、书签）出现的动画时长（取自调参）：浮窗从名字一侧滑出并淡入。
 pub(crate) const POPUP_IN: Duration = Duration::from_millis(150);
@@ -81,7 +79,7 @@ const CARET_GLIDE_SETTLE_EPS: f32 = 0.2;
 /// 菜单及快速打开面板高亮选中条滑动的过渡时长（附带首帧 25% 前导跃迁）。
 pub(super) const MENU_PILL_GLIDE: Duration = Duration::from_millis(100);
 
-/// 返回浮层卡片（设置、`⌘P` 面板、输入条）出现、消失途中的（不透明度，缩放）。
+/// 返回浮层卡片（设置、`Ctrl+P` 面板、输入条）出现、消失途中的（不透明度，缩放）。
 ///
 /// 出现时整体淡入并从 95% 放大到原大，消失时整体淡出并略微缩小。
 pub fn dialog_curve(opening: bool, clock: Clock) -> (f32, f32) {
@@ -93,7 +91,7 @@ pub fn dialog_curve(opening: bool, clock: Clock) -> (f32, f32) {
     }
 }
 
-/// `⌘P` 面板、输入条（跳转到行、新建分支等）出现和消失的动画，使用 [`dialog_curve`]。
+/// `Ctrl+P` 面板、输入条（跳转到行、新建分支等）出现和消失的动画，使用 [`dialog_curve`]。
 ///
 /// 关闭的途径较多（`Esc`、回车、点击外部、焦点移走），因此不在各处记录，而由
 /// [`App::track_card`] 每帧绘制时与上一帧比较：打开时淡入，关闭时用最后一帧保存的卡片淡出。
@@ -134,7 +132,7 @@ impl CardFx {
 /// 浮层卡片的种类。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Card {
-    /// `⌘P` 面板（文件、命令、符号）。
+    /// `Ctrl+P` 面板（文件、命令、符号）。
     ///
     /// 不含位置浮窗，位置浮窗使用单独的动画。
     Picker,
@@ -460,18 +458,9 @@ impl App {
     }
 
     /// 是否存在除主光标滑行之外的动画正在进行。
-    ///
-    /// 拆分此方法使仅主光标在滑行时 macOS 硬件 `CALayer` 光标层仍可保持启用。
     pub(crate) fn non_caret_animating(&self) -> bool {
         self.panels.sidebar.motion.is_some()
             || self.panels.tree.motion.is_some()
-            || (self.window.focused
-                && self
-                    .hits
-                    .cloud_badges
-                    .iter()
-                    .any(|(badge, status)| badge.w > 0.0 && badge.h > 0.0 && status.transferring())
-                && self.animations_on())
             || self.writing.page_motion.is_some()
             || self.library.animating()
             || (self.library_shown() && self.library.loading_visual() && self.animations_on())
@@ -696,7 +685,7 @@ pub(crate) struct Motions {
     pub(crate) diff_fold: Option<diff::DiffFoldMotion>,
     /// 编辑器主光标（纯文本与所见即所得预览共用）的平滑滑行插值状态。
     pub(crate) caret_glide: std::cell::Cell<CaretGlide>,
-    /// 快速打开（`⌘P`）选中高亮条的平滑滑动状态。
+    /// 快速打开（`Ctrl+P`）选中高亮条的平滑滑动状态。
     pub(crate) picker_pill: std::cell::Cell<MenuPillGlide>,
     /// 窗口内菜单选中/悬停高亮条的平滑滑动状态。
     pub(crate) popup_pill: std::cell::Cell<MenuPillGlide>,

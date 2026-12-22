@@ -93,7 +93,7 @@ pub(crate) enum LinkPopoverAction {
     Cancel,
 }
 
-/// 纯净模式下点击行内链接或按 `⌘K` 弹出的紧凑编辑卡。
+/// 纯净模式下点击行内链接或按 `Ctrl+K` 弹出的紧凑编辑卡。
 pub(crate) struct LinkPopover {
     /// 所属文档标识。
     pub document: DocumentId,
@@ -585,7 +585,7 @@ impl App {
         true
     }
 
-    /// 纯净模式下响应行内格式快捷键（`⌘B` / `⌘I` / `` ` `` / `~~` / `==`）：
+    /// 纯净模式下响应行内格式快捷键（`Ctrl+B` / `Ctrl+I` / `` ` `` / `~~` / `==`）：
     /// 非空选区回退标准包裹；空选区且位于闭合定界符前时跳出格式外；否则切换待输入格式态。
     pub(in crate::app) fn seamless_format(&mut self, mark: &str) -> bool {
         if !self.markdown_live() || !self.markdown_hide_syntax() {
@@ -651,7 +651,7 @@ impl App {
         }
     }
 
-    /// 纯净模式下按下 `⌘K` 插入或编辑链接时打开紧凑编辑浮层。
+    /// 纯净模式下按下 `Ctrl+K` 插入或编辑链接时打开紧凑编辑浮层。
     pub(in crate::app) fn open_link_popover_for_selection(&mut self) -> bool {
         if !self.markdown_live() || !self.markdown_hide_syntax() {
             return false;

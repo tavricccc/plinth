@@ -1,4 +1,4 @@
-//! 在文件树中拖动文件或目录，移入其他目录（按着 `⌥` 松开时复制）；拖出窗口时交给系统的拖放，
+//! 在文件树中拖动文件或目录，移入其他目录（按着 `Alt` 松开时复制）；拖出窗口时交给系统的拖放，
 //! 放进其他程序时复制。
 //!
 //! 从系统文件管理器等来源拖入窗口的文件和目录见 `file_drop.rs`。
@@ -392,7 +392,7 @@ impl App {
                 }
             }
         } else if self.pointer.modifiers.alt_key() {
-            // 按着 `⌥` 松开：复制。松开前才按下 `⌥` 时放置目标没有按复制计算过，这里重新计算。
+            // 按着 `Alt` 松开：复制。松开前才按下 `Alt` 时放置目标没有按复制计算过，这里重新计算。
             let (x, y) = self.pointer.mouse;
             if let Some(dir) = self.drop_target(&drag.paths, x, y, true) {
                 self.copy_entries_into(drag.paths, dir);
@@ -458,7 +458,7 @@ impl App {
 
     /// 把拖出窗口的 `paths` 交给系统的拖放，交出后结束窗口内的拖动；返回是否已交出。
     ///
-    /// 系统只提供复制，拖回 Plinth 的窗口时不放下。Linux 上不交出。
+    /// 系统只提供复制，拖回 Plinth 的窗口时不放下。
     fn drag_out(&mut self, paths: &[PathBuf]) -> bool {
         if !self.start_drag_out(paths) {
             return false;
@@ -477,8 +477,10 @@ impl App {
     /// 把 `paths` 交给系统的拖放，返回系统是否开始拖放。
     #[cfg(not(test))]
     fn start_drag_out(&mut self, paths: &[PathBuf]) -> bool {
-        let start = crate::windows::drag_files;
-        self.window.handle.as_ref().is_some_and(|w| start(w, paths))
+        self.window
+            .handle
+            .as_ref()
+            .is_some_and(|w| crate::windows::drag_files(w, paths))
     }
 
     /// 取消拖动（按下 Esc 或窗口失去焦点），不移动任何文件。
@@ -502,7 +504,7 @@ impl App {
         };
 
         if ws.rows()[index].kind == EntryKind::Dir {
-            // 按着 `⌥` 单击：递归展开或收起。
+            // 按着 `Alt` 单击：递归展开或收起。
             if self.pointer.modifiers.alt_key() {
                 self.toggle_dir_recursively(index);
             } else {

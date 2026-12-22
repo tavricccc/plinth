@@ -1,4 +1,4 @@
-//! 快速打开面板（⌘P）的测试：匹配与排序、最近打开、`文件:行:列` 跳转、选中项的移动、
+//! 快速打开面板（Ctrl+P）的测试：匹配与排序、最近打开、`文件:行:列` 跳转、选中项的移动、
 //! 滚动与卡片高度动画。
 
 use super::*;
@@ -66,7 +66,7 @@ fn picker_lists_recent_files_first_and_jumps_to_a_line() {
     let doc = app.editor.active().unwrap();
     assert_eq!(doc.text().pos_to_line_col(doc.selection.head), (2, 0));
 
-    // 窗口失去焦点期间在外部新增了文件，回到窗口后按 ⌘P 即可搜到。
+    // 窗口失去焦点期间在外部新增了文件，回到窗口后按 Ctrl+P 即可搜到。
     std::fs::write(root.join("added.rs"), "").unwrap();
     app.check_disk();
     app.open_picker();
@@ -277,7 +277,7 @@ fn product_search_dialog_supports_title_only_folder_scope_and_body_matches() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// 验证产品化 `⌘P` 搜索弹窗经由 `plinth-cpui` `FilterPill`、`IconButton` 与 `ListItem`
+/// 验证产品化 `Ctrl+P` 搜索弹窗经由 `plinth-cpui` `FilterPill`、`IconButton` 与 `ListItem`
 /// 注册筛选胶囊、优先清除按钮及目录下拉列表命中矩形，并通过真实鼠标点击驱动状态切换。
 #[test]
 fn product_search_dialog_cpui_widgets_register_hits_and_prioritize_clear_button() {

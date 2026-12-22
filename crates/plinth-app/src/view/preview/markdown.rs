@@ -6,17 +6,12 @@
 //! 变了才整份重排。换行时不在「，。」这类标点前面、「（“」这类标点后面断。
 
 use plinth_i18n::t;
-#[allow(unused_imports)]
 use plinth_render::{Color, FontKind, Frame, Rect};
 use plinth_typeset::Item;
 
-#[allow(unused_imports)]
 use crate::app::preview::markdown::TableBar;
 use crate::app::preview::markdown::properties::popup::PropertyInput;
-#[allow(unused_imports)]
 use crate::app::{App, Focus, ScrollArea};
-#[allow(unused_imports)]
-use crate::icons;
 use crate::layout::drawn_scroll;
 use crate::theme::Palette;
 
@@ -37,8 +32,6 @@ pub(crate) mod table;
 mod toolbar;
 mod viewer;
 
-#[allow(unused_imports)]
-pub(crate) use items::copy_button;
 pub(in crate::view) use items::draw_check;
 pub(in crate::view) use viewer::{draw_diagram_view, draw_standalone_mermaid};
 

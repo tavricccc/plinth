@@ -71,6 +71,7 @@ fn retired_keys_are_ignored_quietly() {
     let text = r##"{"markdown": {"imageFolder": "media", "imagePathStyle": "absolute"},
         "ui": {"persistentTabs": true, "tabBarMode": "always", "tabStyle": "pill", "accentColor": "#285E50"},
         "tree": {"previewOnClick": true},
+        "editor": {"quitOnLastWindowClose": false},
         "experimental": {"extensions": true}}"##;
     let (config, problems) = Config::parse(text);
     assert_eq!(config, Config::default());
@@ -176,7 +177,6 @@ fn round_trips_through_json() {
         restore_folder: Some(false),
         startup_behavior: Some(StartupBehavior::RestoreFolders),
         external_file_open: Some(ExternalFileOpen::NewWindow),
-        quit_on_last_window_close: Some(true),
         default_file_location: Some("/tmp/notes".to_string()),
         open_folder_in_new_window: Some(true),
         sticky_scroll: Some(false),

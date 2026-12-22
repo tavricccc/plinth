@@ -62,12 +62,12 @@ impl Plinth {
                 let active = self.active_key();
                 if let Some(key) = active
                     .and_then(|k| self.windows.iter().find(|s| s.key == k))
-                    .filter(|s| !s.app.window.standalone_doc && !s.app.window.hidden)
+                    .filter(|s| !s.app.window.standalone_doc && !s.app.window.closed)
                     .map(|s| s.key)
                     .or_else(|| {
                         self.windows
                             .iter()
-                            .find(|s| !s.app.window.standalone_doc && !s.app.window.hidden)
+                            .find(|s| !s.app.window.standalone_doc && !s.app.window.closed)
                             .map(|s| s.key)
                     })
                 {
@@ -98,7 +98,7 @@ impl Plinth {
         let path = plinth_config::files::canonicalize(&path).unwrap_or(path);
         if let Some(existing) = self.windows.iter().find(|slot| {
             slot.app.window.standalone_doc
-                && !slot.app.window.hidden
+                && !slot.app.window.closed
                 && slot
                     .app
                     .editor

@@ -7,9 +7,11 @@ use std::path::PathBuf;
 
 /// 剪贴板中的图片。大图编码为 PNG 需要时间，可以留到后台线程上再编码（[`Self::into_png`]）。
 pub(crate) enum ClipImage {
-    /// 已经是 PNG。
+    /// 已经是 PNG；测试中代替系统剪贴板的图片用它。
+    #[cfg(test)]
     Png(Vec<u8>),
     /// RGBA 像素，每像素 4 字节，逐行排列。
+    #[cfg(not(test))]
     Rgba {
         width: usize,
         height: usize,
@@ -21,7 +23,9 @@ impl ClipImage {
     /// 返回 PNG 编码；像素数据与尺寸不符时返回 `None`。
     pub(crate) fn into_png(self) -> Option<Vec<u8>> {
         match self {
+            #[cfg(test)]
             ClipImage::Png(png) => Some(png),
+            #[cfg(not(test))]
             ClipImage::Rgba {
                 width,
                 height,
@@ -200,7 +204,7 @@ impl Clipboard {
     /// 把本机的文件或目录 `paths` 写入剪贴板，替换其中的文本和图片；返回是否写入了。
     ///
     /// 系统剪贴板的文件列表只能放本机上存在的文件：arboard 写入前逐项打开或规范化，打不开的项
-    /// 被丢掉，全都打不开时什么也不写（macOS 上会先清空剪贴板）。
+    /// 被丢掉，全都打不开时什么也不写。
     pub(in crate::app) fn set_files(&mut self, paths: &[PathBuf]) -> bool {
         #[cfg(test)]
         if self.unavailable {
@@ -227,9 +231,6 @@ impl Clipboard {
     }
 
     /// 返回剪贴板中的图片，还没有编码时不编码（见 [`ClipImage`]）；没有时返回 `None`。
-    ///
-    /// macOS 上直接取出剪贴板中的 PNG（只有 TIFF 时由系统转换）；其他平台上 arboard 给出 RGBA
-    /// 像素。
     pub(in crate::app) fn image(&mut self) -> Option<ClipImage> {
         #[cfg(test)]
         {
@@ -248,7 +249,7 @@ impl Clipboard {
 
     /// 剪贴板中是否有图片。
     ///
-    /// macOS 上不取出数据；其他平台上需要解码一次。
+    /// 需要解码一次。
     pub(in crate::app) fn has_image(&mut self) -> bool {
         #[cfg(test)]
         {
