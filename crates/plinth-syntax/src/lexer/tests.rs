@@ -833,6 +833,7 @@ fn typst_markup_and_code() {
             vec![("-", Keyword), ("*bold*", Strong), ("_soft_", Emphasis)],
         ),
         ("snake_case and 2*3*4", vec![]),
+        ("一*二*三", vec![("*二*", Strong)]),
         (
             "see @intro. $x^2$ `code`",
             vec![("@intro", Link), ("$x^2$", String), ("`code`", String)],
