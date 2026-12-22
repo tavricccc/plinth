@@ -72,7 +72,8 @@ impl WritingIndex {
                 let (_, text) = TextFormat::decode(&raw);
 
                 let note_todos = Todo::parse_all(&text, &rel_str);
-                if !note_todos.is_empty() {
+                // The checkboxes of a template are no tasks yet.
+                if !note_todos.is_empty() && !plinth_config::templates::is_template(&rel_str) {
                     by_note.push((rel_str.clone(), note_todos));
                 }
 

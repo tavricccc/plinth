@@ -55,6 +55,8 @@ pub struct State {
     pub note_property_schema: BTreeMap<String, Json>,
     /// Unsent quick-capture draft persisted across restarts.
     pub capture_draft: String,
+    /// Ids of the templates used last on this device, newest first (see [`crate::templates`]).
+    pub recent_templates: Vec<String>,
     /// Per-workspace folder icon ids (`workspace_root -> relative_folder -> icon_id`).
     pub folder_icons: BTreeMap<String, BTreeMap<String, String>>,
     /// Independently switchable local folders, most recently opened first.
@@ -559,6 +561,15 @@ impl State {
                 .and_then(Json::as_object)
                 .cloned()
                 .unwrap_or_default(),
+            recent_templates: root
+                .get("recentTemplates")
+                .and_then(Json::as_array)
+                .unwrap_or_default()
+                .iter()
+                .filter_map(Json::as_str)
+                .take(crate::templates::MAX_RECENT)
+                .map(str::to_owned)
+                .collect(),
             capture_draft: root
                 .get("captureDraft")
                 .and_then(Json::as_str)
@@ -873,6 +884,13 @@ impl State {
                         .map(Json::String)
                         .collect(),
                 ),
+            ));
+        }
+        if !self.recent_templates.is_empty() {
+            let ids = self.recent_templates.iter().cloned();
+            fields.push((
+                "recentTemplates",
+                Json::Array(ids.map(Json::String).collect()),
             ));
         }
         if !self.notebook_workspaces.is_empty() {

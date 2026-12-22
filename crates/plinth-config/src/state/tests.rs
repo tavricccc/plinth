@@ -44,6 +44,7 @@ fn sample() -> State {
         note_favorites: vec![PathBuf::from("/c/笔记.md"), PathBuf::from("/b/摘录.md")],
         home_tab_order: vec!["favorites".into(), "recent".into(), "documents".into()],
         note_property_schema: BTreeMap::from([("/b".into(), Json::Object(BTreeMap::new()))]),
+        recent_templates: vec!["builtin:weekly".into(), "templates/週會.md".into()],
         capture_draft: "未送出的隨手記".into(),
         folder_icons: BTreeMap::from([(
             "/b".into(),

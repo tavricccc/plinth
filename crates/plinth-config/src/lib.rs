@@ -12,6 +12,7 @@ mod font;
 mod json;
 mod state;
 pub mod sync;
+pub mod templates;
 mod version;
 pub mod workspace;
 pub mod workspaces;
