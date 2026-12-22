@@ -10,6 +10,7 @@ preview-json-fit = 适应窗口
 preview-mode-source = 代码
 preview-mode-split = 分栏
 preview-typst-package = 不支持在线包（@preview/…），可以改为引用笔记库里的文件
+preview-typst-crash = Typst 处理这段内容时出错，撤销刚才的修改就能恢复画面
 preview-mode-preview = 预览
 
 ## 图片无法打开或解码的原因

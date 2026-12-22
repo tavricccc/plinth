@@ -10,6 +10,7 @@ preview-json-fit = 符合視窗大小
 preview-mode-source = 程式碼
 preview-mode-split = 分割
 preview-typst-package = 不支援線上套件（@preview/…），可以改成引用筆記庫裡的檔案
+preview-typst-crash = Typst 處理這段內容時出錯，復原剛才的修改就能恢復畫面
 preview-mode-preview = 預覽
 
 ## 圖片無法開啟或解碼的原因

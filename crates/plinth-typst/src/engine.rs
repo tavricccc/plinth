@@ -41,8 +41,18 @@ pub struct Message {
     pub text: String,
     /// Typst's advice.
     pub hints: Vec<String>,
-    /// The document asks for an online package, which is not supported; `text` is not for people then.
-    pub package: bool,
+    /// Set if the message is not from Typst; the host has to say it then, because `text` is empty or not
+    /// for people.
+    pub reason: Option<Reason>,
+}
+
+/// Why a document cannot be typeset although Typst finds no fault in it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reason {
+    /// It asks for an online package, which is not supported.
+    Package,
+    /// Typst itself failed on it.
+    Crash,
 }
 
 /// A page, measured in points.
@@ -155,10 +165,10 @@ impl Engine {
 
     /// Typesets `text`. Files of the document that changed on the disk are read again.
     pub fn typeset(&mut self, text: &str) -> Outcome {
-        self.desk.source.replace(text);
         self.desk.start();
         let desk = &mut self.desk;
-        let (output, warnings, pages) = on_large_stack(|| {
+        let run = on_large_stack(|| {
+            desk.source.replace(text);
             let mut round = 0;
             loop {
                 let run = typst::compile::<PagedDocument>(&*desk);
@@ -172,6 +182,9 @@ impl Engine {
         });
         self.desk.finish();
         comemo::evict(CACHE_AGE);
+        let Some((output, warnings, pages)) = run else {
+            return self.crashed(text);
+        };
         let mut messages = Vec::new();
         let typeset = match output {
             Ok(document) => {
@@ -186,6 +199,25 @@ impl Engine {
         };
         messages.extend(warnings.iter().map(|w| self.message(w)));
         Outcome { typeset, messages }
+    }
+
+    /// Typst panicked on `text`, perhaps while it took it over: it is parsed anew, and the last good pages
+    /// stay.
+    fn crashed(&mut self, text: &str) -> Outcome {
+        let id = self.desk.main();
+        self.desk.source = on_large_stack(|| Source::new(id, text.to_owned()))
+            .unwrap_or_else(|| Source::new(id, String::new()));
+        Outcome {
+            typeset: false,
+            messages: vec![Message {
+                error: true,
+                range: None,
+                file: None,
+                text: String::new(),
+                hints: Vec::new(),
+                reason: Some(Reason::Crash),
+            }],
+        }
     }
 
     /// The last good pages.
@@ -249,7 +281,7 @@ impl Engine {
             page: spot.page.checked_add(1)?.try_into().ok()?,
             point: Point::new(Abs::pt(spot.x), Abs::pt(spot.y)),
         };
-        match on_large_stack(|| jump_from_click(&desk, document, &position))? {
+        match on_large_stack(|| jump_from_click(&desk, document, &position))?? {
             Jump::File(id, at) if id == source.id() => Some(Target::Text(carry(
                 source.text(),
                 self.desk.source.text(),
@@ -306,7 +338,7 @@ impl Engine {
                     None
                 })
                 .map(spot_of)
-        })
+        })?
     }
 
     /// The document as PDF.
@@ -319,7 +351,8 @@ impl Engine {
             creator: Smart::Custom(Some("Plinth".to_owned())),
             ..typst_pdf::PdfOptions::default()
         };
-        on_large_stack(|| typst_pdf::pdf(document, &options)).map_err(|errors| {
+        let pdf = on_large_stack(|| typst_pdf::pdf(document, &options));
+        pdf.ok_or("Typst failed")?.map_err(|errors| {
             let texts: Vec<_> = errors.iter().map(|e| e.message.as_str()).collect();
             texts.join("; ")
         })
@@ -339,9 +372,7 @@ impl Engine {
     #[must_use]
     pub fn svg(&self, page: usize) -> Option<String> {
         let page = self.shown.as_ref()?.0.pages().get(page)?;
-        Some(on_large_stack(|| {
-            typst_svg::svg(page, &typst_svg::SvgOptions::default())
-        }))
+        on_large_stack(|| typst_svg::svg(page, &typst_svg::SvgOptions::default()))
     }
 
     /// Turns a message of Typst into one with places a host understands.
@@ -370,7 +401,7 @@ impl Engine {
             file,
             text: from.message.to_string(),
             hints: from.hints.iter().map(|hint| hint.v.to_string()).collect(),
-            package: from.message.contains(PACKAGE),
+            reason: (from.message.contains(PACKAGE)).then_some(Reason::Package),
         }
     }
 }
@@ -390,7 +421,7 @@ fn draw(page: &typst_layout::Page, scale: f64) -> Option<tiny_skia::Pixmap> {
         pixel_per_pt: Scalar::new(scale),
         ..typst_render::RenderOptions::default()
     };
-    Some(on_large_stack(|| typst_render::render(page, &options)))
+    on_large_stack(|| typst_render::render(page, &options))
 }
 
 /// Looks for the fonts that were missing in a run; returns whether some were found.
@@ -522,4 +553,23 @@ pub fn carry(old: &str, new: &str, at: usize) -> usize {
 /// The last place at or before `at` where a character of `text` begins.
 fn floor(text: &str, at: usize) -> usize {
     text.floor_char_boundary(at)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_crash_keeps_the_pages_and_the_next_run_works() {
+        let mut engine = Engine::new(Arc::new(Fonts::new(&[])), &crate::Place::default());
+        engine.typeset("#rect()");
+        let before = engine.pages();
+        assert_eq!(before.len(), 1);
+        let outcome = engine.crashed("#rect() #pagebreak() #rect()");
+        assert!(!outcome.typeset);
+        assert_eq!(outcome.messages[0].reason, Some(Reason::Crash));
+        assert_eq!(engine.pages(), before);
+        assert!(engine.typeset("#rect() #pagebreak() #rect()").typeset);
+        assert_eq!(engine.pages().len(), 2);
+    }
 }

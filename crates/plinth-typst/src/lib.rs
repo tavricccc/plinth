@@ -15,12 +15,14 @@ mod fonts;
 mod format;
 mod world;
 
+use std::cell::Cell;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::sync::OnceLock;
 
 use rayon::ThreadPool;
 
-pub use engine::{Engine, Link, Message, Outcome, Page, Picture, Spot, Target, carry};
+pub use engine::{Engine, Link, Message, Outcome, Page, Picture, Reason, Spot, Target, carry};
 pub use excerpt::{Excerpt, excerpt, strings};
 pub use fonts::Fonts;
 pub use format::{Edit, Format, format};
@@ -39,10 +41,24 @@ const STACK: usize = 64 << 20;
 /// Threads that typeset at the same time. Pages with different settings are typeset side by side.
 const THREADS: usize = 4;
 
-/// Runs `job` on a thread with a large stack. The threads are made when the first document is opened.
+thread_local! {
+    /// Whether this is a thread of the pool.
+    static OURS: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Whether a panic on this thread is caught by this crate. A panic hook that ends the process must not
+/// do so here: a bug in Typst costs the pages of one document, not the work in all others.
+#[must_use]
+pub fn catches_panics() -> bool {
+    OURS.get()
+}
+
+/// Runs `job` on a thread with a large stack; `None` if it panicked. The threads are made when the first
+/// document is opened.
 ///
-/// Typst hands parts of its work to other threads of the same pool, so these have a large stack too.
-fn on_large_stack<T: Send>(job: impl FnOnce() -> T + Send) -> T {
+/// Typst hands parts of its work to other threads of the same pool, so these have a large stack too. What
+/// `job` changes must be replaced or still be usable after a panic.
+fn on_large_stack<T: Send>(job: impl FnOnce() -> T + Send) -> Option<T> {
     static POOL: OnceLock<Option<ThreadPool>> = OnceLock::new();
     let pool = POOL.get_or_init(|| {
         let cores = std::thread::available_parallelism().map_or(1, usize::from);
@@ -50,12 +66,31 @@ fn on_large_stack<T: Send>(job: impl FnOnce() -> T + Send) -> T {
             .num_threads(cores.min(THREADS))
             .stack_size(STACK)
             .thread_name(|i| format!("plinth-typst-{i}"))
+            .start_handler(|_| OURS.set(true))
             .build()
             .ok()
     });
-    match pool {
+    let run = || match pool {
         Some(pool) => pool.install(job),
         // No threads can be made: better a small stack than no pages.
         None => job(),
+    };
+    catch_unwind(AssertUnwindSafe(run)).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_panic_stays_in_its_job() {
+        assert!(!catches_panics());
+        assert_eq!(on_large_stack(catches_panics), Some(true));
+        let failed = on_large_stack(|| {
+            // Also on the other threads of the pool.
+            rayon::join(|| 1, || panic!("a bug in Typst"))
+        });
+        assert_eq!(failed, None::<(i32, ())>);
+        assert_eq!(on_large_stack(|| 2), Some(2));
     }
 }

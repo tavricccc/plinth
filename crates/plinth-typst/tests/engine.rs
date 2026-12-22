@@ -5,7 +5,7 @@ mod common;
 use std::fs;
 
 use common::{Folder, files, fonts};
-use plinth_typst::{Engine, Fonts, Outcome, Place, Spot, Target};
+use plinth_typst::{Engine, Fonts, Outcome, Place, Reason, Spot, Target};
 
 /// A small picture.
 const PICTURE: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect width="20" height="10" fill="red"/></svg>"#;
@@ -307,7 +307,9 @@ fn packages_are_named_as_such() {
     let outcome = folder
         .open("main.typ")
         .typeset("#import \"@preview/cetz:0.4.0\": canvas");
-    assert!(outcome.messages[0].package && outcome.messages[0].range.is_some());
+    assert!(
+        outcome.messages[0].reason == Some(Reason::Package) && outcome.messages[0].range.is_some()
+    );
     assert_eq!(outcome.messages.len(), 1);
 }
 

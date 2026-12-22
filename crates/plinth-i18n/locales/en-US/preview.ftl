@@ -10,6 +10,7 @@ preview-json-fit = Fit to window
 preview-mode-source = Source
 preview-mode-split = Split
 preview-typst-package = Online packages (@preview/…) are not supported. Import a file from the library instead
+preview-typst-crash = Typst failed on this text. Undo the last change to see the pages again
 preview-mode-preview = Preview
 
 ## Reasons an image can’t be opened or decoded

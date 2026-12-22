@@ -34,6 +34,7 @@ pub fn excerpt(text: &str, lines: usize) -> Vec<Excerpt> {
         out.done.truncate(lines);
         out.done
     })
+    .unwrap_or_default()
 }
 
 /// All strings in the code of `text`: whatever files it uses are among them.
@@ -47,6 +48,7 @@ pub fn strings(text: &str) -> Vec<String> {
         }
         found
     })
+    .unwrap_or_default()
 }
 
 #[derive(Default)]

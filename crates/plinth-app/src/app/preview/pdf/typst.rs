@@ -17,7 +17,7 @@ use plinth_i18n::t;
 use plinth_preview::image::Pixels;
 use plinth_preview::pdf::PageSize;
 use plinth_render::Rect;
-use plinth_typst::{Engine, Fonts, Message, Page, Place, Spot, Target};
+use plinth_typst::{Engine, Fonts, Message, Page, Place, Reason, Spot, Target};
 use ropey::Rope;
 
 use super::{Done, GAP, Request, Wanted};
@@ -360,10 +360,10 @@ fn find(engine: &Engine, text: &Rope, at: usize) -> Option<Spot> {
 
 /// What `message` says, in one line, with the other file it is about.
 pub(in crate::app) fn said(message: &Message) -> String {
-    let text = if message.package {
-        t!("preview-typst-package")
-    } else {
-        message.text.as_str()
+    let text = match message.reason {
+        Some(Reason::Package) => t!("preview-typst-package"),
+        Some(Reason::Crash) => t!("preview-typst-crash"),
+        None => message.text.as_str(),
     };
     // Typst writes several lines for some messages.
     let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -393,7 +393,7 @@ fn typeset(engine: &mut Engine, revision: u64, text: &Rope, caret: usize) -> Typ
             range,
             error: message.error,
             text: says,
-            hints: if message.package {
+            hints: if message.reason.is_some() {
                 Vec::new()
             } else {
                 message.hints

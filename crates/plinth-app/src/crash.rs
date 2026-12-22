@@ -1,4 +1,4 @@
-//! 崩溃日志：发布版的 panic 直接中止进程，图形界面程序也没有可见的错误输出，因此把 panic 的
+//! 崩溃日志：panic 直接中止进程（Typst 的除外），图形界面程序也没有可见的错误输出，因此把 panic 的
 //! 版本、线程、位置和信息追加写入状态目录下的 `crash.log`，反馈问题时可以附上。
 //!
 //! 只写在本机，不上传。panic 信息可能含有路径或文字片段，发送给别人之前可以先查看。
@@ -19,15 +19,19 @@ const MAX_BYTES: u64 = 64 << 10;
 /// 一条 panic 信息最多保留的字符数（经验值）。
 const MAX_MESSAGE: usize = 2000;
 
-/// 安装 panic 钩子：先写日志，再执行原来的钩子；取不到状态目录时不做任何事。
+/// 安装 panic 钩子：先写日志，再执行原来的钩子，最后中止进程，以免带着只改了一半的状态继续运行。
+/// Typst 的 panic 由 `plinth_typst` 接住，只影响那一份文档的页面。取不到状态目录时不写日志。
 pub fn install() {
-    let Some(path) = log_path() else {
-        return;
-    };
+    let path = log_path();
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
-        let _ = append(&path, &describe(info));
+        if let Some(path) = &path {
+            let _ = append(path, &describe(info));
+        }
         previous(info);
+        if !plinth_typst::catches_panics() {
+            std::process::abort();
+        }
     }));
 }
 

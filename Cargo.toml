@@ -154,7 +154,7 @@ opt-level = 2
 lto = "fat"
 codegen-units = 1
 strip = true
-panic = "abort"
+# 不用 `panic = "abort"`：Typst 的 panic 要能接住（`plinth_typst::catches_panics`）；其余的由 panic 钩子中止进程。
 
 [profile.release.package."*"]
 opt-level = "s"
