@@ -1,0 +1,10 @@
+[package]
+name = "stacker"
+description = "Stand-in for the `stacker` crate without C code, see src/lib.rs."
+version = "0.1.25"
+edition = "2024"
+publish = false
+license = "MIT OR Apache-2.0"
+
+[lib]
+doctest = false

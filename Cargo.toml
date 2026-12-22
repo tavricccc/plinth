@@ -1,11 +1,12 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "xtask"]
+exclude = ["third_party"]
 default-members = ["crates/plinth"]
 
 [workspace.package]
 edition = "2024"
-rust-version = "1.89"
+rust-version = "1.92"
 publish = false
 license = "Apache-2.0"
 repository = "https://github.com/DEEIX-AI/plinth"
@@ -27,6 +28,7 @@ plinth-app = { path = "crates/plinth-app" }
 plinth-cpui = { path = "crates/plinth-cpui" }
 plinth-richtext = { path = "crates/plinth-richtext" }
 plinth-typeset = { path = "crates/plinth-typeset" }
+plinth-typst = { path = "crates/plinth-typst" }
 plinth-theme = { path = "crates/plinth-theme" }
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
@@ -83,6 +85,11 @@ taffy = { version = "0.16", default-features = false, features = ["std", "taffy_
 getrandom = "0.2"
 # 磁盘冲突检测、同步的内容哈希：有 SHA 指令的 CPU 上比手写实现快数倍。
 sha2 = { version = "0.10", default-features = false }
+
+# 只有 Typst 用到 `stacker`，它带的汇编需要目标平台的 C 编译器，在 Windows 上编不出 iOS 版；换成不含 C 的
+# 替身，见 third_party/stacker/src/lib.rs。
+[patch.crates-io]
+stacker = { path = "third_party/stacker" }
 
 [workspace.lints.rust]
 unsafe_code = "deny"
