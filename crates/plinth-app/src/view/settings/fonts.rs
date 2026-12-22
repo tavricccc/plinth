@@ -274,6 +274,11 @@ fn draw_own_fonts(app: &App, frame: &mut Frame<'_>, sub: &FontSubpageLayout, cli
         p.text_muted,
         clip,
     );
+    let divider = widgets::row_divider(p);
+    let separator = |frame: &mut Frame<'_>, y: f32| {
+        let line = Rect::new(x, y, card.w - SETTINGS_INSET * 2.0, 1.0);
+        frame.rect_clipped(line, divider, 0.0, clip);
+    };
     let fonts = installed_fonts();
     for &(idx, row, delete) in &sub.own_rows {
         let Some(family) = fonts.get(idx) else {
@@ -281,8 +286,9 @@ fn draw_own_fonts(app: &App, frame: &mut Frame<'_>, sub: &FontSubpageLayout, cli
         };
         let selected = app.active_font_chain_position(&family.name).is_some();
         if widgets::hovered_rect(app, row, clip, None) {
-            frame.rect_clipped(row, p.hover, RADIUS_ROW, clip);
+            frame.rect_clipped(row.inset(4.0, 2.0), p.hover, RADIUS_ROW, clip);
         }
+        separator(frame, row.y);
         let label = family.localized_name.as_deref().unwrap_or(&family.name);
         draw_family_label(
             app,
@@ -318,15 +324,25 @@ fn draw_own_fonts(app: &App, frame: &mut Frame<'_>, sub: &FontSubpageLayout, cli
         );
     }
     if widgets::hovered_rect(app, sub.import, clip, None) {
-        frame.rect_clipped(sub.import, p.hover, RADIUS_ROW, clip);
+        frame.rect_clipped(sub.import.inset(4.0, 2.0), p.hover, RADIUS_ROW, clip);
     }
-    ui_text_small(
+    separator(frame, sub.import.y);
+    let ink = widgets::title_color(p);
+    icons::ui(
+        frame,
+        crate::icons::UiIcon::Plus,
+        (x + 8.0, sub.import.y + sub.import.h / 2.0),
+        16.0,
+        ink,
+        clip,
+    );
+    ui_text(
         frame,
         app,
-        x,
+        x + 24.0,
         sub.import,
         t!("settings-font-add-file"),
-        p.accent,
+        ink,
         clip,
     );
 }

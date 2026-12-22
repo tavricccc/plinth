@@ -343,6 +343,9 @@ fn own_font_import_select_and_delete() {
     app.open_font_subpage(Setting::UiFont);
     let source = PathBuf::from(std::env::var_os("WINDIR").unwrap()).join("Fonts/arial.ttf");
     app.import_font_file(&source).unwrap();
+    if std::env::var_os("PLINTH_SNAPSHOT_DIR").is_some() {
+        shoot(&mut app, "v2_08_own_fonts");
+    }
     assert!(app.import_font_file(&source).is_err());
     let copy = local.join("arial.ttf");
     let fonts = plinth_render::installed_fonts();
