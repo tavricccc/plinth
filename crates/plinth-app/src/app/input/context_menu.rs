@@ -233,12 +233,6 @@ pub enum MenuCommand {
     NetworkProxyDirect,
     /// 设置通用页中「网络代理」菜单：输入自定义代理地址。
     NetworkProxyCustom,
-    /// 在系统文件管理器中打开自定义主题包目录。
-    #[cfg(not(target_arch = "wasm32"))]
-    RevealTheme,
-    /// 从本机主题目录移除自定义主题包。
-    #[cfg(not(target_arch = "wasm32"))]
-    RemoveTheme,
     /// 设置外观页中「字数统计单位」菜单的一项，参数为
     /// [`WordCountUnit::ALL`](plinth_config::WordCountUnit::ALL) 中的序号。
     WordCountUnit(usize),
@@ -261,24 +255,24 @@ pub enum MenuCommand {
     StatusSpellToggle,
     /// 状态栏文字方向菜单：选择 `TextDirection::ALL[usize]`。
     StatusTextDirection(usize),
-    /// 设置外观页中「字体大小」菜单的一项：`None` 为自动（跟随主题），`Some(i)` 为预设序号。
+    /// 设置外观页中「字体大小」菜单的一项：`None` 为自动，`Some(i)` 为预设序号。
     MarkdownFontSize(Option<usize>),
     /// 设置外观页中「字体大小」菜单的「自定义…」，进入输入框。
     MarkdownFontSizeCustom,
-    /// 设置外观页中「行高」菜单的一项：`None` 为自动（跟随主题），`Some(i)` 为预设序号。
+    /// 设置外观页中「行高」菜单的一项：`None` 为自动，`Some(i)` 为预设序号。
     LineHeight(Option<usize>),
     /// 设置外观页中「行高」菜单的「自定义…」，进入输入框。
     LineHeightCustom,
     LetterSpacing(Option<usize>),
     /// 设置外观页中「字间距」菜单的「自定义…」，进入输入框。
     LetterSpacingCustom,
-    /// 设置外观页中「内容宽度」菜单的一项：`None` 为自动（跟随主题），`Some(i)` 为预设序号。
+    /// 设置外观页中「内容宽度」菜单的一项：`None` 为自动，`Some(i)` 为预设序号。
     ContentWidth(Option<usize>),
     /// 设置外观页中「内容宽度」菜单的「全宽 (100%)」。
     ContentWidthFull,
     /// 设置外观页中「内容宽度」菜单的「自定义…」，进入输入框。
     ContentWidthCustom,
-    /// 设置外观页中「段落间距」菜单的一项：`None` 为自动（跟随主题），`Some(i)` 为预设序号。
+    /// 设置外观页中「段落间距」菜单的一项：`None` 为自动，`Some(i)` 为预设序号。
     ParagraphSpacing(Option<usize>),
     /// 设置外观页中「段落间距」菜单的「自定义…」，进入输入框。
     ParagraphSpacingCustom,
@@ -584,16 +578,12 @@ impl MenuCommand {
             MenuCommand::SettingsExternalLocale(_) => "",
             MenuCommand::OpenFolderMode(choice) => crate::layout::open_folder_label(choice),
             MenuCommand::FontDefault => t!("settings-font-default"),
-            #[cfg(not(target_arch = "wasm32"))]
-            MenuCommand::RevealTheme => t!("settings-theme-reveal"),
-            #[cfg(not(target_arch = "wasm32"))]
-            MenuCommand::RemoveTheme => t!("settings-theme-remove"),
             MenuCommand::ExportPreset(_) | MenuCommand::ExportSubpagePreset(_) => "",
             MenuCommand::MarkdownFontSize(None)
             | MenuCommand::LineHeight(None)
             | MenuCommand::LetterSpacing(None)
             | MenuCommand::ContentWidth(None)
-            | MenuCommand::ParagraphSpacing(None) => t!("settings-follow-theme"),
+            | MenuCommand::ParagraphSpacing(None) => t!("settings-theme-auto"),
             MenuCommand::MarkdownFontSizeCustom
             | MenuCommand::LineHeightCustom
             | MenuCommand::LetterSpacingCustom
@@ -880,9 +870,6 @@ pub enum MenuTarget {
     ExternalFileOpen,
     /// 设置通用页中的「网络代理」。
     NetworkProxy,
-    /// 外观设置中右键自定义主题弹出操作菜单（索引指向 `ThemeRegistry::custom`）。
-    #[cfg(not(target_arch = "wasm32"))]
-    CustomTheme(usize),
     /// 设置外观页中的「字数统计单位」。
     WordCountUnit,
     /// 状态栏点击字数打开完整统计弹窗（含口径切换）。

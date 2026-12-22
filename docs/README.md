@@ -7,7 +7,6 @@
 ## 根目录与公开入口
 
 - [`../CHANGELOG.md`](../CHANGELOG.md) / [`../CHANGELOG.zh-CN.md`](../CHANGELOG.zh-CN.md) — 发行说明 / 更新日志（应用内直接打包展示）
-- [主题范例](../examples/themes/) · [主题创作 Skill](../skills/plinth-theme-author/SKILL.md)
 - [`../examples/workspace/`](../examples/workspace/) — 给新用户试用的示例 Markdown 工作区
 - [`./AGENT_INSTALL.md`](./AGENT_INSTALL.md) — 供外部 AI Agent 安装 `plinth-cli` 与技能的指引（保留原路径以兼容已发布的客户端链接）
 - [`./privacy.md`](./privacy.md) / [`./privacy.zh-CN.md`](./privacy.zh-CN.md) — 隐私设置与反馈脱敏说明
@@ -20,8 +19,7 @@
 
 | 目录 | 定位 | 内容准则 | 现存文档 |
 | :--- | :--- | :--- | :--- |
-| **`docs/specs/`** | 现行规范与契约（长期维护） | 代码与测试必须遵守的事实标准（格式、协议、行为矩阵）；行为变化时同步更新 | [`workspace-spec.md`](./specs/workspace-spec.md)、[`richtext-matrix.md`](./specs/richtext-matrix.md)、[`theme-spec.md`](./specs/theme-spec.md) |
-| **`docs/schemas/`** | 机器可校验 Schema | 配置文件、主题等格式校验定义 | [`theme-v1.schema.json`](./schemas/theme-v1.schema.json) |
+| **`docs/specs/`** | 现行规范与契约（长期维护） | 代码与测试必须遵守的事实标准（格式、协议、行为矩阵）；行为变化时同步更新 | [`workspace-spec.md`](./specs/workspace-spec.md)、[`richtext-matrix.md`](./specs/richtext-matrix.md) |
 | **`docs/local/`** | 本地草稿区（已 gitignore） | 个人草稿、临时笔记与本机实验记录，永不提交到公开仓库 | — |
 
 ---

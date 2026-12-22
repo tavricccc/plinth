@@ -338,7 +338,6 @@ impl Cx<'_, '_> {
             out.items.push(Item::Link {
                 rect: pill,
                 url: format!("{}{id:x}", super::DETAILS).into(),
-                underline: None,
             });
             h + TOGGLE_ROW
         } else {

@@ -134,7 +134,6 @@ impl Cx<'_, '_> {
             out.push(Item::Link {
                 rect: r,
                 url: url.clone(),
-                underline: None,
             });
         }
     }

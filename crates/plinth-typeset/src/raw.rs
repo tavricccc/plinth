@@ -863,8 +863,6 @@ impl Cx<'_, '_> {
         let (mut top, mut first_baseline) = (y + pad, None);
         let mut start = leaf.start;
         let record = record_patch
-            && self.style.code == plinth_theme::CodeStyle::Flat
-            && self.colors.elements.code_border.is_none()
             && fenced
             && !matches!(lang, "mermaid" | "latex")
             && count >= block::HUGE_CODE_LINES
@@ -995,7 +993,6 @@ impl Cx<'_, '_> {
                 diagram: false,
             });
         }
-        self.code_border(Rect::new(x, y, width, height), &mut out.items);
         if record {
             out.patch = Some(Box::new(block::PatchIndex::CodeBox(block::CodeBoxPatch {
                 lang: lang.into(),

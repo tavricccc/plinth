@@ -198,9 +198,6 @@ impl App {
 
     /// 本窗口的字体和字形缓存，给之后新开的窗口共用；还没有渲染器时为 `None`。
     pub(crate) fn shared_glyphs(&self) -> Option<plinth_render::SharedGlyphs> {
-        if self.active_theme.fonts != plinth_theme::ThemeFonts::default() {
-            return None;
-        }
         self.frame.renderer.as_ref().map(Renderer::shared_glyphs)
     }
 

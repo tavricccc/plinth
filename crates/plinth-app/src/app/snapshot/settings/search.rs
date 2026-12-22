@@ -44,11 +44,7 @@ fn search_finds_settings_on_every_page() {
     // 有标题的组保留原标题：主题项仍在「主题」分组之下。
     search(&mut app, "主题");
     let (rows, titles) = listed(&app);
-    assert!(
-        rows.contains(&Setting::Theme)
-            && rows.contains(&Setting::InstallTheme)
-            && rows.contains(&Setting::ThemesDirectory)
-    );
+    assert!(rows.contains(&Setting::Theme));
     assert!(titles.iter().any(|title| title == "外观 › 主题"));
 
     // 「严格模式」已作为 Markdown 页正式设置回归；已撤下的旧页文案仍不参与搜索。

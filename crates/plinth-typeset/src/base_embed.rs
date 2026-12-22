@@ -170,7 +170,6 @@ impl Cx<'_, '_> {
             out.items.push(Item::Link {
                 rect: r,
                 url: format!("{BASE_EMBED_OPEN}{url}").into(),
-                underline: None,
             });
             w + 8.0
         } else {
@@ -244,7 +243,6 @@ impl Cx<'_, '_> {
             out.items.push(Item::Link {
                 rect: r,
                 url: format!("{BASE_EMBED_OPEN}{url}").into(),
-                underline: None,
             });
             right_limit = r.x - 6.0;
         }
@@ -291,7 +289,6 @@ impl Cx<'_, '_> {
                     out.items.push(Item::Link {
                         rect: pr,
                         url: format!("{BASE_EMBED_VIEW}{}\0{idx}", data.embed_key).into(),
-                        underline: None,
                     });
                 }
                 tx = pr.right() + 4.0;
@@ -390,7 +387,6 @@ impl Cx<'_, '_> {
             out.items.push(Item::Link {
                 rect: lr,
                 url: format!("{BASE_EMBED_NOTE}{rel_path}").into(),
-                underline: None,
             });
             return;
         }
@@ -431,7 +427,6 @@ impl Cx<'_, '_> {
                     out.items.push(Item::Link {
                         rect: cell,
                         url: format!("{BASE_EMBED_CHECK}{rel_path}\0{prop_name}\0{next}").into(),
-                        underline: None,
                     });
                 }
             }
@@ -473,7 +468,6 @@ impl Cx<'_, '_> {
                 out.items.push(Item::Link {
                     rect: lr,
                     url: format!("{WIKI_TARGET}{target}").into(),
-                    underline: None,
                 });
             }
             CellValue::List(items) if !items.is_empty() => {
@@ -546,7 +540,6 @@ impl Cx<'_, '_> {
                     out.items.push(Item::Link {
                         rect,
                         url: format!("{BASE_EMBED_CHECK}{rel_path}\0{prop_name}\0{next}").into(),
-                        underline: None,
                     });
                 }
             }

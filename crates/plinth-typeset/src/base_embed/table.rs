@@ -40,7 +40,7 @@ impl Cx<'_, '_> {
         let hdr_rect = Rect::new(x, y, total_w, TABLE_HEADER_H);
         out.items.push(Item::Fill {
             rect: Rect::new(x + 1.0, y, total_w - 2.0, TABLE_HEADER_H),
-            color: self.colors.table_stripe,
+            color: self.colors.table_head,
             radius: 0.0,
         });
         for (col_idx, col) in eval.columns.iter().enumerate() {
@@ -107,7 +107,7 @@ impl Cx<'_, '_> {
                 if !r_idx.is_multiple_of(2) {
                     out.items.push(Item::Fill {
                         rect: Rect::new(x + 1.0, cy, total_w - 2.0, TABLE_ROW_H),
-                        color: self.colors.table_stripe,
+                        color: self.colors.table_head,
                         radius: 0.0,
                     });
                 }

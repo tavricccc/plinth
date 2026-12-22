@@ -33,7 +33,7 @@ impl Cx<'_, '_> {
             return Flow::default();
         }
         let direction = self.text_direction;
-        let head_text_color = self.colors.elements.table_head_text.unwrap_or(env.color);
+        let head_text_color = env.color;
         let para = |header: bool, col: usize| Para {
             font: FontKind::Body,
             weight: None,
@@ -64,7 +64,6 @@ impl Cx<'_, '_> {
         let record = record_patch
             && allow_hscroll
             && custom.is_none()
-            && self.style.table == plinth_theme::TableStyle::Grid
             && rows.len() >= block::HUGE_TABLE_ROWS
             && out.items.is_empty()
             && col_bounds.is_some();
@@ -130,10 +129,7 @@ impl Cx<'_, '_> {
                 radius: 0.0,
             });
         }
-        if matches!(
-            self.style.table,
-            plinth_theme::TableStyle::Grid | plinth_theme::TableStyle::GridStriped
-        ) {
+        {
             let mut col_x = x;
             for w in &widths[..widths.len().saturating_sub(1)] {
                 col_x += w;
@@ -151,14 +147,6 @@ impl Cx<'_, '_> {
                 1.0,
                 self.colors.table_frame,
             ));
-        } else if self.style.table == plinth_theme::TableStyle::Horizontal {
-            for line_y in [y, top] {
-                out.items.push(Item::Fill {
-                    rect: Rect::new(x, line_y, total, 1.0),
-                    color: self.colors.table_frame,
-                    radius: 0.0,
-                });
-            }
         }
         let col_aligns: Vec<Align> = (0..cols)
             .map(|c| aligns.get(c).copied().unwrap_or_default())
@@ -234,7 +222,7 @@ impl Cx<'_, '_> {
         out: &mut Vec<Item>,
     ) -> (f32, Option<f32>) {
         let direction = self.text_direction;
-        let head_text_color = self.colors.elements.table_head_text.unwrap_or(env.color);
+        let head_text_color = env.color;
         let para = |header: bool, col: usize| Para {
             font: FontKind::Body,
             weight: None,
@@ -329,19 +317,6 @@ impl Cx<'_, '_> {
                     rect: Rect::new(x, top, total, row_h),
                     color: self.colors.table_head,
                     radii: [self.style.table_radius, self.style.table_radius, 0.0, 0.0],
-                },
-            );
-        } else if matches!(
-            self.style.table,
-            plinth_theme::TableStyle::Striped | plinth_theme::TableStyle::GridStriped
-        ) && r % 2 == 1
-        {
-            out.insert(
-                start,
-                Item::Fill {
-                    rect: Rect::new(x, top, total, row_h),
-                    color: self.colors.table_stripe,
-                    radius: 0.0,
                 },
             );
         }

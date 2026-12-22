@@ -133,8 +133,8 @@ pub(super) fn resolve_layout(
     let left = (area.x + (area.w - width) / 2.0).round();
     let _ = super::line_numbers::number_room(app, frame);
     let base = app.markdown_base_size();
-    let style = app.theme_variant().style;
-    let colors = plinth_typeset::Colors::from_theme(app.theme_variant());
+    let style = plinth_theme::TypesetStyle::SHEET;
+    let colors = plinth_typeset::Colors::new(&app.palette);
     let source = app.preview.markdown.parse_serial;
     let live = (!block_selected).then(|| app.live_layout_leaf()).flatten();
     let live_key = (live.as_ref()).map(|l| l.key(app.preedit_at(Focus::Editor)));

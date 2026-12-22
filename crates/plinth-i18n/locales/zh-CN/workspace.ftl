@@ -533,11 +533,6 @@ workspace-outside-images-button = 复制并更新链接
 workspace-outside-images-done = 已将 { $images } 张图片存入笔记库，更新了 { $notes } 篇笔记
 workspace-outside-images-failed = 已存入 { $images } 张图片，{ $failed } 项失败：{ $error }
 
-workspace-picker-themes = { $count } 个主题
-workspace-picker-themes-placeholder = 输入主题名称…
-workspace-picker-no-matching-themes = 无匹配的主题
-workspace-picker-theme-builtin = 内置
-workspace-picker-theme-custom = 自定义
 
 workspace-backlinks-title = 链接到这里的笔记
 workspace-status-backlinks = { $count } 条反向链接

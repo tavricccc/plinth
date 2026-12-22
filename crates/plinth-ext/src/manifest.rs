@@ -99,9 +99,6 @@ impl Manifest {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Contributes {
-    /// L0：随包提供的子主题目录列表（每个目录下含 `theme.toml`）。
-    #[serde(default)]
-    pub themes: Vec<String>,
     /// L0：界面多语言翻译包（Fluent `.ftl` 目录）。
     #[serde(default)]
     pub localizations: Vec<LocalizationContribution>,

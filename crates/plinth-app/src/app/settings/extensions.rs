@@ -24,8 +24,6 @@ impl App {
     pub(crate) fn sync_extensions(&mut self) {
         if !self.extensions_enabled() {
             self.extensions.deactivate();
-            self.themes.set_extension_themes(Vec::new());
-            self.apply_theme(self.theme_choice);
             plinth_i18n::clear_external_locale();
             self.reinstall_keymap();
             plinth_preview::markdown::math::set_macros(BTreeMap::new());
@@ -38,10 +36,6 @@ impl App {
         #[cfg(not(target_arch = "wasm32"))]
         self.extensions.ensure_watcher(self.link.proxy.as_ref());
         self.extensions.reload();
-
-        self.themes
-            .set_extension_themes(self.extensions.themes.clone());
-        self.apply_theme(self.theme_choice);
 
         let locale_applied = if let Some((_, loc)) = self.extensions.active_localization() {
             let refs: Vec<(&str, &str)> = loc

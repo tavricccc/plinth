@@ -428,12 +428,6 @@ impl App {
                     self.export_subpage_select_preset(i);
                 }
             }
-            #[cfg(not(target_arch = "wasm32"))]
-            MenuTarget::CustomTheme(index) => match command {
-                MenuCommand::RevealTheme => self.reveal_custom_theme(index),
-                MenuCommand::RemoveTheme => self.remove_custom_theme(index),
-                _ => {}
-            },
             MenuTarget::WordCountUnit => {
                 if let MenuCommand::WordCountUnit(i) = command
                     && let Some(&unit) = plinth_config::WordCountUnit::ALL.get(i)

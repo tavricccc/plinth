@@ -476,7 +476,7 @@ fn refresh_near_shifts_tops_starts_blanks_and_widgets_on_block_growth() {
     .unwrap();
     let mut memo = plinth_typeset::Memo::default();
     let toggled = std::collections::HashSet::new();
-    let style = plinth_theme::TypesetStyle::BUILTIN;
+    let style = plinth_theme::TypesetStyle::SHEET;
     let key = plinth_richtext::Key {
         width: 500.0,
         base: 16.0,
@@ -519,12 +519,7 @@ fn refresh_near_shifts_tops_starts_blanks_and_widgets_on_block_growth() {
             preedit: "",
             surface: plinth_render::Color::hex(0xffffff),
             accent: plinth_render::Color::hex(0x3574f0),
-            colors: plinth_typeset::Colors::new(
-                plinth_render::Color::hex(0x202020),
-                plinth_render::Color::hex(0x808080),
-                plinth_render::Color::hex(0x3574f0),
-                false,
-            ),
+            colors: plinth_typeset::Colors::new(plinth_theme::Palette::for_dark(false)),
             dark: false,
             token: &|_| plinth_render::Color::hex(0x000000),
             images: &images,
@@ -580,12 +575,7 @@ fn refresh_near_shifts_tops_starts_blanks_and_widgets_on_block_growth() {
             preedit: "",
             surface: plinth_render::Color::hex(0xffffff),
             accent: plinth_render::Color::hex(0x3574f0),
-            colors: plinth_typeset::Colors::new(
-                plinth_render::Color::hex(0x202020),
-                plinth_render::Color::hex(0x808080),
-                plinth_render::Color::hex(0x3574f0),
-                false,
-            ),
+            colors: plinth_typeset::Colors::new(plinth_theme::Palette::for_dark(false)),
             dark: false,
             token: &|_| plinth_render::Color::hex(0x000000),
             images: &images,

@@ -12,7 +12,7 @@ const TOKEN: Color = Color::hex(0x0000ff);
 fn lay(markdown: &str, width: f32) -> Vec<(Out, f32)> {
     let parsed = plinth_markdown::parse(markdown);
     let mut laid = Vec::new();
-    draw_typeset(&(), 0.0, &plinth_theme::TypesetStyle::BUILTIN, |cx, env| {
+    draw_typeset(&(), 0.0, &plinth_theme::TypesetStyle::SHEET, |cx, env| {
         for block in &parsed.blocks {
             let mut out = Out::default();
             let flow = cx.block(block, 0.0, 0.0, width, env, &mut out);
@@ -104,7 +104,11 @@ pub(super) fn draw_typeset(
             token: &|_| TOKEN,
             surface: Color::hex(0xffffff),
             accent,
-            colors: Colors::new(TEXT, Color::hex(0x808080), accent, false),
+            colors: Colors {
+                text: TEXT,
+                link: accent,
+                ..Colors::new(plinth_theme::Palette::for_dark(false))
+            },
             dark: false,
             images,
             image_path: &image_path,
@@ -237,7 +241,7 @@ fn large_image_table_can_patch_an_edited_text_cell() {
     draw_typeset(
         &images,
         0.0,
-        &plinth_theme::TypesetStyle::BUILTIN,
+        &plinth_theme::TypesetStyle::SHEET,
         |cx, env| {
             let mut laid = cx.layout_block(block, 340.0, env, Some(&original));
             assert!(cx.patch_block(&mut laid, block, true, 340.0, env, Some(&edited)));
@@ -287,8 +291,8 @@ fn yaml_frontmatter_does_not_panic_across_font_sizes_and_widths() {
     let parsed = plinth_markdown::parse(markdown);
     for base in [10.0_f32, 12.0, 14.0, 16.0, 24.0, 36.0] {
         let style = plinth_theme::TypesetStyle {
-            font_size: Some(base),
-            ..Default::default()
+            font_size: base,
+            ..plinth_theme::TypesetStyle::SHEET
         };
         for width in [260.0_f32, 640.0, 1280.0] {
             let mut total_h = 0.0_f32;
@@ -307,30 +311,16 @@ fn yaml_frontmatter_does_not_panic_across_font_sizes_and_widths() {
     }
 }
 
+/// 标题离上文远、离下文近，级别越高字号越大。
 #[test]
-fn heading_top_margins_graduate_by_level_and_respect_theme_override() {
-    let base = 16.0;
-    let gap = 0.75;
-    let defaults = [
-        (1, 2.0_f32),
-        (2, 1.75),
-        (3, 1.5),
-        (4, 1.25),
-        (5, 1.25),
-        (6, 1.25),
-    ];
-    for (level, mult) in defaults {
+fn headings_belong_to_what_follows() {
+    let style = plinth_theme::TypesetStyle::SHEET;
+    for level in 1..=6 {
         let block = Block::Heading(level, Inline::default());
-        let (top, bottom) = margins_with(&block, base, gap, false);
-        assert!((top - base * mult).abs() < 0.01, "level={level}");
-        assert!((bottom - base * gap).abs() < 0.01, "level={level}");
+        let (top, bottom) = margins(&block, 16.0, style.paragraph_gap, false, &style);
+        assert!(top > bottom, "level={level}");
     }
-
-    let mut custom = plinth_theme::TypesetStyle::BUILTIN;
-    custom.headings[0].margin_top = Some(2.6);
-    let h1 = Block::Heading(1, Inline::default());
-    let (top, _) = themed_margins(&h1, base, gap, false, &custom);
-    assert!((top - base * 2.6).abs() < 0.01);
+    assert!(style.headings.windows(2).all(|h| h[0].scale >= h[1].scale));
 }
 
 #[test]
@@ -362,7 +352,7 @@ fn first_line_indent_applies_only_to_top_level_prose_paragraphs() {
     draw_typeset(
         &images,
         0.0,
-        &plinth_theme::TypesetStyle::BUILTIN,
+        &plinth_theme::TypesetStyle::SHEET,
         |cx, env| {
             cx.first_line_indent = 2.0;
             let base_indent = cx.base * 2.0;
@@ -442,7 +432,7 @@ fn text_direction_rtl_and_ltr_control_alignment_indent_and_block_mirroring() {
     draw_typeset(
         &images,
         0.0,
-        &plinth_theme::TypesetStyle::BUILTIN,
+        &plinth_theme::TypesetStyle::SHEET,
         |cx, env| {
             cx.text_direction = TextDirection::Rtl;
             cx.first_line_indent = 0.0;
@@ -676,7 +666,7 @@ fn unsupported_mermaid_preserves_the_editable_and_copyable_source() {
             false,
             None,
         );
-        draw_typeset(&(), 0., &plinth_theme::TypesetStyle::BUILTIN, |cx, env| {
+        draw_typeset(&(), 0., &plinth_theme::TypesetStyle::SHEET, |cx, env| {
             for active in [None, Some(&raw)] {
                 let laid = cx.layout_block_with_options(
                     &parsed.blocks[0],

@@ -53,10 +53,6 @@ impl Setting {
             Setting::ExportPandocPath => t!("settings-export-pandoc-path"),
             Setting::Theme => t!("settings-theme"),
             Setting::AccentColor => t!("settings-accent-color"),
-            #[cfg(not(target_arch = "wasm32"))]
-            Setting::ThemesDirectory => t!("settings-themes-directory"),
-            #[cfg(not(target_arch = "wasm32"))]
-            Setting::InstallTheme => t!("settings-install-theme"),
             Setting::UiFont => t!("settings-ui-font"),
             Setting::BodyFont => t!("settings-body-font"),
             Setting::HeadingFont => t!("settings-heading-font"),
@@ -353,14 +349,6 @@ impl Setting {
         }
     }
 
-    /// 是否属于主题管理操作条。
-    pub(crate) fn is_theme_action(self) -> bool {
-        #[cfg(not(target_arch = "wasm32"))]
-        return matches!(self, Setting::InstallTheme | Setting::ThemesDirectory);
-        #[cfg(target_arch = "wasm32")]
-        false
-    }
-
     /// 是否进入字体与降级链二级页面。
     pub const fn opens_font_subpage(self) -> bool {
         matches!(
@@ -537,9 +525,7 @@ impl Setting {
             | Setting::License
             | Setting::AgentInstallGuide => SettingControl::Link,
             #[cfg(not(target_arch = "wasm32"))]
-            Setting::ThemesDirectory
-            | Setting::InstallTheme
-            | Setting::WorkspaceNewManaged
+            Setting::WorkspaceNewManaged
             | Setting::SyncAddICloudFolder
             | Setting::SyncAddFolder
             | Setting::DiscardedDraftsFolder

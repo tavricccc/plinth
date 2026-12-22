@@ -437,16 +437,6 @@ fn draw_body(app: &mut App, frame: &mut Frame<'_>, layout: &SettingsLayout) -> O
 ///
 /// 用键盘移动时，选中的行铺一层圆角底色。分组下方的文字按钮（「添加语言…」）前有一个加号，
 /// 使用强调色，悬停时铺淡底色。返回正在编辑的输入框的光标矩形。
-#[cfg(not(target_arch = "wasm32"))]
-fn matches_theme_directory(setting: Setting) -> bool {
-    setting == Setting::ThemesDirectory
-}
-
-#[cfg(target_arch = "wasm32")]
-fn matches_theme_directory(_: Setting) -> bool {
-    false
-}
-
 fn draw_row(
     app: &mut App,
     frame: &mut Frame<'_>,
@@ -458,25 +448,7 @@ fn draw_row(
     let selected = app.settings.keyboard
         && app.settings.selected == row.setting
         && matches!(app.focus, Focus::Settings | Focus::Setting);
-    if row.setting.is_theme_action() && !app.settings_searching() {
-        let label = if matches_theme_directory(row.setting) {
-            t!("settings-themes-open")
-        } else {
-            row.setting.label()
-        };
-        widgets::button_focused(
-            app,
-            frame,
-            row.control,
-            label,
-            ButtonRole::Normal,
-            true,
-            selected,
-            clip,
-        );
-        return None;
-    }
-    // 主题卡片没有名称：上方的组标题已经写明，搜索结果中仍显示名称。
+    // 深浅卡片没有名称：上方的组标题已经写明，搜索结果中仍显示名称。
     if row.setting == Setting::Theme && !layout.searching {
         return None;
     }
@@ -721,7 +693,7 @@ fn draw_field(app: &mut App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect
         | Setting::LineHeight
         | Setting::LetterSpacing
         | Setting::ContentWidth
-        | Setting::ParagraphSpacing => (None, t!("settings-follow-theme")),
+        | Setting::ParagraphSpacing => (None, t!("settings-theme-auto")),
         Setting::NetworkProxy => (None, t!("settings-network-proxy-placeholder")),
         Setting::ImageName => (app.config.markdown_image_name.clone(), "image"),
         Setting::FilesExclude => (

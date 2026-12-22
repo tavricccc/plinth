@@ -198,16 +198,7 @@ impl ApplicationHandler<UserEvent> for App {
             };
             self.select_theme(dark);
 
-            let [
-                mono,
-                ui,
-                body,
-                heading,
-                emphasis,
-                body_cjk,
-                heading_cjk,
-                mono_cjk,
-            ] = self.font_specs();
+            let [mono, ui, body, heading, body_cjk, heading_cjk, mono_cjk] = self.font_specs();
 
             // 配置中的字体找不到或无法绘制时仍使用默认字体启动，并提示用户；否则手动修改配置时写错
             // 字体名，用户只能看到设置未生效而不知道原因。仅在配置了字体时才解析字体。
@@ -232,7 +223,7 @@ impl ApplicationHandler<UserEvent> for App {
             // 同一进程中新开的窗口复用来源窗口的字体和字形缓存，两者配置相同，无需重新加载。
             #[cfg(not(target_arch = "wasm32"))]
             let renderer = match self.opening.glyphs_from.take() {
-                Some(glyphs) if self.active_theme.fonts == plinth_theme::ThemeFonts::default() => {
+                Some(glyphs) => {
                     Renderer::with_glyphs(window.clone(), self.palette.frame_bg, glyphs)
                 }
                 _ => Renderer::new(
@@ -243,7 +234,6 @@ impl ApplicationHandler<UserEvent> for App {
                         ui: &ui,
                         body: &body,
                         heading: &heading,
-                        emphasis: &emphasis,
                         body_cjk: &body_cjk,
                         heading_cjk: &heading_cjk,
                         mono_cjk: &mono_cjk,
@@ -543,8 +533,6 @@ impl App {
             UserEvent::Searched => self.poll_global(),
             UserEvent::FilesChanged => self.files_changed(),
             #[cfg(not(target_arch = "wasm32"))]
-            UserEvent::ThemeFilesChanged => self.reload_themes(),
-            #[cfg(not(target_arch = "wasm32"))]
             UserEvent::ExtensionFilesChanged => self.reload_extensions(),
             #[cfg(target_os = "macos")]
             UserEvent::CloudRows => self.finished(UserEvent::CloudRows),
@@ -572,8 +560,6 @@ impl App {
             UserEvent::ReplaceAllConfirmed(plan) => self.replace_all_confirmed(&plan),
             UserEvent::ShellCommandDone(done) => self.shell_command_done(done),
             UserEvent::CloseConfirmed(ok) => self.close_confirmed(ok),
-            #[cfg(not(target_arch = "wasm32"))]
-            UserEvent::ReplaceTheme(path) => self.replace_theme_file(&path),
             UserEvent::FolderDropAsk(path, into) => self.ask_folder_drop(&path, into),
             UserEvent::FolderDropped(path, into, add, remember) => {
                 self.folder_drop_chosen(&path, into, add, remember);

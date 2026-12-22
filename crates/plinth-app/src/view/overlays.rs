@@ -313,7 +313,6 @@ fn draw_picker_selected_pill(app: &App, frame: &mut Frame<'_>, parts: &PickerPar
         || picker.local_history
         || picker.templates
         || picker.languages
-        || picker.themes
         || app.picker_lists_symbols();
     if !special_mode && (app.editor.root().is_none() || app.picker_indexing()) {
         return;
@@ -327,8 +326,6 @@ fn draw_picker_selected_pill(app: &App, frame: &mut Frame<'_>, parts: &PickerPar
         3
     } else if picker.languages {
         4
-    } else if picker.themes {
-        5
     } else if app.picker_lists_symbols() {
         7
     } else if app.picker_lists_headings() {
@@ -412,11 +409,6 @@ pub(super) fn draw_picker(app: &mut App, frame: &mut Frame<'_>) {
         } else if app_mut.overlays.picker.languages {
             let count = plinth_syntax::languages().len();
             t!("workspace-picker-languages", count = count)
-        } else if app_mut.overlays.picker.themes {
-            t!(
-                "workspace-picker-themes",
-                count = app_mut.overlays.picker.hits.len()
-            )
         } else if app_mut.picker_lists_symbols() {
             t!(
                 "workspace-picker-symbols",
@@ -461,8 +453,6 @@ pub(super) fn draw_picker(app: &mut App, frame: &mut Frame<'_>) {
         t!("workspace-template-picker-placeholder")
     } else if app.overlays.picker.languages {
         t!("workspace-picker-languages-placeholder")
-    } else if app.overlays.picker.themes {
-        t!("workspace-picker-themes-placeholder")
     } else {
         t!("workspace-picker-placeholder")
     };
@@ -506,10 +496,6 @@ pub(super) fn draw_picker(app: &mut App, frame: &mut Frame<'_>) {
     }
     if app.overlays.picker.languages {
         draw_language_rows(app, frame, &parts);
-        return;
-    }
-    if app.overlays.picker.themes {
-        draw_theme_rows(app, frame, &parts);
         return;
     }
     if app.picker_lists_symbols() {

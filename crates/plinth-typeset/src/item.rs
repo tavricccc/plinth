@@ -63,14 +63,12 @@ pub enum Item {
         /// 本地控件句柄。
         handle: plinth_markdown::properties::control::PropertyControl,
     },
-    /// 链接能点的范围与可选的悬停下划线。
+    /// 链接能点的范围。
     Link {
         /// 范围。
         rect: Rect,
         /// 链接的地址。
         url: Arc<str>,
-        /// 悬停时在行内绘制的下划线。
-        underline: Option<(Rect, Color)>,
     },
     /// 点击时光标移到原文 `at` 处的范围，不画：单独成行的公式中没有可定位的文字。
     ///

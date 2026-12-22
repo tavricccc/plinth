@@ -114,74 +114,51 @@ fn settings_font_name_is_checked_and_can_be_abandoned() {
 
 #[test]
 fn theme_cards_and_accent_dots_apply_on_click() {
-    use crate::app::settings::themes::ThemeCard;
+    use plinth_theme::Hue;
 
     let dir = search_folder("theme-cards");
     let mut app = app_with(&dir, false);
     app.open_settings();
     app.settings_show_page(SettingsPage::Appearance);
 
-    let cards = app.theme_cards();
     let layout = app.settings_layout();
-    assert_eq!(layout.theme_cards.len(), cards.len());
     let row = layout.row(Setting::Theme).unwrap().row;
     for card in &layout.theme_cards {
         assert!(card.x >= row.x && card.right() <= row.right());
         assert!(card.y >= row.y && card.bottom() <= row.bottom());
     }
-    let at = |wanted: ThemeCard| cards.iter().position(|&card| card == wanted).unwrap();
-    let paper = ThemeCard::Builtin {
-        dark: false,
-        index: 1,
-    };
-    let slate = ThemeCard::Builtin {
-        dark: true,
-        index: 1,
-    };
 
-    // 点一套主题同时决定明暗。
-    click_part(&mut app, SettingsPart::ThemeCard(at(slate)));
-    assert_eq!(app.theme_choice, ThemeChoice::Dark);
-    assert_eq!(app.config.dark_theme.as_deref(), Some("plinth.slate"));
-    assert!(app.palette.dark);
-    click_part(&mut app, SettingsPart::ThemeCard(at(paper)));
-    assert_eq!(app.theme_choice, ThemeChoice::Light);
-    assert!(!app.palette.dark);
-    assert_eq!(
-        cards
-            .iter()
-            .filter(|&&card| app.theme_card_active(card))
-            .collect::<Vec<_>>(),
-        [&paper]
-    );
+    for (i, (choice, dark)) in [
+        (ThemeChoice::Auto, None),
+        (ThemeChoice::Light, Some(false)),
+        (ThemeChoice::Dark, Some(true)),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        click_part(&mut app, SettingsPart::ThemeCard(i));
+        assert_eq!(app.theme_choice, choice);
+        assert!(dark.is_none_or(|dark| app.palette.dark == dark));
+    }
 
-    // 「自动」沿用刚才选过的两套。
-    click_part(&mut app, SettingsPart::ThemeCard(0));
-    assert_eq!(app.theme_choice, ThemeChoice::Auto);
-    assert_eq!(app.chosen_theme(false).meta.id, "plinth.paper");
-    assert_eq!(app.chosen_theme(true).meta.id, "plinth.slate");
-    assert_eq!(app.theme_card_colors(ThemeCard::Auto).len(), 2);
-
-    // 方向键在卡片之间移动，第一张之前没有别的卡片。
+    // 方向键在卡片之间移动，两端之外没有别的卡片。
     app.settings.selected = Setting::Theme;
+    app.settings_step(true);
+    assert_eq!(app.theme_choice, ThemeChoice::Dark);
+    app.settings_step(false);
+    assert_eq!(app.theme_choice, ThemeChoice::Light);
+    app.settings_step(false);
     app.settings_step(false);
     assert_eq!(app.theme_choice, ThemeChoice::Auto);
-    app.settings_step(true);
-    assert!(app.theme_card_active(cards[1]));
 
-    // 强调色：选色相会取代配置文件中写的颜色，第一个圆点回到主题自己的颜色。
-    app.config.ui_accent_color = Some("#123456".to_owned());
-    app.settings.scroll = 200.0;
-    assert_eq!(app.active_accent_dot(), None);
-    click_part(&mut app, SettingsPart::AccentDot(3));
-    assert_eq!(app.config.ui_accent_color, None);
-    assert_eq!(
-        app.config.ui_accent_hue,
-        Some(plinth_theme::Hue::ALL[2].id())
-    );
-    assert_eq!(app.active_accent_dot(), Some(3));
-    click_part(&mut app, SettingsPart::AccentDot(0));
-    assert_eq!(app.config.ui_accent_hue, None);
+    // 十个强调色都点得到，没有选过时是蓝色。
+    assert_eq!(app.configured_accent_hue(), Hue::Blue);
+    assert_eq!(app.settings_layout().accent_dots.len(), Hue::ALL.len());
+    for (i, hue) in Hue::ALL.into_iter().enumerate().rev() {
+        click_part(&mut app, SettingsPart::AccentDot(i));
+        assert_eq!(app.config.ui_accent_hue, Some(hue.id()));
+        assert_eq!(app.configured_accent_hue(), hue);
+    }
 
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -204,7 +181,7 @@ fn appearance_typography_accent_and_font_picker_ux() {
     app.open_settings();
     app.settings_show_page(SettingsPage::Appearance);
     // 确保主题预设使用清晰可见的强调色以检查强调色存在感与内联色点
-    app.set_accent_hue(Some(plinth_theme::Hue::Blue));
+    app.set_accent_hue(plinth_theme::Hue::Blue);
     maybe_shoot(&mut app, "v2_01_appearance_light");
 
     // 1. 验证内容宽度分段控件：[窄 | 标准 | 宽 | 全宽] 与「排版」默认状态恢复按钮
@@ -239,7 +216,7 @@ fn appearance_typography_accent_and_font_picker_ux() {
     }
 
     // 2. 验证排版步进器：直接显示带空格单位数值（px/em），支持点击中间数字内联修改与最小/最大边界限制
-    assert_eq!(app.setting_value(Setting::MarkdownFontSize).0, "15 px");
+    assert_eq!(app.setting_value(Setting::MarkdownFontSize).0, "16 px");
     assert_eq!(app.setting_value(Setting::LineHeight).0, "1.5");
     assert_eq!(app.setting_value(Setting::ParagraphSpacing).0, "0.5 em");
     assert_eq!(app.setting_value(Setting::LetterSpacing).0, "0 em");
@@ -287,20 +264,20 @@ fn appearance_typography_accent_and_font_picker_ux() {
     // 点击「排版」右侧「恢复默认」后全部排版覆写清空并恢复默认。
     click_part(&mut app, SettingsPart::TypographyReset);
     assert!(app.typography_is_default());
-    assert_eq!(app.setting_value(Setting::MarkdownFontSize).0, "15 px");
+    assert_eq!(app.setting_value(Setting::MarkdownFontSize).0, "16 px");
     assert_eq!(app.setting_value(Setting::LineHeight).0, "1.5");
     assert_eq!(app.segmented_index(Setting::ContentWidth), 1);
 
     // 深色模式 + 显式强调色外观预览
     app.settings.scroll = 0.0;
     app.set_theme_choice(ThemeChoice::Dark);
-    app.set_accent_hue(Some(plinth_theme::Hue::Orange));
+    app.set_accent_hue(plinth_theme::Hue::Orange);
     app.settings.scroll = 260.0;
     maybe_shoot(&mut app, "v2_02_appearance_dark");
 
     // 3. 字体二级页面：5 段国际化 Tab（全部 / 推荐 / 系统 / 衬线 / 等宽）+ 零乱码渲染
     app.set_theme_choice(ThemeChoice::Light);
-    app.set_accent_hue(None);
+    app.set_accent_hue(plinth_theme::Hue::Blue);
     app.open_font_subpage(Setting::UiFont);
     maybe_shoot(&mut app, "v2_04_font_picker_all");
 

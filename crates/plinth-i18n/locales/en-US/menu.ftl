@@ -149,7 +149,6 @@ menu-clear-formatting = Clear Formatting
 menu-focus-mode-group = Focus Mode
 menu-focus-paragraph = Focus Paragraph
 menu-focus-sentence = Focus Sentence
-menu-switch-installed-theme = Switch Installed Theme
 menu-always-on-top = Always on Top
 menu-layout-preset-group = Layout Preset
 menu-layout-preset-minimal = Minimal

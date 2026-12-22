@@ -21,7 +21,6 @@ impl App {
             && !p.local_history
             && !p.templates
             && !p.languages
-            && !p.themes
     }
 
     /// 搜索框下方是否显示「仅搜索标题 / 范围目录」两枚筛选胶囊（在 `>` / `@` / `#` 模式下自动隐藏）。

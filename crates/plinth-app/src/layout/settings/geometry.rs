@@ -74,9 +74,9 @@ pub enum SettingsPart {
     Increase(Setting),
     /// 分段控件中的一段（按设置项和段序号标识）。
     Segment(Setting, usize),
-    /// 外观页的第 `usize` 张主题卡片（顺序见 `App::theme_cards`）。
+    /// 外观页的第 `usize` 张深浅卡片，顺序为 `ThemeChoice::ALL`。
     ThemeCard(usize),
-    /// 外观页的第 `usize` 个强调色圆点：0 为跟随主题，其后是各色相。
+    /// 外观页的第 `usize` 个强调色圆点，顺序为 `Hue::ALL`。
     AccentDot(usize),
     /// 「工作区」列表：点击行直接打开该工作区。
     SyncFolderOpen(usize),
@@ -90,7 +90,7 @@ pub enum SettingsPart {
     ExtensionToggle(usize),
     /// 字体二级页面顶部标题栏中的「< 槽位名」返回按钮。
     SubpageBack,
-    /// 字体二级页面：恢复默认（跟随主题）。
+    /// 字体二级页面：恢复默认。
     FontChainReset,
     /// 外观页「排版」标题右侧的「恢复默认」按钮。
     TypographyReset,
@@ -131,8 +131,6 @@ pub struct SettingsView<'a> {
     pub scroll: f32,
     /// 卡片相对窗口中央的偏移（逻辑像素），见 [`settings_card`]。
     pub offset: (f32, f32),
-    /// 主题卡片的张数。
-    pub theme_cards: usize,
     /// 「同步」页要展示的常用文件夹列表。
     pub sync_folders: &'a [SyncFolderItem],
     /// 若已进入字体二级页面，则为对应的字体设置项。
@@ -285,7 +283,6 @@ impl SettingsLayout {
             editing,
             scroll,
             offset: _,
-            theme_cards: theme_card_count,
             sync_folders: sync_items,
             font_subpage,
             detail_subpage,
@@ -473,13 +470,9 @@ impl SettingsLayout {
                 headings.push((line, title));
                 y += SETTINGS_TITLE;
             }
-            let (theme_actions, items): (Vec<_>, Vec<_>) = section
-                .items
-                .into_iter()
-                .partition(|setting| !searching && setting.is_theme_action());
+            let in_group = section.items;
             #[cfg(not(target_arch = "wasm32"))]
-            let has_sync_folders = !searching && items.contains(&Setting::SyncAddFolder);
-            let in_group = items;
+            let has_sync_folders = !searching && in_group.contains(&Setting::SyncAddFolder);
 
             #[cfg(not(target_arch = "wasm32"))]
             if has_sync_folders {
@@ -537,7 +530,7 @@ impl SettingsLayout {
                 if !searching {
                     match setting {
                         Setting::Theme => {
-                            theme_cards = themes::cards(&mut row, theme_card_count);
+                            theme_cards = themes::cards(&mut row).to_vec();
                         }
                         Setting::AccentColor => {
                             let label_w = measure(SettingsMeasure::UiText(setting.label()));
@@ -579,30 +572,6 @@ impl SettingsLayout {
             }
             if y > top {
                 groups.push(Rect::new(x, top, group_w, y - top));
-            }
-            #[cfg(not(target_arch = "wasm32"))]
-            let theme_bar = (!theme_actions.is_empty()).then(|| {
-                themes::bar(x, &mut y, group_w, &mut |text| {
-                    measure(SettingsMeasure::SmallText(text))
-                })
-            });
-            #[cfg(target_arch = "wasm32")]
-            let theme_bar: Option<themes::ThemeBarLayout> = None;
-            for setting in theme_actions {
-                let button = match setting {
-                    #[cfg(not(target_arch = "wasm32"))]
-                    Setting::InstallTheme => theme_bar.map(|bar| bar.install),
-                    #[cfg(not(target_arch = "wasm32"))]
-                    Setting::ThemesDirectory => theme_bar.map(|bar| bar.open_dir),
-                    _ => None,
-                };
-                if let Some(button) = button {
-                    rows.push(SettingRow {
-                        setting,
-                        row: button,
-                        control: button,
-                    });
-                }
             }
         }
 

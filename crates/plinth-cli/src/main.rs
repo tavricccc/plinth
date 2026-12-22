@@ -6,7 +6,6 @@ mod import;
 mod outline;
 mod props;
 mod search;
-mod theme;
 mod workspace_fs;
 
 use std::io::Write;
@@ -51,9 +50,7 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let wants_json = args.iter().any(|arg| arg == "--json");
 
-    let result = if let Some(rest) = subcommand_args(&args, "theme") {
-        theme::run(&rest, wants_json)
-    } else if let Some(rest) = subcommand_args(&args, "import") {
+    let result = if let Some(rest) = subcommand_args(&args, "import") {
         import::run(&rest, wants_json)
     } else {
         commands::run(&args).map(|output| (output, commands::ExitCode::Ok))
@@ -98,20 +95,20 @@ mod tests {
     #[test]
     fn subcommand_args_accepts_leading_global_flags() {
         assert_eq!(
-            subcommand_args(&vec_s(&["theme", "list"]), "theme"),
+            subcommand_args(&vec_s(&["import", "list"]), "import"),
             Some(vec!["list"])
         );
         assert_eq!(
             subcommand_args(
-                &vec_s(&["--workspace", "/tmp/ws", "theme", "list"]),
-                "theme"
+                &vec_s(&["--workspace", "/tmp/ws", "import", "list"]),
+                "import"
             ),
             Some(vec!["list"])
         );
         assert_eq!(
             subcommand_args(
-                &vec_s(&["-C", "/tmp/ws", "--json", "theme", "list"]),
-                "theme"
+                &vec_s(&["-C", "/tmp/ws", "--json", "import", "list"]),
+                "import"
             ),
             Some(vec!["list"])
         );

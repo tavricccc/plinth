@@ -80,8 +80,6 @@ impl App {
         self.overlays.picker.property = None;
         self.overlays.picker.folders = false;
         self.overlays.picker.languages = false;
-        self.overlays.picker.themes = false;
-        self.overlays.picker.theme_rows.clear();
         self.overlays.picker.local_history = false;
         self.overlays.picker.history_entries.clear();
         self.overlays.picker.templates = true;

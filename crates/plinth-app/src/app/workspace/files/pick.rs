@@ -26,8 +26,7 @@ impl App {
         let continuation = match kind {
             Pick::SaveAs(_) => self.closing.continuation.take(),
             #[cfg(not(target_arch = "wasm32"))]
-            Pick::InstallTheme
-            | Pick::AddSyncFolder
+            Pick::AddSyncFolder
             | Pick::DefaultFileLocation
             | Pick::Export(..)
             | Pick::ExportPath(..)
@@ -56,8 +55,6 @@ impl App {
                 self.note_opened_file(&path);
             }
             Pick::OpenFolder => self.open_path(&path),
-            #[cfg(not(target_arch = "wasm32"))]
-            Pick::InstallTheme => self.install_theme_file(&path),
             #[cfg(not(target_arch = "wasm32"))]
             Pick::AddSyncFolder => self.add_sync_folder(&path),
             #[cfg(not(target_arch = "wasm32"))]

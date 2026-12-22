@@ -98,7 +98,6 @@ settings-drop-file-action-insert-link = Insert Relative Link
 settings-drop-file-action-ask = Always Ask
 settings-theme = Appearance
 settings-accent-color = Accent Color
-settings-follow-theme = Auto (Follow Theme)
 settings-custom-value = Custom…
 settings-ui-font = Interface Font
 settings-body-font = Body Font
@@ -307,8 +306,6 @@ settings-font-not-installed = Font “{ $name }” is not installed
 settings-font-file-not-found = Font file “{ $name }” not found
 settings-font-unsupported = The glyph format of font “{ $name }” is not supported
 
-## Theme names.
-
 ## Shortcuts page.
 
 settings-keys-recording = Press a shortcut to find its command
@@ -401,28 +398,6 @@ settings-extensions-unsupported-os = Not supported on this OS
 
 settings-letter-spacing = Letter Spacing
 settings-letter-spacing-desc = Adjust spacing between characters in formatted prose
-settings-themes-directory = Theme directory
-settings-themes-open = Open folder
-settings-theme-reload-failed = Could not reload theme: { $error }
-settings-install-theme = Import theme…
-settings-theme-installed = Installed theme { $id }
-settings-theme-replaced = Replaced theme { $id }
-settings-theme-install-failed = Could not install theme: { $error }
-settings-theme-replace-confirm = Theme "{ $id }" is already installed. Replace it?
-settings-theme-replace-detail = The existing theme package will be replaced with the newly imported files.
-settings-theme-replace-button = Replace
-settings-theme-error-select-package = Select a theme.toml file or its package folder.
-settings-theme-error-missing-dir = theme.toml has no package directory.
-settings-theme-error-cannot-remove = Cannot remove built-in or invalid theme { $id }.
-settings-theme-error-not-package-dir = { $id } is not a theme package directory.
-settings-theme-error-already-exists = Theme { $id } is already installed.
-settings-theme-error-dir-not-found = Theme directory not found.
-settings-theme-used-when-dark = { $name } will be used in Dark appearance
-settings-theme-used-when-light = { $name } will be used in Light appearance
-settings-theme-reveal = Reveal in Folder
-settings-theme-remove = Remove Theme
-settings-theme-removed = Removed theme { $id }
-settings-theme-remove-failed = Could not remove theme: { $error }
 
 ## Files & Sync, Import & Export.
 
@@ -588,7 +563,7 @@ settings-export-subpage-delete = Delete Custom Preset
 settings-export-subpage-delete-btn = Delete
 settings-export-subpage-deleted = Custom preset deleted
 settings-copy-diagnostics = Copy Diagnostics
-settings-copy-diagnostics-desc = Copy app version, OS build, theme, and active module status (no local paths)
+settings-copy-diagnostics-desc = Copy app version, OS build, appearance, and active module status (no local paths)
 settings-diagnostics-copied = Copied diagnostic summary to clipboard
 settings-open-logs-dir = Open Logs Directory
 settings-open-logs-dir-desc = Reveal the local folder containing application logs
@@ -634,14 +609,13 @@ settings-tree-menu-style-desc = Note-first puts note actions first; File Explore
 settings-tree-menu-style-note-first = Note-First
 settings-tree-menu-style-file-explorer = File Explorer
 
-settings-font-follow-theme = Automatic (Follow theme)
 settings-font-filter-all = All
 settings-font-filter-recommended = Featured
 settings-font-filter-system = System
 settings-font-filter-serif = Serif
 settings-font-filter-monospace = Mono
 settings-font-reset = Reset
-settings-font-chain-empty = No custom font is set — following the active theme. Pick a font below to add.
+settings-font-chain-empty = No custom font is set — using the note font. Pick a font below to add.
 settings-font-chain-full = Fallback chain supports up to { $max } fonts
 settings-font-search-placeholder = Search font name or path (Return to add)
 settings-font-catalog-empty = No matching installed fonts

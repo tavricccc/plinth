@@ -127,7 +127,7 @@ fn smart_punctuation_toggles_convert_undo_and_guard_protected_contexts() {
 }
 
 #[test]
-fn new_from_template_picker_lists_filters_excludes_themes_and_creates_note() {
+fn new_from_template_picker_lists_filters_and_creates_note() {
     let dir = sample_folder("menu-features-templates");
     std::fs::create_dir_all(dir.join("templates")).unwrap();
     std::fs::write(
@@ -139,15 +139,10 @@ fn new_from_template_picker_lists_filters_excludes_themes_and_creates_note() {
     std::fs::write(&seed, "seed\n").unwrap();
 
     let mut app = app_with(&seed, false);
-    assert!(app.run_action(Action::SwitchInstalledTheme));
-    assert!(app.overlays.picker.themes);
-
     assert!(app.desktop_menu_state(Action::NewFromTemplate).enabled);
     assert!(app.run_action(Action::NewFromTemplate));
     assert!(app.overlays.picker.open);
     assert!(app.overlays.picker.templates);
-    assert!(!app.overlays.picker.themes);
-    assert!(app.overlays.picker.theme_rows.is_empty());
     assert_eq!(app.focus, Focus::Picker);
     assert!(app.overlays.picker.template_entries.len() >= 6);
     paint_once(&mut app);

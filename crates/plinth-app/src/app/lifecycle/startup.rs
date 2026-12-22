@@ -82,12 +82,8 @@ impl App {
             state: State::default(),
             backup: backup::BackupState::default(),
             one_off: Default::default(),
-            palette: Palette(*plinth_theme::DARK_THEMES[0].palette),
-            active_theme: std::sync::Arc::new(plinth_theme::Theme::builtin(
-                &plinth_theme::DARK_THEMES[0],
-            )),
+            palette: Palette(*plinth_theme::Palette::for_dark(true)),
             theme_rev: 0,
-            themes: crate::theme::registry::ThemeRegistry::new(proxy.as_ref()),
             extensions: crate::extensions::ExtensionRegistry::default(),
             fonts,
             font_rev: 0,

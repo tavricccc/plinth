@@ -53,7 +53,6 @@ pub enum Action {
     OpenExportSettings,
     OpenImageSettings,
     ExportLastSettings,
-    SwitchInstalledTheme,
     MarkdownReference,
     /// Import notes from a file, archive, or folder with automatic source detection.
     ImportAuto,
@@ -374,7 +373,6 @@ impl Action {
             OpenExportSettings => t!("menu-export-settings"),
             OpenImageSettings => t!("menu-image-global-settings"),
             ExportLastSettings => t!("menu-export-last"),
-            SwitchInstalledTheme => t!("menu-switch-installed-theme"),
             MarkdownReference => t!("menu-markdown-reference"),
             ImportAuto => t!("cmd-import-auto"),
             ImportNotion => t!("cmd-import-notion"),
@@ -985,7 +983,6 @@ pub const ACTIONS: &[Action] = {
         ThemeAuto,
         ThemeLight,
         ThemeDark,
-        SwitchInstalledTheme,
         ToggleWordWrap,
         ToggleStatusBar,
         ToggleReadOnly,

@@ -408,7 +408,6 @@ impl App {
             editing: self.settings.editing.as_ref().map(|(s, _)| *s),
             scroll: self.settings.scroll,
             offset: self.settings.offset,
-            theme_cards: self.theme_cards().len(),
             sync_folders: &sync_folders,
             font_subpage: font_subpage.map(|sub| sub.setting),
             detail_subpage: self.detail_subpage_setting(),

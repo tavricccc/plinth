@@ -221,15 +221,7 @@ pub(super) fn prepare(
     let line_height = app.markdown_line_height();
     let body_metrics = frame.metrics(FontKind::Body, base);
     let fallback_offset = base * 0.7;
-    let list_indent = base * app.theme_variant().style.list_indent.unwrap_or(1.5);
-    let eff_gap = base
-        * app
-            .theme_variant()
-            .style
-            .list_gap
-            .unwrap_or(0.5)
-            .min(app.markdown_paragraph_gap());
-    let sel_pad_y = ((eff_gap - 3.0) * 0.5).clamp(1.0, 2.5);
+    let list_indent = base * plinth_typeset::LIST_INDENT;
 
     for b in first_vis..laid.block_count().min(parsed.blocks.len()) {
         if skip_first && b == 0 {
@@ -327,7 +319,6 @@ pub(super) fn prepare(
     let animate = app.animations_on();
     let palette = app.palette;
     let accent = app.active_accent();
-    let is_sheet = app.is_sheet_theme();
     let sel = app.active_block_selection();
     let state = &mut app.preview.markdown.blocks;
     state.body_x = Some((body_left, body_left + body_w));
@@ -350,11 +341,7 @@ pub(super) fn prepare(
         .step_handle_reveals(active_handle.as_ref(), dragging_now, animate);
     // 1. 临时块选区柔和圆角底色（画在正文下方，不画外框和左竖条）。
     if let Some(sel) = &sel {
-        let tint = if is_sheet {
-            accent.soft
-        } else {
-            palette.accent.alpha(if palette.dark { 0.17 } else { 0.12 })
-        };
+        let tint = accent.soft;
         for hit in &state.hits {
             let hidden_by_drag = dragging_now
                 && state
@@ -362,7 +349,7 @@ pub(super) fn prepare(
                     .as_ref()
                     .is_some_and(|d| d.ranges.contains(&hit.unit.range));
             if sel.contains(&hit.unit.range) && !hidden_by_drag {
-                let r = hit.rect.inset(-6.0, -sel_pad_y);
+                let r = hit.rect.inset(-6.0, -1.0);
                 frame.rect_clipped(r, tint, 6.0, area);
                 let dot_x = (hit.rect.x - 18.0).max(area.x + 10.0);
                 let dot_y = hit.rect.y + hit.rect.h.min(28.0) * 0.5;

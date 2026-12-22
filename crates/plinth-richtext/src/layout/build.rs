@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use plinth_render::Frame;
-use plinth_typeset::{Env, LaidBlock, Raw, themed_margins};
+use plinth_typeset::{Env, LaidBlock, Raw, margins};
 
 use crate::mapping::LiveLeaf;
 
@@ -225,7 +225,7 @@ impl Laid {
             }
             // 沿用的结果已经释放了要画的项，而这一块在需要保留的范围内：重新排版。
             let (margin, margin_bottom) =
-                themed_margins(block, key.base, key.paragraph_gap, false, cx.style);
+                margins(block, key.base, key.paragraph_gap, false, cx.style);
             let already = blocks.last().map_or(0.0, |(_, b)| b.editing_blank_height());
             let offsets = blank.before(i);
             let extra_rows = offsets.len().saturating_sub(1 + usize::from(i != 0));

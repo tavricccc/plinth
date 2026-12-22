@@ -16,9 +16,7 @@ use super::block::{
     CodeBoxPatch, CodeLineSpan, ListPatch, PatchIndex, TablePatch, fenced_body, first_block_source,
     list_item_content_hash, raw_shows_list_marker, table_row_content_hash, table_row_images,
 };
-use super::{
-    Cx, Env, Item, LIST_GAP, LaidBlock, Out, Para, Raw, RawKind, blanks, is_fence, rounded_frame,
-};
+use super::{Cx, Env, Item, LaidBlock, Out, Para, Raw, RawKind, blanks, is_fence, rounded_frame};
 
 /// 把新排出的项中的字符偏移统一加上 `char_offset`。
 fn offset_item_chars(items: &mut [Item], char_offset: usize) {
@@ -433,8 +431,8 @@ impl Cx<'_, '_> {
         }
 
         let base = self.base;
-        let indent = base * self.style.list_indent.unwrap_or(1.5);
-        let marker_color = self.colors.elements.list_marker.unwrap_or(env.color);
+        let indent = base * crate::LIST_INDENT;
+        let marker_color = env.color;
         let content_x = indent;
         let room = (width - indent).max(1.0);
         let inner = Env {
@@ -581,7 +579,6 @@ impl Cx<'_, '_> {
             }
         }
         p.live_delta = new_live_delta;
-        let _ = LIST_GAP;
         true
     }
 

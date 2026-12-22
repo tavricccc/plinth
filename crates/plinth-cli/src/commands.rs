@@ -1057,9 +1057,6 @@ plinth-cli — Plinth 本地 Markdown 工作区命令行工具
   read <FILE> [--lines START-END]     读取文档正文（或行切片）与 rev
   write <FILE> (--text STR|--stdin|--from PATH)
         [--expect-rev REV] [--dry-run]
-  theme check DIR                     校验主题清单、对比度与字体文件
-  theme init DIR --id ID --name NAME [--scheme light|dark|auto]
-  theme list                          列出内置和已安装的主题
   import <SOURCE> --to <DEST> [--format auto|notion|feishu|docx|markdown|html|epub] [--localize-images]
                                       批量迁移文档到新目录并生成 import-report.md
   guide                               输出面向外部 Agent 的使用指南 (SKILL.md)

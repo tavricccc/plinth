@@ -193,7 +193,7 @@ impl App {
         Ok(())
     }
 
-    /// 重置当前二级页面的字体链为「自动（跟随主题）」。
+    /// 重置当前二级页面的字体链为「自动」。
     pub(crate) fn font_subpage_reset(&mut self) {
         if self.settings.font_subpage().is_none() {
             return;

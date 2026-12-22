@@ -10,7 +10,7 @@ use crate::root;
 /// `plinth-mobile-ffi` 是 iOS 应用的核心，不依赖窗口、渲染和编辑器。
 const LAYERS: &[(&str, &[&str])] = &[
     ("plinth", &["app"]),
-    ("plinth-cli", &["config", "core", "preview", "theme"]),
+    ("plinth-cli", &["config", "core", "preview"]),
     (
         "plinth-mobile-ffi",
         &["config", "core", "i18n", "markdown", "preview", "theme"],

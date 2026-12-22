@@ -151,7 +151,7 @@ pub fn paragraph_spacing_option_parts(index: usize) -> Option<(&'static str, Str
 /// 格式化字体大小选项的显示文本。
 pub fn font_size_label(value: Option<f32>) -> String {
     match value {
-        None => t!("settings-follow-theme").to_owned(),
+        None => t!("settings-theme-auto").to_owned(),
         Some(px) => {
             let formatted = format_font_size_value(px);
             match match_f32_preset(&FONT_SIZE_OPTIONS, px, 0.05) {
@@ -165,7 +165,7 @@ pub fn font_size_label(value: Option<f32>) -> String {
 /// 格式化字间距选项的显示文本。
 pub fn letter_spacing_label(value: Option<f32>) -> String {
     match value {
-        None => t!("settings-follow-theme").to_owned(),
+        None => t!("settings-theme-auto").to_owned(),
         Some(value) => {
             let formatted = format_letter_spacing_value(value);
             match match_f32_preset(&LETTER_SPACING_OPTIONS, value, 0.0005) {
@@ -179,7 +179,7 @@ pub fn letter_spacing_label(value: Option<f32>) -> String {
 /// 格式化行高选项的显示文本。
 pub fn line_height_label(value: Option<f32>) -> String {
     match value {
-        None => t!("settings-follow-theme").to_owned(),
+        None => t!("settings-theme-auto").to_owned(),
         Some(v) => {
             let formatted = format_number(v);
             match match_f32_preset(&LINE_HEIGHT_OPTIONS, v, 0.0005) {
@@ -212,7 +212,7 @@ pub fn content_width_label(
         None => match text_width {
             Some(plinth_config::TextWidth::Full) => content_width_full_label(),
             Some(choice) => text_width_label(choice).to_owned(),
-            None => t!("settings-follow-theme").to_owned(),
+            None => t!("settings-theme-auto").to_owned(),
         },
     }
 }
@@ -220,7 +220,7 @@ pub fn content_width_label(
 /// 格式化段落间距选项的显示文本。
 pub fn paragraph_spacing_label(value: Option<f32>) -> String {
     match value {
-        None => t!("settings-follow-theme").to_owned(),
+        None => t!("settings-theme-auto").to_owned(),
         Some(em) => {
             let formatted = format_paragraph_spacing_value(em);
             match match_f32_preset(&PARAGRAPH_SPACING_OPTIONS, em, 0.0005) {
@@ -315,16 +315,10 @@ pub enum Setting {
     /// 外部 Pandoc 可执行文件路径。
     #[cfg(not(target_arch = "wasm32"))]
     ExportPandocPath,
-    /// 主题卡片：自动，以及每一套主题。
+    /// 深浅卡片：自动、浅色、深色。
     Theme,
-    /// 强调色：跟随主题或十个色相之一。
+    /// 强调色：十个色相之一。
     AccentColor,
-    /// 打开用户主题目录。
-    #[cfg(not(target_arch = "wasm32"))]
-    ThemesDirectory,
-    /// 从本机安装主题包。
-    #[cfg(not(target_arch = "wasm32"))]
-    InstallTheme,
     /// 界面字体（侧栏、标题与菜单）。
     UiFont,
     /// 正文字体（Markdown 正文）。

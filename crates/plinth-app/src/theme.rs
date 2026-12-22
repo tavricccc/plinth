@@ -3,10 +3,7 @@
 //! 尺寸常量的单位均为逻辑像素。[`Palette`] 保存一套配色，[`ViewFonts`] 保存运行期的字号和行高；
 //! 文件类型图标的记号和颜色由 [`file_kind`] 按文件名给出。
 
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) mod install;
 mod kinds;
-pub(crate) mod registry;
 
 pub use kinds::*;
 pub use plinth_theme::DiffShade;
@@ -36,8 +33,8 @@ impl std::ops::Deref for Palette {
 impl Palette {
     #[cfg(test)]
     pub(crate) fn for_dark(dark: bool) -> &'static Self {
-        static DARK: Palette = Palette(*plinth_theme::DARK_THEMES[0].palette);
-        static LIGHT: Palette = Palette(*plinth_theme::LIGHT_THEMES[0].palette);
+        static DARK: Palette = Palette(*plinth_theme::Palette::for_dark(true));
+        static LIGHT: Palette = Palette(*plinth_theme::Palette::for_dark(false));
         if dark { &DARK } else { &LIGHT }
     }
 
@@ -135,28 +132,9 @@ impl Palette {
         }
     }
 
-    /// 返回写作者次级边栏 / 窗口外壳底色：若主题 `top_bar_bg != frame_bg` 则直接沿用，否则
-    /// 确保窗口底色相对编辑区纸面 `editor_bg` 拉开足够明度差，让浮起卡片与圆角底栏轮廓清晰可辨。
+    /// 侧栏与窗口外壳的底色。
     pub(crate) fn secondary_bg(&self) -> Color {
-        self.writing_shell_bg()
-    }
-
-    pub(crate) fn writing_shell_bg(&self) -> Color {
-        if self.top_bar_bg != self.frame_bg {
-            return self.top_bar_bg;
-        }
-        let avg_diff = ((self.frame_bg.r - self.editor_bg.r).abs()
-            + (self.frame_bg.g - self.editor_bg.g).abs()
-            + (self.frame_bg.b - self.editor_bg.b).abs())
-            / 3.0;
-        let min_diff = if self.dark { 0.022 } else { 0.018 };
-        if avg_diff < min_diff {
-            let weight =
-                ((min_diff - avg_diff) * (if self.dark { 2.4 } else { 1.15 })).clamp(0.0, 0.25);
-            Color::hex(0x000000).mix(self.frame_bg, weight)
-        } else {
-            self.frame_bg
-        }
+        self.frame_bg
     }
 
     /// 返回列表行等悬停时的浅底色，叠在 `secondary_bg` 之上。
@@ -192,16 +170,6 @@ impl Palette {
             Color::hex(0x000000)
         };
         ink.alpha(if self.dark { 0.09 } else { 0.07 })
-    }
-
-    /// 浮起主编辑卡片外沿的极淡 `1 px` 轮廓色。
-    pub(crate) fn floating_card_border(&self) -> Color {
-        let ink = if self.dark {
-            Color::hex(0xFFFFFF)
-        } else {
-            Color::hex(0x000000)
-        };
-        ink.alpha(if self.dark { 0.085 } else { 0.058 })
     }
 
     /// 写作侧栏搜索触发胶囊叠在 `side_bg` 之上的柔和叠加底色。

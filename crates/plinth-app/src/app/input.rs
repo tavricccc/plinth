@@ -361,7 +361,6 @@ impl App {
                     && !self.picker_lists_symbols()
                     && !self.overlays.picker.folders
                     && !self.overlays.picker.languages
-                    && !self.overlays.picker.themes
                     && !self.overlays.picker.local_history
                 {
                     self.close_picker();
@@ -758,7 +757,6 @@ impl App {
             ThemeAuto => self.set_theme_choice(ThemeChoice::Auto),
             ThemeLight => self.set_theme_choice(ThemeChoice::Light),
             ThemeDark => self.set_theme_choice(ThemeChoice::Dark),
-            SwitchInstalledTheme => self.open_theme_picker(),
             MarkdownReference => self.open_markdown_reference(),
             ToggleStickyScroll => self.toggle_sticky_scroll(),
             TogglePreview => self.toggle_preview(),

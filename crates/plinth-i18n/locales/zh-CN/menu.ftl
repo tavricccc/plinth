@@ -149,7 +149,6 @@ menu-clear-formatting = 清除样式
 menu-focus-mode-group = 专注模式
 menu-focus-paragraph = 段落聚焦
 menu-focus-sentence = 句子高亮
-menu-switch-installed-theme = 切换已安装主题
 menu-always-on-top = 窗口置顶
 menu-layout-preset-group = 布局预设
 menu-layout-preset-minimal = 极简沉浸

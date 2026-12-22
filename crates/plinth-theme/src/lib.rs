@@ -1,20 +1,12 @@
-//! GUI 无关的 Plinth 主题数据、配色推导与排版样式。
+//! GUI 无关的浅色与深色配色、强调色与排版样式。
 
 mod accent;
-mod manifest;
-mod palettes;
 mod paper;
-mod plinth;
 mod style;
-mod validate;
 
 pub use accent::*;
-pub use manifest::*;
-pub use palettes::*;
 pub use paper::*;
-pub use plinth::*;
 pub use style::*;
-pub use validate::*;
 
 const BADGE_COLORS: usize = 10;
 
@@ -73,7 +65,7 @@ impl Rgba {
     }
 }
 
-/// 一套配色。内置配色分为 [`DARK_THEMES`] 和 [`LIGHT_THEMES`]。
+/// 一套配色，浅色和深色各一套（见 [`Palette::for_dark`]）。
 ///
 /// 颜色字段按用途分组：底色、线条与阴影、文字、交互状态、编辑区、语法高亮。
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -319,26 +311,14 @@ pub fn readable(fg: Rgba, bg: Rgba, min: f32) -> Rgba {
 const WHITE: Rgba = Rgba::hex(0xFFFFFF);
 const BLACK: Rgba = Rgba::hex(0x000000);
 
-/// 解析六位十六进制 RGB 颜色（允许带或不带 `#` 前缀），非法格式返回 `None`。
-pub fn parse_hex_rgb(raw: &str) -> Option<Rgba> {
-    let trimmed = raw.trim();
-    let hex = trimmed.strip_prefix('#').unwrap_or(trimmed);
-    if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return None;
-    }
-    let rgb = u32::from_str_radix(hex, 16).ok()?;
-    Some(Rgba::hex(rgb))
-}
-
 /// 将颜色的不透明 RGB 分量格式化为大写 `#RRGGBB`。
 pub fn format_hex_rgb(color: Rgba) -> String {
     let ch = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
     format!("#{:02X}{:02X}{:02X}", ch(color.r), ch(color.g), ch(color.b))
 }
 
-// 每个主题只写基本颜色（`Tokens`），其余按同一套规则算（`Palette::build`）：各主题的层次和
-// 对比度一致，换主题只换色相。两张卡片（侧栏、编辑区）在所有主题里是同一个颜色；窗框（四周的
-// 留白、状态栏）由各主题的 `frame` 决定，比卡片深一档或浅一档。
+// 浅色与深色各写一组基本颜色（`Tokens`），其余按同一套规则算（`Palette::build`），两边的层次和
+// 对比度一致。
 
 /// 项目徽章：深色主题用浅色底、深色字，各色的色相在色环上相隔。
 const BADGES_DARK: [(Rgba, Rgba); BADGE_COLORS] = {
@@ -403,8 +383,6 @@ struct Tokens {
     /// 文件名、行号栏标记、差异的底色都从这里来，同一种改动在哪里都是同一个颜色；差异里的删除
     /// 例外，见 [`DELETED_DARK`]。
     git: [Rgba; 4],
-    /// 当前标签是否带强调色；为 `false` 时是凸起的一块灰。
-    tinted_tab: bool,
     /// 语法色：正文、关键字、类型和内建名、字符串、数字、注释、函数、装饰器、属性名。
     ///
     /// 浅色主题的语法色按色相压暗：在卡片底色上对比度至少 6:1，注释至少 4.5:1，否则细笔画
@@ -459,14 +437,7 @@ impl Palette {
     const fn build(t: Tokens) -> Palette {
         let dark = t.dark;
         let ink = if dark { WHITE } else { BLACK };
-        // 当前标签：叠在卡片上的颜色和底叠多少。
-        let (tab, fill) = match (t.tinted_tab, dark) {
-            (true, true) => (t.accent_fill, 0.24),
-            (true, false) => (t.accent_fill, 0.1),
-            (false, true) => (ink, 0.085),
-            (false, false) => (ink, 0.04),
-        };
-        let tab_fill = mix(tab, t.card, fill);
+        let tab_fill = mix(ink, t.card, if dark { 0.085 } else { 0.04 });
         let derived_border = mix(ink, t.card, if dark { 0.165 } else { 0.145 });
         Palette {
             dark,
@@ -563,47 +534,4 @@ impl Palette {
             ansi: t.ansi,
         }
     }
-
-    /// 以新的强调色 `accent` 重算界面强调系派生颜色，保留原有底色与语法色。
-    pub fn with_accent(mut self, accent: Rgba) -> Self {
-        let accent = accent.alpha(1.0);
-        let accent_fill = if contrast(accent, WHITE) >= 4.5 {
-            accent
-        } else if accent == WHITE {
-            BLACK
-        } else {
-            readable(accent, WHITE, 4.5)
-        };
-        let ink = if self.dark { WHITE } else { BLACK };
-        self.accent = accent;
-        self.accent_fill = accent_fill;
-        self.text_on_accent = WHITE;
-        self.tab_fill = mix(
-            accent_fill,
-            self.editor_bg,
-            if self.dark { 0.24 } else { 0.10 },
-        );
-        self.selected = mix(
-            accent_fill,
-            self.editor_bg,
-            if self.dark { 0.32 } else { 0.16 },
-        );
-        self.selected_unfocused = mix(
-            accent_fill,
-            self.editor_bg,
-            if self.dark { 0.16 } else { 0.08 },
-        );
-        self.selection = accent.alpha(0.24);
-        self.selection_inactive = mix(
-            self.selection,
-            mix(ink, self.editor_bg, if self.dark { 0.12 } else { 0.08 }),
-            0.3,
-        );
-        self.occurrence = accent.alpha(if self.dark { 0.14 } else { 0.10 });
-        self.drop_target = accent.alpha(if self.dark { 0.14 } else { 0.10 });
-        self
-    }
 }
-
-#[cfg(test)]
-mod tests;

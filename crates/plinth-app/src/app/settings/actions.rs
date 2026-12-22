@@ -23,10 +23,6 @@ impl App {
             })
         };
         match setting {
-            #[cfg(not(target_arch = "wasm32"))]
-            Setting::ThemesDirectory => normal(t!("settings-themes-open"), true),
-            #[cfg(not(target_arch = "wasm32"))]
-            Setting::InstallTheme => normal(t!("settings-install-theme"), true),
             Setting::Updates => {
                 if !self.updates_supported() {
                     return None;
@@ -156,22 +152,6 @@ impl App {
             app.flash_done(t!("settings-copied"));
         };
         match setting {
-            #[cfg(not(target_arch = "wasm32"))]
-            Setting::ThemesDirectory => {
-                self.settings.selected = setting;
-                let result = crate::theme::registry::ensure_directory()
-                    .and_then(|path| crate::system::open_with_default_app(&path));
-                if let Err(error) = result {
-                    self.flash(t!("settings-link-open-failed", error = error.to_string()));
-                }
-                return;
-            }
-            #[cfg(not(target_arch = "wasm32"))]
-            Setting::InstallTheme => {
-                self.settings.selected = setting;
-                self.pick(Pick::InstallTheme);
-                return;
-            }
             Setting::AgentInstallSkill => {
                 copy_and_mark(self, SKILL_COMMAND);
                 return;
@@ -425,21 +405,15 @@ impl App {
     pub(crate) fn diagnostics_summary(&self) -> String {
         let locale = plinth_i18n::external_locale()
             .unwrap_or_else(|| plinth_i18n::locale().tag().to_owned());
-        let mode = match self.theme_choice {
-            ThemeChoice::Auto => "auto",
-            ThemeChoice::Light => "light",
-            ThemeChoice::Dark => "dark",
-        };
         let on_off = |on: bool| if on { "on" } else { "off" };
         format!(
-            "- App: {} {}\n- OS: {} ({})\n- Locale: {}\n- Theme: {} ({})\n- Modules: extensions={} ({})\n- UI: animations={}",
+            "- App: {} {}\n- OS: {} ({})\n- Locale: {}\n- Theme: {}\n- Modules: extensions={} ({})\n- UI: animations={}",
             crate::layout::PRODUCT_NAME,
             crate::layout::version_label(),
             std::env::consts::OS,
             std::env::consts::ARCH,
             locale,
-            self.active_theme.meta.id,
-            mode,
+            self.theme_choice.name(),
             on_off(self.extensions_enabled()),
             self.extensions.entries.len(),
             on_off(self.animations_on()),

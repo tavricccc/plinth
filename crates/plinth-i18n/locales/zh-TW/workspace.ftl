@@ -533,11 +533,6 @@ workspace-outside-images-button = 複製並更新連結
 workspace-outside-images-done = 已將 { $images } 張圖片存入筆記庫，更新了 { $notes } 篇筆記
 workspace-outside-images-failed = 已存入 { $images } 張圖片，{ $failed } 項失敗：{ $error }
 
-workspace-picker-themes = { $count } 個主題
-workspace-picker-themes-placeholder = 輸入主題名稱…
-workspace-picker-no-matching-themes = 無符合的主題
-workspace-picker-theme-builtin = 內建
-workspace-picker-theme-custom = 自訂
 
 workspace-backlinks-title = 連到這裡的筆記
 workspace-status-backlinks = { $count } 條反向連結

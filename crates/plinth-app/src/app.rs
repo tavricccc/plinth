@@ -128,9 +128,6 @@ use crate::view;
 /// 后台线程和系统回调（面板、菜单、提示框）送回事件循环的事件。
 #[derive(Debug)]
 pub enum UserEvent {
-    /// 用户主题目录有变化。
-    #[cfg(not(target_arch = "wasm32"))]
-    ThemeFilesChanged,
     /// 用户扩展目录有变化。
     #[cfg(not(target_arch = "wasm32"))]
     #[cfg_attr(not(feature = "experimental-modules"), allow(dead_code))]
@@ -250,9 +247,6 @@ pub enum UserEvent {
     ShellCommandDone(crate::shell_command::Done),
     /// 关闭前确认（`confirm_close`）的结果：用户确认时为真，取消时为假。
     CloseConfirmed(bool),
-    /// 确认框中确认用选中的本地主题包替换同 ID 的已安装主题。
-    #[cfg(not(target_arch = "wasm32"))]
-    ReplaceTheme(PathBuf),
     /// 拖放结束后询问拖入的目录怎样处理：目录，以及落在文件树上时的目标目录。
     FolderDropAsk(PathBuf, Option<PathBuf>),
     /// 对拖入目录的询问的答复：目录、文件树上的目标目录、是否加为附加目录（否则按落点处理）、
@@ -750,14 +744,10 @@ pub struct App {
     pub(crate) one_off: lifecycle::one_off::OneOff,
 
     // 外观
-    /// 当前主题的颜色。
+    /// 当前的配色。
     pub palette: Palette,
-    /// 当前已解析主题。
-    pub(crate) active_theme: std::sync::Arc<plinth_theme::Theme>,
-    /// 排版主题的修订号。
+    /// 配色的修订号。
     pub(crate) theme_rev: u64,
-    /// 当前可选择的主题。
-    pub(crate) themes: crate::theme::registry::ThemeRegistry,
     /// 已安装的扩展与活跃 L0 贡献能力（由实验性开关控制）。
     pub(crate) extensions: crate::extensions::ExtensionRegistry,
     /// 界面字体和等宽字体的字体、字号。

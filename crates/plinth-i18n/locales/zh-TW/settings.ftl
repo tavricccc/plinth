@@ -98,7 +98,6 @@ settings-drop-file-action-insert-link = 插入相對連結
 settings-drop-file-action-ask = 每次詢問
 settings-theme = 外觀
 settings-accent-color = 強調色
-settings-follow-theme = 自動（跟隨主題）
 settings-custom-value = 自訂…
 settings-ui-font = 介面字型
 settings-body-font = 正文字型
@@ -303,8 +302,6 @@ settings-font-not-installed = 未安裝字型「{ $name }」
 settings-font-file-not-found = 找不到字型檔案「{ $name }」
 settings-font-unsupported = 不支援字型「{ $name }」的字形格式
 
-## 主題名稱。
-
 ## 快速鍵頁。
 
 settings-keys-recording = 按下快速鍵尋找對應的指令
@@ -397,28 +394,6 @@ settings-extensions-unsupported-os = 不適用於目前作業系統
 
 settings-letter-spacing = 字元間距
 settings-letter-spacing-desc = 調整正文文字之間的間距
-settings-themes-directory = 主題資料夾
-settings-themes-open = 開啟資料夾
-settings-theme-reload-failed = 主題重新載入失敗：{ $error }
-settings-install-theme = 匯入主題包…
-settings-theme-installed = 已安裝主題 { $id }
-settings-theme-replaced = 已取代主題 { $id }
-settings-theme-install-failed = 無法安裝主題：{ $error }
-settings-theme-replace-confirm = 主題「{ $id }」已安裝，是否取代？
-settings-theme-replace-detail = 現有主題包將被新匯入的檔案取代。
-settings-theme-replace-button = 取代
-settings-theme-error-select-package = 請選擇 theme.toml 檔案或其所在的主題包資料夾。
-settings-theme-error-missing-dir = theme.toml 缺少所在的主題包資料夾。
-settings-theme-error-cannot-remove = 無法移除內建或無效主題 { $id }。
-settings-theme-error-not-package-dir = { $id } 不是有效的主題包資料夾。
-settings-theme-error-already-exists = 主題 { $id } 已存在。
-settings-theme-error-dir-not-found = 找不到主題資料夾。
-settings-theme-used-when-dark = 深色外觀時將使用「{ $name }」
-settings-theme-used-when-light = 淺色外觀時將使用「{ $name }」
-settings-theme-reveal = 開啟所在資料夾
-settings-theme-remove = 移除主題
-settings-theme-removed = 已移除主題 { $id }
-settings-theme-remove-failed = 無法移除主題：{ $error }
 
 ## 檔案與同步、匯入與匯出。
 
@@ -584,7 +559,7 @@ settings-export-subpage-delete = 刪除自訂預設
 settings-export-subpage-delete-btn = 刪除
 settings-export-subpage-deleted = 已刪除自訂預設
 settings-copy-diagnostics = 複製診斷資訊
-settings-copy-diagnostics-desc = 複製去識別化後的版本號、系統環境、主題與模組摘要便於回報問題
+settings-copy-diagnostics-desc = 複製去識別化後的版本號、系統環境、外觀與模組摘要便於回報問題
 settings-diagnostics-copied = 已複製診斷資訊到剪貼簿
 settings-open-logs-dir = 開啟日誌資料夾
 settings-open-logs-dir-desc = 在檔案管理員中開啟執行日誌和診斷記錄所在資料夾
@@ -630,14 +605,13 @@ settings-tree-menu-style-desc = 筆記優先突出匯出和連結，傳統模式
 settings-tree-menu-style-note-first = 筆記優先
 settings-tree-menu-style-file-explorer = 傳統檔案樹
 
-settings-font-follow-theme = 自動（跟隨主題）
 settings-font-filter-all = 全部
 settings-font-filter-recommended = 推薦
 settings-font-filter-system = 系統
 settings-font-filter-serif = 襯線
 settings-font-filter-monospace = 等寬
 settings-font-reset = 還原預設
-settings-font-chain-empty = 目前未指定自訂字型，預設跟隨目前主題。點選下方字型檔即可依序新增。
+settings-font-chain-empty = 目前未指定自訂字型，預設使用筆記字型。點選下方字型檔即可依序新增。
 settings-font-chain-full = 備援清單最多支援 { $max } 項
 settings-font-search-placeholder = 搜尋字型名稱或路徑（Enter 新增）
 settings-font-catalog-empty = 找不到符合的已安裝字型

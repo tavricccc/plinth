@@ -121,7 +121,7 @@ impl App {
             Setting::UiFont | Setting::BodyFont | Setting::HeadingFont | Setting::CodeFont => {
                 let list = plinth_config::font_list(self.font_value(setting).as_deref());
                 return match list.as_slice() {
-                    [] => Cow::Borrowed(t!("settings-font-follow-theme")),
+                    [] => Cow::Borrowed(t!("settings-theme-auto")),
                     [first] => Cow::Owned((*first).to_owned()),
                     [first, second] => Cow::Owned(format!("{first} → {second}")),
                     [first, second, rest @ ..] => {

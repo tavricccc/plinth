@@ -360,14 +360,9 @@ impl Item {
                 rect: rect(r),
                 handle: handle.clone(),
             },
-            Item::Link {
-                rect: r,
-                url,
-                underline,
-            } => Item::Link {
+            Item::Link { rect: r, url } => Item::Link {
                 rect: rect(r),
                 url: Arc::clone(url),
-                underline: underline.map(|(line, color)| (rect(&line), color)),
             },
             Item::Spot { rect: r, at } => Item::Spot {
                 rect: rect(r),
@@ -757,7 +752,7 @@ impl Cx<'_, '_> {
         let mut first_marker_baseline = None;
         let mut below: Option<f32> = None;
         for block in blocks {
-            let (margin_top, margin_bottom) = themed_margins(
+            let (margin_top, margin_bottom) = margins(
                 block,
                 self.base,
                 self.paragraph_gap,
@@ -806,14 +801,14 @@ impl Cx<'_, '_> {
             return self.blocks(blocks, x, y, width, own_env, out);
         }
         let first = self.blocks(&blocks[..1], x, y, width, own_env, out);
-        let (_, below) = themed_margins(
+        let (_, below) = margins(
             &blocks[0],
             self.base,
             self.paragraph_gap,
             env.depth > 0,
             self.style,
         );
-        let (next_top, _) = themed_margins(
+        let (next_top, _) = margins(
             &blocks[1],
             self.base,
             self.paragraph_gap,
@@ -849,7 +844,7 @@ impl Cx<'_, '_> {
         let mut first_marker_baseline = None;
         let mut below: Option<f32> = None;
         for block in blocks {
-            let (margin_top, margin_bottom) = themed_margins(
+            let (margin_top, margin_bottom) = margins(
                 block,
                 self.base,
                 self.paragraph_gap,
@@ -1000,12 +995,12 @@ impl Cx<'_, '_> {
                 let h = self.style.hr_height;
                 out.items.push(Item::Fill {
                     rect: Rect::new(x, y, width, h),
-                    color: self.colors.elements.hr.unwrap_or(self.colors.border),
+                    color: self.colors.rule,
                     radius: h * 0.5,
                 });
                 // 分隔线上没有文字：点击分隔线及其上下各半个外边距时，光标移到它的原文处。
                 if let Some(at) = at.and_then(|a| u32::try_from(a).ok()) {
-                    let reach = base * self.style.hr_margin.unwrap_or(0.625) / 2.0;
+                    let reach = base * RULE_MARGIN / 2.0;
                     out.items.push(Item::Spot {
                         rect: Rect::new(x, y - reach, width, h + reach * 2.0),
                         at: (self.chars, at),
@@ -1023,7 +1018,7 @@ impl Cx<'_, '_> {
                     allow_first_line_indent: false,
                     ..env
                 };
-                let indent = base * self.style.list_indent.unwrap_or(1.5);
+                let indent = base * LIST_INDENT;
                 // 正文里的编号链到这里（见 `plinth_markdown` 的脚注引用）。
                 out.anchors.push((format!("fn-{label}"), y));
                 let rtl = self.text_direction == TextDirection::Rtl;
@@ -1114,9 +1109,9 @@ impl Cx<'_, '_> {
     ) -> Flow {
         let base = self.base;
         let rtl = self.text_direction == TextDirection::Rtl;
-        let indent = base * self.style.list_indent.unwrap_or(1.5);
-        let list_gap = self.style.list_gap.unwrap_or(LIST_GAP);
-        let marker_color = self.colors.elements.list_marker.unwrap_or(env.color);
+        let indent = base * LIST_INDENT;
+        let list_gap = self.style.list_gap;
+        let marker_color = env.color;
         let content_x = if rtl { x } else { x + indent };
         let marker_edge = if rtl { x + width - indent } else { content_x };
         let room = (width - indent).max(1.0);
@@ -1405,10 +1400,14 @@ impl Cx<'_, '_> {
 }
 
 /// Vertical rhythm shared by prose, editable blank lines and empty lists.
-pub const BODY_LINE: f32 = plinth_theme::TypesetStyle::BUILTIN.line_height;
+pub const BODY_LINE: f32 = plinth_theme::TypesetStyle::SHEET.line_height;
 /// 默认段落间距（em）。
-pub const PARAGRAPH_GAP: f32 = plinth_theme::TypesetStyle::BUILTIN.paragraph_gap;
-const LIST_GAP: f32 = 0.5;
+pub const PARAGRAPH_GAP: f32 = plinth_theme::TypesetStyle::SHEET.paragraph_gap;
+/// 列表内容的缩进（em）。
+pub const LIST_INDENT: f32 = 1.5;
+
+/// 分隔线上下的外边距（em）。
+const RULE_MARGIN: f32 = 0.625;
 
 /// Editable Markdown 视图中额外源码空行的高度，使用自定义行高倍数与段落间距（em）。
 pub fn blank_row_height_with(base: f32, line_height: f32, paragraph_gap: f32) -> f32 {
@@ -1418,50 +1417,25 @@ pub fn blank_row_height_with(base: f32, line_height: f32, paragraph_gap: f32) ->
 /// 块上下的外边距（逻辑像素）。
 ///
 /// `tight` 为真时在列表项里：段落之间不额外留空，嵌套的列表之前只留出列表项之间的间距。
-pub fn margins(block: &Block, base: f32, tight: bool) -> (f32, f32) {
-    margins_with(block, base, PARAGRAPH_GAP, tight)
-}
-
-/// 同 [`margins`]，使用自定义的段落间距（em）。
-pub fn margins_with(block: &Block, base: f32, paragraph_gap: f32, tight: bool) -> (f32, f32) {
-    themed_margins(
-        block,
-        base,
-        paragraph_gap,
-        tight,
-        &plinth_theme::TypesetStyle::BUILTIN,
-    )
-}
-
-/// 使用已解析主题计算块的上下外边距。
-pub fn themed_margins(
+pub fn margins(
     block: &Block,
     base: f32,
     paragraph_gap: f32,
     tight: bool,
     style: &plinth_theme::TypesetStyle,
 ) -> (f32, f32) {
-    let list_gap = style.list_gap.unwrap_or(LIST_GAP);
+    let list_gap = style.list_gap;
     match block {
-        // 项里的文字之后接嵌套的容器或列表时，间距与相邻两项之间相同（见 [`LIST_GAP`]）。
+        // 项里的文字之后接嵌套的容器或列表时，间距与相邻两项之间相同。
         Block::Paragraph(_) => (0.0, if tight { 0.0 } else { base * paragraph_gap }),
         Block::List(..) if tight => (base * list_gap, 0.0),
         Block::Heading(level, ..) => {
             let level = usize::from(*level).clamp(1, 6);
             let heading = style.headings[level - 1];
-            let default_top = match level {
-                1 => 2.0,
-                2 => 1.75,
-                3 => 1.5,
-                _ => 1.25,
-            };
-            (
-                base * heading.margin_top.unwrap_or(default_top),
-                base * heading.margin_bottom.unwrap_or(paragraph_gap),
-            )
+            (base * heading.margin_top, base * heading.margin_bottom)
         }
         Block::Rule(_) => {
-            let margin = base * style.hr_margin.unwrap_or(0.625);
+            let margin = base * RULE_MARGIN;
             (margin, margin)
         }
         Block::Footnote(..) => (0.0, base * paragraph_gap),

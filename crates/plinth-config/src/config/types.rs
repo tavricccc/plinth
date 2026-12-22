@@ -230,7 +230,7 @@ impl TextWidth {
     }
 }
 
-/// 配色方案的选择。
+/// 浅色或深色外观的选择。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ThemeChoice {
     /// 跟随系统的浅色或深色外观。
@@ -242,8 +242,8 @@ pub enum ThemeChoice {
 }
 
 impl ThemeChoice {
-    /// 全部选项。
-    pub const ALL: [Self; 3] = [Self::Auto, Self::Dark, Self::Light];
+    /// 全部选项，顺序与设置中卡片的顺序一致。
+    pub const ALL: [Self; 3] = [Self::Auto, Self::Light, Self::Dark];
 
     /// 返回该变体在配置文件里的写法。
     pub fn name(self) -> &'static str {

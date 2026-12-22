@@ -59,9 +59,7 @@ pub struct Config {
     pub ui_hide_markdown_extension: Option<bool>,
     /// 侧栏文件树右键菜单风格：笔记优先或传统文件树。
     pub ui_tree_menu_style: Option<TreeMenuStyle>,
-    /// 自定义界面强调色（十六进制 `#RRGGBB`）；未设置时跟随当前主题强调色。
-    pub ui_accent_color: Option<String>,
-    /// User-selected accent hue id (`0..=9`, matching iOS `Hue.rawValue`) for the Plinth Sheet theme.
+    /// User-selected accent hue id (`0..=9`, matching iOS `Hue.rawValue`); blue by default.
     pub ui_accent_hue: Option<u8>,
     /// Whether the system-wide quick capture hotkey is enabled (defaults to `false`).
     pub ui_global_capture_shortcut: Option<bool>,
@@ -162,33 +160,29 @@ pub struct Config {
     pub restore_window: Option<bool>,
     /// 配色：`auto` 跟随系统，`dark` 或 `light` 强制指定。
     pub theme: Option<ThemeChoice>,
-    /// 浅色外观时用的主题（主题的名字，如 `paper`）；没写时用默认的。
-    pub light_theme: Option<String>,
-    /// 深色外观时用的主题（主题的名字，如 `ember`）；没写时用默认的。
-    pub dark_theme: Option<String>,
     /// 界面语言：`auto` 跟随系统的首选语言，或语言标签（如 `en-US`）指定一种语言。
     pub language: Option<LocaleChoice>,
     /// Markdown 预览是否联网加载网址的图片（README 里的徽章、截图），默认为是。
     pub markdown_remote_images: Option<bool>,
     /// Markdown 预览正文的最大宽度，默认为 [`TextWidth::Standard`]。
     pub markdown_text_width: Option<TextWidth>,
-    /// Markdown 正文字体；未设置时跟随主题默认字体。
+    /// Markdown 正文字体；未设置时使用笔记字体。
     pub markdown_body_font: Option<String>,
     /// Note typeface selector (`""` = bundled `Resource Han Rounded`, `"Swei Inter"`, `"system"` = system font, or family name).
     pub markdown_note_font: Option<String>,
     /// Whether to fetch web link titles and icons when pasting standalone URLs (defaults to `true`).
     pub markdown_fetch_link_titles: Option<bool>,
-    /// Markdown 标题字体；未设置时跟随主题或正文字体。
+    /// Markdown 标题字体；未设置时使用笔记字体。
     pub markdown_heading_font: Option<String>,
-    /// Markdown 编辑区是否启用自定义字体大小，默认为否（跟随主题默认字号）。
+    /// Markdown 编辑区是否启用自定义字体大小，默认为否（使用默认字号）。
     pub markdown_custom_font_size: Option<bool>,
     /// Markdown 编辑区自定义字体大小（逻辑像素），默认为 16。
     pub markdown_font_size: Option<f32>,
-    /// Markdown 正文行高倍数；未设置时跟随主题默认。
+    /// Markdown 正文行高倍数；未设置时使用默认值。
     pub markdown_line_height: Option<f32>,
-    /// Markdown 编辑窗口正文最大宽度（逻辑像素）；未设置时跟随主题默认。
+    /// Markdown 编辑窗口正文最大宽度（逻辑像素）；未设置时使用默认值。
     pub markdown_content_width: Option<u16>,
-    /// Markdown 段落间距（em）；未设置时跟随主题默认。
+    /// Markdown 段落间距（em）；未设置时使用默认值。
     pub markdown_paragraph_spacing: Option<f32>,
     /// Markdown 顶层纯文本段落首行缩进（字符 / `em`，0–8，默认 0 关闭）。
     pub markdown_first_line_indent: Option<u8>,

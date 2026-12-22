@@ -269,8 +269,6 @@ pub struct FontSet<'a> {
     pub body: &'a [FontSpec],
     /// Markdown 标题字体。
     pub heading: &'a [FontSpec],
-    /// Markdown 强调字体。
-    pub emphasis: &'a [FontSpec],
     /// 正文中日韩文字优先字体。
     pub body_cjk: &'a [FontSpec],
     /// 标题中日韩文字优先字体。
@@ -1139,27 +1137,3 @@ fn new_glyphs(fonts: Fonts) -> Rc<RefCell<GlyphCache>> {
 
 #[cfg(test)]
 mod tests;
-
-/// 将主题字族列表转换为按声明顺序排列的字体候选。
-pub fn theme_font_specs(
-    fonts: &plinth_theme::ThemeFonts,
-    names: &[String],
-    emphasis: bool,
-) -> Vec<FontSpec> {
-    let mut specs = Vec::new();
-    for name in names {
-        let mut assets: Vec<_> = fonts
-            .assets
-            .iter()
-            .filter(|asset| &asset.family == name)
-            .collect();
-        assets.sort_by_key(|asset| (asset.italic != emphasis, asset.weight.abs_diff(400)));
-        specs.extend(
-            assets
-                .into_iter()
-                .map(|asset| FontSpec::Path(asset.path.clone())),
-        );
-        specs.push(FontSpec::Name(name.clone()));
-    }
-    specs
-}

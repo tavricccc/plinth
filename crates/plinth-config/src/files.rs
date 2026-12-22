@@ -69,11 +69,6 @@ pub(crate) fn config_dir() -> Option<PathBuf> {
     portable_dir().or_else(user_config_dir)
 }
 
-/// 返回用户可安装主题的目录。
-pub fn themes_dir() -> Option<PathBuf> {
-    config_dir().map(|dir| dir.join("themes"))
-}
-
 /// Return the local directory storing user-imported note font files (`<config>/fonts`).
 pub fn fonts_dir() -> Option<PathBuf> {
     config_dir().map(|dir| dir.join("fonts"))

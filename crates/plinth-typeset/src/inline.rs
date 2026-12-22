@@ -123,27 +123,13 @@ impl Cx<'_, '_> {
         };
         let emphatic = style.has(Style::EMPHASIS);
         let strong = style.has(Style::STRONG);
-        let mark = style.has(Style::MARK);
-        let elements = &self.colors.elements;
-        let font = if code {
-            FontKind::Mono
-        } else if emphatic && self.style.em_font {
-            FontKind::BodyEmphasis
-        } else {
-            para.font
-        };
-        let weight = if code {
-            None
-        } else if strong {
-            self.style.strong_weight.or(para.weight)
-        } else {
-            para.weight
-        };
+        let font = if code { FontKind::Mono } else { para.font };
+        let weight = if code { None } else { para.weight };
         RunStyle {
             font,
             faux: Faux {
                 bold: !code && (para.bold || strong),
-                italic: emphatic && !self.style.em_font,
+                italic: emphatic,
                 weight,
             },
             size,
@@ -152,19 +138,7 @@ impl Cx<'_, '_> {
             } else if style.link != 0 || note {
                 self.colors.link
             } else {
-                let mut color = para.color;
-                for override_color in [
-                    strong.then_some(elements.strong).flatten(),
-                    emphatic.then_some(elements.em).flatten(),
-                    mark.then_some(elements.mark_text).flatten(),
-                    code.then_some(elements.inline_code_text).flatten(),
-                ]
-                .into_iter()
-                .flatten()
-                {
-                    color = override_color;
-                }
-                color
+                para.color
             },
             flags: if para.strike && !style.has(Style::SYNTAX) {
                 style.flags | Style::STRIKE
@@ -551,10 +525,7 @@ impl Cx<'_, '_> {
                     let (a, b) = (*a, *b);
                     // 1. 拉丁比例字体字偶 kerning（同样式相邻西文字母/标点对）。
                     if st0.font == st1.font
-                        && matches!(
-                            st0.font,
-                            FontKind::Body | FontKind::Heading | FontKind::BodyEmphasis
-                        )
+                        && matches!(st0.font, FontKind::Body | FontKind::Heading)
                         && st0.faux == st1.faux
                         && (st0.size - st1.size).abs() < 0.01
                     {
@@ -1038,16 +1009,6 @@ impl Cx<'_, '_> {
                     radius: self.style.inline_code_radius,
                 };
                 out.insert(group, fill);
-                if let Some(border) = self.colors.elements.inline_code_border {
-                    out.insert(
-                        group + 1,
-                        Item::path(
-                            super::rounded_frame(rect, self.style.inline_code_radius),
-                            1.0,
-                            border,
-                        ),
-                    );
-                }
             }
             if st.flags & Style::MARK != 0 && end > start {
                 let m = self.frame.metrics(st.font, st.size);
@@ -1058,19 +1019,11 @@ impl Cx<'_, '_> {
                     end - start,
                     m.ascent + m.descent + pad * 2.0,
                 );
-                // 高亮底色（经验值）：深色主题用 30% 不透明的暗黄，浅色主题用浅黄。
-                let color = self.colors.elements.mark_bg.unwrap_or_else(|| {
-                    if self.dark {
-                        Color::hex(0xbb8009).alpha(0.3)
-                    } else {
-                        Color::hex(0xfff8c5)
-                    }
-                });
                 out.insert(
                     group,
                     Item::Fill {
                         rect,
-                        color,
+                        color: self.colors.highlight,
                         radius: 5.0,
                     },
                 );
@@ -1100,18 +1053,14 @@ impl Cx<'_, '_> {
                     (end - start).max(1.0),
                     (st.size / 16.0).max(1.0),
                 );
-                if self.style.link_underline == plinth_theme::LinkUnderline::Always {
-                    out.push(Item::Fill {
-                        rect: line,
-                        color: st.color,
-                        radius: 0.0,
-                    });
-                }
+                out.push(Item::Fill {
+                    rect: line,
+                    color: st.color,
+                    radius: 0.0,
+                });
                 out.push(Item::Link {
                     rect: Rect::new(start, top, (end - start).max(1.0), height),
                     url: url.as_str().into(),
-                    underline: (self.style.link_underline == plinth_theme::LinkUnderline::Hover)
-                        .then_some((line, st.color)),
                 });
             }
             i = j;

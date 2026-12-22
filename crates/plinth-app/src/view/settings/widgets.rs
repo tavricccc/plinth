@@ -313,46 +313,7 @@ pub(super) fn button(
     enabled: bool,
     clip: Rect,
 ) {
-    button_with_focus(app, frame, rect, label, role, enabled, false, clip);
-}
-
-/// 绘制可显式附带键盘焦点环的统一操作按钮，按 `clip` 裁剪。
-#[allow(clippy::too_many_arguments)]
-pub(super) fn button_focused(
-    app: &App,
-    frame: &mut Frame<'_>,
-    rect: Rect,
-    label: &str,
-    role: ButtonRole,
-    enabled: bool,
-    focused: bool,
-    clip: Rect,
-) {
-    button_with_focus(app, frame, rect, label, role, enabled, focused, clip);
-}
-
-#[allow(clippy::too_many_arguments)]
-fn button_with_focus(
-    app: &App,
-    frame: &mut Frame<'_>,
-    rect: Rect,
-    label: &str,
-    role: ButtonRole,
-    enabled: bool,
-    focused: bool,
-    clip: Rect,
-) {
-    button_sized_with_focus(
-        app,
-        frame,
-        rect,
-        label,
-        app.fonts.ui,
-        role,
-        enabled,
-        focused,
-        clip,
-    );
+    button_sized(app, frame, rect, label, app.fonts.ui, role, enabled, clip);
 }
 
 /// 绘制指定字号的统一操作按钮，按 `clip` 裁剪。
@@ -365,23 +326,6 @@ pub(super) fn button_sized(
     font_size: f32,
     role: ButtonRole,
     enabled: bool,
-    clip: Rect,
-) {
-    button_sized_with_focus(
-        app, frame, rect, label, font_size, role, enabled, false, clip,
-    );
-}
-
-#[allow(clippy::too_many_arguments)]
-fn button_sized_with_focus(
-    app: &App,
-    frame: &mut Frame<'_>,
-    rect: Rect,
-    label: &str,
-    font_size: f32,
-    role: ButtonRole,
-    enabled: bool,
-    focused: bool,
     clip: Rect,
 ) {
     let clipped = rect.intersect(clip);
@@ -404,12 +348,7 @@ fn button_sized_with_focus(
         .text_size(font_size)
         .disabled(!enabled)
         .build(ctx);
-    let mut input = app.settings_ui_input_in(clip);
-    if focused && enabled {
-        input = input
-            .with_focused(Some(&()))
-            .with_modality(plinth_cpui::InputModality::Keyboard);
-    }
+    let input = app.settings_ui_input_in(clip);
     frame.within(clip, |frame| {
         let _ = render_with_input(frame, ctx.basis, rect, node, input);
     });

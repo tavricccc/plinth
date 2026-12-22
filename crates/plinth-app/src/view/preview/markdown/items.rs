@@ -431,20 +431,9 @@ pub(super) fn draw_blocks(
                             hits.push_control(r, ControlHandle::Property(handle.clone()));
                         }
                     }
-                    Item::Link {
-                        rect,
-                        url,
-                        underline,
-                    } => {
+                    Item::Link { rect, url } => {
                         let r = at(rect).intersect(area);
                         if r.w > 0.0 && r.h > 0.0 {
-                            if block_in_damage
-                                && frame.intersects_damage(r)
-                                && let Some((line, color)) = underline
-                                && r.contains(mouse.0, mouse.1)
-                            {
-                                frame.rect_clipped(at(line), *color, 0.0, area);
-                            }
                             if let Some(rel) = url.strip_prefix(CALLOUT)
                                 && let Ok(rel) = rel.parse::<usize>()
                             {

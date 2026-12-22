@@ -62,8 +62,6 @@ pub struct LoadedExtension {
     pub permissions_hash: String,
     /// 扩展根目录路径。
     pub dir: PathBuf,
-    /// L0 子主题目录列表（绝对路径，可直接交给 `plinth-theme` 加载）。
-    pub theme_dirs: Vec<PathBuf>,
     /// L0 语言包集合，每项含语言标签、展示名及 `.ftl` 源码列表 `(文件名, 源码)`。
     pub localizations: Vec<LoadedLocalization>,
     /// L0 文档模板列表 `(模板名, Markdown 正文)`。
@@ -175,11 +173,6 @@ pub fn validate_manifest(manifest: &Manifest) -> Diagnostics {
 
 fn validate_contributes_static(manifest: &Manifest, diag: &mut Diagnostics) {
     let c = &manifest.contributes;
-    for theme in &c.themes {
-        if let Err(err) = relative_path(theme) {
-            diag.errors.push(format!("contributes.themes: {err}"));
-        }
-    }
     let mut locales = BTreeSet::new();
     for loc in &c.localizations {
         if loc.locale.trim().is_empty() || loc.name.trim().is_empty() {
@@ -372,21 +365,6 @@ pub fn load_dir(dir: &Path) -> (Option<LoadedExtension>, Diagnostics) {
 
     let c = &manifest.contributes;
 
-    let mut theme_dirs = Vec::with_capacity(c.themes.len());
-    for rel in &c.themes {
-        match resolve_safe_dir(dir, rel) {
-            Ok(path) => {
-                if !path.join("theme.toml").is_file() {
-                    diag.errors
-                        .push(format!("{rel}: missing theme.toml inside theme directory"));
-                } else {
-                    theme_dirs.push(path);
-                }
-            }
-            Err(err) => diag.errors.push(format!("contributes.themes: {err}")),
-        }
-    }
-
     let mut localizations = Vec::with_capacity(c.localizations.len());
     for loc in &c.localizations {
         match resolve_safe_dir(dir, &loc.dir) {
@@ -489,7 +467,6 @@ pub fn load_dir(dir: &Path) -> (Option<LoadedExtension>, Diagnostics) {
             risk,
             permissions_hash: perm_hash,
             dir: dir.to_path_buf(),
-            theme_dirs,
             localizations,
             templates,
             snippets,

@@ -93,14 +93,14 @@ impl Harness {
         let parsed = self.session.parsed.as_ref().unwrap().clone();
         let live = self.live_leaf();
         let accent = Color::hex(0x3574f0);
-        let colors = Colors::new(key.text, Color::hex(0x707070), accent, false);
+        let colors = Colors::new(plinth_theme::Palette::for_dark(false));
         let mut out = None;
         let serial = self.serial;
         self.renderer.draw(|frame| {
             let token = |_| Color::hex(0x005cc5);
             let image_path = |_: &str| None;
             let input = LayoutInput {
-                style: &TypesetStyle::BUILTIN,
+                style: &TypesetStyle::SHEET,
                 rope: Some(&self.rope),
                 preedit,
                 surface: key.background,
@@ -261,13 +261,13 @@ fn standalone_host_incremental_settle_patch_and_ime_preedit() {
     let key = host.key();
     let parsed = host.session.parsed.as_ref().unwrap().clone();
     let live = host.live_leaf();
-    let colors = Colors::new(key.text, Color::hex(0x707070), Color::hex(0x3574f0), false);
+    let colors = Colors::new(plinth_theme::Palette::for_dark(false));
     let mut patched = false;
     host.renderer.draw(|frame| {
         let token = |_| Color::hex(0x005cc5);
         let image_path = |_: &str| None;
         let input = LayoutInput {
-            style: &TypesetStyle::BUILTIN,
+            style: &TypesetStyle::SHEET,
             rope: Some(&host.rope),
             preedit: "zhongwen",
             surface: key.background,

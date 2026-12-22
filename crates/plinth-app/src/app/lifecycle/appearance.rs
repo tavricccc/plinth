@@ -1,4 +1,6 @@
-//! 外观：界面缩放、字体、字号和主题。
+//! 外观：界面缩放、字体、字号和配色。
+
+use plinth_theme::TypesetStyle;
 
 use super::*;
 
@@ -66,90 +68,25 @@ impl App {
 
     /// 返回配置中的代码字体、界面字体、正文和标题字体的列表；未配置时使用主题默认或
     /// 渲染层的系统字体路径表。
-    pub(in crate::app) fn font_specs(&self) -> [Vec<FontSpec>; 8] {
-        self.font_specs_for_theme(&self.active_theme)
-    }
-
-    /// 由候选主题和用户显式设置取预览或应用所需的字体（含 CJK 优先列表）。
-    pub(crate) fn font_specs_for_theme(&self, theme: &plinth_theme::Theme) -> [Vec<FontSpec>; 8] {
-        let fonts = &theme.fonts;
-        let themed = |names: &[String], emphasis: bool| {
-            plinth_render::theme_font_specs(fonts, names, emphasis)
-        };
-        let (editor, mono_cjk) = if self.config.editor_font.is_some() {
-            (configured_fonts(&self.config.editor_font), Vec::new())
-        } else {
-            let mut cjk = themed(&fonts.mono_cjk, false);
-            if plinth_theme::is_sheet_theme_id(&theme.meta.id) {
-                // Chinese between code looks like the Chinese around it.
-                cjk.splice(
-                    0..0,
-                    crate::app::settings::note_font::resolve_note_font_specs(
-                        self.config.markdown_note_font.as_deref(),
-                    ),
-                );
+    ///
+    /// 没有单独设置的字体都使用笔记字体，代码中的中日韩文字也是，与 iOS 相同。
+    pub(in crate::app) fn font_specs(&self) -> [Vec<FontSpec>; 7] {
+        let note = crate::app::settings::note_font::resolve_note_font_specs(
+            self.config.markdown_note_font.as_deref(),
+        );
+        // 选定的字体，以及优先用于其中中日韩文字的字体。
+        let with_cjk = |configured: &Option<String>, latin: &[FontSpec]| {
+            if configured.is_some() {
+                (configured_fonts(configured), Vec::new())
+            } else {
+                (latin.to_vec(), note.clone())
             }
-            (themed(&fonts.mono, false), cjk)
         };
-        let ui = if self.config.ui_font.is_some() {
-            configured_fonts(&self.config.ui_font)
-        } else if plinth_theme::is_sheet_theme_id(&theme.meta.id) {
-            // The writing workspace sets its names, dates and buttons in the note font, as iOS
-            // does; the theme's interface fonts stay behind it for what that font lacks.
-            let mut specs = crate::app::settings::note_font::resolve_note_font_specs(
-                self.config.markdown_note_font.as_deref(),
-            );
-            specs.extend(themed(&fonts.ui, false));
-            specs.extend(themed(&fonts.ui_cjk, false));
-            specs
-        } else {
-            let mut specs = themed(&fonts.ui, false);
-            specs.extend(themed(&fonts.ui_cjk, false));
-            specs
-        };
-        let (body, body_cjk) = if self.config.markdown_body_font.is_some() {
-            (
-                configured_fonts(&self.config.markdown_body_font),
-                Vec::new(),
-            )
-        } else if self.config.markdown_note_font.is_some()
-            || plinth_theme::is_sheet_theme_id(&theme.meta.id)
-        {
-            let specs = crate::app::settings::note_font::resolve_note_font_specs(
-                self.config.markdown_note_font.as_deref(),
-            );
-            (specs.clone(), specs)
-        } else {
-            (themed(&fonts.body, false), themed(&fonts.body_cjk, false))
-        };
-        let (heading, heading_cjk) = if self.config.markdown_heading_font.is_some() {
-            (
-                configured_fonts(&self.config.markdown_heading_font),
-                Vec::new(),
-            )
-        } else if self.config.markdown_note_font.is_some()
-            || plinth_theme::is_sheet_theme_id(&theme.meta.id)
-        {
-            let specs = crate::app::settings::note_font::resolve_note_font_specs(
-                self.config.markdown_note_font.as_deref(),
-            );
-            (specs.clone(), specs)
-        } else {
-            (
-                themed(&fonts.heading, false),
-                themed(&fonts.heading_cjk, false),
-            )
-        };
-        [
-            editor,
-            ui,
-            body,
-            heading,
-            themed(&fonts.emphasis, true),
-            body_cjk,
-            heading_cjk,
-            mono_cjk,
-        ]
+        let (mono, mono_cjk) = with_cjk(&self.config.editor_font, &[]);
+        let (ui, _) = with_cjk(&self.config.ui_font, &note);
+        let (body, body_cjk) = with_cjk(&self.config.markdown_body_font, &note);
+        let (heading, heading_cjk) = with_cjk(&self.config.markdown_heading_font, &note);
+        [mono, ui, body, heading, body_cjk, heading_cjk, mono_cjk]
     }
 
     /// 返回全部文字的字重（固定为常规 400）。
@@ -171,16 +108,14 @@ impl App {
                 )
                 .round();
         }
-        self.theme_variant().style.font_size.unwrap_or_else(|| {
-            (self.fonts.code * crate::app::preview::markdown::laid::BASE_RATIO).round()
-        })
+        TypesetStyle::SHEET.font_size
     }
 
-    /// 返回 Markdown 正文行高倍数；未设置时使用主题默认。
+    /// 返回 Markdown 正文行高倍数；未设置时使用默认值。
     pub(crate) fn markdown_line_height(&self) -> f32 {
         self.config
             .markdown_line_height
-            .unwrap_or(self.theme_variant().style.line_height)
+            .unwrap_or(TypesetStyle::SHEET.line_height)
     }
 
     /// 返回 Markdown 编辑窗口正文最大宽度（逻辑像素）；未设置时兼容旧配置或使用主题默认。
@@ -188,12 +123,10 @@ impl App {
         if let Some(px) = self.config.markdown_content_width {
             return f32::from(px);
         }
-        if self.config.markdown_text_width.is_none()
-            && let Some(width) = self.theme_variant().style.content_width
-        {
-            return width.into();
-        }
-        match self.config.markdown_text_width.unwrap_or_default() {
+        let Some(width) = self.config.markdown_text_width else {
+            return TypesetStyle::SHEET.content_width;
+        };
+        match width {
             plinth_config::TextWidth::Narrow => crate::app::preview::markdown::laid::NARROW_WIDTH,
             plinth_config::TextWidth::Standard => crate::app::preview::markdown::laid::MAX_WIDTH,
             plinth_config::TextWidth::Wide => crate::app::preview::markdown::laid::WIDE_WIDTH,
@@ -201,18 +134,16 @@ impl App {
         }
     }
 
-    /// 返回 Markdown 正文字间距（em）；未设置时使用主题默认。
+    /// 返回 Markdown 正文字间距（em）；未设置时使用默认值。
     pub(crate) fn markdown_letter_spacing(&self) -> f32 {
-        self.config
-            .markdown_letter_spacing
-            .unwrap_or(self.theme_variant().style.letter_spacing)
+        self.config.markdown_letter_spacing.unwrap_or(0.0)
     }
 
-    /// 返回 Markdown 段落间距（em）；未设置时使用主题默认。
+    /// 返回 Markdown 段落间距（em）；未设置时使用默认值。
     pub(crate) fn markdown_paragraph_gap(&self) -> f32 {
         self.config
             .markdown_paragraph_spacing
-            .unwrap_or(self.theme_variant().style.paragraph_gap)
+            .unwrap_or(TypesetStyle::SHEET.paragraph_gap)
     }
 
     /// 返回顶层纯文本段落首行缩进（字符 / `em`，0–8，默认 0 关闭）。
@@ -235,21 +166,21 @@ impl App {
         self.request_redraw();
     }
 
-    /// 设置 Markdown 行高并写回配置；`None` 表示自动（跟随主题）。
+    /// 设置 Markdown 行高并写回配置；`None` 表示自动。
     pub(in crate::app) fn set_markdown_line_height(&mut self, value: Option<f32>) {
         self.config.markdown_line_height = value;
         self.save_config();
         self.request_redraw();
     }
 
-    /// 设置 Markdown 字间距并写回配置；`None` 表示自动（跟随主题）。
+    /// 设置 Markdown 字间距并写回配置；`None` 表示自动。
     pub(in crate::app) fn set_markdown_letter_spacing(&mut self, value: Option<f32>) {
         self.config.markdown_letter_spacing = value;
         self.save_config();
         self.request_redraw();
     }
 
-    /// 设置 Markdown 正文字体大小并写回配置；`None` 表示自动（跟随主题）。
+    /// 设置 Markdown 正文字体大小并写回配置；`None` 表示自动。
     pub(in crate::app) fn set_markdown_font_size(&mut self, value: Option<f32>) {
         self.config.markdown_custom_font_size = None;
         self.config.markdown_font_size = value;
@@ -257,7 +188,7 @@ impl App {
         self.request_redraw();
     }
 
-    /// 设置 Markdown 编辑窗口内容宽度并写回配置；`None` 表示自动（跟随主题）。
+    /// 设置 Markdown 编辑窗口内容宽度并写回配置；`None` 表示自动。
     pub(in crate::app) fn set_markdown_content_width(&mut self, value: Option<u16>) {
         self.config.markdown_content_width = value;
         self.config.markdown_text_width = None;
@@ -273,7 +204,7 @@ impl App {
         self.request_redraw();
     }
 
-    /// 设置 Markdown 段落间距并写回配置；`None` 表示自动（跟随主题）。
+    /// 设置 Markdown 段落间距并写回配置；`None` 表示自动。
     pub(in crate::app) fn set_markdown_paragraph_spacing(&mut self, value: Option<f32>) {
         self.config.markdown_paragraph_spacing = value;
         self.save_config();
@@ -404,16 +335,6 @@ impl App {
         }
     }
 
-    /// 返回为某个外观配置的主题 ID。
-    pub(crate) fn configured_theme(&self, dark: bool) -> Option<&str> {
-        let id = if dark {
-            self.config.dark_theme.as_deref()
-        } else {
-            self.config.light_theme.as_deref()
-        };
-        id.filter(|id| *id != "same-as-light")
-    }
-
     /// Return the configured user accent hue (defaulting to Blue).
     pub(crate) fn configured_accent_hue(&self) -> plinth_theme::Hue {
         self.config
@@ -427,96 +348,19 @@ impl App {
         plinth_theme::Accent::of(self.configured_accent_hue(), self.palette.dark)
     }
 
-    /// Whether the active theme is the cool-gray "Plinth 紙" writing theme.
-    pub(crate) fn is_sheet_theme(&self) -> bool {
-        plinth_theme::is_sheet_theme_id(&self.active_theme.meta.id)
-    }
-
-    /// The theme shown for the light (`dark` is `false`) or the dark appearance.
-    pub(crate) fn chosen_theme(&self, dark: bool) -> std::sync::Arc<plinth_theme::Theme> {
-        let configured = self.configured_theme(dark).or_else(|| {
-            self.writing_workspace().then_some(if dark {
-                "plinth-sheet-night"
-            } else {
-                "plinth-sheet-day"
-            })
-        });
-        self.themes.select(configured, dark)
-    }
-
-    /// 选择对应外观的配色和排版数据。
+    /// 换成浅色或深色的配色，带所选的强调色。
     pub(in crate::app) fn select_theme(&mut self, dark: bool) {
-        let chosen = self.chosen_theme(dark);
-        let Some(variant) = chosen.variant(dark) else {
-            return;
-        };
-        let effective = match self.configured_accent_color() {
-            Some(accent) => variant.palette.with_accent(accent),
-            None if plinth_theme::is_sheet_theme_id(&chosen.meta.id) => {
-                variant.palette.with_hue(self.configured_accent_hue())
-            }
-            None => variant.palette,
-        };
-        if self.palette.dark != dark
-            || self.palette.0 != effective
-            || self.active_theme.as_ref() != chosen.as_ref()
-        {
-            self.palette = Palette(effective);
-            self.active_theme = chosen;
+        let palette = plinth_theme::Palette::for_dark(dark).with_hue(self.configured_accent_hue());
+        if self.palette.0 != palette {
+            self.palette = Palette(palette);
             self.theme_rev = self.theme_rev.wrapping_add(1);
             self.preview.markdown.memo = plinth_typeset::Memo::default();
         }
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
-    pub(in crate::app) fn reload_themes(&mut self) {
-        let errors = self.themes.reload();
-        for (_, error) in &errors {
-            eprintln!("{error}");
-        }
-        if let Some(id) = self.configured_theme(self.palette.dark)
-            && let Some((_, error)) = errors
-                .iter()
-                .find(|(failed, _)| failed.as_deref() == Some(id))
-        {
-            self.flash(plinth_i18n::t!(
-                "settings-theme-reload-failed",
-                error = error
-            ));
-            return;
-        }
-        let old_font_rev = self.font_rev;
-        self.set_theme(if self.palette.dark {
-            Theme::Dark
-        } else {
-            Theme::Light
-        });
-        // 字体文件可能在路径不变的情况下被替换。
-        if self.font_rev == old_font_rev
-            && !self.active_theme.fonts.assets.is_empty()
-            && let Err(error) = self.apply_fonts()
-        {
-            self.flash(error);
-        }
-    }
-
-    /// Markdown 元素样式。
-    pub(crate) fn theme_variant(&self) -> &plinth_theme::ThemeVariant {
-        self.active_theme
-            .variant(self.palette.dark)
-            .expect("active theme always has a matching variant")
-    }
-
-    /// 切到 `theme`：换成对应的主题，并重新摆放标题栏按钮。
+    /// 切到 `theme`：换成对应的配色，并重新摆放标题栏按钮。
     pub(in crate::app) fn set_theme(&mut self, theme: Theme) {
-        let previous = std::sync::Arc::clone(&self.active_theme);
         self.select_theme(theme == Theme::Dark);
-        if self.font_specs_for_theme(&previous) != self.font_specs()
-            && let Err(error) = self.apply_fonts()
-        {
-            self.flash(error);
-        }
-
         if let Some(renderer) = &mut self.frame.renderer {
             renderer.set_background(self.palette.frame_bg);
         }
@@ -531,22 +375,12 @@ impl App {
     ///
     /// 渲染层无法使用配置的字体时，返回面向用户的错误说明。
     pub(in crate::app) fn apply_fonts(&mut self) -> Result<(), String> {
-        let [
-            mono,
-            ui,
-            body,
-            heading,
-            emphasis,
-            body_cjk,
-            heading_cjk,
-            mono_cjk,
-        ] = self.font_specs();
+        let [mono, ui, body, heading, body_cjk, heading_cjk, mono_cjk] = self.font_specs();
         let set = plinth_render::FontSet {
             mono: &mono,
             ui: &ui,
             body: &body,
             heading: &heading,
-            emphasis: &emphasis,
             body_cjk: &body_cjk,
             heading_cjk: &heading_cjk,
             mono_cjk: &mono_cjk,

@@ -52,9 +52,6 @@ pub enum Pick {
     Open,
     /// 只能选择目录。
     OpenFolder,
-    /// 安装主题清单所在的本机主题包。
-    #[cfg(not(target_arch = "wasm32"))]
-    InstallTheme,
     /// 把文档另存为，参数为要保存的文档。
     SaveAs(DocumentId),
     /// Export a document to the given target format and save path.

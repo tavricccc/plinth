@@ -31,13 +31,60 @@ impl Config {
                 (field.read)(&mut config, value, field.key, &mut problems);
             }
         }
-        let unknown =
-            |key: &&String| !Self::is_known(key) && !Self::RETIRED.contains(&key.as_str());
+        config.adopt_old_themes(object);
+        let unknown = |key: &&String| {
+            !Self::is_known(key)
+                && !Self::RETIRED.contains(&key.as_str())
+                && !Self::is_old_theme(key)
+        };
         for key in object.keys().filter(unknown) {
             problems.push(t!("config-unknown-key", key = key.as_str()));
         }
 
         (config, problems)
+    }
+
+    fn is_old_theme(key: &str) -> bool {
+        Self::OLD_THEMES.iter().any(|&(old, _)| old == key)
+    }
+
+    /// 旧配置固定了浅色或深色，又为它选了导入的主题时，改为自动；选的是以前内置的主题时保持
+    /// 原来的深浅。
+    fn adopt_old_themes(&mut self, root: &BTreeMap<String, Json>) {
+        const BUILT_IN: &[&str] = &[
+            "day",
+            "paper",
+            "mist",
+            "vermilion",
+            "han",
+            "sage",
+            "linen",
+            "compass",
+            "type",
+            "cloud",
+            "sheet-day",
+            "night",
+            "slate",
+            "ink",
+            "ember",
+            "abyss",
+            "moss",
+            "dusk",
+            "study",
+            "sheet-night",
+            "same-as-light",
+            "",
+        ];
+        let imported = |id: &str| {
+            let name = id.strip_prefix("plinth.").unwrap_or(id);
+            !BUILT_IN.contains(&name.strip_prefix("plinth-").unwrap_or(name))
+        };
+        for (key, choice) in Self::OLD_THEMES {
+            let id = root.get(key).and_then(Json::as_str);
+            if self.theme == Some(choice) && id.is_some_and(|id| imported(id.trim())) {
+                self.theme = Some(ThemeChoice::Auto);
+            }
+        }
     }
 
     /// 序列化为缩进 2 个空格的 JSON，只写出有值的项。
@@ -54,6 +101,7 @@ impl Config {
     ///
     /// - 相对 `base` 修改过的项写 `self` 中的值，`self` 中没有值的项不写出。
     /// - 没有修改的项和节按原文件写出，包括读入时报告并忽略的值（例如超出范围的值）。
+    /// - 以前的主题设置不再写出，换算后的深浅写入 `theme`。
     /// - 不认识的键原样保留：节内的键写在该节已知的项之后，顶层的键写在最后。
     pub(super) fn render(&self, original: Option<(&BTreeMap<String, Json>, &Config)>) -> String {
         /// 顶层的一项：按固定顺序写出的一节，或单个值。
@@ -62,8 +110,11 @@ impl Config {
             Value(Json),
         }
 
+        let old_themes =
+            original.is_some_and(|(root, _)| root.keys().any(|key| Self::is_old_theme(key)));
         let changed = |field: &Field<Self>| {
             original.is_none_or(|(_, base)| (field.write)(self) != (field.write)(base))
+                || (old_themes && field.key == "theme")
         };
         // 一项要写出的值：修改过的项取 `self` 中的值，没有修改的项取原文件同一对象（`old`）中的值。
         let value = |field: &Field<Self>, old: Option<&BTreeMap<String, Json>>| {
@@ -105,7 +156,9 @@ impl Config {
             }
         }
         if let Some(original) = root {
-            let unknown = original.iter().filter(|(key, _)| !Self::is_known(key));
+            let unknown = original
+                .iter()
+                .filter(|(key, _)| !Self::is_known(key) && !Self::is_old_theme(key));
             entries.extend(unknown.map(|(key, value)| (key.as_str(), Entry::Value(value.clone()))));
         }
 

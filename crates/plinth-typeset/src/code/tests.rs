@@ -9,7 +9,7 @@ fn unwrapped_long_code_block_emits_clipped_scroller_without_wrapping() {
     crate::tests::draw_typeset(
         &images,
         0.0,
-        &plinth_theme::TypesetStyle::BUILTIN,
+        &plinth_theme::TypesetStyle::SHEET,
         |cx, env| {
             cx.line_numbers = true;
             let wrapped = cx.layout_block_with(block, 240.0, env, None, true);
@@ -44,7 +44,7 @@ fn block_layout_options_control_mermaid_task_strike_math_align_and_table_scroll(
     crate::tests::draw_typeset(
         &images,
         0.0,
-        &plinth_theme::TypesetStyle::BUILTIN,
+        &plinth_theme::TypesetStyle::SHEET,
         |cx, env| {
             let mermaid_doc = plinth_markdown::parse("```mermaid\nflowchart LR\nA --> B\n```\n");
             let fallback = cx.layout_block_with_options(
@@ -160,7 +160,7 @@ fn live_fenced_code_block_preserves_line_numbers_and_divider() {
     crate::tests::draw_typeset(
         &images,
         0.0,
-        &plinth_theme::TypesetStyle::BUILTIN,
+        &plinth_theme::TypesetStyle::SHEET,
         |cx, env| {
             cx.line_numbers = true;
             let preview = cx.layout_block(block, 360.0, env, None);
@@ -264,7 +264,7 @@ fn huge_fenced_code_block_patch_preserves_line_numbers() {
     crate::tests::draw_typeset(
         &images,
         0.0,
-        &plinth_theme::TypesetStyle::BUILTIN,
+        &plinth_theme::TypesetStyle::SHEET,
         |cx, env| {
             cx.line_numbers = true;
             let caret = source.find("let v10 = 10;").unwrap();
@@ -312,7 +312,7 @@ fn huge_fenced_code_block_patch_preserves_line_numbers() {
 
 #[test]
 fn parallel_flow_edges_keep_separate_label_backgrounds() {
-    crate::tests::draw_typeset(&(), 0.0, &plinth_theme::TypesetStyle::BUILTIN, |cx, env| {
+    crate::tests::draw_typeset(&(), 0.0, &plinth_theme::TypesetStyle::SHEET, |cx, env| {
         for dir in ["TD", "LR"] {
             let source = format!(
                 "```mermaid\nflowchart {dir}\nstart((Lake));\nmiddle[Estuary];\nstart -->|A river| middle;\nstart -->|Another river| middle;\nstart -->|A third river| middle;\nmiddle --> Ocean;\n```"

@@ -46,7 +46,6 @@ impl Action {
             OpenExportSettings => "Export Settings",
             OpenImageSettings => "Image Settings",
             ExportLastSettings => "Export with Last Settings",
-            SwitchInstalledTheme => "Switch Installed Theme",
             MarkdownReference => "Markdown Reference",
             ImportAuto => "Import from File or Archive",
             ImportNotion => "Import Notion Export",

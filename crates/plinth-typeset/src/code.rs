@@ -116,7 +116,6 @@ impl Cx<'_, '_> {
             color: self.colors.code_block,
             radius: self.style.code_radius,
         };
-        self.code_border(rect, &mut out.items);
         // 放在代码后面：按钮盖在文字上。
         out.items.push(Item::Code {
             rect,
@@ -129,21 +128,6 @@ impl Cx<'_, '_> {
             height,
             first_baseline,
             first_marker_baseline: None,
-        }
-    }
-
-    pub(super) fn code_border(&self, rect: Rect, out: &mut Vec<Item>) {
-        if self.style.code == plinth_theme::CodeStyle::Outline
-            || self.colors.elements.code_border.is_some()
-        {
-            out.push(Item::path(
-                rounded_frame(rect, self.style.code_radius),
-                1.0,
-                self.colors
-                    .elements
-                    .code_border
-                    .unwrap_or(self.colors.border),
-            ));
         }
     }
 

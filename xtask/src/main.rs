@@ -5,8 +5,6 @@
 //! cargo xtask bench [次数] [--record 路径] [--compare 路径]
 //!                              构建 release，测启动和滚动，对照预算并落盘趋势（默认启动测 20 次）
 //! cargo xtask icons 目录        从应用的 SVG 生成打包用的 PNG 和 ICO
-//! cargo xtask theme-preview 主题目录 --out PNG [--sample MD]
-//!                              把主题画成一张预览图
 //! cargo xtask verify-updates --bundle 目录
 //!                              核对发布构建的更新清单与安装包签名
 //! ```
@@ -21,7 +19,6 @@ mod icons;
 mod samples;
 #[cfg(test)]
 mod structure;
-mod theme_preview;
 mod verify_updates;
 
 fn main() -> ExitCode {
@@ -29,13 +26,12 @@ fn main() -> ExitCode {
 
     let result = match args.first().map(String::as_str) {
         Some("samples") => samples::samples().map(|_| true).map_err(|e| e.to_string()),
-        Some("theme-preview") => theme_preview::run(&args[1..]).map(|()| true),
         Some("verify-updates") => verify_updates::run(&args[1..]).map(|()| true),
         Some("icons") if args.len() == 2 => icons::write(Path::new(&args[1])).map(|_| true),
         Some("bench") => bench_options(&args[1..]).and_then(bench::bench),
         _ => {
             eprintln!(
-                "用法：cargo xtask samples | bench [次数] [--record 路径] [--compare 路径] | icons 目录 | theme-preview DIR --out PNG [--sample MD] | verify-updates --bundle 目录"
+                "用法：cargo xtask samples | bench [次数] [--record 路径] [--compare 路径] | icons 目录 | verify-updates --bundle 目录"
             );
             return ExitCode::from(2);
         }

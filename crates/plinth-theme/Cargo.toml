@@ -1,6 +1,6 @@
 [package]
 name = "plinth-theme"
-description = "Plinth 声明式主题的数据模型与校验"
+description = "Plinth 的浅色与深色配色、强调色与排版参数"
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
@@ -10,11 +10,3 @@ homepage.workspace = true
 
 [lints]
 workspace = true
-
-[dependencies]
-serde.workspace = true
-toml.workspace = true
-semver = { version = "1", default-features = false }
-
-[dev-dependencies]
-serde_json.workspace = true

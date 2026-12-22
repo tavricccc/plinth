@@ -214,14 +214,7 @@ impl SettingsPage {
                 vec![
                     group(
                         t!("settings-section-theme"),
-                        vec![
-                            Setting::Theme,
-                            Setting::AccentColor,
-                            #[cfg(not(target_arch = "wasm32"))]
-                            Setting::InstallTheme,
-                            #[cfg(not(target_arch = "wasm32"))]
-                            Setting::ThemesDirectory,
-                        ],
+                        vec![Setting::Theme, Setting::AccentColor],
                     ),
                     group(
                         t!("settings-section-fonts"),

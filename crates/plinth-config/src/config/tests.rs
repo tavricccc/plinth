@@ -68,12 +68,65 @@ fn retired_sections_are_ignored_quietly() {
 /// 已移除的图片目录设置还在旧配置里时不提示。
 #[test]
 fn retired_keys_are_ignored_quietly() {
-    let text = r#"{"markdown": {"imageFolder": "media", "imagePathStyle": "absolute"},
-        "ui": {"persistentTabs": true, "tabBarMode": "always", "tabStyle": "pill"},
-        "tree": {"previewOnClick": true}}"#;
+    let text = r##"{"markdown": {"imageFolder": "media", "imagePathStyle": "absolute"},
+        "ui": {"persistentTabs": true, "tabBarMode": "always", "tabStyle": "pill", "accentColor": "#285E50"},
+        "tree": {"previewOnClick": true}}"##;
     let (config, problems) = Config::parse(text);
     assert_eq!(config, Config::default());
     assert!(problems.is_empty(), "{problems:?}");
+}
+
+/// 以前可以为深浅各选一套主题：内置的换成对应的深浅，导入的换成自动，都不提示。
+#[test]
+fn old_themes_become_an_appearance() {
+    for (text, expected) in [
+        (
+            r#"{"theme": "light", "lightTheme": "plinth-paper"}"#,
+            ThemeChoice::Light,
+        ),
+        (
+            r#"{"theme": "light", "lightTheme": "plinth.sheet-day", "darkTheme": "mine"}"#,
+            ThemeChoice::Light,
+        ),
+        (r#"{"theme": "light"}"#, ThemeChoice::Light),
+        (
+            r#"{"theme": "dark", "darkTheme": "ember"}"#,
+            ThemeChoice::Dark,
+        ),
+        (
+            r#"{"theme": "dark", "darkTheme": "same-as-light"}"#,
+            ThemeChoice::Dark,
+        ),
+        (
+            r#"{"theme": "auto", "lightTheme": "plinth-paper"}"#,
+            ThemeChoice::Auto,
+        ),
+        (
+            r#"{"theme": "light", "lightTheme": "someone.solarized"}"#,
+            ThemeChoice::Auto,
+        ),
+        (
+            r#"{"theme": "dark", "darkTheme": "dracula-theme.theme-dracula"}"#,
+            ThemeChoice::Auto,
+        ),
+    ] {
+        let (config, problems) = Config::parse(text);
+        assert_eq!(config.theme, Some(expected), "{text}");
+        assert!(problems.is_empty(), "{problems:?}");
+    }
+    let (config, problems) = Config::parse(r#"{"lightTheme": "someone.solarized"}"#);
+    assert_eq!((config.theme, problems.len()), (None, 0));
+
+    // 写回以后旧的键不再影响新的选择。
+    let old = Json::parse(r#"{"theme": "dark", "darkTheme": "someone.night"}"#).unwrap();
+    let old = old.as_object().unwrap();
+    let base = Config::parse(r#"{"theme": "dark", "darkTheme": "someone.night"}"#).0;
+    let converted = Config::parse(&base.render(Some((old, &base)))).0;
+    assert_eq!(converted.theme, Some(ThemeChoice::Auto));
+    let mut chosen = base.clone();
+    chosen.theme = Some(ThemeChoice::Dark);
+    let saved = Config::parse(&chosen.render(Some((old, &base)))).0;
+    assert_eq!(saved.theme, Some(ThemeChoice::Dark));
 }
 
 #[test]
@@ -94,7 +147,6 @@ fn round_trips_through_json() {
         ui_sidebar_auto_peek: Some(false),
         ui_sidebar_density: Some(UiDensity::Comfortable),
         ui_outline_side: Some(OutlineSide::Right),
-        ui_accent_color: Some("#285E50".to_string()),
         ui_accent_hue: Some(6),
         ui_global_capture_shortcut: Some(true),
         ui_word_count_unit: Some(WordCountUnit::Characters),
@@ -137,8 +189,6 @@ fn round_trips_through_json() {
         status_bar: Some(false),
         restore_window: Some(false),
         theme: Some(ThemeChoice::Dark),
-        light_theme: Some("paper".to_string()),
-        dark_theme: Some("ember".to_string()),
         language: Some(LocaleChoice::Fixed(plinth_i18n::Locale::EnUs)),
         markdown_remote_images: Some(false),
         markdown_text_width: Some(TextWidth::Wide),

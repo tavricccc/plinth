@@ -129,14 +129,14 @@ impl StandaloneHost {
             .char_to_byte(self.selection.head.min(self.rope.len_chars()));
         let live = self.live_leaf(caret_byte);
         let accent = Color::hex(0x3574f0);
-        let colors = Colors::new(key.text, Color::hex(0x707070), accent, false);
+        let colors = Colors::new(plinth_theme::Palette::for_dark(false));
         let images = ();
         let mut laid = None;
         self.renderer.draw(|frame| {
             let token = |_| Color::hex(0x005cc5);
             let image_path = |_: &str| None;
             let input = LayoutInput {
-                style: &TypesetStyle::BUILTIN,
+                style: &TypesetStyle::SHEET,
                 rope: Some(&self.rope),
                 preedit,
                 surface: key.background,
@@ -251,13 +251,13 @@ fn main() {
     let key = host.layout_key();
     let parsed = host.session.parsed.as_ref().expect("parsed").clone();
     let live = host.live_leaf(host.rope.char_to_byte(host.selection.head));
-    let colors = Colors::new(key.text, Color::hex(0x707070), Color::hex(0x3574f0), false);
+    let colors = Colors::new(plinth_theme::Palette::for_dark(false));
     let mut did_patch = false;
     host.renderer.draw(|frame| {
         let token = |_| Color::hex(0x005cc5);
         let image_path = |_: &str| None;
         let input = LayoutInput {
-            style: &TypesetStyle::BUILTIN,
+            style: &TypesetStyle::SHEET,
             rope: Some(&host.rope),
             preedit: "",
             surface: key.background,

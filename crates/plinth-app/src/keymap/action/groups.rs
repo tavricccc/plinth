@@ -216,7 +216,6 @@ impl Action {
             | ThemeAuto
             | ThemeLight
             | ThemeDark
-            | SwitchInstalledTheme
             | MarkdownFocusParagraph
             | MarkdownFocusSentence
             | ToggleStickyScroll

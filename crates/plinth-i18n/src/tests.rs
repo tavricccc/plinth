@@ -338,7 +338,7 @@ fn external_locale_overlay_overrides_falls_back_and_restores_fast_path() {
 
     let sources = [(
         "ui.ftl",
-        "common-cancel = Annuler\nsettings-theme-removed = Thème { $id } supprimé\n",
+        "common-cancel = Annuler\nsettings-font-not-installed = Police { $name } absente\n",
     )];
     set_external_locale("fr", &sources).unwrap();
     let rev1 = locale_rev();
@@ -347,10 +347,10 @@ fn external_locale_overlay_overrides_falls_back_and_restores_fast_path() {
     assert_eq!(slot.get("common-cancel"), "Annuler");
 
     let mut args = FluentArgs::new();
-    args.set("id", "plinth.ash");
+    args.set("name", "Inter");
     assert_eq!(
-        format("settings-theme-removed", &args),
-        "Thème plinth.ash supprimé"
+        format("settings-font-not-installed", &args),
+        "Police Inter absente"
     );
 
     // 缺失的键自动回退至源语言 Locale::SOURCE（简体中文）。

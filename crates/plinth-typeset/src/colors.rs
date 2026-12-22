@@ -1,23 +1,18 @@
-//! 文档默认配色以及主题覆盖。
+//! 文档的配色。
 
-use plinth_markdown::Alert;
 use plinth_render::Color;
+use plinth_theme::{Palette, PaperTokens};
 
-/// 排版用到的颜色，由配色推出来，换主题时跟着变。
-///
-/// 边框、底色都是正文色的低不透明度值：深色主题取 20%/12%/5%/6%，浅色主题取
-/// 13%/6%/3%/3%。
+/// 排版用到的颜色，由配色推出来，换深浅或强调色时跟着变。
 #[derive(Clone, Copy)]
 pub struct Colors {
-    /// 各元素的主题配色覆盖。
-    pub elements: plinth_theme::DocColors,
-    /// 正文和标题的颜色。
+    /// 正文、标题、引用和链接的颜色。
     pub text: Color,
-    /// 次要颜色，六级标题、引用正文、提示块的说明用。
+    /// 次要颜色，六级标题、提示块的说明用。
     pub muted: Color,
-    /// 链接颜色，取配色的强调色。
+    /// 链接颜色：与正文相同，靠下划线区分。
     pub(super) link: Color,
-    /// 边框、分隔线、表格线的颜色。
+    /// 边框、分隔线的颜色。
     pub(super) border: Color,
     /// 行内代码的底色。
     pub(super) code_inline: Color,
@@ -25,57 +20,35 @@ pub struct Colors {
     pub(super) code_block: Color,
     /// 表格表头的底色。
     pub(super) table_head: Color,
-    /// 表格斑马纹交替行底色。
-    pub(super) table_stripe: Color,
     /// 表格外框的颜色：比分隔线（`border`）淡，表格不显得沉重。
     pub(super) table_frame: Color,
     /// 表格行之间横线的颜色：比外框更淡。
     pub(super) table_line: Color,
+    /// 引用左侧的竖线。
+    pub(super) quote_bar: Color,
+    /// 分割线。
+    pub(super) rule: Color,
+    /// 高亮文字的底色。
+    pub(super) highlight: Color,
 }
 
 impl Colors {
-    /// 由正文色 `text`、次要色 `muted`、强调色 `accent` 推出排版用的颜色；`dark` 为深色主题，
-    /// 深色、浅色主题各取一组不透明度。
-    pub fn new(text: Color, muted: Color, accent: Color, dark: bool) -> Colors {
-        Colors {
-            elements: plinth_theme::DocColors::default(),
-            text,
-            muted,
-            link: accent,
-            border: text.alpha(if dark { 0.2 } else { 0.13 }),
-            code_inline: text.alpha(if dark { 0.12 } else { 0.06 }),
-            code_block: text.alpha(if dark { 0.05 } else { 0.03 }),
-            table_head: text.alpha(if dark { 0.06 } else { 0.03 }),
-            table_stripe: text.alpha(if dark { 0.04 } else { 0.025 }),
-            table_frame: text.alpha(if dark { 0.14 } else { 0.10 }),
-            table_line: text.alpha(if dark { 0.09 } else { 0.06 }),
+    /// 根据配色生成文档配色。
+    pub fn new(palette: &Palette) -> Self {
+        let tokens = PaperTokens::for_dark(palette.dark);
+        Self {
+            text: palette.text,
+            muted: palette.text_muted,
+            link: tokens.text,
+            border: palette.text.alpha(if palette.dark { 0.2 } else { 0.13 }),
+            code_inline: tokens.code_inline,
+            code_block: tokens.code_block,
+            table_head: tokens.table_head,
+            table_frame: tokens.table_frame,
+            table_line: tokens.table_line,
+            quote_bar: tokens.quote_bar,
+            rule: tokens.rule,
+            highlight: tokens.highlight,
         }
-    }
-
-    /// 根据已解析主题变体生成文档配色。
-    pub fn from_theme(variant: &plinth_theme::ThemeVariant) -> Self {
-        let p = &variant.palette;
-        let mut colors = Self::new(p.text, p.text_muted, p.accent, p.dark);
-        colors.elements = variant.colors;
-        colors.link = variant.colors.link.unwrap_or(colors.link);
-        colors.code_block = variant.colors.code_bg.unwrap_or(colors.code_block);
-        colors.code_inline = variant.colors.inline_code_bg.unwrap_or(colors.code_inline);
-        colors.table_head = variant.colors.table_head.unwrap_or(colors.table_head);
-        colors.table_stripe = variant
-            .colors
-            .table_stripe
-            .or(variant.colors.table_head)
-            .unwrap_or(colors.table_stripe);
-        colors.table_frame = variant.colors.table_border.unwrap_or(colors.table_frame);
-        colors.table_line = variant.colors.table_line.unwrap_or(colors.table_line);
-        colors
-    }
-
-    /// 提示块（`[!NOTE]` 这类）的图标颜色：与文字相同，除非主题按种类另外指定。
-    pub fn alert(&self, alert: Alert) -> Color {
-        let index = Alert::ALL.iter().position(|&kind| kind == alert);
-        index
-            .and_then(|index| self.elements.alerts[index])
-            .unwrap_or(self.text)
     }
 }

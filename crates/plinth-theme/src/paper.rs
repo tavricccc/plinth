@@ -189,7 +189,6 @@ pub static PLINTH_SHEET_DAY: Palette = {
         error: PAPER_DAY_TOKENS.error,
         warning: PAPER_DAY_TOKENS.late,
         git: [hex(0x1C51A3), hex(0x016141), hex(0xBD4B00), hex(0x8A0094)],
-        tinted_tab: false,
         syntax: [
             hex(0x1A1B1D),
             hex(0xA43E3A),
@@ -245,7 +244,6 @@ pub static PLINTH_SHEET_NIGHT: Palette = {
         error: PAPER_NIGHT_TOKENS.error,
         warning: PAPER_NIGHT_TOKENS.late,
         git: [hex(0xAACCFF), hex(0x99D6C2), hex(0xFF9A52), hex(0xDEB8E1)],
-        tinted_tab: false,
         syntax: [
             hex(0xF4F4F4),
             hex(0xFFC399),
@@ -284,15 +282,16 @@ pub static PLINTH_SHEET_NIGHT: Palette = {
     p
 };
 
-/// Whether `id` identifies the cool-gray "Plinth 紙" theme (light or dark).
-pub fn is_sheet_theme_id(id: &str) -> bool {
-    matches!(
-        id,
-        "plinth-sheet-day" | "plinth.sheet-day" | "plinth-sheet-night" | "plinth.sheet-night"
-    )
-}
-
 impl Palette {
+    /// The light or the dark palette with the default accent.
+    pub const fn for_dark(dark: bool) -> &'static Self {
+        if dark {
+            &PLINTH_SHEET_NIGHT
+        } else {
+            &PLINTH_SHEET_DAY
+        }
+    }
+
     /// Apply a user-selected [`Hue`] using the exact iOS [`Accent`] rules.
     ///
     /// Keeps neutral surfaces and monochrome ink controls untouched while

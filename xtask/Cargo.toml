@@ -11,10 +11,6 @@ homepage.workspace = true
 [dependencies]
 ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
 plinth-config.workspace = true
-plinth-theme.workspace = true
-plinth-render.workspace = true
-plinth-syntax.workspace = true
-plinth-typeset.workspace = true
 plinth-version.workspace = true
 # 打包时把应用图标的 SVG 渲染成各个尺寸的 PNG，与应用内预览 SVG 用的是同一个渲染器。
 plinth-preview.workspace = true

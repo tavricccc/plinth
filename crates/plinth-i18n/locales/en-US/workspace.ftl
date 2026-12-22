@@ -657,14 +657,6 @@ workspace-outside-images-button = Copy and Update Links
 workspace-outside-images-done = Saved { $images } images to the library and updated { $notes } notes
 workspace-outside-images-failed = Saved { $images } images; { $failed } failed: { $error }
 
-workspace-picker-themes = { $count ->
-        [one] { $count } theme
-       *[other] { $count } themes
-    }
-workspace-picker-themes-placeholder = Type a theme name…
-workspace-picker-no-matching-themes = No matching themes
-workspace-picker-theme-builtin = Built-in
-workspace-picker-theme-custom = Custom
 
 workspace-backlinks-title = Linked from
 workspace-status-backlinks = { $count ->

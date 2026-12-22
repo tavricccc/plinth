@@ -9,13 +9,11 @@ use std::collections::BTreeMap;
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::Path;
 use std::path::PathBuf;
-use std::sync::Arc;
 
 use plinth_ext::ExtensionsState;
 pub(crate) use plinth_ext::Tier;
 #[cfg(not(target_arch = "wasm32"))]
 use plinth_ext::{LoadedExtension, Manifest, TargetOs};
-use plinth_theme::Theme;
 
 /// 扩展目录中扫描出的一条扩展条目（含有效 L0/L1 与损坏诊断）。
 #[derive(Debug, Clone)]
@@ -78,7 +76,6 @@ pub(crate) struct LoadedKeymapEntry {
 pub(crate) struct ExtensionRegistry {
     pub(crate) entries: Vec<ExtensionEntry>,
     pub(crate) state: ExtensionsState,
-    pub(crate) themes: Vec<Arc<Theme>>,
     pub(crate) localizations: Vec<LoadedLocalizationEntry>,
     pub(crate) templates: Vec<LoadedTemplateEntry>,
     pub(crate) snippets: Vec<LoadedSnippetEntry>,
@@ -97,7 +94,6 @@ impl ExtensionRegistry {
     /// 停用并清空已汇入的所有活跃扩展资源（当 Beta 开关关闭或禁用时调用）。
     pub(crate) fn deactivate(&mut self) {
         self.entries.clear();
-        self.themes.clear();
         self.localizations.clear();
         self.templates.clear();
         self.snippets.clear();
@@ -154,7 +150,6 @@ impl ExtensionRegistry {
     pub(crate) fn reload(&mut self) {
         self.load_state();
         self.entries.clear();
-        self.themes.clear();
         self.localizations.clear();
         self.templates.clear();
         self.snippets.clear();
@@ -260,7 +255,7 @@ impl ExtensionRegistry {
                     });
                     continue;
                 };
-                let theme_errors = self.collect_l0_assets(loaded);
+                self.collect_l0_assets(loaded);
                 self.entries.push(ExtensionEntry {
                     id,
                     name: summary.manifest.name,
@@ -268,9 +263,9 @@ impl ExtensionRegistry {
                     author: summary.manifest.author,
                     description: summary.manifest.description,
                     tier: summary.tier,
-                    enabled: theme_errors.is_empty(),
+                    enabled: true,
                     platform_supported,
-                    errors: theme_errors,
+                    errors: Vec::new(),
                     dir,
                 });
             } else {
@@ -291,23 +286,8 @@ impl ExtensionRegistry {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    fn collect_l0_assets(&mut self, loaded: LoadedExtension) -> Vec<String> {
+    fn collect_l0_assets(&mut self, loaded: LoadedExtension) {
         let ext_id = loaded.manifest.id.clone();
-        let mut errors = Vec::new();
-
-        let mut staged_themes = Vec::new();
-        for theme_dir in &loaded.theme_dirs {
-            let (theme, diag) = plinth_theme::load_dir(theme_dir);
-            if let Some(theme) = theme {
-                staged_themes.push(Arc::new(theme));
-            } else if let Some(err) = diag.errors.first() {
-                errors.push(format!("{}: {err}", theme_dir.display()));
-            }
-        }
-        if !errors.is_empty() {
-            return errors;
-        }
-        self.themes.extend(staged_themes);
 
         for loc in loaded.localizations {
             let key = format!("{ext_id}:{}", loc.locale);
@@ -349,8 +329,6 @@ impl ExtensionRegistry {
         for (macro_name, expansion) in loaded.manifest.contributes.tex_macros {
             self.tex_macros.insert(macro_name, expansion);
         }
-
-        errors
     }
 
     pub(crate) fn active_localization(&self) -> Option<(usize, &LoadedLocalizationEntry)> {

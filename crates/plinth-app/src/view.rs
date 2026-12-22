@@ -528,27 +528,6 @@ fn draw_island_corners(app: &App, frame: &mut Frame<'_>) {
     }
 }
 
-/// 为浮起的圆角卡片生成四周极克制的双层微影，主轮廓清晰度由外沿 `1 px` 细描边提供，
-/// 避免在浅色外壳四周产生发灰晕边。
-pub(in crate::view) fn floating_card_shadows(
-    dark: bool,
-    share: f32,
-) -> [plinth_render::ShadowLayer; 2] {
-    let black = Color::hex(0x000000);
-    [
-        plinth_render::ShadowLayer {
-            blur: 1.5,
-            offset_y: 0.0,
-            color: black.alpha((if dark { 0.18 } else { 0.024 }) * share),
-        },
-        plinth_render::ShadowLayer {
-            blur: 4.5,
-            offset_y: 0.5,
-            color: black.alpha((if dark { 0.14 } else { 0.018 }) * share),
-        },
-    ]
-}
-
 /// 修整写作工作区浮起卡片：四角修成圆角，并用外侧柔和投影包裹卡片；
 /// 贴满窗口时（`card_radius <= 0.25`）不修整。
 fn draw_card_finish(app: &App, frame: &mut Frame<'_>) {
@@ -559,33 +538,25 @@ fn draw_card_finish(app: &App, frame: &mut Frame<'_>) {
     }
     let bg = workspace_sidebar_bg(app);
     let share = (radius / RADIUS_ISLAND).clamp(0.0, 1.0);
-    let shadows = if app.is_sheet_theme() {
-        let black = Color::hex(0x000000);
-        let (tight_a, ambient_a) = if app.palette.dark {
-            (0.50, 0.45)
-        } else {
-            (0.06, 0.08)
-        };
-        [
-            plinth_render::ShadowLayer {
-                blur: 1.5,
-                offset_y: 1.0,
-                color: black.alpha(tight_a * share),
-            },
-            plinth_render::ShadowLayer {
-                blur: 14.0,
-                offset_y: 7.0,
-                color: black.alpha(ambient_a * share),
-            },
-        ]
+    let black = Color::hex(0x000000);
+    let (tight_a, ambient_a) = if app.palette.dark {
+        (0.50, 0.45)
     } else {
-        floating_card_shadows(app.palette.dark, share)
+        (0.06, 0.08)
     };
-    let base = if app.is_sheet_theme() {
-        app.palette.paper_tokens().border
-    } else {
-        app.palette.floating_card_border()
-    };
+    let shadows = [
+        plinth_render::ShadowLayer {
+            blur: 1.5,
+            offset_y: 1.0,
+            color: black.alpha(tight_a * share),
+        },
+        plinth_render::ShadowLayer {
+            blur: 14.0,
+            offset_y: 7.0,
+            color: black.alpha(ambient_a * share),
+        },
+    ];
+    let base = app.palette.paper_tokens().border;
     let border = base.alpha(base.a * share);
     frame.within(app.layout.window, |frame| {
         frame.finish_card(card, radius, bg, &shadows);

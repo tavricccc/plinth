@@ -87,15 +87,6 @@ impl App {
                     return;
                 }
                 #[cfg(not(target_arch = "wasm32"))]
-                SettingsPart::ThemeCard(index) => {
-                    if let Some(crate::app::settings::themes::ThemeCard::Custom { index, .. }) =
-                        self.theme_cards().get(index)
-                    {
-                        self.open_context_menu(MenuTarget::CustomTheme(*index), (x, y));
-                    }
-                    return;
-                }
-                #[cfg(not(target_arch = "wasm32"))]
                 SettingsPart::SyncFolderOpen(index) => {
                     self.open_context_menu(MenuTarget::SyncFolder(index), (x, y));
                     return;
@@ -401,14 +392,6 @@ impl App {
             MenuTarget::NoteProperty(_) | MenuTarget::TableHandle { .. }
         );
         let entries = match &target {
-            #[cfg(not(target_arch = "wasm32"))]
-            MenuTarget::CustomTheme(index) => vec![
-                MenuEntry::Item(MenuCommand::RevealTheme, true),
-                MenuEntry::Item(
-                    MenuCommand::RemoveTheme,
-                    self.themes.is_user_theme_index(*index),
-                ),
-            ],
             MenuTarget::WordCountUnit => word_count_unit_menu(),
             MenuTarget::Zoom => crate::app::settings::ZOOM_STEPS
                 .iter()

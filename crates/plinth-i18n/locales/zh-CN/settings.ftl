@@ -98,7 +98,6 @@ settings-drop-file-action-insert-link = 插入相对链接
 settings-drop-file-action-ask = 每次询问
 settings-theme = 外观
 settings-accent-color = 强调色
-settings-follow-theme = 自动（跟随主题）
 settings-custom-value = 自定义…
 settings-ui-font = 界面字体
 settings-body-font = 正文字体
@@ -303,8 +302,6 @@ settings-font-not-installed = 未安装字体「{ $name }」
 settings-font-file-not-found = 未找到字体文件「{ $name }」
 settings-font-unsupported = 不支持字体「{ $name }」的字形格式
 
-## 主题名称。
-
 ## 快捷键页。
 
 settings-keys-recording = 按下快捷键查找对应的命令
@@ -397,28 +394,6 @@ settings-extensions-unsupported-os = 不适用于当前操作系统
 
 settings-letter-spacing = 字间距
 settings-letter-spacing-desc = 调整正文文字之间的间距
-settings-themes-directory = 主题目录
-settings-themes-open = 打开目录
-settings-theme-reload-failed = 主题重载失败：{ $error }
-settings-install-theme = 导入主题包…
-settings-theme-installed = 已安装主题 { $id }
-settings-theme-replaced = 已替换主题 { $id }
-settings-theme-install-failed = 无法安装主题：{ $error }
-settings-theme-replace-confirm = 主题「{ $id }」已安装，是否替换？
-settings-theme-replace-detail = 现有主题包将被新导入的文件替换。
-settings-theme-replace-button = 替换
-settings-theme-error-select-package = 请选择 theme.toml 文件或其所在的主题包目录。
-settings-theme-error-missing-dir = theme.toml 缺少所在的主题包目录。
-settings-theme-error-cannot-remove = 无法移除内置或无效主题 { $id }。
-settings-theme-error-not-package-dir = { $id } 不是有效的主题包目录。
-settings-theme-error-already-exists = 主题 { $id } 已存在。
-settings-theme-error-dir-not-found = 找不到主题目录。
-settings-theme-used-when-dark = 深色外观时将使用「{ $name }」
-settings-theme-used-when-light = 浅色外观时将使用「{ $name }」
-settings-theme-reveal = 打开所在目录
-settings-theme-remove = 移除主题
-settings-theme-removed = 已移除主题 { $id }
-settings-theme-remove-failed = 无法移除主题：{ $error }
 
 ## 文件与同步、导入与导出。
 
@@ -584,7 +559,7 @@ settings-export-subpage-delete = 删除自定义预设
 settings-export-subpage-delete-btn = 删除
 settings-export-subpage-deleted = 已删除自定义预设
 settings-copy-diagnostics = 复制诊断信息
-settings-copy-diagnostics-desc = 复制脱敏后的版本号、系统环境、主题与模块摘要便于反馈问题
+settings-copy-diagnostics-desc = 复制脱敏后的版本号、系统环境、外观与模块摘要便于反馈问题
 settings-diagnostics-copied = 已复制诊断信息到剪贴板
 settings-open-logs-dir = 打开日志目录
 settings-open-logs-dir-desc = 在文件管理器中打开运行日志和诊断记录所在文件夹
@@ -630,14 +605,13 @@ settings-tree-menu-style-desc = 笔记优先突出导出和链接，传统模式
 settings-tree-menu-style-note-first = 笔记优先
 settings-tree-menu-style-file-explorer = 传统文件树
 
-settings-font-follow-theme = 自动（跟随主题）
 settings-font-filter-all = 全部
 settings-font-filter-recommended = 推荐
 settings-font-filter-system = 系统
 settings-font-filter-serif = 衬线
 settings-font-filter-monospace = 等宽
 settings-font-reset = 恢复默认
-settings-font-chain-empty = 当前未指定自定义字体，默认跟随当前主题。点选下方字库即可按序添加。
+settings-font-chain-empty = 当前未指定自定义字体，默认使用笔记字体。点选下方字库即可按序添加。
 settings-font-chain-full = 降级链最多支持 { $max } 项
 settings-font-search-placeholder = 搜索字体名称或路径（回车添加）
 settings-font-catalog-empty = 没有找到匹配的已安装字体

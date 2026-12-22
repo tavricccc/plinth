@@ -56,80 +56,19 @@ impl Cx<'_, '_> {
         };
         let para = Para {
             font: FontKind::Heading,
-            weight: heading.weight,
+            weight: Some(heading.weight),
             size,
             bold: true,
             strike: false,
-            color: self.colors.elements.headings[index].unwrap_or(color),
+            color,
             line: heading.line_height,
-            align: match heading.align {
-                plinth_theme::HeadingAlign::Left => Align::None,
-                plinth_theme::HeadingAlign::Center => Align::Center,
-            },
+            align: Align::None,
             keep_spaces,
             first_line_indent: 0.0,
             direction: self.text_direction,
         };
         out.anchors.push((slug(&inline.text), y));
-        let bar_color = self.colors.elements.heading_rules[index].unwrap_or(self.colors.link);
-        if heading.rule == plinth_theme::HeadingRule::LeftBar {
-            match heading.align {
-                plinth_theme::HeadingAlign::Left => {
-                    let bar_w = (size * 0.18).clamp(3.0, 5.0);
-                    let gap = (size * 0.42).round();
-                    let rtl = self.text_direction == TextDirection::Rtl;
-                    let text_x = if rtl { x } else { x + bar_w + gap };
-                    let flow = self.flow(
-                        inline,
-                        text_x,
-                        y,
-                        (width - bar_w - gap).max(1.0),
-                        para,
-                        &mut out.items,
-                    );
-                    let bar_top = y + size * 0.14;
-                    let bar_h = (flow.height - size * 0.24).max(size * 0.7);
-                    let bar_x = if rtl { x + width - bar_w } else { x };
-                    out.items.push(Item::Fill {
-                        rect: Rect::new(bar_x, bar_top, bar_w, bar_h),
-                        color: bar_color,
-                        radius: 1.5,
-                    });
-                    return flow;
-                }
-                plinth_theme::HeadingAlign::Center => {
-                    let mut flow = self.flow(inline, x, y, width, para, &mut out.items);
-                    let bar_w = 48.0_f32.min(width);
-                    let bar_h = 2.5;
-                    let bar_x = x + (width - bar_w) / 2.0;
-                    let gap = size * 0.28;
-                    out.items.push(Item::Fill {
-                        rect: Rect::new(bar_x, y + flow.height + gap, bar_w, bar_h),
-                        color: bar_color,
-                        radius: 1.25,
-                    });
-                    flow.height += gap + bar_h;
-                    return flow;
-                }
-            }
-        }
-        let mut flow = self.flow(inline, x, y, width, para, &mut out.items);
-        let rules = match heading.rule {
-            plinth_theme::HeadingRule::None | plinth_theme::HeadingRule::LeftBar => 0,
-            plinth_theme::HeadingRule::Below => 1,
-            plinth_theme::HeadingRule::Double => 2,
-        };
-        for rule in 0..rules {
-            let gap = if rule == 0 { size * 0.3 } else { 2.0 };
-            let line_y = y + flow.height + gap;
-            out.items.push(Item::Fill {
-                rect: Rect::new(x, line_y, width, 1.0),
-                color: self.colors.elements.heading_rules[index].unwrap_or(self.colors.border),
-                radius: 0.0,
-            });
-            flow.height += gap + 1.0;
-        }
-        flow
+        self.flow(inline, x, y, width, para, &mut out.items)
     }
 
     /// 排一段引用：左侧一道竖线，内容缩进；`alert` 不为 `None` 时是提示块，第一行前面多一个
@@ -146,50 +85,27 @@ impl Cx<'_, '_> {
         out: &mut Out,
     ) -> Flow {
         let base = self.base;
-        let bar = self
-            .style
-            .quote_bar_width
-            .unwrap_or_else(|| (base * 0.25).round());
-        let has_bar = alert.is_some() || self.style.quote != plinth_theme::QuoteStyle::Plain;
-        let bar_color = self.colors.elements.quote_bar.unwrap_or(self.colors.border);
+        let bar = self.style.quote_bar_width;
+        let bar_color = self.colors.quote_bar;
         let env = match alert {
             Some(_) => Env {
                 allow_first_line_indent: false,
                 ..env
             },
             None => Env {
-                color: self.colors.elements.quote_text.unwrap_or(self.colors.muted),
+                color: self.colors.link,
                 strike: false,
                 allow_first_line_indent: false,
                 ..env
             },
         };
         let rtl = self.text_direction == TextDirection::Rtl;
-        let inset = self
-            .style
-            .quote_indent
-            .unwrap_or((if has_bar { bar } else { 0.0 }) + base * 0.75);
+        let inset = self.style.quote_indent;
         // The icon of a callout stands in a column of its own.
         let icon_side = (base * 1.2).round();
         let inset = inset + alert.map_or(0.0, |_| icon_side + (base * 0.5).round());
         let inner = if rtl { x } else { x + inset };
         let room = (width - inset).max(1.0);
-        let background = self
-            .colors
-            .elements
-            .quote_bg
-            .unwrap_or_else(|| bar_color.alpha(if self.dark { 0.12 } else { 0.06 }));
-        let bg_index = (self.style.quote == plinth_theme::QuoteStyle::Tinted
-            || self.colors.elements.quote_bg.is_some())
-        .then(|| {
-            let idx = out.items.len();
-            out.items.push(Item::Fill {
-                rect: Rect::default(),
-                color: background,
-                radius: self.style.quote_radius,
-            });
-            idx
-        });
         let previous_blank_origin = self.raw.as_mut().map(|raw| {
             let previous = raw.blank_quote_x;
             raw.quote_depth += 1;
@@ -222,43 +138,21 @@ impl Cx<'_, '_> {
                 rect,
                 strokes: alert_icon(alert, rect),
                 width: (base * 0.1).max(1.25),
-                color: self.colors.alert(alert),
+                color: self.colors.text,
             });
             let source = first_block_source(blocks).unwrap_or(0);
             out.items.push(Item::Link {
                 rect: rect.inset(-3.0, -3.0),
                 url: format!("{CALLOUT}{source}").into(),
-                underline: None,
             });
         }
         let height = flow.height;
         let bar_x = if rtl { x + width - bar } else { x };
-        if let Some(idx) = bg_index {
-            out.items[idx] = Item::Fill {
-                rect: Rect::new(x, y, width, height),
-                color: background,
-                radius: self.style.quote_radius,
-            };
-            if has_bar {
-                let r = self.style.quote_radius.min(bar);
-                let radii = if rtl {
-                    [0.0, r, r, 0.0]
-                } else {
-                    [r, 0.0, 0.0, r]
-                };
-                out.items.push(Item::Corners {
-                    rect: Rect::new(bar_x, y, bar, height),
-                    color: bar_color,
-                    radii,
-                });
-            }
-        } else if has_bar {
-            out.items.push(Item::Fill {
-                rect: Rect::new(bar_x, y, bar, height),
-                color: bar_color,
-                radius: bar * 0.5,
-            });
-        }
+        out.items.push(Item::Fill {
+            rect: Rect::new(bar_x, y, bar, height),
+            color: bar_color,
+            radius: bar * 0.5,
+        });
         Flow {
             height,
             first_baseline: flow.first_baseline,
@@ -345,7 +239,7 @@ impl Cx<'_, '_> {
         let para = self.body_para(env);
         let open = open != self.toggled.contains(&id);
         let rtl = self.text_direction == TextDirection::Rtl;
-        let indent = (base * self.style.list_indent.unwrap_or(1.5)).round();
+        let indent = (base * super::LIST_INDENT).round();
         let content_x = if rtl { x } else { x + indent };
         let content_w = (width - indent).max(1.0);
         let flow = self.flow(summary, content_x, y, content_w, para, &mut out.items);
@@ -369,7 +263,6 @@ impl Cx<'_, '_> {
         out.items.push(Item::Link {
             rect: Rect::new(x, y, width, flow.height),
             url: format!("{DETAILS}{id:x}").into(),
-            underline: None,
         });
         if !open {
             return flow;
@@ -446,7 +339,7 @@ impl Cx<'_, '_> {
         } else {
             edge - base * 0.95
         };
-        let color = self.colors.elements.list_marker.unwrap_or(env.color);
+        let color = env.color;
         let draw_dot = |out: &mut Vec<Item>, r: f32| {
             out.push(Item::Fill {
                 rect: Rect::new(cx - r, mid - r, r * 2.0, r * 2.0),
@@ -469,24 +362,10 @@ impl Cx<'_, '_> {
                 radius,
             });
         };
-        match (self.style.list_bullet, env.depth) {
-            (plinth_theme::ListBullet::Disc, 0) => draw_dot(out, base * 0.17),
-            (plinth_theme::ListBullet::Disc, 1) => draw_ring(out),
-            (plinth_theme::ListBullet::Disc, _) => draw_square(out, base * 0.3, 1.0),
-            (plinth_theme::ListBullet::Dash, 0) => {
-                let w = base * 0.45;
-                let h = (base * 0.09).max(1.25);
-                out.push(Item::Fill {
-                    rect: Rect::new(cx - w / 2.0, mid - h / 2.0, w, h),
-                    color,
-                    radius: 0.5,
-                });
-            }
-            (plinth_theme::ListBullet::Dash, 1) => draw_ring(out),
-            (plinth_theme::ListBullet::Dash, _) => draw_dot(out, base * 0.14),
-            (plinth_theme::ListBullet::Square, 0) => draw_square(out, base * 0.28, 0.75),
-            (plinth_theme::ListBullet::Square, 1) => draw_ring(out),
-            (plinth_theme::ListBullet::Square, _) => draw_dot(out, base * 0.14),
+        match env.depth {
+            0 => draw_dot(out, base * 0.17),
+            1 => draw_ring(out),
+            _ => draw_square(out, base * 0.3, 1.0),
         }
     }
 }

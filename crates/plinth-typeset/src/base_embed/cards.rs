@@ -74,7 +74,7 @@ impl Cx<'_, '_> {
                     let card = Rect::new(cx, cy, card_w, card_h);
                     out.items.push(Item::Fill {
                         rect: card,
-                        color: self.colors.table_stripe,
+                        color: self.colors.table_head,
                         radius: 6.0,
                     });
                     let mut py = card.y;
@@ -131,7 +131,6 @@ impl Cx<'_, '_> {
                     out.items.push(Item::Link {
                         rect: title_rect,
                         url: format!("{BASE_EMBED_NOTE}{}", row.rel_path).into(),
-                        underline: None,
                     });
                     py += 30.0;
 

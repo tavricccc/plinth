@@ -66,7 +66,6 @@ impl Cx<'_, '_> {
                 out.items.push(Item::Link {
                     rect: nr,
                     url: format!("{BASE_EMBED_NOTE}{}", row.rel_path).into(),
-                    underline: None,
                 });
                 cx = nr.right() + 10.0;
 

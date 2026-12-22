@@ -93,8 +93,14 @@ impl Config {
     /// 已经移除的功能留下的节：旧配置里还有时不报告，写回时原样保留。
     pub(super) const RETIRED: &[&str] = &["terminal", "attribution"];
 
+    /// 以前为浅色、深色分别选用的主题；现在两边各只有一套，见 [`Config::adopt_old_themes`]。
+    pub(super) const OLD_THEMES: [(&str, ThemeChoice); 2] = [
+        ("lightTheme", ThemeChoice::Light),
+        ("darkTheme", ThemeChoice::Dark),
+    ];
+
     /// 已经移除的单项设置，处理方式同 [`Config::RETIRED`]：图片固定存放在库内的 `assets`，
-    /// 链接固定写相对路径；编辑区不再有标签栏。
+    /// 链接固定写相对路径；编辑区不再有标签栏；强调色只从固定的十色中选。
     const RETIRED_KEYS: &[&str] = &[
         "markdown.imageFolder",
         "markdown.imageInsertAction",
@@ -103,6 +109,7 @@ impl Config {
         "ui.tabBarMode",
         "ui.tabStyle",
         "tree.previewOnClick",
+        "ui.accentColor",
     ];
 
     const FILES: &[Field<Self>] = &[
@@ -196,8 +203,6 @@ impl Config {
         enum_field!("theme", theme, ThemeChoice, |name| {
             t!("config-theme-invalid", name = name)
         }),
-        string_field!("lightTheme", light_theme),
-        string_field!("darkTheme", dark_theme),
         Field {
             key: "language",
             read: |config, value, name, problems| {
@@ -331,30 +336,6 @@ impl Config {
             name = name
         )),
         Field {
-            key: "accentColor",
-            read: |config, value, name, problems| match value.as_str() {
-                Some(raw) => {
-                    let trimmed = raw.trim();
-                    if trimmed.is_empty() {
-                        config.ui_accent_color = None;
-                    } else if let Some(normalized) = normalize_hex_rgb(trimmed) {
-                        config.ui_accent_color = Some(normalized);
-                    } else {
-                        problems.push(t!("config-accent-color-invalid", name = name));
-                        config.ui_accent_color = None;
-                    }
-                }
-                None => problems.push(t!("config-not-string", name = name)),
-            },
-            write: |config| {
-                config
-                    .ui_accent_color
-                    .as_deref()
-                    .filter(|s| !s.trim().is_empty())
-                    .map(|s| Json::String(s.to_owned()))
-            },
-        },
-        Field {
             key: "accentHue",
             read: |config, value, name, problems| match value.as_number() {
                 Some(n) if n.fract() == 0.0 && (0.0..=9.0).contains(&n) => {
@@ -362,7 +343,7 @@ impl Config {
                 }
                 _ => {
                     config.ui_accent_hue = None;
-                    problems.push(t!("config-accent-color-invalid", name = name));
+                    problems.push(t!("config-accent-hue-invalid", name = name));
                 }
             },
             write: |config| config.ui_accent_hue.map(|h| number(f32::from(h))),
@@ -923,15 +904,6 @@ impl Config {
             }
         }
     }
-}
-
-/// 校验并返回规范化的大写 `#RRGGBB` 十六进制颜色串。
-fn normalize_hex_rgb(raw: &str) -> Option<String> {
-    let hex = raw.strip_prefix('#').unwrap_or(raw);
-    if hex.len() != 6 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return None;
-    }
-    Some(format!("#{}", hex.to_ascii_uppercase()))
 }
 
 /// 把 `f32` 转成 JSON 数字，按 `f32` 的最短十进制写法输出：`12.3` 不写成 `12.300000190734863`。

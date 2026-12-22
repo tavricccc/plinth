@@ -601,13 +601,7 @@ pub(crate) fn view_entries(include_window_items: bool) -> Vec<DesktopEntry> {
         Submenu(
             t!("menu-theme-group"),
             Some(MenuAnchorIcon::Theme),
-            vec![
-                ThemeAuto.into(),
-                ThemeLight.into(),
-                ThemeDark.into(),
-                Divider,
-                SwitchInstalledTheme.into(),
-            ],
+            vec![ThemeAuto.into(), ThemeLight.into(), ThemeDark.into()],
         ),
         Divider,
         MarkdownSourceMode.into(),
