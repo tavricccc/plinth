@@ -249,6 +249,44 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(capture.title(of: .note), "新筆記")
     }
 
+    func testTemplatesKeepTheDraftAndTheChosenFolder() async throws {
+        UserDefaults.standard.removeObject(forKey: "recentTemplates")
+        try write("# 週會 {{date}}\n\n- [ ] 準備\n", "templates/週會.md")
+        try write("a", "工作/a.md")
+        await library.refresh()
+        XCTAssertEqual(library.todos, [])
+        XCTAssertEqual(Capture.templates.map(\.name).prefix(2), ["週會", "每日筆記"])
+
+        let capture = Capture(library: library)
+        capture.open(.note)
+        capture.text = "寫到一半"
+        capture.folder = "工作"
+        capture.start(from: try XCTUnwrap(Capture.templates.first { $0.name == "會議記錄" }))
+        XCTAssertFalse(capture.isOpen)
+        XCTAssertEqual(capture.text, "寫到一半")
+        XCTAssertEqual(library.document?.path, "工作/未命名.md")
+        XCTAssertEqual(library.document?.editor.text.hasPrefix("# 會議記錄 · \(Day.stamp(of: .now))\n"), true)
+        XCTAssertEqual(Capture.templates.first?.name, "會議記錄")
+        library.close()
+        XCTAssertNotNil(read("工作/會議記錄 · \(Day.stamp(of: .now)).md"))
+
+        // The next note goes into the folder on screen again, and what was chosen counts only once.
+        capture.open(.note)
+        XCTAssertEqual(capture.folder, "")
+        capture.folder = "工作"
+        capture.send()
+        XCTAssertEqual(read("工作/寫到一半.md"), "# 寫到一半\n")
+
+        // An empty note in the diary is a note of its own.
+        library.folder = "日記"
+        capture.open(.note)
+        capture.start(from: nil)
+        XCTAssertEqual(library.document?.path, "日記/未命名.md")
+        library.close()
+        XCTAssertNil(read("日記/未命名.md"))
+        XCTAssertEqual(read("templates/週會.md"), "# 週會 {{date}}\n\n- [ ] 準備\n")
+    }
+
     func testShortcutsWriteWithoutOpeningTheApp() async throws {
         let previous = Entry.library
         defer { Entry.library = previous }

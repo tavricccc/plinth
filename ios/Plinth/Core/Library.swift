@@ -221,9 +221,9 @@ final class Library {
     }
 
     /// Creates a note in `target`, or in the folder on screen, and opens it with the keyboard up. A
-    /// new note in the diary is the one of today.
-    func create(text: String = "# ", in target: String? = nil) {
-        if (target ?? folder ?? "") == Day.Part.diary.folder {
+    /// new note in the diary is the one of today, unless it has to be a note of its own.
+    func create(text: String = "# ", in target: String? = nil, onItsOwn: Bool = false) {
+        if !onItsOwn, (target ?? folder ?? "") == Day.Part.diary.folder {
             return writeDiary(adding: text == "# " ? "" : text)
         }
         guard close() else { return }

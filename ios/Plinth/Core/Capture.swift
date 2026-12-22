@@ -40,6 +40,9 @@ final class Capture {
     /// The day that thoughts go to; `nil` is today.
     private var thoughtDay: Date?
 
+    /// Where a new note goes; `nil` is the folder on screen.
+    private var target: String?
+
     @ObservationIgnored private let library: Library
 
     init(library: Library) {
@@ -82,7 +85,7 @@ final class Capture {
 
     func close() {
         isOpen = false
-        thoughtDay = nil
+        (thoughtDay, target) = (nil, nil)
         guard isChanging else { return }
         (todo, thought) = (nil, nil)
         (text, day, tags) = (UserDefaults.standard.string(forKey: "draft") ?? "", nil, [])
@@ -112,7 +115,7 @@ final class Capture {
         }
         // What could not be saved stays here.
         guard let undo else { return }
-        let isSeen = self.isSeen
+        let (isSeen, isInDiary) = (self.isSeen, self.isInDiary)
         self.text = ""
         if goesOn { return }
         (day, tags) = (nil, [])
@@ -138,13 +141,36 @@ final class Capture {
     /// Goes on in a note of its own, on the whole screen.
     func expand() {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let (folder, isInDiary) = (self.folder, self.isInDiary)
         close()
         library.create(text: isInDiary ? text : Self.titled(text), in: folder)
         if library.document != nil { self.text = "" }
     }
 
-    /// New notes go into the folder on screen.
-    private var folder: String { library.tab == .home ? library.folder ?? "" : "" }
+    /// The templates to choose from, those used last first.
+    static var templates: [NoteTemplate] { PlinthCore.templates(used: recentTemplates) }
+
+    private static var recentTemplates: [String] {
+        get { UserDefaults.standard.stringArray(forKey: "recentTemplates") ?? [] }
+        set { UserDefaults.standard.set(newValue, forKey: "recentTemplates") }
+    }
+
+    /// Starts a note from `template`, or an empty one, on the whole screen. What was being written in
+    /// the panel stays there.
+    func start(from template: NoteTemplate?) {
+        let folder = folder
+        close()
+        let last = library.document
+        library.create(text: template?.text ?? "# ", in: folder, onItsOwn: true)
+        guard let template, let document = library.document, document !== last else { return }
+        Self.recentTemplates = Array(([template.id] + Self.recentTemplates.filter { $0 != template.id }).prefix(8))
+    }
+
+    /// New notes go into the folder on screen, unless another one was chosen.
+    var folder: String {
+        get { target ?? (library.tab == .home ? library.folder ?? "" : "") }
+        set { target = newValue }
+    }
 
     /// A new note in the diary is written into the one of today.
     private var isInDiary: Bool { folder == Day.Part.diary.folder }

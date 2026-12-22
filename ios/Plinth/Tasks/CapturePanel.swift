@@ -38,6 +38,10 @@ private struct Panel: View {
     /// Counts what was sent without closing the panel.
     @State private var sent = 0
 
+    @State private var isChoosingFolder = false
+    /// `nil` while the row of templates is folded up.
+    @State private var templates: [NoteTemplate]?
+
     private enum Choice { case day, tags }
 
     var body: some View {
@@ -80,6 +84,7 @@ private struct Panel: View {
                 .opacity(capture.isEmpty ? 0.3 : 1)
                 .accessibilityLabel(capture.isChanging ? "完成" : "加入")
             }
+            if capture.mode == .note { note }
         }
         .padding(12)
         .padding(.top, 6)
@@ -90,6 +95,7 @@ private struct Panel: View {
         .animation(.quick, value: capture.mode)
         .animation(.quick, value: capture.isEmpty)
         .animation(.quick, value: choosing)
+        .animation(.quick, value: templates == nil)
         .sensoryFeedback(.selection, trigger: capture.mode)
         .sensoryFeedback(.success, trigger: sent)
         .accessibilityAddTraits(.isModal)
@@ -120,6 +126,61 @@ private struct Panel: View {
             sent += 1
         }
         capture.text += new[new.index(after: end)...]
+    }
+
+    /// What a new note starts from, and where it goes.
+    private var note: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Divider().padding(.bottom, 4)
+            row("doc.on.doc", "範本", detail: templates == nil ? "chevron.down" : "chevron.up") {
+                templates = templates == nil ? Capture.templates : nil
+            }
+            .accessibilityValue(templates == nil ? "已收合" : "已展開")
+            if let templates {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        chip("空白筆記", isOn: false) { capture.start(from: nil) }
+                        ForEach(templates) { template in
+                            chip(template.name, isOn: false) { capture.start(from: template) }
+                        }
+                    }
+                    .padding(.horizontal, 2)
+                }
+                .scrollClipDisabled()
+                .padding(.vertical, 6)
+                .transition(.opacity)
+                .accessibilityIdentifier("templates")
+            }
+            row(
+                capture.folder.isEmpty ? "house" : library.icon(of: capture.folder).symbol,
+                capture.folder.isEmpty ? "主頁" : capture.folder, detail: "chevron.up.chevron.down"
+            ) { isChoosingFolder = true }
+            .accessibilityLabel("儲存位置")
+            .accessibilityValue(capture.folder.isEmpty ? "主頁" : capture.folder)
+        }
+        .sheet(isPresented: $isChoosingFolder, onDismiss: { isWriting = true }) {
+            FolderSheet(title: "儲存位置", current: capture.folder) { capture.folder = $0 }
+        }
+        .transition(.opacity)
+    }
+
+    private func row(_ symbol: String, _ title: String, detail: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: symbol)
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(theme.textMuted.color)
+                    .frame(width: 24)
+                Text(title).font(.interface(14, style: .subheadline)).foregroundStyle(theme.text.color)
+                    .lineLimit(1).truncationMode(.head)
+                Spacer(minLength: 0)
+                Image(systemName: detail).font(.caption.weight(.semibold)).foregroundStyle(theme.textDim.color)
+            }
+            .padding(.horizontal, 10)
+            .frame(minHeight: 44)
+            .contentShape(.rect)
+        }
+        .buttonStyle(PressStyle())
     }
 
     private var modes: some View {
