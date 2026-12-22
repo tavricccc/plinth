@@ -310,6 +310,8 @@ private struct PageLink: View {
             .contentShape(.rect)
         }
         .buttonStyle(PressStyle())
+        .accessibilityLabel(title)
+        .accessibilityValue(detail ?? "")
     }
 }
 
@@ -482,6 +484,9 @@ private struct RunsView: View {
                 finish()
                 pieces.append(.note(target: target, label: run.text))
             } else {
+                var run = run
+                // The space beside a picture or card is no indent.
+                if text.characters.isEmpty, !pieces.isEmpty { run.text = String(run.text.trimmingPrefix(while: \.isWhitespace)) }
                 text += styled(run)
             }
         }
