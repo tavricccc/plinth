@@ -70,6 +70,8 @@ pub enum Action {
     ExportHtml,
     /// Export the active document as a PNG image.
     ExportImage,
+    /// 导出为 SVG（仅 Typst）。
+    ExportSvg,
     /// Export the active document as standard Markdown bundle.
     ExportMarkdown,
     /// Export the active document as DOCX via Pandoc.
@@ -380,6 +382,7 @@ impl Action {
             ExportPdf => t!("cmd-export-pdf"),
             ExportHtml => t!("cmd-export-html"),
             ExportImage => t!("cmd-export-image"),
+            ExportSvg => t!("cmd-export-svg"),
             ExportMarkdown => t!("cmd-export-markdown"),
             ExportDocx => t!("cmd-export-docx"),
             ExportEpub => t!("cmd-export-epub"),
@@ -932,6 +935,7 @@ pub const ACTIONS: &[Action] = {
         ExportPdf,
         ExportHtml,
         ExportImage,
+        ExportSvg,
         ExportMarkdown,
         ExportDocx,
         ExportEpub,

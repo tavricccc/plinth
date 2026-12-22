@@ -1,4 +1,4 @@
-//! PDF 预览的状态：渲染线程、各页大小、渲染好的页和滚动位置。
+//! PDF 与 Typst 预览的状态：渲染线程、各页大小、渲染好的页和滚动位置。
 //!
 //! 每个正在显示的 PDF 有一个渲染线程：文档在该线程中打开（系统的 PDF 对象不能跨线程使用），按
 //! 请求逐页渲染。绘制时只请求视口内和视口附近的页（`App::request_pdf_pages`）：不再需要的页从
@@ -27,6 +27,7 @@ use crate::app::UserEvent;
 use crate::app::animation::{Clock, PDF_MOTION};
 
 mod tools;
+pub(in crate::app) mod typst;
 
 /// 方向键每次滚动的距离（逻辑像素）：约为正文三行的高度。
 const ARROW_STEP: f32 = 48.0;
@@ -113,6 +114,9 @@ pub(crate) struct ZoomMotion {
     pub(crate) anchor: (f32, f32),
 }
 
+/// 当前需要的（页号，位图宽度）及其先后。
+type Wanted = HashMap<(usize, u32), usize>;
+
 /// 渲染线程的请求：页号（从 0 起）、位图大小（物理像素），以及是否为缩略图。
 struct Request {
     page: usize,
@@ -129,9 +133,11 @@ enum Done {
     Rendered(u64, usize, u32, bool, Result<Arc<Pixels>, String>),
     /// 读出的目录（书签）；没有目录、读不出来时为空。
     Outline(u64, Vec<OutlineItem>),
+    /// Typst 的线程的回答。
+    Typst(u64, typst::Answer),
 }
 
-/// 当前标签的 PDF 预览。
+/// 当前标签的 PDF 预览；Typst 的页面也由它显示（见 [`typst`]）。
 pub(crate) struct PdfPreview {
     /// 上一帧绘制的区域（窗口坐标）；不显示时为空矩形。
     pub area: Rect,
@@ -151,8 +157,10 @@ pub(crate) struct PdfPreview {
     generation: u64,
     /// 向渲染线程发请求；丢弃时线程结束，文档随之关闭。
     requests: Option<mpsc::Sender<Request>>,
+    /// 预览的是 Typst 文档时，它的排版线程和提示信息；此时 `requests` 为 `None`。
+    typst: Option<typst::Typst>,
     /// 当前需要的（页号，位图宽度）：渲染线程开始渲染前检查，不在其中的请求跳过。
-    wanted: Arc<Mutex<HashMap<(usize, u32), usize>>>,
+    wanted: Arc<Mutex<Wanted>>,
     /// 已发给渲染线程、尚未送回的（页号，位图宽度）。
     requested: HashSet<(usize, u32)>,
     sender: mpsc::Sender<Done>,
@@ -172,6 +180,8 @@ pub(crate) struct PdfPreview {
     pub scroll: f32,
     /// 上一帧排出的内容总高度（逻辑像素），滚动时按它限制范围。
     pub height: f32,
+    /// 上次排版时正文区域的宽度；还没有排过时为 0。
+    laid_width: f32,
     /// 缩放倍数（见 `ZOOMS`）；换文档时保留，重启后恢复为 1。
     pub zoom: f32,
     /// 横向滚动位置和上一帧排出的内容宽度（逻辑像素）；页面比区域宽时可以横向滚动。
@@ -207,6 +217,7 @@ impl Default for PdfPreview {
             places: HashMap::new(),
             generation: 0,
             requests: None,
+            typst: None,
             wanted: Arc::default(),
             requested: HashSet::new(),
             sender,
@@ -220,6 +231,7 @@ impl Default for PdfPreview {
             area: Rect::default(),
             page: None,
             height: 0.0,
+            laid_width: 0.0,
             zoom: 1.0,
             scroll_x: 0.0,
             width: 0.0,
@@ -255,6 +267,7 @@ impl PdfPreview {
         self.restore = None;
         self.doc = None;
         self.requests = None;
+        self.typst = None;
         self.generation += 1;
         self.requested.clear();
         if let Ok(mut wanted) = self.wanted.lock() {
@@ -267,6 +280,7 @@ impl PdfPreview {
         self.failed.clear();
         self.scroll = 0.0;
         self.height = 0.0;
+        self.laid_width = 0.0;
         self.scroll_x = 0.0;
         self.pinch = 0.0;
         self.zoom_motion = None;
@@ -313,6 +327,12 @@ impl PdfPreview {
         let zoom = motion.map_or(self.zoom, |m| m.clock.between(m.from, self.zoom));
         let (rects, content, height) = page_rects(pages, width, zoom);
         (self.width, self.height) = (content, height);
+        // 页面随区域变宽、变窄时，读到的位置不变。
+        let before = std::mem::replace(&mut self.laid_width, width);
+        if before > 0.0 && before != width && motion.is_none() && self.restore.is_none() {
+            let (rects, ..) = page_rects(pages, before, zoom);
+            self.restore = place_at(&rects, self.scroll);
+        }
         // 记录的页号超出页数（文件已被替换）时不恢复。
         if let Some((page, at)) = self.restore.take()
             && let Some(rect) = rects.get(page)
@@ -339,6 +359,9 @@ impl PdfPreview {
     /// 是否还在等渲染线程的结果（测试中等待用）。
     #[cfg(test)]
     pub(crate) fn is_busy(&self) -> bool {
+        if let Some(typst) = &self.typst {
+            return typst.is_busy() || !self.requested.is_empty();
+        }
         self.requests.is_some() && (self.pages.is_none() || !self.requested.is_empty())
     }
 }
@@ -359,7 +382,7 @@ impl App {
             .map(|d| (d.id, d.revision, d.path.clone()));
         let pdf = &mut self.preview.pdf;
         let Some((id, revision, Some(path))) = active else {
-            if pdf.doc.is_some() {
+            if pdf.doc.is_some() && pdf.typst.is_none() {
                 pdf.reset();
             }
             return;
@@ -539,6 +562,10 @@ impl App {
                     self.outline_source_changed();
                     changed = true;
                 }
+                Done::Typst(generation, answer) if generation == pdf.generation => {
+                    self.accept_typst(answer);
+                    changed = true;
+                }
                 Done::Rendered(generation, page, width, thumb, pixels)
                     if generation == pdf.generation =>
                 {
@@ -546,6 +573,9 @@ impl App {
                     match pixels {
                         Ok(pixels) => {
                             pdf.failed.remove(&(page, width));
+                            if let Some(typst) = &mut pdf.typst {
+                                typst.drawn(page, thumb);
+                            }
                             let cache = if thumb {
                                 &mut pdf.thumbs
                             } else {
@@ -593,27 +623,35 @@ impl App {
                 wanted.entry(key(dimensions)).or_insert(rank);
             }
         }
-        let Some(requests) = pdf.requests.as_ref() else {
+        if pdf.requests.is_none() && pdf.typst.is_none() {
             return;
-        };
+        }
         let all = (pages.iter().map(|page| (page, false))).chain(thumbs.iter().map(|t| (t, true)));
         for (&(page, width, height), thumb) in all {
             let key = (page, width);
             let cache = if thumb { &pdf.thumbs } else { &pdf.rendered };
-            let ready = cache.get(&page).is_some_and(|p| p.width == width);
+            // Typst 的页内容改变后，旧位图留到新的画好为止。
+            let ready = cache.get(&page).is_some_and(|p| {
+                p.width == width
+                    && (pdf.typst.as_ref())
+                        .is_none_or(|typst| p.height == height && typst.current(page, thumb))
+            });
             // 失败过的页不再请求，否则每一帧都会重新渲染。
             if ready || pdf.requested.contains(&key) || pdf.failed.contains_key(&key) {
                 continue;
             }
-            if requests
-                .send(Request {
-                    page,
-                    width,
-                    height,
-                    thumb,
-                })
-                .is_ok()
-            {
+            let request = Request {
+                page,
+                width,
+                height,
+                thumb,
+            };
+            let sent = match (&pdf.typst, &pdf.requests) {
+                (Some(typst), _) => typst.request(request),
+                (None, Some(requests)) => requests.send(request).is_ok(),
+                (None, None) => false,
+            };
+            if sent {
                 pdf.requested.insert(key);
             }
         }
@@ -622,7 +660,7 @@ impl App {
     /// 处理 PDF 预览中的按键：上下方向键滚动一小段，`PageUp`、`PageDown`、空格滚动一屏，
     /// `Home`、`End` 到开头、结尾。返回是否处理；当前标签不是 PDF 时返回 `false`。
     pub(in crate::app) fn pdf_key(&mut self, key: &Key) -> bool {
-        if self.preview.pdf.doc.is_none() {
+        if !self.pages_have_keys() {
             return false;
         }
         // 翻一屏时与上一屏重叠一段，翻页后仍能看到上一屏末尾的内容。
@@ -673,9 +711,18 @@ impl App {
         up: Option<bool>,
         anchor: Option<(f32, f32)>,
     ) -> bool {
+        self.zoom_pages(up, anchor, false)
+    }
+
+    /// 同 [`Self::zoom_pdf`]；`by_tool` 表示来自页面右下角的工具栏。
+    fn zoom_pages(&mut self, up: Option<bool>, anchor: Option<(f32, f32)>, by_tool: bool) -> bool {
         let Some(Ok(pages)) = self.preview.pdf.pages.clone() else {
-            return self.preview.pdf.doc.is_some();
+            return self.pages_have_keys();
         };
+        // 文字和页面并排时，没有指明位置的缩放（快捷键）调整文字的大小。
+        if anchor.is_none() && !by_tool && self.pages_beside_text() {
+            return false;
+        }
         let body = self.preview.pdf.body();
         let scale = self
             .frame
@@ -801,9 +848,9 @@ impl App {
     pub(in crate::app) fn press_pdf_tool(&mut self, tool: PdfTool) {
         match tool {
             PdfTool::Thumbnails => self.toggle_pdf_thumbnails(),
-            PdfTool::ZoomOut => drop(self.zoom_pdf(Some(false), None)),
-            PdfTool::ZoomReset => drop(self.zoom_pdf(None, None)),
-            PdfTool::ZoomIn => drop(self.zoom_pdf(Some(true), None)),
+            PdfTool::ZoomOut => drop(self.zoom_pages(Some(false), None, true)),
+            PdfTool::ZoomReset => drop(self.zoom_pages(None, None, true)),
+            PdfTool::ZoomIn => drop(self.zoom_pages(Some(true), None, true)),
         }
     }
 
@@ -820,6 +867,7 @@ impl App {
     #[cfg(test)]
     pub(crate) fn wait_for_pdf(&mut self) {
         self.advance_pdf();
+        self.advance_typst();
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
         let busy =
             |pdf: &PdfPreview| pdf.is_busy() || (pdf.requests.is_some() && pdf.outline.is_none());

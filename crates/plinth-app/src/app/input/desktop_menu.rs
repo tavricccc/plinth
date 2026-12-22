@@ -49,7 +49,7 @@ impl App {
                         && self.markdown_link_at_caret().is_some()
                 }
                 action if action.markdown_only() => {
-                    self.focus == Focus::Editor && self.markdown_writing()
+                    self.focus == Focus::Editor && (self.markdown_writing() || self.typst_keys())
                 }
                 CheckSpellingNow => self.focus == Focus::Editor && self.spell_checkable_document(),
                 NewNoteFromSelection => {
@@ -85,9 +85,11 @@ impl App {
                 CleanUnusedImages => {
                     self.editor.root().is_some() || doc.is_some_and(|d| d.path.is_some())
                 }
-                Save | SaveAs | SaveAll | ExportPdf | ExportHtml | ExportImage | ExportMarkdown
-                | ExportDocx | ExportEpub | ExportLatex | ExportRtf | MarkdownCopyPlain
-                | MarkdownCopyHtml | MarkdownCopyRich | CloseTab => doc.is_some(),
+                Save | SaveAs | SaveAll | ExportPdf | ExportHtml | ExportImage | ExportSvg
+                | ExportMarkdown | ExportDocx | ExportEpub | ExportLatex | ExportRtf
+                | MarkdownCopyPlain | MarkdownCopyHtml | MarkdownCopyRich | CloseTab => {
+                    doc.is_some()
+                }
                 Print => doc.is_some(),
                 ClearRecent => !self.state.recent.is_empty() || !self.state.recent_files.is_empty(),
                 LocalHistory => doc.is_some_and(|d| d.path.is_some()),

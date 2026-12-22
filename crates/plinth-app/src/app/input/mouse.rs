@@ -188,7 +188,7 @@ impl App {
             && !keys.shift_key()
             && !keys.alt_key();
         let zoomed = match self.target_at(self.pointer.mouse.0, self.pointer.mouse.1) {
-            Target::Editor if self.on_pdf_body() => Some(Zoomed::Pdf),
+            Target::Editor | Target::TypstPages if self.on_pdf_body() => Some(Zoomed::Pdf),
             Target::Picture => Some(Zoomed::Picture),
             Target::Editor | Target::Gutter => Some(Zoomed::Editor),
             _ => None,

@@ -943,6 +943,7 @@ impl App {
     pub(in crate::app) fn check_disk(&mut self) {
         self.sync_documents(|_| true);
         self.preview.markdown.images.evict_changed_local();
+        self.refresh_typst();
         let live = self
             .disk
             .watcher

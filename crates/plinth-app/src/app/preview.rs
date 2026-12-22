@@ -172,6 +172,11 @@ impl std::fmt::Debug for PanePreview {
 }
 
 impl PanePreview {
+    /// 这个窗格的 PDF 或 Typst 预览。
+    pub(crate) fn pages(&self) -> &pdf::PdfPreview {
+        &self.pdf
+    }
+
     /// 这个窗格正在预览的 PDF 文件和它此刻的阅读位置。
     pub(crate) fn pdf_place(&self) -> Option<(&PathBuf, &pdf::Place)> {
         self.pdf.current_place()

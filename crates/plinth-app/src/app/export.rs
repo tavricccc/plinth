@@ -2,6 +2,7 @@
 
 mod pandoc;
 mod raster;
+pub(crate) mod typst;
 
 use std::borrow::Cow;
 use std::path::Path;
@@ -34,6 +35,8 @@ pub enum ExportFormat {
     Html,
     /// 高清 PNG 长图。
     Png,
+    /// SVG（仅 Typst）。
+    Svg,
     /// 标准通用 Markdown 打包（含资源复制与 `[[WikiLink]]` 改写）。
     Markdown,
     /// 经由外部 Pandoc 转换的 Word `.docx` 文档。
@@ -53,6 +56,7 @@ impl ExportFormat {
             Self::Pdf => "pdf",
             Self::Html => "html",
             Self::Png => "png",
+            Self::Svg => "svg",
             Self::Markdown => "md",
             Self::Docx => "docx",
             Self::Epub => "epub",
@@ -97,6 +101,8 @@ pub(in crate::app) struct ExportSnapshot {
     pub(super) format: ExportFormat,
     pub(super) source: String,
     pub(super) doc_path: Option<PathBuf>,
+    /// Typst 文档可以使用哪些文件；其他文档为 `None`。
+    pub(super) typst: Option<plinth_typst::Place>,
     pub(super) default_title: String,
     pub(super) target: PathBuf,
     pub(super) options: EffectiveExportOptions,
@@ -127,7 +133,20 @@ pub(in crate::app) struct ExportSnapshot {
 
 pub(in crate::app) fn run_export_job(snapshot: ExportSnapshot) -> ExportOutcome {
     let target = snapshot.target.clone();
+    if let Some(place) = &snapshot.typst {
+        return match typst::export(&snapshot, place) {
+            Ok(target) => ExportOutcome {
+                target,
+                result: Ok(()),
+            },
+            Err(error) => ExportOutcome {
+                target,
+                result: Err(error),
+            },
+        };
+    }
     let result = match snapshot.format {
+        ExportFormat::Svg => Err(t!("preview-mode-unsupported").to_owned()),
         ExportFormat::Html => export_html(&snapshot),
         ExportFormat::Markdown => export_markdown_file(
             &snapshot.source,
@@ -394,7 +413,7 @@ impl App {
             default_title,
             target.clone(),
         );
-        if matches!(format, ExportFormat::Pdf | ExportFormat::Png) {
+        if snapshot.typst.is_none() && matches!(format, ExportFormat::Pdf | ExportFormat::Png) {
             let parsed = plinth_preview::markdown::parse_with_options(
                 &snapshot.source,
                 snapshot.parse_options,
@@ -428,10 +447,14 @@ impl App {
         default_title: String,
         target: PathBuf,
     ) -> ExportSnapshot {
+        let typst = (doc_path.as_deref().is_some_and(plinth_typst::is_typst)
+            || doc_path.is_none() && self.active_is_typst())
+        .then(|| crate::app::preview::pdf::typst::place(self.library_root(), doc_path.as_deref()));
         ExportSnapshot {
             format,
             source,
             doc_path,
+            typst,
             default_title,
             target,
             options: self.effective_export_options(),
@@ -534,9 +557,14 @@ impl App {
             default_title,
             target,
         );
-        let parsed =
-            plinth_preview::markdown::parse_with_options(&snapshot.source, snapshot.parse_options);
-        snapshot.base_resolver = self.prepare_markdown_base_resolver(doc_path.as_deref(), &parsed);
+        if snapshot.typst.is_none() {
+            let parsed = plinth_preview::markdown::parse_with_options(
+                &snapshot.source,
+                snapshot.parse_options,
+            );
+            snapshot.base_resolver =
+                self.prepare_markdown_base_resolver(doc_path.as_deref(), &parsed);
+        }
         if let Some(proxy) = self.link.proxy.clone() {
             self.tasks.exporting = true;
             self.flash(t!("print-preparing"));

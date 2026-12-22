@@ -157,6 +157,7 @@ impl App {
         self.advance_tables_with_since(hold_since);
         self.poll_pdf();
         self.advance_pdf_with_since(hold_since);
+        self.advance_typst();
         self.advance_picture_load_with_since(hold_since);
     }
 
@@ -171,6 +172,7 @@ impl App {
         self.advance_split();
         self.advance_markdown();
         self.advance_pdf();
+        self.advance_typst();
         self.advance_picture_view();
         self.advance_tables();
         self.advance_picture_load_with_since(None);
@@ -460,6 +462,10 @@ impl App {
             return;
         };
         let mode = match doc.preview_mode() {
+            // Typst 平常就是左右分开，从只看预览回到分栏。
+            PreviewMode::Preview if doc.preview_kind() == Some(PreviewKind::Typst) => {
+                PreviewMode::Split
+            }
             PreviewMode::Preview => PreviewMode::Source,
             PreviewMode::Source | PreviewMode::Split => PreviewMode::Preview,
         };
@@ -481,7 +487,9 @@ impl App {
         };
         self.editor.set_preview_default(kind, mode);
         let saved = match mode {
-            PreviewMode::Source if opens_in_preview(kind) => Some("source"),
+            PreviewMode::Source if opens_in_preview(kind) || kind == PreviewKind::Typst => {
+                Some("source")
+            }
             PreviewMode::Source => None,
             PreviewMode::Split => Some("split"),
             PreviewMode::Preview => Some("preview"),
@@ -500,6 +508,7 @@ impl App {
             match (kind, saved.map(String::as_str)) {
                 (PreviewKind::Markdown, _) | (_, Some("preview")) => PreviewMode::Preview,
                 (kind, None) if opens_in_preview(kind) => PreviewMode::Preview,
+                (PreviewKind::Typst, None) => PreviewMode::Split,
                 (_, Some("split")) => PreviewMode::Split,
                 _ => PreviewMode::Source,
             }
@@ -552,6 +561,7 @@ fn preview_key(kind: PreviewKind) -> &'static str {
         PreviewKind::Mermaid => "mermaid",
         PreviewKind::Base => "base",
         PreviewKind::Html => "html",
+        PreviewKind::Typst => "typst",
     }
 }
 

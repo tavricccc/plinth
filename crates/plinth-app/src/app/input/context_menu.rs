@@ -463,6 +463,7 @@ impl MenuCommand {
                     Pdf => Action::ExportPdf.title(),
                     Html => Action::ExportHtml.title(),
                     Png => Action::ExportImage.title(),
+                    Svg => Action::ExportSvg.title(),
                     Markdown => Action::ExportMarkdown.title(),
                     Docx => Action::ExportDocx.title(),
                     Epub => Action::ExportEpub.title(),

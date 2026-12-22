@@ -19,6 +19,7 @@ pub(super) mod scrollbar;
 pub(crate) mod spell;
 pub(super) mod sticky;
 pub(super) mod symbols;
+pub(super) mod typst;
 
 /// 编辑区跨帧复用的缓存和待采用的计算结果。
 pub(crate) struct EditorCaches {

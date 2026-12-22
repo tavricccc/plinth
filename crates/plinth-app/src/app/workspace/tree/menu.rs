@@ -71,10 +71,12 @@ impl App {
             });
             let can_export =
                 !is_image_or_svg && path.is_some_and(plinth_preview::markdown::is_markdown);
+            let typst = path.is_some_and(plinth_typst::is_typst);
             return notebook_note_first_file_menu(
                 can_paste,
                 is_image_or_svg,
                 can_export,
+                typst,
                 pinned.unwrap_or(false),
             );
         }
@@ -551,6 +553,7 @@ fn notebook_note_first_file_menu(
     can_paste: bool,
     is_image_or_svg: bool,
     can_export: bool,
+    typst: bool,
     pinned: bool,
 ) -> Vec<MenuEntry> {
     use crate::app::export::ExportFormat;
@@ -563,7 +566,6 @@ fn notebook_note_first_file_menu(
         Item(TreeCopyAsHtml, !is_image_or_svg),
         Item(TreeCopyAsPlainText, !is_image_or_svg),
     ];
-    #[cfg_attr(not(feature = "experimental-modules"), allow(unused_mut))]
     let mut export = vec![
         Item(TreeExport(ExportFormat::Markdown), can_export),
         Item(TreeExport(ExportFormat::Html), can_export),
@@ -577,6 +579,11 @@ fn notebook_note_first_file_menu(
         Item(TreeExport(ExportFormat::Latex), can_export),
         Item(TreeExport(ExportFormat::Rtf), can_export),
     ]);
+    if typst {
+        export = (crate::app::export::typst::FORMATS)
+            .map(|format| Item(TreeExport(format), true))
+            .into();
+    }
     let mut file_ops = vec![
         Item(OpenDefaultApp, true),
         Item(Reveal, true),
@@ -599,7 +606,7 @@ fn notebook_note_first_file_menu(
         file_ops.push(Item(CopyImagePixels, true));
     }
 
-    vec![
+    let mut menu = vec![
         Item(TreePinNote(!pinned), true),
         Item(OpenInStandaloneWindow, true),
         Item(TreeOpenSplitRight, true),
@@ -619,5 +626,11 @@ fn notebook_note_first_file_menu(
         Item(Delete, true),
         Separator,
         Submenu(t!("menu-tree-file-ops-group").to_owned(), None, file_ops),
-    ]
+    ];
+    if typst {
+        // These copies are made from Markdown.
+        let title = t!("menu-tree-copy-as-group");
+        menu.retain(|entry| !matches!(entry, Submenu(name, ..) if name == title));
+    }
+    menu
 }

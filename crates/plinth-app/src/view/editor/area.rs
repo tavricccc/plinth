@@ -234,6 +234,7 @@ pub(super) fn draw_text_area(app: &mut App, frame: &mut Frame<'_>, index: usize)
 
     app.hits.folded = scratch.folded_hits;
     app.hits.long_lines = scratch.long_hits;
+    app.hits.typst_marks = scratch.mark_hits;
     draw_sticky(app, frame, index);
     minimap::draw_minimap(app, frame, index);
     // 滚动条绘制在固定行的上层，使滚动条从上到下是完整的一条。
@@ -319,6 +320,8 @@ struct Scratch {
     folded_hits: LineHits,
     /// 截断说明中「显示整行」的位置及其所在的行。
     long_hits: LineHits,
+    /// 标出的 Typst 提示的位置和序号。
+    mark_hits: LineHits,
     /// 主光标的位置；输入法候选框跟随该位置。
     ime_cursor: Option<Rect>,
 }
@@ -334,6 +337,7 @@ impl Scratch {
             guide_indent: 0,
             folded_hits: Vec::new(),
             long_hits: Vec::new(),
+            mark_hits: Vec::new(),
             ime_cursor: None,
         }
     }

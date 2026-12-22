@@ -355,6 +355,12 @@ impl App {
             }
             Target::PdfThumb(to) => self.scroll_pdf_to(to),
             Target::PdfTool(tool) => self.press_pdf_tool(tool),
+            Target::TypstPages => self.click_typst(x, y),
+            Target::TypstMessage => {
+                if let Some(index) = self.typst_message() {
+                    self.show_typst_mark(index);
+                }
+            }
             Target::Scrollbar(bar, grab) => self.grab_scrollbar(bar, grab),
             Target::Minimap => self.press_minimap(y),
             Target::Crumb(index) => self.open_crumb_menu(index),

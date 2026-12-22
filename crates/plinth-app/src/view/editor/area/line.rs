@@ -32,6 +32,7 @@ impl Screen<'_> {
             guide_indent,
             folded_hits,
             long_hits,
+            mark_hits,
             ime_cursor,
         } = scratch;
         let (text_rect, lh) = (self.text_rect, self.lh);
@@ -138,6 +139,7 @@ impl Screen<'_> {
         self.draw_fold_arrow(frame, &row);
         self.draw_guides(frame, &row, guide_indent);
         self.draw_marks(frame, &row);
+        self.draw_messages(frame, &row, mark_hits);
 
         // 只为前 `MAX_LINE_CHARS` 个字符着色，其后按普通文本绘制。超长行不改变下一行的高亮状态，
         // 与高亮状态推算的规则相同（截断处可能位于字符串中间）；不换行时只需着色到编辑区右边缘。
@@ -321,8 +323,6 @@ impl Screen<'_> {
 
         if app.source_spell.visible_doc == Some(self.doc.id) {
             let color = p.error.alpha(0.85);
-            let baseline = row.baseline;
-            let row_y = row.y;
             for issue in &app.source_spell.issues {
                 if issue.end_char <= line_start || issue.start_char >= line_end {
                     continue;
@@ -331,17 +331,52 @@ impl Screen<'_> {
                     row,
                     issue.start_char.max(line_start),
                     issue.end_char.min(line_end),
-                    &mut |top, x0, x1| {
-                        let y = top + (baseline - row_y) + 2.0;
-                        let mut x = x0;
-                        while x < x1 {
-                            let seg = (x1 - x).min(3.0);
-                            frame.rect_clipped(Rect::new(x, y, seg, 1.5), color, 0.0, text_rect);
-                            x += 5.0;
-                        }
-                    },
+                    &mut |top, x0, x1| self.underline(frame, row, (top, x0, x1), color),
                 );
             }
+        }
+    }
+
+    /// 在本行 `x0` 到 `x1`、顶边为 `top` 的一段文字下画虚线。
+    fn underline(
+        &self,
+        frame: &mut Frame<'_>,
+        row: &Row<'_>,
+        (top, x0, x1): (f32, f32, f32),
+        color: Color,
+    ) {
+        let y = top + (row.baseline - row.y) + 2.0;
+        let mut x = x0;
+        while x < x1 {
+            let seg = (x1 - x).min(3.0);
+            frame.rect_clipped(Rect::new(x, y, seg, 1.5), color, 0.0, self.text_rect);
+            x += 5.0;
+        }
+    }
+
+    /// 标出 Typst 的提示所在的文字，位置记入 `hits`，供悬停时显示内容。
+    fn draw_messages(&self, frame: &mut Frame<'_>, row: &Row<'_>, hits: &mut LineHits) {
+        let p = &self.app.palette;
+        let shown = self
+            .app
+            .editor
+            .active()
+            .is_some_and(|d| d.id == self.doc.id);
+        for (i, mark) in self.app.typst_marks().iter().enumerate().filter(|_| shown) {
+            let Some(range) = &mark.range else { continue };
+            let (start, end) = (range.start.max(row.line_start), range.end.min(row.line_end));
+            if start >= end {
+                continue;
+            }
+            let color = if mark.error {
+                p.error.alpha(0.85)
+            } else {
+                p.text_dim
+            };
+            self.spans(row, start, end, &mut |top, x0, x1| {
+                self.underline(frame, row, (top, x0, x1), color);
+                hits.push((Rect::new(x0, top, x1 - x0, self.lh), i));
+            });
         }
     }
 

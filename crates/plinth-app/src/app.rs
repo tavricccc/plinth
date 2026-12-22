@@ -370,6 +370,12 @@ pub enum Hover {
     BlockHandle,
     /// PDF 预览右下角工具栏上的按钮。
     PdfTool(crate::app::preview::pdf::PdfTool),
+    /// 源代码中标出的一条 Typst 提示（序号）。
+    TypstMark(usize),
+    /// 编辑区下方的 Typst 提示。
+    TypstMessage,
+    /// Typst 页面上的链接：页号，以及在该页中的序号。
+    TypstLink(usize, usize),
     Search(SearchButton),
     TreeRow(usize),
     /// Hovering over a directory row's `+` / `…` quick action button.
@@ -444,6 +450,9 @@ impl Hover {
                 | Hover::SidebarButton
                 | Hover::WorkspaceHistory(_)
                 | Hover::Preview(_)
+                | Hover::TypstMark(_)
+                | Hover::TypstMessage
+                | Hover::TypstLink(..)
                 | Hover::Browser
                 | Hover::DocAction(_)
                 | Hover::ViewTab(_)

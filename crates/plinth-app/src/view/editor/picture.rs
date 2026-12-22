@@ -61,6 +61,10 @@ pub(in crate::view) fn draw_split(app: &mut App, frame: &mut Frame<'_>) {
         crate::view::preview::base::draw(app, frame, area);
         return;
     }
+    if kind == Some(plinth_editor::PreviewKind::Typst) {
+        crate::view::preview::pdf::draw(app, frame, area);
+        return;
+    }
     if app.preview.split.doc != Some(id) {
         return;
     }
@@ -74,6 +78,30 @@ pub(in crate::view) fn draw_split(app: &mut App, frame: &mut Frame<'_>) {
     let line = Rect::new(area.x + 16.0, area.bottom() - 32.0, area.w - 32.0, 20.0);
     let text = ellipsize(frame, &message, app.fonts.ui_small, line.w);
     ui_text_small(frame, app, line.x, line, &text, p.error, area);
+}
+
+/// 在编辑区下方的一行（`Layout::message`）里写出 Typst 的一条提示：所在的行号和内容。错误用错误
+/// 色，警告用次要文字的颜色；没有提示时没有这一行。
+pub(in crate::view) fn draw_message(app: &mut App, frame: &mut Frame<'_>) {
+    let row = app.layout.message;
+    let Some(index) = app.typst_message().filter(|_| row.h > 0.0) else {
+        return;
+    };
+    let p = &app.palette;
+    let mark = &app.typst_marks()[index];
+    if app.pointer.hover == crate::app::Hover::TypstMessage && mark.range.is_some() {
+        frame.rounded(row.inset(6.0, 3.0), p.hover, RADIUS_ROW);
+    }
+    let size = app.fonts.ui_small;
+    let mut x = row.x + 14.0;
+    if let (Some(range), Some(doc)) = (&mark.range, app.editor.active()) {
+        let (line, _) = (doc.text()).pos_to_line_col(range.start.min(doc.text().end_pos()));
+        let number = (line + 1).to_string();
+        x = ui_text_small(frame, app, x, row, &number, p.text_dim, row) + 10.0;
+    }
+    let color = if mark.error { p.error } else { p.text_muted };
+    let text = ellipsize(frame, &mark.text, size, (row.right() - 14.0 - x).max(0.0));
+    ui_text_small(frame, app, x, row, &text, color, row);
 }
 
 /// 绘制图片预览：位置与大小由缩放倍数和滚动位置决定（`PictureView::rect`），

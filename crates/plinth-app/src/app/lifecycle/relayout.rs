@@ -229,6 +229,23 @@ impl App {
         self.place_browser_button();
         self.place_split();
         self.place_minimap();
+        self.place_message();
+    }
+
+    /// Typst 有提示时，在文字（或只看预览时的页面）下方留出一行。
+    fn place_message(&mut self) {
+        // 一行界面小字加上下留白（逻辑像素）。
+        const HEIGHT: f32 = 28.0;
+        let present = self.typst_message().is_some();
+        let l = &mut self.layout;
+        l.message = Rect::default();
+        if !present || l.editor.h < HEIGHT * 4.0 {
+            return;
+        }
+        for rect in [&mut l.editor, &mut l.gutter, &mut l.text, &mut l.minimap] {
+            rect.h = (rect.h - HEIGHT).max(0.0);
+        }
+        l.message = Rect::new(l.editor.x, l.editor.bottom(), l.editor.w, HEIGHT);
     }
 
     /// 写作工作区把编辑区收成浮起的圆角卡片：右、下留出窗口底色，笔记名称和按钮在卡片

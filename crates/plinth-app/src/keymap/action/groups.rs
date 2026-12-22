@@ -166,6 +166,7 @@ impl Action {
             | ExportPdf
             | ExportHtml
             | ExportImage
+            | ExportSvg
             | ExportMarkdown
             | ExportDocx
             | ExportEpub
@@ -265,6 +266,7 @@ impl Action {
                 | ExportPdf
                 | ExportHtml
                 | ExportImage
+                | ExportSvg
                 | ExportMarkdown
                 | ExportDocx
                 | ExportEpub

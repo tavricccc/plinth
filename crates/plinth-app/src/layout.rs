@@ -73,6 +73,9 @@ pub struct Layout {
     pub browser: Rect,
     /// 分栏预览时编辑区右半部分的预览区域（编辑区、文本区不含该区域）；不分栏时为空矩形。
     pub split: Rect,
+    /// 编辑区下方写出 Typst 提示的一行（编辑区不含该行）；没有提示时为空矩形，由
+    /// `App::relayout` 放置。
+    pub message: Rect,
     /// 分栏预览时左右两半之间可拖动的范围，比分隔线两侧各宽出数个逻辑像素；不分栏时为空矩形。
     pub split_divider: Rect,
     /// 编辑区，包含行号栏和文本区。
@@ -208,6 +211,7 @@ impl Layout {
             preview: Rect::default(),
             browser: Rect::default(),
             split: Rect::default(),
+            message: Rect::default(),
             split_divider: Rect::default(),
             editor,
             gutter,

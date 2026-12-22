@@ -2,13 +2,14 @@
 
 ## 預覽模式
 
-preview-mode-unsupported = 僅支援預覽 SVG、JSON、Markdown、CSV 和 TSV 檔案
+preview-mode-unsupported = 僅支援預覽 SVG、JSON、Markdown、Typst、CSV 和 TSV 檔案
 preview-json-loading = 正在產生 JSON 結構圖…
 preview-json-syntax = JSON 格式有誤：第 { $line } 行，第 { $column } 欄
 preview-json-limit = 此 JSON 超出結構圖的預覽上限，請在原始碼檢視中檢視
 preview-json-fit = 符合視窗大小
 preview-mode-source = 程式碼
 preview-mode-split = 分割
+preview-typst-package = 不支援線上套件（@preview/…），可以改成引用筆記庫裡的檔案
 preview-mode-preview = 預覽
 
 ## 圖片無法開啟或解碼的原因

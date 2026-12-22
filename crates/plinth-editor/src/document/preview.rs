@@ -29,6 +29,8 @@ pub enum TabSurface<'a> {
     MermaidPreview,
     /// Interactive Obsidian Bases database view (`.base`).
     BasePreview,
+    /// Typst 排好版的各页，只读。
+    TypstPreview,
     /// 并排或单栏差异视图。
     Diff,
     /// 正在后台读取中的占位标签。
@@ -76,6 +78,7 @@ impl Document {
                 Some(PreviewKind::Json) => return TabSurface::JsonPreview,
                 Some(PreviewKind::Mermaid) => return TabSurface::MermaidPreview,
                 Some(PreviewKind::Base) => return TabSurface::BasePreview,
+                Some(PreviewKind::Typst) => return TabSurface::TypstPreview,
                 _ => {}
             }
         }
@@ -205,7 +208,8 @@ impl Document {
                 PreviewKind::Json
                 | PreviewKind::Mermaid
                 | PreviewKind::Base
-                | PreviewKind::Html => self.diagram_preview = true,
+                | PreviewKind::Html
+                | PreviewKind::Typst => self.diagram_preview = true,
             }
         }
         true
@@ -332,6 +336,13 @@ mod tests {
         json.set_language("a.json");
         assert!(json.set_preview_mode(PreviewMode::Preview));
         assert!(matches!(json.tab_surface(), TabSurface::JsonPreview));
+
+        let mut typst = Document::from_text(DocumentId(9), "= 標題");
+        typst.set_language("a.typ");
+        assert!(typst.set_preview_mode(PreviewMode::Split));
+        assert!(matches!(typst.tab_surface(), TabSurface::Text));
+        assert!(typst.set_preview_mode(PreviewMode::Preview));
+        assert!(matches!(typst.tab_surface(), TabSurface::TypstPreview));
 
         let pending = Document::pending(DocumentId(4), PathBuf::from("a.rs"));
         assert!(matches!(pending.tab_surface(), TabSurface::Loading));

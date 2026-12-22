@@ -45,6 +45,27 @@ fn bundled_font(name: &str) -> Option<PathBuf> {
         .find(|path| path.is_file())
 }
 
+/// The bundled fonts for Typst documents: those of the official app, and the app's own for Chinese.
+pub(crate) fn typst_fonts() -> Vec<PathBuf> {
+    const FILES: [&str; 14] = [
+        "LibertinusSerif-Regular.otf",
+        "LibertinusSerif-Italic.otf",
+        "LibertinusSerif-Semibold.otf",
+        "LibertinusSerif-SemiboldItalic.otf",
+        "LibertinusSerif-Bold.otf",
+        "LibertinusSerif-BoldItalic.otf",
+        "NewCMMath-Book.otf",
+        "NewCMMath-Bold.otf",
+        "DejaVuSansMono.ttf",
+        "DejaVuSansMono-Oblique.ttf",
+        "DejaVuSansMono-Bold.ttf",
+        "DejaVuSansMono-BoldOblique.ttf",
+        "ResourceHanRoundedTW-Regular.ttf",
+        "ResourceHanRoundedTW-Bold.ttf",
+    ];
+    FILES.into_iter().filter_map(bundled_font).collect()
+}
+
 /// Resolve `config.markdown_note_font` into renderer `FontSpec`s for body & heading text.
 ///
 /// Passing the regular face lets `plinth-render`'s `Face::open_bold` find the bold face of the

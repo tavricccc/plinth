@@ -190,6 +190,7 @@ impl App {
         if changes.is_empty() {
             return;
         }
+        self.refresh_typst();
 
         if let Some(ws) = &self.editor.workspace {
             let scan = ws.scan((!changes.rescan).then_some(changes.paths.as_slice()));
