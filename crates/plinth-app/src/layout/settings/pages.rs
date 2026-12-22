@@ -125,11 +125,6 @@ impl SettingsPage {
         matches!(self, SettingsPage::Editor)
     }
 
-    /// 返回该分页是否显示 Beta 徽标。
-    pub fn is_beta(self) -> bool {
-        matches!(self, SettingsPage::Agent | SettingsPage::Extensions)
-    }
-
     /// 返回分类的标题。
     pub fn title(self) -> &'static str {
         match self {

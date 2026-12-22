@@ -163,10 +163,8 @@ pub(super) fn nav_label_color(p: &Palette) -> Color {
 }
 
 /// 左侧分类栏图标颜色。
-pub(super) fn nav_icon_color(p: &Palette, current: bool) -> Color {
-    if current {
-        title_color(p)
-    } else if p.dark {
+pub(super) fn nav_icon_color(p: &Palette) -> Color {
+    if p.dark {
         over(sidebar_bg(p), p.text.alpha(0.68))
     } else {
         over(sidebar_bg(p), Color::hex(0x000000).alpha(0.54))
@@ -801,7 +799,7 @@ pub(super) fn search_field(
     trailing_limit: f32,
 ) -> Option<Rect> {
     let p = &app.palette;
-    let icon_color = nav_icon_color(p, false);
+    let icon_color = nav_icon_color(p);
     let clear_hovered = clear.is_some_and(|r| hovered_rect(app, r, search, None));
     paint_search_chrome(
         frame,

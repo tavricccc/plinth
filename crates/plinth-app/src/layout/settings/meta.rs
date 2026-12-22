@@ -221,20 +221,14 @@ impl Setting {
             Setting::Language if cfg!(target_os = "macos") => {
                 Some(t!("settings-language-menu-desc"))
             }
-            Setting::RemoteImages => Some(t!("settings-remote-images-desc")),
             Setting::AppMenuButton => Some(t!("settings-app-menu-button-desc")),
             Setting::MarkdownHideSyntax => Some(t!("settings-markdown-hide-syntax-desc")),
-            Setting::SelectionToolbar => Some(t!("settings-selection-toolbar-desc")),
             Setting::MarkdownAutoPair => Some(t!("settings-markdown-auto-pair-desc")),
             Setting::MarkdownShortcuts => Some(t!("settings-markdown-shortcuts-desc")),
             Setting::MarkdownTabEscape => Some(t!("settings-markdown-tab-escape-desc")),
-            Setting::MarkdownCodeLineNumbers => {
-                Some(t!("settings-markdown-code-line-numbers-desc"))
-            }
             Setting::MarkdownPreserveLineBreaks => {
                 Some(t!("settings-markdown-preserve-line-breaks-desc"))
             }
-            Setting::OpenFolder => Some(t!("settings-open-folder-desc")),
             Setting::ImageStorage => Some(t!("settings-image-storage-desc")),
             Setting::ImageName => Some(t!("settings-image-name-desc")),
             Setting::MarkdownDropFileAction => Some(t!("settings-drop-file-action-desc")),
@@ -246,11 +240,8 @@ impl Setting {
             Setting::SyncAddFolder => Some(t!("settings-sync-add-folder-desc")),
             Setting::WorkspaceConfig => Some(t!("settings-workspace-config-path")),
             Setting::ImportLocalizeImages => Some(t!("settings-import-localize-images-desc")),
-            Setting::ImportOpenAfter => Some(t!("settings-import-open-after-desc")),
-            Setting::ExportPreset => Some(t!("settings-export-preset-desc")),
             #[cfg(not(target_arch = "wasm32"))]
             Setting::ExportPresetsFile => Some(t!("settings-export-presets-file-desc")),
-            Setting::ExportPdfPageSize => Some(t!("settings-export-pdf-page-size-desc")),
             Setting::ExportHtmlInlineAssets => Some(t!("settings-export-html-inline-assets-desc")),
             Setting::ExportMarkdownFrontMatter => {
                 Some(t!("settings-export-markdown-front-matter-desc"))
@@ -266,19 +257,15 @@ impl Setting {
             Setting::HideMarkdownExt => Some(t!("settings-hide-markdown-ext-desc")),
             Setting::TreeMenuStyle => Some(t!("settings-tree-menu-style-desc")),
             Setting::LetterSpacing => Some(t!("settings-letter-spacing-desc")),
-            Setting::AutoSave => Some(t!("settings-auto-save-desc")),
             Setting::HotExit => Some(t!("settings-hot-exit-desc")),
-            Setting::ConfirmClose => Some(t!("settings-confirm-close-desc")),
             Setting::RememberRecentFiles => Some(t!("settings-remember-recent-files-desc")),
             #[cfg(not(target_arch = "wasm32"))]
             Setting::DiscardedDraftsFolder => Some(t!("settings-discarded-drafts-folder-desc")),
             #[cfg(not(target_arch = "wasm32"))]
             Setting::TemplatesFolder => Some(t!("settings-templates-folder-desc")),
             Setting::TabWidth => Some(t!("settings-tab-width-desc")),
-            Setting::MarkdownLineNumbers => Some(t!("settings-markdown-line-numbers-desc")),
             Setting::DefaultLineEnding => Some(t!("settings-default-eol-desc")),
             Setting::InsertFinalNewline => Some(t!("settings-insert-final-newline-desc")),
-            Setting::StartupBehavior => Some(t!("settings-startup-behavior-desc")),
             Setting::DefaultFileLocation => Some(t!("settings-default-file-location-desc")),
             Setting::WordWrap => Some(t!("settings-word-wrap-desc")),
             Setting::Outline => Some(t!("settings-outline-desc")),
@@ -305,7 +292,6 @@ impl Setting {
             #[cfg(not(target_arch = "wasm32"))]
             Setting::ShellCommand => Some(t!("settings-shell-command-desc")),
             Setting::FinderService => Some(t!("settings-finder-service-desc")),
-            Setting::ExternalFileOpen => Some(t!("settings-external-file-open-desc")),
             Setting::AutoSpaceCjk => Some(t!("settings-auto-space-cjk-desc")),
             Setting::AutoPairCjk => Some(t!("settings-auto-pair-cjk-desc")),
             Setting::CornerQuotes => Some(t!("settings-corner-quotes-desc")),
@@ -318,27 +304,12 @@ impl Setting {
             Setting::MarkdownFocus => Some(t!("settings-markdown-focus-desc")),
             Setting::MarkdownTypewriterSyncFocus => Some(t!("settings-typewriter-sync-focus-desc")),
             Setting::MarkdownLinkClick => Some(t!("settings-link-click-desc")),
-            Setting::MarkdownCopyAsMarkdown => Some(t!("settings-copy-as-markdown-desc")),
-            Setting::MarkdownPasteHtmlAsMarkdown => {
-                Some(t!("settings-paste-html-as-markdown-desc"))
-            }
             Setting::SpellCheck => Some(t!("settings-spell-check-desc")),
             Setting::SpellAutoCorrect => Some(t!("settings-spell-auto-correct-desc")),
             Setting::SpellCheckDictionary => Some(t!("settings-spell-dict-desc")),
             Setting::MarkdownStrictMode => Some(t!("settings-markdown-strict-mode-desc")),
-            Setting::MarkdownBulletMarker => Some(t!("settings-markdown-bullet-marker-desc")),
-            Setting::MarkdownFrontMatterView => {
-                Some(t!("settings-markdown-front-matter-view-desc"))
-            }
-            Setting::MarkdownHideEmptyFrontMatter => {
-                Some(t!("settings-markdown-hide-empty-front-matter-desc"))
-            }
-            Setting::MarkdownExtHighlight => Some(t!("settings-markdown-ext-highlight-desc")),
-            Setting::MarkdownExtSuperSub => Some(t!("settings-markdown-ext-super-sub-desc")),
             Setting::MarkdownExtWikiLinks => Some(t!("settings-markdown-ext-wiki-links-desc")),
-            Setting::MarkdownExtFootnotes => Some(t!("settings-markdown-ext-footnotes-desc")),
             Setting::MarkdownExtCallouts => Some(t!("settings-markdown-ext-callouts-desc")),
-            Setting::MarkdownExtComments => Some(t!("settings-markdown-ext-comments-desc")),
             Setting::MarkdownCodeWordWrap => Some(t!("settings-markdown-code-word-wrap-desc")),
             Setting::MarkdownMathEnabled => Some(t!("settings-markdown-math-enabled-desc")),
             Setting::MarkdownMathSingleDollar => {
@@ -347,38 +318,23 @@ impl Setting {
             Setting::MarkdownMathLatexDelimiters => {
                 Some(t!("settings-markdown-math-latex-delimiters-desc"))
             }
-            Setting::MarkdownTaskStrikethrough => {
-                Some(t!("settings-markdown-task-strikethrough-desc"))
-            }
-            Setting::MarkdownExtEmoji => Some(t!("settings-markdown-ext-emoji-desc")),
-            Setting::MarkdownExtAutolink => Some(t!("settings-markdown-ext-autolink-desc")),
             Setting::MarkdownExtToc => Some(t!("settings-markdown-ext-toc-desc")),
             Setting::MarkdownTableHorizontalScroll => {
                 Some(t!("settings-markdown-table-horizontal-scroll-desc"))
             }
-            Setting::MarkdownMathAlign => Some(t!("settings-markdown-math-align-desc")),
             Setting::MarkdownMermaidEnabled => Some(t!("settings-markdown-mermaid-enabled-desc")),
             Setting::MarkdownDiagramCollapseTall => {
                 Some(t!("settings-markdown-diagram-collapse-tall-desc"))
             }
             Setting::ConfirmDelete => Some(t!("settings-confirm-delete-desc")),
-            Setting::TrashDestination => Some(t!("settings-trash-destination-desc")),
             Setting::DefaultFileExtension => Some(t!("settings-default-file-extension-desc")),
             Setting::DefaultFileName => Some(t!("settings-default-file-name-desc")),
-            Setting::FileTreeSortOrder => Some(t!("settings-tree-sort-order-desc")),
             Setting::ClearRecentFiles => Some(t!("settings-clear-recent-desc")),
             Setting::AutoUpdateLinksOnRename => Some(t!("settings-auto-update-links-desc")),
             Setting::ImageEscapeUrl => Some(t!("settings-image-escape-url-desc")),
-            Setting::ImageLocalizeRemote => Some(t!("settings-image-localize-remote-desc")),
             Setting::CleanUnusedImages => Some(t!("settings-clean-unused-images-desc")),
             Setting::ImportOutsideImages => Some(t!("settings-import-outside-images-desc")),
-            Setting::ExportAfterAction => Some(t!("settings-export-after-action-desc")),
-            Setting::ExportPdfOutline => Some(t!("settings-export-pdf-outline-desc")),
-            Setting::ExportPdfHeaderFooter => Some(t!("settings-export-pdf-header-footer-desc")),
-            Setting::ExportImageScale => Some(t!("settings-export-image-scale-desc")),
             Setting::ExportMarkdownWikilinks => Some(t!("settings-export-markdown-wikilinks-desc")),
-            Setting::ExportPresetsManager => Some(t!("settings-export-presets-manager-desc")),
-            Setting::ExportSubpagePreset => Some(t!("settings-export-subpage-preset-desc")),
             Setting::ExportSubpageApply => Some(t!("settings-export-subpage-apply-desc")),
             Setting::WordCountUnit => Some(t!("settings-status-bar-word-count-display-desc")),
             Setting::StatusBarShowSelection => Some(t!("settings-status-bar-show-selection-desc")),

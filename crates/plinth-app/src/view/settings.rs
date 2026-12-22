@@ -221,14 +221,11 @@ fn draw_nav_row(
     let p = &app.palette;
     // 搜索时正文是各页的结果，不标出当前页。
     let current = page == layout.page && !layout.searching;
+    let accent = app.active_accent();
     let hovered = widgets::hovered_rect(app, row, layout.nav, None);
     if current {
-        let active_bg = if p.dark {
-            Color::hex(0xFFFFFF).alpha(0.105)
-        } else {
-            Color::hex(0x000000).alpha(0.068)
-        };
-        frame.rect_clipped(row, active_bg, RADIUS_ROW, layout.nav);
+        // Selected the same way as in the sidebar of the main window.
+        frame.rect_clipped(row, accent.soft, RADIUS_ROW, layout.nav);
     } else if hovered {
         let hover_bg = if p.dark {
             Color::hex(0xFFFFFF).alpha(0.055)
@@ -238,7 +235,11 @@ fn draw_nav_row(
         frame.rect_clipped(row, hover_bg, RADIUS_ROW, layout.nav);
     }
 
-    let icon_color = widgets::nav_icon_color(p, current);
+    let icon_color = if current {
+        accent.text
+    } else {
+        widgets::nav_icon_color(p)
+    };
     let icon = (row.x + 16.0, row.y + row.h / 2.0);
     icons::with_emphasized(current, || match page {
         SettingsPage::General => icons::gear(frame, icon, icon_color, layout.nav),
@@ -254,13 +255,8 @@ fn draw_nav_row(
         SettingsPage::Extensions => icons::puzzle(frame, icon, icon_color, layout.nav),
         SettingsPage::About => icons::info(frame, icon, icon_color, layout.nav),
     });
-    let beta_reserve = if page.is_beta() {
-        frame.measure(FontKind::Ui, app.fonts.ui_small, t!("settings-badge-beta")) + 20.0
-    } else {
-        0.0
-    };
-    let room = (row.w - 38.0 - beta_reserve).max(0.0);
-    let end = if current {
+    let room = (row.w - 38.0).max(0.0);
+    if current {
         let title = widgets::truncate_medium_end(frame, page.title(), app.fonts.ui, room);
         widgets::ui_text_medium(
             frame,
@@ -268,9 +264,9 @@ fn draw_nav_row(
             row.x + 32.0,
             row,
             &title,
-            widgets::title_color(p),
+            accent.text,
             layout.nav,
-        )
+        );
     } else {
         let title = truncate_end(frame, page.title(), app.fonts.ui, room);
         ui_text(
@@ -281,10 +277,7 @@ fn draw_nav_row(
             &title,
             widgets::nav_label_color(p),
             layout.nav,
-        )
-    };
-    if page.is_beta() {
-        draw_beta_badge(app, frame, end + 6.0, row, layout.nav);
+        );
     }
 }
 
@@ -343,7 +336,7 @@ fn draw_header(app: &App, frame: &mut Frame<'_>, layout: &SettingsLayout) {
         layout.page.title()
     };
     let title_size = (app.fonts.ui + 5.0).round();
-    let end = widgets::label_bold(
+    widgets::label_bold(
         frame,
         app,
         title_size,
@@ -352,9 +345,6 @@ fn draw_header(app: &App, frame: &mut Frame<'_>, layout: &SettingsLayout) {
         widgets::title_color(p),
         header,
     );
-    if !layout.searching && layout.page.is_beta() {
-        draw_beta_badge(app, frame, end + 10.0, header, header);
-    }
 
     if !app.settings.standalone {
         widgets::close_button(app, frame, layout.close, 7.0, layout.card, None);
