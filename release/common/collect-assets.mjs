@@ -7,12 +7,6 @@ import { msiVersion, version as currentVersion } from "./config.mjs";
 // Each platform's files: [bundle directory, file suffix, role]. "update" payloads are listed in the
 // platform's signed appcast; "feed" is the appcast itself, under its fixed name.
 const specifications = {
-  "macos-arm64": [["dmg", ".dmg", "update"], ["updates", "appcast-macos-arm64.xml", "feed"]],
-  "macos-x64": [["dmg", ".dmg", "update"], ["updates", "appcast-macos-x86_64.xml", "feed"]],
-  "linux-x64": [
-    ["appimage", ".AppImage", "update"], ["deb", ".deb", "download"], ["rpm", ".rpm", "download"],
-    ["updates", "appcast-linux.xml", "feed"],
-  ],
   "windows-x64": [
     ["nsis", "-setup.exe", "update"], ["msi", ".msi", "update"], ["portable", "-portable.zip", "download"],
     ["updates", "appcast-windows.xml", "feed"],
@@ -23,17 +17,10 @@ export const releasePlatforms = Object.keys(specifications);
 export function releaseAssets(platform, version) {
   msiVersion(version);
   if (!specifications[platform]) throw new Error(`unsupported release platform: ${platform}`);
-  const assets = specifications[platform].map(([directory, suffix, role]) => ({
+  return specifications[platform].map(([directory, suffix, role]) => ({
     directory, extension: suffix, update: role === "update", feed: role === "feed",
     name: role === "feed" ? suffix : `Plinth-${version}-${platform}${suffix}`,
   }));
-  if (platform === "linux-x64" && /^\d+\.\d+\.\d+$/.test(version)) {
-    assets.push({
-      directory: "arch", extension: ".pkg.tar.zst", update: false, feed: false,
-      name: `plinth-${version}-1-x86_64.pkg.tar.zst`,
-    });
-  }
-  return assets;
 }
 
 export function requireFile(file) {

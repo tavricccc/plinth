@@ -1,8 +1,8 @@
 name: Release Tag
 
 # Maintainers start a `main` or `release/*` release without creating the Git tag upfront.
-# Builds and verification run on all platforms first; `release.yml` creates the version tag
-# only inside `Publish release` once CI and all platform builds succeed.
+# Builds and verification run first; `release.yml` creates the version tag
+# only inside `Publish release` once CI and the build succeed.
 on:
   workflow_dispatch:
 
@@ -43,4 +43,4 @@ jobs:
           sha="$(git rev-parse HEAD)"
           gh workflow run release.yml --ref "$GITHUB_REF_NAME" \
             -f "expected_version=$version" -f "expected_sha=$sha"
-          echo "Dispatched Release for $tag from $GITHUB_REF_NAME ($sha); tag will be created after all builds pass." >> "$GITHUB_STEP_SUMMARY"
+          echo "Dispatched Release for $tag from $GITHUB_REF_NAME ($sha); tag will be created after the build passes." >> "$GITHUB_STEP_SUMMARY"

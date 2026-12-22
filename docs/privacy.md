@@ -9,12 +9,10 @@ keeps settings, recent files, recovery copies and crash logs locally.
 
 - Installed builds with an update source check it for releases. You can turn automatic checks off in Settings, or set `"update": {"autoCheck": false}` in your user configuration.
 - Markdown previews load remote images by default. The image host receives a request when the image is downloaded. Set `"markdown": {"remoteImages": false}` in your user configuration to disable these downloads.
-- Opening an external link, importing an article, or choosing a remote Git or SSH operation can contact the relevant service. In-app release notes are bundled with the app and can be read offline.
+- Opening an external link, importing an article, or syncing with a cloud library can contact the relevant service. In-app release notes are bundled with the app and can be read offline.
 
 Merge these keys into your existing `config.json` so your other settings are preserved. Its usual
-location is `~/Library/Application Support/plinth` on macOS, `%APPDATA%\plinth` on Windows, or
-`~/.config/plinth` on Linux (`$XDG_CONFIG_HOME/plinth` if set). The Windows portable ZIP keeps it in
-the `data` folder beside the executable.
+location is `%APPDATA%\plinth`. The portable ZIP keeps it in the `data` folder beside the executable.
 
 ## Reporting a problem
 

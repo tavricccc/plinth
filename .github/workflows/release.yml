@@ -59,22 +59,6 @@ jobs:
       expected-version: ${{ inputs.expected_version || '' }}
       expected-sha: ${{ inputs.expected_sha || '' }}
 
-  macos:
-    name: macOS
-    needs: prepare
-    uses: ./.github/workflows/release-macos.yml
-    with:
-      source-sha: ${{ needs.prepare.outputs.source-sha }}
-    secrets: inherit
-
-  linux-x64:
-    name: Linux x64
-    needs: prepare
-    uses: ./.github/workflows/release-linux.yml
-    with:
-      source-sha: ${{ needs.prepare.outputs.source-sha }}
-    secrets: inherit
-
   windows-x64:
     name: Windows x64
     needs: prepare
@@ -89,7 +73,7 @@ jobs:
 
   publish:
     name: Publish release
-    needs: [prepare, macos, linux-x64, windows-x64]
+    needs: [prepare, windows-x64]
     if: needs.prepare.outputs.release-tag != ''
     runs-on: ubuntu-24.04
     permissions:
@@ -133,7 +117,7 @@ jobs:
           node release/common/publish.mjs --tag "$RELEASE_TAG" --sha "$SOURCE_SHA" --dir release-assets --dry-run
           bash release/common/main-release-tag.sh create "$RELEASE_TAG" "$SOURCE_SHA"
       # One writer creates a draft, uploads all verified assets and SHA256SUMS, and then publishes
-      # the release once every target has succeeded.
+      # the release once the build has succeeded.
       - name: Upload release assets
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

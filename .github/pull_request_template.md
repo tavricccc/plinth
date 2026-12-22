@@ -23,8 +23,8 @@ Closes #
 
 - [ ] `cargo fmt --all --check`
 - [ ] `cargo clippy --workspace --all-targets -- -D warnings`
-- [ ] `cargo xtask test --all`
-- [ ] Tested by hand on: <!-- macOS / Linux / Windows -->
+- [ ] `cargo test --workspace --locked`
+- [ ] Tested by hand on: <!-- Windows / iPhone / iPad -->
 
 ## Screenshots
 

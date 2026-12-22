@@ -1,17 +1,17 @@
 # Releasing plinth
 
 Dispatch **Release** on `main` after merging the release PR. Give the workflow the approved
-version and the merge commit SHA. CI and native package builds run in parallel. Once CI passes
-for that exact commit and all package jobs succeed, the workflow creates the annotated version
+version and the merge commit SHA. CI and the package build run in parallel. Once CI passes
+for that exact commit and the packages are built, the workflow creates the annotated version
 tag and publishes the GitHub Release.
 
-For maintenance or `release/*` branches, run **Release Tag** (or dispatch **Release** directly with `expected_version` and `expected_sha`) on that branch. It behaves like `main`: CI and all four native platform builds must succeed before `Publish release` creates the annotated `v*` tag and publishes the release.
+For maintenance or `release/*` branches, run **Release Tag** (or dispatch **Release** directly with `expected_version` and `expected_sha`) on that branch. It behaves like `main`: CI and the Windows build must succeed before `Publish release` creates the annotated `v*` tag and publishes the release.
 
 ## Normal release runbook
 
 ### Prepare the release pull request
 
-1. Land feature and fix pull requests in `dev` after their macOS, Linux, and Windows checks.
+1. Land feature and fix pull requests in `dev` after their Windows checks.
    Prepare the release against the current `main` and review its full diff. If the branches have
    diverged, reconcile their changes before choosing the release source. Preserve both histories
    until the candidate contains every change intended for this release.
@@ -21,9 +21,6 @@ For maintenance or `release/*` branches, run **Release Tag** (or dispatch **Rele
    user-facing item per bullet ending in the resolved Issue link `([#N](https://github.com/DEEIX-AI/plinth/issues/N))`
    (or PR link `([#N](https://github.com/DEEIX-AI/plinth/pull/N))` when no separate Issue exists).
    `release/common/publish.mjs` extracts the `CHANGELOG.md` section automatically when publishing the GitHub Release.
-   When updating the browser playground in `Loosand/plinth-site`, run
-   `bash scripts/build-web.sh <path-to-plinth-site>/public/wasm` with the `wasm-bindgen` version in
-   `Cargo.lock` and publish the bundle in `plinth-site`.
 3. Run the fast checks on the candidate before pushing it. Use the actual PR title and run the
    subject check against the branch that the PR targets.
 
@@ -59,8 +56,7 @@ test -n "$release_sha" &&
 ```
 
 Use the run ID in the dispatch response. The `Publish release` job verifies CI for that source
-SHA and waits if CI is still running. The two macOS architectures, Linux x64, and Windows x64
-build independently.
+SHA and waits if CI is still running.
 
 ```bash
 release_run='<Release run ID>'
@@ -72,16 +68,16 @@ gh release view "$tag" --json tagName,isDraft,isPrerelease,publishedAt,assets,ur
 ### Verify the published release
 
 Check the release URL, `publishedAt`, channel, and asset list after the workflow succeeds. A
-normal stable release has nine packages, four appcasts, and `SHA256SUMS`. Confirm that
+normal stable release has three packages, one appcast, and `SHA256SUMS`. Confirm that
 `gh api 'repos/{owner}/{repo}/releases/latest' --jq .tag_name` returns the new tag if it is the
-highest stable version. Record the platform signing status on the release page from the packaging
+highest stable version. Record the signing status on the release page from the packaging
 logs.
 
 ### Recover a failed release
 
 | Failure | Recovery |
 | --- | --- |
-| Candidate CI fails on source or test behavior | Fix the candidate and verify the new head. Inspect all failed platforms before pushing the correction. |
+| Candidate CI fails on source or test behavior | Fix the candidate and verify the new head.  |
 | `main` CI fails after dispatch | Resolve the CI failure on the approved SHA and rerun the failed release jobs. A source change requires a new merge commit and a new dispatch. |
 | A runner, download, or upload fails transiently | Run `gh run rerun <run-id> --failed`, then `gh run watch <run-id> --exit-status`. This reuses successful jobs and reruns dependent jobs. |
 | The tag exists but no packaging run started | Verify that `gh api "repos/{owner}/{repo}/commits/refs%2Ftags%2F$tag" --jq .sha` returns the approved merge commit. Run `gh workflow run release.yml --ref main -f "release_tag=$tag"`. |
@@ -112,12 +108,12 @@ repository root:
     tag. Apply the fix, update `VERSION` and the changelogs, then run **Release Tag** on that
     branch. Bring the fix back to `main` and `dev` as needed.
 - **Update channels**:
-  - **Stable builds** (`X.Y.Z`) read signed appcasts from
-    `https://github.com/DEEIX-AI/plinth/releases/latest/download/appcast-*.xml`. Publishing a newer
+  - **Stable builds** (`X.Y.Z`) read a signed appcast from
+    `https://github.com/DEEIX-AI/plinth/releases/latest/download/appcast-windows.xml`. Publishing a newer
     stable release marks it as GitHub `latest` (older hotfixes do not steal `latest` from a newer
     minor/major release).
-  - **Beta builds** (`X.Y.Z-beta.N`, `alpha`, `rc`) read signed appcasts from
-    `https://raw.githubusercontent.com/DEEIX-AI/plinth/update-channels/beta/appcast-*.xml`. When a
+  - **Beta builds** (`X.Y.Z-beta.N`, `alpha`, `rc`) read a signed appcast from
+    `https://raw.githubusercontent.com/DEEIX-AI/plinth/update-channels/beta/appcast-windows.xml`. When a
     beta release publishes, `publish.mjs` syncs its signed appcasts onto the orphan
     `update-channels` branch (`beta/`), keeping GitHub Releases clean of metadata-only placeholder
     releases (if a legacy `beta` GitHub Release still exists for older `v0.0.8` clients, `publish.mjs`
@@ -130,16 +126,11 @@ repository root:
 | Path | Contents |
 | --- | --- |
 | `.github/workflows/release-tag.yml` | Validates release metadata on `main` or `release/*` and dispatches the Release build before tagging |
-| `.github/workflows/release.yml` | Entry point: prepare, the four platform builds, and the draft |
-| `.github/workflows/release-arch-repo.yml` | Stages the signed Arch repository after a stable release is published |
-| `.github/workflows/release-sync-website.yml` | Rebuilds `plinth-web` WASM and syncs `Loosand/plinth-site` after a stable release is published |
-| `.github/workflows/release-{prepare,macos,linux,windows}.yml` | Reusable jobs called by `release.yml` |
+| `.github/workflows/release.yml` | Entry point: prepare, the Windows build, and the draft |
+| `.github/workflows/release-{prepare,windows}.yml` | Reusable jobs called by `release.yml` |
 | `.github/actions/build-setup/` | Shared source check and toolchain setup; pins the release Rust version |
-| `release/macos/` | `package.sh` (app, dmg, appcast), `verify.sh`, and Apple signing setup |
-| `release/linux/` | `package.sh` (AppImage and deb), pinned packaging tools, desktop entry and AppRun |
-| `release/linux/arch/` | Arch package recipe, repository staging and installer template |
 | `release/windows/` | `package.ps1` (NSIS, MSI, portable zip), `sign.ps1`, `verify.ps1`, installer templates |
-| `release/common/` | Shared by all platforms: version, build config, update signing, asset staging, publication |
+| `release/common/` | Version, build config, update signing, asset staging, publication |
 
 ## Version and source
 
@@ -166,13 +157,9 @@ Store signing credentials as repository or organization **Actions secrets**.
 | Secrets | Purpose |
 | --- | --- |
 | `PLINTH_UPDATE_PRIVATE_KEY` | Required: contents of a current Sparkle exported key file, base64 encoding a 32-byte Ed25519 seed |
-| `SIGN_AND_NOTARIZE_SCRIPT_URL`, `SIGN_AND_NOTARIZE_BASE_URL`, `SIGN_AND_NOTARIZE_API_TOKEN`, `SIGN_AND_NOTARIZE_HELPER_URL` | Optional external Apple signing provider; configure all four together |
-| `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_ID`, `APPLE_PASSWORD` | Optional local Apple Developer ID provider; certificate is a base64-encoded P12 |
 | `WINDOWS_CERTIFICATE`, `WINDOWS_CERTIFICATE_PASSWORD` | Optional Windows Authenticode provider; certificate is a base64-encoded PFX |
 
-A complete external provider takes priority over local Apple credentials. Partial provider
-configuration fails. With no Apple provider, packages are ad-hoc signed. Without a Windows
-certificate, installers are unsigned. Updater signatures remain mandatory on every platform.
+Without a Windows certificate, installers are unsigned. Updater signatures remain mandatory.
 
 `PLINTH_UPDATE_PRIVATE_KEY` is a **Sparkle seed** that signs every update package and appcast. Store
 it in this repository's Secrets; it is never shared with other projects. With the pinned Sparkle
@@ -189,26 +176,13 @@ version (see below). Neither needs a repository Variable.
 
 | Platform | Release filenames, prefixed with `Plinth-<version>-` |
 | --- | --- |
-| macOS Apple silicon | `macos-arm64.dmg` |
-| macOS Intel | `macos-x64.dmg` |
-| Linux x86_64 | `linux-x64.AppImage`, `linux-x64.deb`, `linux-x64.rpm` |
 | Windows x86_64 | `windows-x64-setup.exe`, `windows-x64.msi`, `windows-x64-portable.zip` |
 
-macOS containers use the same final app and retain the
-macOS 11 minimum. Linux packages are built on Ubuntu 24.04; the deb declares glibc 2.39 or newer.
-The rpm wraps the same binaries in a Fedora container: rpmbuild derives the glibc requirement, and
-the window system libraries loaded at run time are required by soname, so it installs on Fedora 40
-or newer, RHEL 10 and openSUSE Tumbleweed. Debian and RPM prerelease versions use `~` so the final
-release sorts after its betas.
-Stable `X.Y.Z` releases also include `plinth-<version>-1-x86_64.pkg.tar.zst` built from the same Linux
-binaries. The Arch package uses pacman for updates.
-
-Each release also has four signed appcasts for the in-app updater: `appcast-macos-arm64.xml`,
-`appcast-macos-x86_64.xml`, `appcast-linux.xml`, and `appcast-windows.xml`. They list the dmg, the
-AppImage, and the NSIS and MSI installers, each with its EdDSA signature; the deb, the rpm and the
-portable zip are downloads only. Installs that cannot update themselves (deb, rpm, the Arch
-package, the portable zip) still read their platform's appcast and only notify: the update button
-opens the downloads page, or suggests `pacman -Syu` for the Arch package or `scoop update plinth` for Scoop. `SHA256SUMS` covers the assets assembled before publication.
+Each release also has a signed appcast for the in-app updater, `appcast-windows.xml`. It lists the
+NSIS and MSI installers, each with its EdDSA signature; the portable zip is a download only. The
+portable zip still reads the appcast and only notifies: the update button opens the downloads page,
+or suggests `scoop update plinth` for Scoop. `SHA256SUMS` covers the assets assembled before
+publication.
 
 ### Windows package managers
 
@@ -218,8 +192,7 @@ opens the downloads page, or suggests `pacman -Syu` for the Arch package or `sco
 
 Release builds embed both the stable (`https://github.com/DEEIX-AI/plinth/releases/latest/download`)
 and rolling beta (`https://raw.githubusercontent.com/DEEIX-AI/plinth/update-channels/beta`) feed bases in
-`PLINTH_UPDATE_CHANNELS` (written into `PlinthUpdateFeeds` and `PlinthUpdateBetaFeeds` in
-`Info.plist` on macOS, with `SUFeedURL` pointing to the build's own channel). Users can switch
+`PLINTH_UPDATE_CHANNELS`. Users can switch
 between **Stable** and **Beta** inside **Settings › General › Updates** (`update.channel`).
 When publishing a stable release, set it as the latest release to make its appcasts available to
 installed clients, and `release/common/publish.mjs` also syncs newer stable feeds to the orphan
@@ -237,61 +210,21 @@ Windows NSIS installations are per-user; MSI installations are per-machine and u
 UpgradeCode `00FDC6A5-D527-59AE-B4A5-E051B25222F3`. Do not change it between releases. Each installer
 writes `plinth-installation` beside the executable. The updater selects the matching NSIS/MSI
 enclosure, verifies its signature, waits for the app to exit, installs silently, and restarts only
-when requested. MSI updates request elevation when required. Portable Windows and deb installations
-continue to use manual or package-manager updates.
-
-### Optional Arch repository
-
-The stable GitHub Release includes a standalone Arch package. To also distribute a signed pacman
-repository, set the `PLINTH_ARCH_REPO_URL` Actions variable to the public HTTPS base serving
-`install-arch.sh`, `plinth-arch.asc` and `x86_64/`. The **Release · Sign Arch repository** workflow
-runs after a stable Release is published when that variable is set. Configure these Actions secrets.
-
-| Name | Value |
-| --- | --- |
-| `PLINTH_ARCH_SIGNING_PRIVATE_KEY` | Passphrase-protected OpenPGP signing key exported with `gpg --armor --export-secret-keys <fingerprint>` |
-| `PLINTH_ARCH_SIGNING_PASSPHRASE` | Passphrase for the Arch signing key |
-| `PLINTH_ARCH_SIGNING_FINGERPRINT` | Full 40-digit uppercase fingerprint without spaces |
-
-After signing succeeds, download `plinth-arch-repo-<tag>.zip` from the release's Assets and deploy its
-contents at the configured HTTPS base. Deploy releases in version order. Upload the
-versioned package and its signature before publishing the indexes and matching signatures together.
-Use the generated installer and publish the full fingerprint on the download page after verifying
-the first deployment.
-
-For local signing, set the same fingerprint and repository URL, then run `bash release/linux/arch/prepare-repo.sh --tag
-v1.2.3 --out target/plinth-arch-v1.2.3` on an Arch machine with the signing key and an authenticated `gh`.
-
-Once the deployed repository is verified, link to its installer from the download page. Until then,
-link users to the standalone Arch package in GitHub Releases.
-
-### Automatic website sync
-
-The **Release · Sync website** workflow runs asynchronously after a stable GitHub Release (`vX.Y.Z`) is published. It rebuilds the `plinth-web` WASM bundle on that tag using the `wasm-bindgen` version pinned in `Cargo.lock`, updates fallback release metadata (`FALLBACK_VERSION`, `FALLBACK_PUBLISHED_AT`, `FALLBACK_SIZES`) in `Loosand/plinth-site`, and pushes a sync commit to trigger deployment. It is completely isolated from `ci.yml` and `release.yml`.
-
-Configure this repository Actions secret to enable automatic pushes (if omitted on a release event, the workflow exits cleanly with a summary note):
-
-| Name | Value |
-| --- | --- |
-| `PLINTH_SITE_SYNC_TOKEN` | Fine-grained GitHub personal access token with `Contents: Read and write` scoped to `Loosand/plinth-site` |
-
-Optional repository variables override the destination repository (`PLINTH_SITE_REPO`, default `Loosand/plinth-site`) or branch (`PLINTH_SITE_BRANCH`, default `main`). To backfill or re-run sync manually for an existing stable tag, dispatch **Release · Sync website** with `release_tag=vX.Y.Z`.
+when requested. MSI updates request elevation when required. Portable installations
+continue to use manual or Scoop updates.
 
 ## Verification and publication
 
-Before uploading, macOS checks both container contents, architectures, minimum system versions,
-signatures and notarization where configured. Linux checks the AppImage for bundled Wayland
-libraries, inspects the deb, and installs the stable Arch package in a clean container. Windows checks
-signatures and exercises NSIS/MSI installation and the update launcher using paths containing spaces.
+Before uploading, the build checks signatures and exercises NSIS/MSI installation and the update
+launcher using paths containing spaces.
 
-The single publication job requires all four verified target artifacts. It refuses missing,
+The single publication job requires the verified Windows artifact. It refuses missing,
 duplicate or unexpected assets, multiple drafts for the tag, and replacing an already published
-Release. Retrying a draft replaces the same expected asset names. Once every target passes
+Release. Retrying a draft replaces the same expected asset names. Once it passes
 verification, `publish.mjs` publishes the release (unless `--draft` is passed), marks `latest` only
 for the highest published stable version, and updates the rolling `beta` appcast channel when
 applicable. Include the signing status and known platform limitations in the public release notes.
 
-Before promoting a release, install the public macOS Developer ID-signed and notarized DMG and the
-Authenticode-signed Windows installer on clean systems. Exercise each advertised channel from download
+Before promoting a release, install the public Windows installer on a clean system. Exercise each advertised channel from download
 through first launch, opening and saving a Markdown file, and updating from the last public version.
 Confirm external-edit conflicts and unsaved-file recovery with a disposable example folder.

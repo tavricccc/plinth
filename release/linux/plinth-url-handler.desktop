@@ -1,9 +1,0 @@
-[Desktop Entry]
-Name=Plinth
-Comment=Open plinth:// links in Plinth
-Exec=plinth %u
-Icon=plinth
-Type=Application
-NoDisplay=true
-Terminal=false
-MimeType=x-scheme-handler/plinth;
