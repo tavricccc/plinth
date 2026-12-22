@@ -368,11 +368,7 @@ pub struct Config {
     ///
     /// 没写的语言自动选择工具。
     pub fix_commands: BTreeMap<String, String>,
-    /// 是否启用 AI 内容归属记录与展示，默认为否。
-    pub attribution_enabled: Option<bool>,
-    /// 启用 AI 内容归属时，是否在编辑区展示归属视觉标记；未设置时跟随 `attribution_enabled`。
-    pub attribution_show_highlights: Option<bool>,
-    /// 是否启用实验性功能（连接 Agent 与 AI 内容归属）；默认开启，显式设为 `false` 时关闭。
+    /// 是否启用实验性功能（连接 Agent ）；默认开启，显式设为 `false` 时关闭。
     pub experimental_agent: Option<bool>,
     /// 是否启用实验性扩展与插件体系（Beta），默认为否。
     pub experimental_extensions: Option<bool>,
@@ -487,7 +483,7 @@ impl Config {
         }
     }
 
-    /// 读取项目配置（`root` 下的 `.plinth/config.json`），支持 `format` 与 `attribution` 两节，
+    /// 读取项目配置（`root` 下的 `.plinth/config.json`），支持 `format` 和 `markdown` 两节，
     /// 其他内容报告后忽略。
     ///
     /// 文件不存在时返回 `None`；无法读取或无法理解的部分与用户配置相同，退回默认值并报告。
@@ -517,15 +513,7 @@ impl Config {
                 "format" => {
                     Self::read_section(&mut config, "format", Self::FORMAT, value, &mut problems);
                 }
-                "attribution" => {
-                    Self::read_section(
-                        &mut config,
-                        "attribution",
-                        Self::ATTRIBUTION,
-                        value,
-                        &mut problems,
-                    );
-                }
+                "attribution" => {}
                 "markdown" => {
                     Self::read_section(
                         &mut config,

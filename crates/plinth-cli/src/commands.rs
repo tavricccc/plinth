@@ -1,17 +1,14 @@
-//! `plinth-cli` 子命令实现：工作区管理、安全读写、归属追踪与 Agent Hook。
+//! `plinth-cli` 子命令实现：工作区管理、安全读写。
 
 use std::io::Read;
-use std::ops::Range;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use ignore::WalkBuilder;
-use plinth_config::{AttributionDocument, Json, WORKSPACE_DIR, WorkspaceLayout, WorkspaceLock};
-use plinth_core::attribution::{AttributionMap, AttributionSpan, ContributorKind};
+use plinth_config::{Json, WORKSPACE_DIR, WorkspaceLayout, WorkspaceLock};
 use plinth_core::diff::line_hunks;
 
 use crate::disk::preserve_document_format;
-use crate::identity::{ExplicitIdentity, HookPayload, resolve_identity};
 use crate::outline::extract_headings;
 use crate::props::{parse_frontmatter, remove_property, set_property, validate_key};
 use crate::search::{SearchOptions, search_workspace};
@@ -172,7 +169,6 @@ pub fn run(args: &[String]) -> Result<String> {
         "props" | "properties" => cmd_props(&opts, tail),
         "read" => cmd_read(&opts, tail),
         "write" => cmd_write(&opts, tail),
-        "attr" => cmd_attr(&opts, tail),
         "guide" => Ok(GUIDE.to_owned()),
         "help" => Ok(help_text()),
         other => Err(CliError::usage(format!("未知子命令：{other}"))),
@@ -245,7 +241,7 @@ fn cmd_ls(opts: &GlobalOpts, args: &[String]) -> Result<String> {
         let Ok(text) = read_regular_utf8(path, &norm) else {
             continue;
         };
-        let rev = AttributionMap::fingerprint(&text);
+        let rev = fingerprint(&text);
         entries.push((norm, text.len(), text.chars().count(), rev));
     }
     entries.sort_by(|a, b| a.0.cmp(&b.0));
@@ -303,7 +299,7 @@ fn cmd_outline(opts: &GlobalOpts, args: &[String]) -> Result<String> {
     }
 
     let text = read_existing_utf8(&disk_path, &norm)?;
-    let rev = AttributionMap::fingerprint(&text);
+    let rev = fingerprint(&text);
     let headings = extract_headings(&text);
 
     if opts.json {
@@ -346,7 +342,7 @@ fn outline_directory(opts: &GlobalOpts, layout: &WorkspaceLayout, base: &Path) -
         let Ok(text) = read_regular_utf8(&path, &norm) else {
             continue;
         };
-        let rev = AttributionMap::fingerprint(&text);
+        let rev = fingerprint(&text);
         let headings = extract_headings(&text);
         if opts.json {
             json_items.push(outline_file_json(&norm, &rev, &text, &headings));
@@ -525,7 +521,7 @@ fn cmd_props_list(opts: &GlobalOpts, args: &[String]) -> Result<String> {
     let layout = WorkspaceLayout::new(&opts.workspace);
     let (norm, disk_path) = resolve_workspace_file(&layout, &args[0])?;
     let text = read_existing_utf8(&disk_path, &norm)?;
-    let rev = AttributionMap::fingerprint(&text);
+    let rev = fingerprint(&text);
     let fm = parse_frontmatter(&text);
 
     if opts.json {
@@ -560,7 +556,7 @@ fn cmd_props_get(opts: &GlobalOpts, args: &[String]) -> Result<String> {
     let layout = WorkspaceLayout::new(&opts.workspace);
     let (norm, disk_path) = resolve_workspace_file(&layout, &args[0])?;
     let text = read_existing_utf8(&disk_path, &norm)?;
-    let rev = AttributionMap::fingerprint(&text);
+    let rev = fingerprint(&text);
     let fm = parse_frontmatter(&text);
     let Some(value) = fm.get(key) else {
         return Err(CliError::not_found(format!("属性不存在：{key}")));
@@ -611,7 +607,7 @@ fn cmd_props_set(opts: &GlobalOpts, args: &[String]) -> Result<String> {
     let _lock = acquire_workspace_lock(&layout)?;
     let (norm, disk_path) = resolve_workspace_file(&layout, file)?;
     let old_text = read_existing_utf8(&disk_path, &norm)?;
-    let old_rev = AttributionMap::fingerprint(&old_text);
+    let old_rev = fingerprint(&old_text);
     if let Some(expected) = expect_rev.as_deref()
         && old_rev != expected
     {
@@ -622,7 +618,7 @@ fn cmd_props_set(opts: &GlobalOpts, args: &[String]) -> Result<String> {
 
     let updated = set_property(&old_text, key, value);
     let final_text = preserve_document_format(Some(&old_text), &updated);
-    let new_rev = AttributionMap::fingerprint(&final_text);
+    let new_rev = fingerprint(&final_text);
 
     if !dry_run {
         write_confined_bytes(&layout, file, &disk_path, &norm, final_text.as_bytes())?;
@@ -677,7 +673,7 @@ fn cmd_props_remove(opts: &GlobalOpts, args: &[String]) -> Result<String> {
     let _lock = acquire_workspace_lock(&layout)?;
     let (norm, disk_path) = resolve_workspace_file(&layout, file)?;
     let old_text = read_existing_utf8(&disk_path, &norm)?;
-    let old_rev = AttributionMap::fingerprint(&old_text);
+    let old_rev = fingerprint(&old_text);
     if let Some(expected) = expect_rev.as_deref()
         && old_rev != expected
     {
@@ -692,7 +688,7 @@ fn cmd_props_remove(opts: &GlobalOpts, args: &[String]) -> Result<String> {
     } else {
         old_text.clone()
     };
-    let new_rev = AttributionMap::fingerprint(&final_text);
+    let new_rev = fingerprint(&final_text);
 
     if removed && !dry_run {
         write_confined_bytes(&layout, file, &disk_path, &norm, final_text.as_bytes())?;
@@ -753,7 +749,7 @@ fn cmd_read(opts: &GlobalOpts, args: &[String]) -> Result<String> {
     let layout = WorkspaceLayout::new(&opts.workspace);
     let (norm, disk_path) = resolve_workspace_file(&layout, &file)?;
     let full_text = read_existing_utf8(&disk_path, &norm)?;
-    let rev = AttributionMap::fingerprint(&full_text);
+    let rev = fingerprint(&full_text);
 
     let (shown_text, line_range) = match lines_spec.as_deref() {
         Some(spec) => {
@@ -793,11 +789,6 @@ fn cmd_write(opts: &GlobalOpts, args: &[String]) -> Result<String> {
     let mut use_stdin = false;
     let mut expect_rev: Option<String> = None;
     let mut dry_run = false;
-    let mut source_arg: Option<String> = None;
-    let mut agent_arg: Option<String> = None;
-    let mut model_arg: Option<String> = None;
-    let mut vendor_arg: Option<String> = None;
-    let mut conv_arg: Option<String> = None;
 
     let mut i = 0;
     while i < args.len() {
@@ -808,11 +799,6 @@ fn cmd_write(opts: &GlobalOpts, args: &[String]) -> Result<String> {
             "--text" => text_arg = Some(next_value(args, &mut i, "--text")?),
             "--from" => from_path = Some(next_value(args, &mut i, "--from")?),
             "--expect-rev" => expect_rev = Some(next_value(args, &mut i, "--expect-rev")?),
-            "--source" => source_arg = Some(next_value(args, &mut i, "--source")?),
-            "--agent" => agent_arg = Some(next_value(args, &mut i, "--agent")?),
-            "--model" => model_arg = Some(next_value(args, &mut i, "--model")?),
-            "--vendor" => vendor_arg = Some(next_value(args, &mut i, "--vendor")?),
-            "--conversation" => conv_arg = Some(next_value(args, &mut i, "--conversation")?),
             s if s.starts_with('-') => {
                 return Err(CliError::usage(format!("write 不支持参数：{s}")));
             }
@@ -831,15 +817,6 @@ fn cmd_write(opts: &GlobalOpts, args: &[String]) -> Result<String> {
             "用法：plinth-cli write <FILE> (--text STR | --stdin | --from PATH) [--expect-rev REV] [--dry-run]",
         )
     })?;
-    let explicit_source = match source_arg.as_deref() {
-        None => None,
-        Some("human") => Some(None),
-        Some(other) => {
-            let kind = ContributorKind::parse(other)
-                .ok_or_else(|| CliError::usage(format!("无效的 --source：{other}")))?;
-            Some(Some(kind))
-        }
-    };
     let new_text = load_input_text(text_arg, use_stdin, from_path)?;
 
     let layout = WorkspaceLayout::new(&opts.workspace);
@@ -848,7 +825,7 @@ fn cmd_write(opts: &GlobalOpts, args: &[String]) -> Result<String> {
     let _lock = acquire_workspace_lock(&layout)?;
     let (norm, disk_path) = resolve_workspace_file(&layout, &file)?;
     let old_text = read_optional_regular_utf8(&disk_path, &norm)?;
-    let old_rev = old_text.as_deref().map(AttributionMap::fingerprint);
+    let old_rev = old_text.as_deref().map(fingerprint);
     if let Some(expected) = expect_rev.as_deref()
         && old_rev.as_deref() != Some(expected)
     {
@@ -861,7 +838,7 @@ fn cmd_write(opts: &GlobalOpts, args: &[String]) -> Result<String> {
     let old_str = old_text.as_deref().unwrap_or("");
     let final_text = preserve_document_format(old_text.as_deref(), &new_text);
     let hunks = line_hunks(old_str, &final_text);
-    let new_rev = AttributionMap::fingerprint(&final_text);
+    let new_rev = fingerprint(&final_text);
 
     if dry_run {
         if opts.json {
@@ -892,508 +869,29 @@ fn cmd_write(opts: &GlobalOpts, args: &[String]) -> Result<String> {
 
     write_confined_bytes(&layout, &file, &disk_path, &norm, final_text.as_bytes())?;
 
-    let identity = explicit_source
-        .unwrap_or(Some(ContributorKind::Ai))
-        .map(|kind| {
-            resolve_identity(
-                kind,
-                ExplicitIdentity {
-                    agent: agent_arg.as_deref(),
-                    model: model_arg.as_deref(),
-                    vendor: vendor_arg.as_deref(),
-                    conversation_id: conv_arg.as_deref(),
-                    harness: None,
-                },
-                None,
-            )
-        })
-        .filter(|identity| explicit_source.is_some() || identity.detected_ai_agent);
-    let existing = AttributionDocument::load_for_file(&layout, &norm, old_str).map(|doc| doc.map);
-    let updated = if let Some(identity) = identity {
-        let mut map = existing.unwrap_or_default();
-        map.record_external_diff(
-            old_str,
-            &final_text,
-            identity.contributor,
-            identity.conversation_id,
-            Some(now_utc_iso8601()),
-        );
-        Some(map)
-    } else {
-        existing.map(|mut map| {
-            map.remap_from_baseline(old_str, &final_text);
-            map
-        })
-    };
-    let tracked_spans = if let Some(map) = updated {
-        AttributionDocument::save_for_file(&layout, &norm, &final_text, &map).map_err(|error| {
-            let mut failure = CliError::io(error);
-            failure.message = format!(
-                "文件 {norm} 已写入（rev:{new_rev}），但归属记录保存失败：{}",
-                failure.message
-            );
-            failure
-        })?;
-        map.spans().len()
-    } else {
-        0
-    };
-
     if opts.json {
         let out = Json::object([
             ("file", Json::String(norm)),
             ("rev", Json::String(new_rev)),
             ("hunks", Json::Number(hunks.len() as f64)),
-            ("spans", Json::Number(tracked_spans as f64)),
         ]);
         Ok(format!("{}\n", out.write(0)))
     } else {
         Ok(format!(
-            "wrote {norm} (rev:{new_rev}, hunks:{}, spans:{tracked_spans})\n",
+            "wrote {norm} (rev:{new_rev}, hunks:{})\n",
             hunks.len()
         ))
     }
 }
 
-fn cmd_attr(opts: &GlobalOpts, args: &[String]) -> Result<String> {
-    let Some(sub) = args.first().map(String::as_str) else {
-        return Err(CliError::usage(
-            "用法：plinth-cli attr <status|mark|record|clear|hook> ...",
-        ));
-    };
-    let tail = &args[1..];
-    match sub {
-        "status" => cmd_attr_status(opts, tail),
-        "mark" => cmd_attr_mark(opts, tail),
-        "record" => cmd_attr_record(opts, tail),
-        "clear" => cmd_attr_clear(opts, tail),
-        "hook" => cmd_attr_hook(opts, tail),
-        other => Err(CliError::usage(format!("未知 attr 子命令：{other}"))),
-    }
-}
-
-fn cmd_attr_status(opts: &GlobalOpts, args: &[String]) -> Result<String> {
-    if args.len() != 1 {
-        return Err(CliError::usage("用法：plinth-cli attr status <FILE>"));
-    }
-    let layout = WorkspaceLayout::new(&opts.workspace);
-    let (norm, disk_path) = resolve_workspace_file(&layout, &args[0])?;
-    let text = read_existing_utf8(&disk_path, &norm)?;
-    let total_chars = text.chars().count();
-    let doc = AttributionDocument::load_for_file(&layout, &norm, &text).unwrap_or_else(|| {
-        AttributionDocument::new(norm.clone(), &text, AttributionMap::default())
-    });
-    let stats = doc.map.stats(total_chars);
-
-    if opts.json {
-        let sidecar_json = doc.to_json();
-        let mut root = sidecar_json.as_object().cloned().unwrap_or_default();
-        root.insert(
-            "stats".to_owned(),
-            Json::object([
-                ("aiChars", Json::Number(stats.ai_chars as f64)),
-                ("quoteChars", Json::Number(stats.quote_chars as f64)),
-                ("mixedChars", Json::Number(stats.mixed_chars as f64)),
-                ("humanChars", Json::Number(stats.human_chars as f64)),
-                ("totalChars", Json::Number(stats.total_chars as f64)),
-                ("spanCount", Json::Number(stats.span_count as f64)),
-            ]),
-        );
-        Ok(format!("{}\n", Json::Object(root).write(0)))
-    } else {
-        let mut out = format!(
-            "{norm}\ttotal:{}\tai:{}\tquote:{}\thuman:{}\tspans:{}\n",
-            stats.total_chars,
-            stats.ai_chars,
-            stats.quote_chars,
-            stats.human_chars,
-            stats.span_count
-        );
-        for span in doc.map.spans() {
-            out.push_str(&format!("  {}\n", format_span_summary(span)));
-        }
-        Ok(out)
-    }
-}
-
-fn cmd_attr_mark(opts: &GlobalOpts, args: &[String]) -> Result<String> {
-    let mut file_arg: Option<String> = None;
-    let mut lines_spec: Option<String> = None;
-    let mut chars_spec: Option<String> = None;
-    let mut all = false;
-    let mut source_arg = "ai".to_owned();
-    let mut agent_arg: Option<String> = None;
-    let mut model_arg: Option<String> = None;
-    let mut vendor_arg: Option<String> = None;
-    let mut conv_arg: Option<String> = None;
-
-    let mut i = 0;
-    while i < args.len() {
-        match args[i].as_str() {
-            "--all" => all = true,
-            "--lines" => lines_spec = Some(next_value(args, &mut i, "--lines")?),
-            "--chars" => chars_spec = Some(next_value(args, &mut i, "--chars")?),
-            "--source" => source_arg = next_value(args, &mut i, "--source")?,
-            "--agent" => agent_arg = Some(next_value(args, &mut i, "--agent")?),
-            "--model" => model_arg = Some(next_value(args, &mut i, "--model")?),
-            "--vendor" => vendor_arg = Some(next_value(args, &mut i, "--vendor")?),
-            "--conversation" => conv_arg = Some(next_value(args, &mut i, "--conversation")?),
-            s if s.starts_with('-') => {
-                return Err(CliError::usage(format!("attr mark 不支持参数：{s}")));
-            }
-            pos => {
-                if file_arg.is_some() {
-                    return Err(CliError::usage("attr mark 只能指定一个文件"));
-                }
-                file_arg = Some(pos.to_owned());
-            }
-        }
-        i += 1;
-    }
-
-    let file = file_arg.ok_or_else(|| {
-        CliError::usage(
-            "用法：plinth-cli attr mark <FILE> (--lines START-END | --chars START-END | --all)",
-        )
-    })?;
-    let kind = ContributorKind::parse(&source_arg)
-        .ok_or_else(|| CliError::usage(format!("无效的 --source：{source_arg}")))?;
-
-    let layout = WorkspaceLayout::new(&opts.workspace);
-    let (norm, disk_path) = resolve_workspace_file(&layout, &file)?;
-    let _lock = acquire_workspace_lock(&layout)?;
-    let text = read_existing_utf8(&disk_path, &norm)?;
-    let range = resolve_char_range(&text, lines_spec.as_deref(), chars_spec.as_deref(), all)?;
-
-    let id = resolve_identity(
-        kind,
-        ExplicitIdentity {
-            agent: agent_arg.as_deref(),
-            model: model_arg.as_deref(),
-            vendor: vendor_arg.as_deref(),
-            conversation_id: conv_arg.as_deref(),
-            harness: None,
-        },
-        None,
-    );
-    let mut map = AttributionDocument::load_for_file(&layout, &norm, &text)
-        .map_or_else(AttributionMap::default, |d| d.map);
-    map.mark_range(
-        range.clone(),
-        id.contributor,
-        id.conversation_id,
-        Some(now_utc_iso8601()),
-        Some(&text),
-    );
-    AttributionDocument::save_for_file(&layout, &norm, &text, &map).map_err(CliError::io)?;
-
-    if opts.json {
-        let out = Json::object([
-            ("file", Json::String(norm)),
-            ("markedStart", Json::Number(range.start as f64)),
-            ("markedEnd", Json::Number(range.end as f64)),
-            ("spans", Json::Number(map.spans().len() as f64)),
-        ]);
-        Ok(format!("{}\n", out.write(0)))
-    } else {
-        Ok(format!(
-            "marked {norm} [{}..{}) (spans:{})\n",
-            range.start,
-            range.end,
-            map.spans().len()
-        ))
-    }
-}
-
-fn cmd_attr_record(opts: &GlobalOpts, args: &[String]) -> Result<String> {
-    let mut file_arg: Option<String> = None;
-    let mut before_path: Option<String> = None;
-    let mut source_arg = "ai".to_owned();
-    let mut agent_arg: Option<String> = None;
-    let mut model_arg: Option<String> = None;
-    let mut vendor_arg: Option<String> = None;
-    let mut conv_arg: Option<String> = None;
-
-    let mut i = 0;
-    while i < args.len() {
-        match args[i].as_str() {
-            "--before" => before_path = Some(next_value(args, &mut i, "--before")?),
-            "--source" => source_arg = next_value(args, &mut i, "--source")?,
-            "--agent" => agent_arg = Some(next_value(args, &mut i, "--agent")?),
-            "--model" => model_arg = Some(next_value(args, &mut i, "--model")?),
-            "--vendor" => vendor_arg = Some(next_value(args, &mut i, "--vendor")?),
-            "--conversation" => conv_arg = Some(next_value(args, &mut i, "--conversation")?),
-            s if s.starts_with('-') => {
-                return Err(CliError::usage(format!("attr record 不支持参数：{s}")));
-            }
-            pos => {
-                if file_arg.is_some() {
-                    return Err(CliError::usage("attr record 只能指定一个文件"));
-                }
-                file_arg = Some(pos.to_owned());
-            }
-        }
-        i += 1;
-    }
-
-    let file = file_arg.ok_or_else(|| {
-        CliError::usage(
-            "用法：plinth-cli attr record <FILE> [--before PATH] [--source ai|quote|mixed]",
-        )
-    })?;
-    let kind = ContributorKind::parse(&source_arg)
-        .ok_or_else(|| CliError::usage(format!("无效的 --source：{source_arg}")))?;
-
-    let layout = WorkspaceLayout::new(&opts.workspace);
-    let (norm, disk_path) = resolve_workspace_file(&layout, &file)?;
-    let _lock = acquire_workspace_lock(&layout)?;
-    let current_text = read_existing_utf8(&disk_path, &norm)?;
-
-    let baseline = match before_path {
-        Some(path) => std::fs::read_to_string(path).map_err(CliError::io)?,
-        None => AttributionDocument::load_baseline(&layout, &norm).unwrap_or_default(),
-    };
-
-    let id = resolve_identity(
-        kind,
-        ExplicitIdentity {
-            agent: agent_arg.as_deref(),
-            model: model_arg.as_deref(),
-            vendor: vendor_arg.as_deref(),
-            conversation_id: conv_arg.as_deref(),
-            harness: None,
-        },
-        None,
-    );
-
-    let mut map = AttributionDocument::load_for_file(&layout, &norm, &baseline)
-        .map_or_else(AttributionMap::default, |d| d.map);
-    map.record_external_diff(
-        &baseline,
-        &current_text,
-        id.contributor,
-        id.conversation_id,
-        Some(now_utc_iso8601()),
-    );
-    AttributionDocument::save_for_file(&layout, &norm, &current_text, &map)
-        .map_err(CliError::io)?;
-
-    if opts.json {
-        let out = Json::object([
-            ("file", Json::String(norm)),
-            ("spans", Json::Number(map.spans().len() as f64)),
-        ]);
-        Ok(format!("{}\n", out.write(0)))
-    } else {
-        Ok(format!("recorded {norm} (spans:{})\n", map.spans().len()))
-    }
-}
-
-fn cmd_attr_clear(opts: &GlobalOpts, args: &[String]) -> Result<String> {
-    let mut file_arg: Option<String> = None;
-    let mut lines_spec: Option<String> = None;
-    let mut chars_spec: Option<String> = None;
-    let mut all = false;
-
-    let mut i = 0;
-    while i < args.len() {
-        match args[i].as_str() {
-            "--all" => all = true,
-            "--lines" => lines_spec = Some(next_value(args, &mut i, "--lines")?),
-            "--chars" => chars_spec = Some(next_value(args, &mut i, "--chars")?),
-            s if s.starts_with('-') => {
-                return Err(CliError::usage(format!("attr clear 不支持参数：{s}")));
-            }
-            pos => {
-                if file_arg.is_some() {
-                    return Err(CliError::usage("attr clear 只能指定一个文件"));
-                }
-                file_arg = Some(pos.to_owned());
-            }
-        }
-        i += 1;
-    }
-
-    let file = file_arg.ok_or_else(|| {
-        CliError::usage(
-            "用法：plinth-cli attr clear <FILE> (--lines START-END | --chars START-END | --all)",
-        )
-    })?;
-
-    let layout = WorkspaceLayout::new(&opts.workspace);
-    let (norm, disk_path) = resolve_workspace_file(&layout, &file)?;
-    let _lock = acquire_workspace_lock(&layout)?;
-    let text = read_existing_utf8(&disk_path, &norm)?;
-
-    let mut map = AttributionDocument::load_for_file(&layout, &norm, &text)
-        .map_or_else(AttributionMap::default, |d| d.map);
-
-    if all && lines_spec.is_none() && chars_spec.is_none() {
-        map.clear();
-    } else {
-        let range = resolve_char_range(&text, lines_spec.as_deref(), chars_spec.as_deref(), all)?;
-        map.clear_range(range);
-    }
-
-    AttributionDocument::save_for_file(&layout, &norm, &text, &map).map_err(CliError::io)?;
-
-    if opts.json {
-        let out = Json::object([
-            ("file", Json::String(norm)),
-            ("spans", Json::Number(map.spans().len() as f64)),
-        ]);
-        Ok(format!("{}\n", out.write(0)))
-    } else {
-        Ok(format!("cleared {norm} (spans:{})\n", map.spans().len()))
-    }
-}
-
-fn cmd_attr_hook(opts: &GlobalOpts, args: &[String]) -> Result<String> {
-    let mut harness: Option<String> = None;
-    let mut event: Option<String> = None;
-    let mut i = 0;
-
-    while i < args.len() {
-        match args[i].as_str() {
-            "--harness" => harness = Some(next_value(args, &mut i, "--harness")?),
-            "--event" => event = Some(next_value(args, &mut i, "--event")?),
-            s => return Err(CliError::usage(format!("attr hook 不支持参数：{s}"))),
-        }
-        i += 1;
-    }
-
-    let harness = harness.ok_or_else(|| {
-        CliError::usage(
-            "用法：plinth-cli attr hook --harness <claude|codex|cursor> [--event pre|post]",
-        )
-    })?;
-    if !matches!(harness.as_str(), "claude" | "codex" | "cursor") {
-        return Err(CliError::usage(format!("不支持的 --harness：{harness}")));
-    }
-
-    let mut stdin_buf = String::new();
-    std::io::stdin()
-        .read_to_string(&mut stdin_buf)
-        .map_err(CliError::io)?;
-    let Some(payload) = HookPayload::parse_json(&stdin_buf) else {
-        return Ok(String::new());
-    };
-
-    let phase = match event.as_deref().or(payload.event_name.as_deref()) {
-        Some("pre" | "PreToolUse" | "BeforeFileEdit") => HookPhase::Pre,
-        Some("post" | "PostToolUse" | "AfterFileEdit") => HookPhase::Post,
-        Some(other) => {
-            return Err(CliError::usage(format!("无法识别的 hook 事件：{other}")));
-        }
-        None => {
-            return Err(CliError::usage(
-                "请指定 --event pre|post 或在 stdin JSON 提供 hook_event_name",
-            ));
-        }
-    };
-
-    let Some(raw_file) = payload.file_path.as_deref() else {
-        return Ok(String::new());
-    };
-    let layout = WorkspaceLayout::new(&opts.workspace);
-    let Ok((norm, disk_path)) = resolve_workspace_file(&layout, raw_file) else {
-        // 工作区外部文件直接安静跳过，绝不报错打断 Agent。
-        return Ok(String::new());
-    };
-    if !is_markdown_path(&disk_path) {
-        return Ok(String::new());
-    }
-
-    let _lock = match acquire_workspace_lock_with_timeout(&layout, hook_lock_timeout()) {
-        Ok(lock) => lock,
-        Err(_) => return Ok(String::new()),
-    };
-    match phase {
-        HookPhase::Pre => {
-            let Ok(text) = read_optional_regular_utf8(&disk_path, &norm) else {
-                return Ok(String::new());
-            };
-            let text = text.unwrap_or_default();
-            AttributionDocument::save_baseline(&layout, &norm, &text).map_err(CliError::io)?;
-            if opts.json {
-                let out = Json::object([
-                    ("event", Json::String("pre".into())),
-                    ("file", Json::String(norm)),
-                ]);
-                Ok(format!("{}\n", out.write(0)))
-            } else {
-                Ok(String::new())
-            }
-        }
-        HookPhase::Post => {
-            let Ok(Some(current_text)) = read_optional_regular_utf8(&disk_path, &norm) else {
-                return Ok(String::new());
-            };
-            let baseline = AttributionDocument::load_baseline(&layout, &norm).unwrap_or_default();
-            let id = resolve_identity(
-                ContributorKind::Ai,
-                ExplicitIdentity {
-                    harness: Some(&harness),
-                    ..ExplicitIdentity::default()
-                },
-                Some(&payload),
-            );
-            let mut map = AttributionDocument::load_for_file(&layout, &norm, &baseline)
-                .map_or_else(AttributionMap::default, |d| d.map);
-            map.record_external_diff(
-                &baseline,
-                &current_text,
-                id.contributor,
-                id.conversation_id,
-                Some(now_utc_iso8601()),
-            );
-            AttributionDocument::save_for_file(&layout, &norm, &current_text, &map)
-                .map_err(CliError::io)?;
-
-            if opts.json {
-                let out = Json::object([
-                    ("event", Json::String("post".into())),
-                    ("file", Json::String(norm)),
-                    ("spans", Json::Number(map.spans().len() as f64)),
-                ]);
-                Ok(format!("{}\n", out.write(0)))
-            } else {
-                Ok(String::new())
-            }
-        }
-    }
-}
-
-#[derive(Clone, Copy)]
-enum HookPhase {
-    Pre,
-    Post,
-}
-
 fn takes_subcommand_value(flag: &str) -> bool {
     matches!(
         flag,
-        "--lines"
-            | "--chars"
-            | "--text"
-            | "--from"
-            | "--expect-rev"
-            | "--source"
-            | "--agent"
-            | "--model"
-            | "--vendor"
-            | "--conversation"
-            | "--before"
-            | "--harness"
-            | "--event"
-            | "--max-results"
-            | "--limit"
-            | "--path"
+        "--lines" | "--text" | "--from" | "--expect-rev" | "--max-results" | "--limit" | "--path"
     )
 }
 
 const DEFAULT_LOCK_TIMEOUT: Duration = Duration::from_secs(10);
-const HOOK_LOCK_TIMEOUT: Duration = Duration::from_secs(2);
 
 fn configured_lock_timeout(default: Duration) -> Duration {
     std::env::var("PLINTH_LOCK_TIMEOUT_MS")
@@ -1401,10 +899,6 @@ fn configured_lock_timeout(default: Duration) -> Duration {
         .and_then(|v| v.trim().parse::<u64>().ok())
         .map(Duration::from_millis)
         .unwrap_or(default)
-}
-
-fn hook_lock_timeout() -> Duration {
-    configured_lock_timeout(HOOK_LOCK_TIMEOUT)
 }
 
 fn acquire_workspace_lock(layout: &WorkspaceLayout) -> Result<WorkspaceLock> {
@@ -1542,106 +1036,13 @@ fn slice_lines(text: &str, start_line: usize, end_line: Option<usize>) -> String
     out
 }
 
-fn resolve_char_range(
-    text: &str,
-    lines_spec: Option<&str>,
-    chars_spec: Option<&str>,
-    all: bool,
-) -> Result<Range<usize>> {
-    let total_chars = text.chars().count();
-    let mode_count =
-        usize::from(lines_spec.is_some()) + usize::from(chars_spec.is_some()) + usize::from(all);
-    if mode_count != 1 {
-        return Err(CliError::usage(
-            "请在 `--lines`、`--chars` 和 `--all` 中恰好选择一种范围",
-        ));
-    }
-    if all {
-        return Ok(0..total_chars);
-    }
-    if let Some(spec) = chars_spec {
-        let (a, b) = spec
-            .split_once('-')
-            .ok_or_else(|| CliError::usage("`--chars` 应写为 START-END（从 0 起左闭右开）"))?;
-        let start: usize = a
-            .trim()
-            .parse()
-            .map_err(|_| CliError::usage(format!("非法的起始字符偏移：{spec}")))?;
-        let end: usize = b
-            .trim()
-            .parse()
-            .map_err(|_| CliError::usage(format!("非法的结束字符偏移：{spec}")))?;
-        if start >= end || end > total_chars {
-            return Err(CliError::usage(format!(
-                "字符偏移超出范围（0..={total_chars}）：{spec}"
-            )));
-        }
-        return Ok(start..end);
-    }
-
-    let (start_line, end_line) = parse_line_bounds(lines_spec.unwrap_or_default())?;
-    let mut start_char = None;
-    let mut end_char = 0usize;
-    let mut acc = 0usize;
-    for (idx, line) in text.split_inclusive('\n').enumerate() {
-        let no = idx + 1;
-        let len = line.chars().count();
-        if no == start_line {
-            start_char = Some(acc);
-        }
-        if no >= start_line && end_line.is_none_or(|end| no <= end) {
-            end_char = acc + len;
-        }
-        acc += len;
-    }
-    let start = start_char.ok_or_else(|| CliError::usage("起始行超出文件总行数"))?;
-    if start >= end_char {
-        return Err(CliError::usage("所选行范围为空"));
-    }
-    Ok(start..end_char)
-}
-
-fn format_span_summary(span: &AttributionSpan) -> String {
-    let kind = span.contributor.kind.as_str();
-    let agent = span.contributor.agent.as_deref().unwrap_or("-");
-    let model = span.contributor.model.as_deref().unwrap_or("-");
-    let vendor = span.contributor.vendor.as_deref().unwrap_or("-");
-    format!(
-        "[{}..{}) {kind} agent={agent} model={model} vendor={vendor}",
-        span.start, span.end
-    )
-}
-
-fn now_utc_iso8601() -> String {
-    let secs = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs() as i64);
-    let days = secs.div_euclid(86_400);
-    let rem = secs.rem_euclid(86_400);
-    let hour = rem / 3_600;
-    let min = (rem % 3_600) / 60;
-    let sec = rem % 60;
-    let (year, month, day) = civil_from_days(days);
-    format!("{year:04}-{month:02}-{day:02}T{hour:02}:{min:02}:{sec:02}Z")
-}
-
-/// Howard Hinnant 算法：将自 1970-01-01 起的天数转为公历年月日。
-fn civil_from_days(days: i64) -> (i64, i64, i64) {
-    let z = days + 719_468;
-    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
-    let doe = z - era * 146_097;
-    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
-    let y = yoe + era * 400;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = mp + if mp < 10 { 3 } else { -9 };
-    (y + i64::from(m <= 2), m, d)
+fn fingerprint(text: &str) -> String {
+    format!("{:016x}", plinth_core::hash::fnv(text.bytes()))
 }
 
 fn help_text() -> String {
     "\
-plinth-cli — Plinth 本地 Markdown 工作区与 AI 归属命令行工具
+plinth-cli — Plinth 本地 Markdown 工作区命令行工具
 
 用法:
   plinth-cli [--workspace DIR] [--json] <COMMAND>
@@ -1656,12 +1057,6 @@ plinth-cli — Plinth 本地 Markdown 工作区与 AI 归属命令行工具
   read <FILE> [--lines START-END]     读取文档正文（或行切片）与 rev
   write <FILE> (--text STR|--stdin|--from PATH)
         [--expect-rev REV] [--dry-run]
-        [--source human|ai|quote|mixed] [--agent NAME] [--model ID] [--vendor NAME]
-  attr status <FILE>                  查看文档 AI 归属统计与区间
-  attr mark <FILE> (--lines|--chars|--all) [--source ai|quote|mixed] [--agent ...] [--model ...]
-  attr record <FILE> [--before PATH] [--source ai|quote|mixed] [--agent ...] [--model ...]
-  attr clear <FILE> (--lines|--chars|--all)
-  attr hook --harness <claude|codex|cursor> [--event pre|post]
   theme check DIR                     校验主题清单、对比度与字体文件
   theme init DIR --id ID --name NAME [--scheme light|dark|auto]
   theme list                          列出内置和已安装的主题

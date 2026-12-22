@@ -260,11 +260,6 @@ impl Action {
             | Unsplit
             | NextPane
             | PreviousPane => Group::View,
-            ToggleAttribution
-            | PasteAsAi
-            | PasteEditsFromAi
-            | MarkSelectionAsAi
-            | ClearSelectionAttribution => Group::Agent,
         }
     }
 

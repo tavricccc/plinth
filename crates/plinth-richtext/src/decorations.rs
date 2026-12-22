@@ -29,8 +29,6 @@ pub enum DecorationLayer {
     Annotation,
     /// AI 原位补全与修订预览。
     AiPreview,
-    /// AI 内容归属与来源淡化高亮。
-    Attribution,
 }
 
 /// 区间装饰的视觉样式。

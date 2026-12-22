@@ -19,7 +19,7 @@ pub enum SettingsPage {
     Workspaces,
     /// 导入与导出：导入默认策略、导出默认规则与外部工具。
     ImportExport,
-    /// 连接 Agent：Skill 安装、CLI 工具与 AI 内容归属配置。
+    /// 连接 Agent：Skill 安装、CLI 工具。
     Agent,
     /// 扩展与插件（Beta）：管理本地 L0/L1 扩展包与目录。
     Extensions,
@@ -545,15 +545,6 @@ impl SettingsPage {
                     title: Some(t!("settings-section-agent-cli")),
                     demo: None,
                     items: vec![Setting::AgentInstallCli, Setting::AgentCliExamples],
-                },
-                Section {
-                    title: Some(t!("settings-section-attribution")),
-                    demo: None,
-                    items: vec![
-                        Setting::AttributionEnabled,
-                        Setting::AttributionShowHighlights,
-                        Setting::AgentHookCommand,
-                    ],
                 },
             ],
             SettingsPage::Extensions => vec![Section {

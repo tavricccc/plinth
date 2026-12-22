@@ -94,7 +94,7 @@ fn command_palette_runs_commands_and_remembers_them() {
             )
     };
     let always = (palette().iter())
-        .filter(|a| a.available_in_build() && a.module().is_none())
+        .filter(|a| a.available_in_build())
         .filter(installable)
         .count();
     assert_eq!(app.overlays.picker.hits.len(), always);

@@ -221,25 +221,6 @@ impl App {
             .images
             .evict_paths(changes.rescan, &changes.paths);
         self.sync_documents(|path| changes.rescan || changes.paths.iter().any(|p| p == path));
-        if self.editor.root().is_some()
-            && (changes.rescan
-                || changes.paths.iter().any(|p| {
-                    p.components()
-                        .any(|c| c.as_os_str() == plinth_config::WORKSPACE_DIR)
-                }))
-        {
-            self.refresh_project_attribution();
-            let reload_ids: Vec<DocumentId> = self
-                .editor
-                .documents
-                .iter()
-                .filter(|d| !d.attribution_dirty && !self.disk.saves.running.contains(&d.id))
-                .map(|d| d.id)
-                .collect();
-            for id in reload_ids {
-                self.load_document_attribution(id);
-            }
-        }
         // 全局搜索只重搜变化涉及的文件：打开的目录较大（例如整个主目录）时，其他程序持续写入，
         // 每次都全部重搜的开销过大。只有系统报告丢失通知（`rescan`）时才全部重搜。
         if changes.rescan {
@@ -332,7 +313,6 @@ impl App {
         let mut rereads = Vec::new();
         let mut reencoded = Vec::new();
         let mut taken = Vec::new();
-        let mut attr_reload_ids = Vec::new();
         let active = self.editor.active().map(|d| d.id);
         let revision = self.editor.active().map(|doc| (doc.id, doc.revision));
         let auto_merge_conflict = self.config.sync_conflict_policy.unwrap_or_default()
@@ -362,7 +342,6 @@ impl App {
                             {
                                 report.changed = true;
                                 report.auto_merged.push(doc.name().into_owned());
-                                attr_reload_ids.push(id);
                             } else {
                                 report.marked = true;
                                 if active != Some(id) {
@@ -401,11 +380,9 @@ impl App {
             match doc.apply_reread(read) {
                 Ok(DiskChange::Reloaded) => {
                     report.reloaded.push(doc.name().into_owned());
-                    attr_reload_ids.push(id);
                 }
                 Ok(DiskChange::Appended) => {
                     report.changed = true;
-                    attr_reload_ids.push(id);
                     if at_end {
                         doc.selection = Selection::point(doc.text().end_pos());
                         report.follow |= active == Some(id);
@@ -427,9 +404,6 @@ impl App {
         }
         for (id, read, kept_copy) in taken {
             self.finish_take_disk_version(id, read, kept_copy);
-        }
-        for id in attr_reload_ids {
-            self.load_document_attribution(id);
         }
         if self.editor.active().map(|doc| (doc.id, doc.revision)) != revision {
             use crate::app::Drag;

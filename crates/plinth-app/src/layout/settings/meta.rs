@@ -86,14 +86,11 @@ impl Setting {
             Setting::ExperimentalExtensions => t!("settings-experimental-extensions"),
             Setting::ExtensionsDirectory => t!("settings-extensions-directory"),
             Setting::ExtensionsReload => t!("settings-extensions-reload"),
-            Setting::AttributionEnabled => t!("settings-attribution-enabled"),
-            Setting::AttributionShowHighlights => t!("settings-attribution-highlights"),
             Setting::AgentInstallSkill => t!("settings-agent-install-skill"),
             Setting::AgentSetupPrompt => t!("settings-agent-setup-prompt"),
             Setting::AgentInstallGuide => t!("settings-agent-install-guide"),
             Setting::AgentInstallCli => t!("settings-agent-install-cli"),
             Setting::AgentCliExamples => t!("settings-agent-cli-examples"),
-            Setting::AgentHookCommand => t!("settings-agent-hook-cmd"),
             Setting::AgentRescan => t!("settings-agent-rescan"),
             Setting::Outline => t!("settings-outline"),
             Setting::CompactFolders => t!("settings-compact-folders"),
@@ -290,13 +287,10 @@ impl Setting {
             Setting::DiffInline => Some(t!("settings-diff-inline-desc")),
             Setting::ExtensionsDirectory => Some(t!("settings-extensions-directory-desc")),
             Setting::ExtensionsReload => Some(t!("settings-extensions-reload-desc")),
-            Setting::AttributionEnabled => Some(t!("settings-attribution-enabled-desc")),
-            Setting::AttributionShowHighlights => Some(t!("settings-attribution-highlights-desc")),
             Setting::AgentInstallSkill => Some(t!("settings-agent-install-skill-desc")),
             Setting::AgentSetupPrompt => Some(t!("settings-agent-setup-prompt-desc")),
             Setting::AgentInstallCli => Some(t!("settings-agent-install-cli-desc")),
             Setting::AgentCliExamples => Some(t!("settings-agent-cli-examples-desc")),
-            Setting::AgentHookCommand => Some(t!("settings-agent-hook-cmd-desc")),
             Setting::AgentRescan => Some(t!("settings-agent-rescan-desc")),
             // 绘制时换成当前的更新状态（`UpdateState`）。
             Setting::Updates => Some(t!("settings-updates-off")),
@@ -506,8 +500,6 @@ impl Setting {
             | Setting::UiAnimations
             | Setting::ExperimentalExtensions
             | Setting::QuitOnLastWindowClose
-            | Setting::AttributionEnabled
-            | Setting::AttributionShowHighlights
             | Setting::MarkdownLineNumbers
             | Setting::MarkdownCodeLineNumbers
             | Setting::MarkdownPreserveLineBreaks
@@ -608,7 +600,6 @@ impl Setting {
             | Setting::AgentSetupPrompt
             | Setting::AgentInstallCli
             | Setting::AgentCliExamples
-            | Setting::AgentHookCommand
             | Setting::AgentRescan
             | Setting::CopyDiagnostics
             | Setting::OpenLogsDirectory

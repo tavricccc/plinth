@@ -231,16 +231,6 @@ pub enum Action {
     MarkdownCopyRich,
     /// 整理全文中英文与数字间空格（跳过代码块、链接与公式）。
     FormatCjkSpacing,
-    /// 切换或开启 AI 内容归属高亮显示。
-    ToggleAttribution,
-    /// 将剪贴板内容粘贴并标为 AI 生成。
-    PasteAsAi,
-    /// 粘贴自 AI 的修改（按词 diff 仅标出修改部分）。
-    PasteEditsFromAi,
-    /// 将当前选区（或刚粘贴的片段）标为 AI 生成。
-    MarkSelectionAsAi,
-    /// 清除当前选区（或刚粘贴片段）的 AI 归属，恢复为人类撰写。
-    ClearSelectionAttribution,
     DeleteLine,
     DeleteAllLeft,
     IndentLines,
@@ -364,15 +354,6 @@ pub enum Action {
     ToggleDiffLayout,
     InstallShellCommand,
     UninstallShellCommand,
-}
-
-/// 可选模块。
-///
-/// 属于模块的命令只在模块开着时出现在命令面板里、响应快捷键。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Module {
-    /// 实验性「连接 Agent 与 AI 内容归属」模块。
-    Agent,
 }
 
 impl Action {
@@ -547,11 +528,6 @@ impl Action {
             MarkdownCopyHtml => t!("cmd-markdown-copy-html"),
             MarkdownCopyRich => t!("cmd-markdown-copy-rich"),
             FormatCjkSpacing => t!("cmd-format-cjk-spacing"),
-            ToggleAttribution => t!("cmd-toggle-attribution"),
-            PasteAsAi => t!("cmd-paste-as-ai"),
-            PasteEditsFromAi => t!("cmd-paste-edits-from-ai"),
-            MarkSelectionAsAi => t!("cmd-mark-selection-as-ai"),
-            ClearSelectionAttribution => t!("cmd-clear-selection-attribution"),
             DeleteLine => t!("cmd-delete-line"),
             DeleteAllLeft => t!("cmd-delete-all-left"),
             IndentLines => t!("cmd-indent-lines"),
@@ -740,11 +716,6 @@ impl Action {
                 | ToggleHideMarkdownSyntax
                 | MarkdownPastePlain
                 | MarkdownCopy
-                | ToggleAttribution
-                | PasteAsAi
-                | PasteEditsFromAi
-                | MarkSelectionAsAi
-                | ClearSelectionAttribution
         )
     }
 
@@ -813,25 +784,8 @@ impl Action {
             | MarkdownCopy
             | MarkdownCopyPlain
             | MarkdownCopyHtml
-            | MarkdownCopyRich
-            | ToggleAttribution
-            | PasteAsAi
-            | PasteEditsFromAi
-            | MarkSelectionAsAi
-            | ClearSelectionAttribution => false,
+            | MarkdownCopyRich => false,
             _ => self.group() == Group::Edit,
-        }
-    }
-
-    /// 命令属于哪个可选模块；不属于任何模块的命令总是可用。
-    pub fn module(self) -> Option<Module> {
-        match self {
-            Action::ToggleAttribution
-            | Action::PasteAsAi
-            | Action::PasteEditsFromAi
-            | Action::MarkSelectionAsAi
-            | Action::ClearSelectionAttribution => Some(Module::Agent),
-            _ => None,
         }
     }
 
@@ -1177,11 +1131,5 @@ pub const ACTIONS: &[Action] = {
         NextDifference,
         PreviousDifference,
         ToggleDiffLayout,
-        // AI 归属
-        ToggleAttribution,
-        PasteAsAi,
-        PasteEditsFromAi,
-        MarkSelectionAsAi,
-        ClearSelectionAttribution,
     ]
 };

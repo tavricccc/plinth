@@ -84,7 +84,6 @@ impl Config {
         ("network", Self::NETWORK),
         ("keyboard", Self::KEYBOARD),
         ("format", Self::FORMAT),
-        ("attribution", Self::ATTRIBUTION),
         ("import", Self::IMPORT),
         ("export", Self::EXPORT),
         ("sync", Self::SYNC),
@@ -92,7 +91,7 @@ impl Config {
     ];
 
     /// 已经移除的功能留下的节：旧配置里还有时不报告，写回时原样保留。
-    pub(super) const RETIRED: &[&str] = &["terminal"];
+    pub(super) const RETIRED: &[&str] = &["terminal", "attribution"];
 
     /// 已经移除的单项设置，处理方式同 [`Config::RETIRED`]：图片固定存放在库内的 `assets`，
     /// 链接固定写相对路径。
@@ -802,12 +801,6 @@ impl Config {
             },
             write: |config| commands_json(&config.fix_commands),
         },
-    ];
-
-    /// `attribution` 一节，用户配置和项目配置共用。
-    pub(super) const ATTRIBUTION: &[Field<Self>] = &[
-        bool_field!("enabled", attribution_enabled),
-        bool_field!("showHighlights", attribution_show_highlights),
     ];
 
     /// 项目配置 `.plinth/config.json` 允许覆盖的 `markdown` 字段。

@@ -210,7 +210,6 @@ impl App {
                 prompt_kind: PromptKind::GoTo,
             },
             word_highlights: Vec::new(),
-            attribution: Default::default(),
             source_spell: Default::default(),
             #[cfg(test)]
             last_print_pdf: None,
@@ -277,13 +276,8 @@ impl App {
             },
             tasks: Default::default(),
         };
-        app.refresh_project_attribution();
         if app.extensions_enabled() {
             app.sync_extensions();
-        }
-        let ids: Vec<DocumentId> = app.editor.documents.iter().map(|d| d.id).collect();
-        for id in ids {
-            app.load_document_attribution(id);
         }
         app
     }

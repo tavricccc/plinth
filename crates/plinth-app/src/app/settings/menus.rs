@@ -60,7 +60,6 @@ impl App {
 
     pub(crate) fn set_settings_project(&mut self, project: (Option<PathBuf>, Option<PathBuf>)) {
         self.settings.project = project;
-        self.refresh_project_attribution();
         self.request_redraw();
     }
 

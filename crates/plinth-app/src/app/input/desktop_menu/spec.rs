@@ -230,7 +230,6 @@ pub(crate) fn action_title(action: Action) -> &'static str {
         ToggleReadOnly => t!("menu-read-only"),
         MarkdownSourceMode => t!("menu-source-mode"),
         ToggleHideMarkdownSyntax => t!("menu-hide-markdown-syntax"),
-        ToggleAttribution => t!("menu-display-attribution"),
         ToggleSmartQuotes => t!("menu-smart-quotes"),
         ToggleSmartDashes => t!("menu-smart-dashes"),
         ToggleTextReplacements => t!("menu-text-replacements"),
@@ -458,17 +457,6 @@ pub(crate) fn edit_entries() -> Vec<DesktopEntry> {
                 ToggleAutoCorrectSpelling.into(),
             ],
         ),
-        Divider,
-        DesktopEntry::Group(
-            t!("menu-attribution-group"),
-            None,
-            &[
-                PasteAsAi,
-                PasteEditsFromAi,
-                MarkSelectionAsAi,
-                ClearSelectionAttribution,
-            ],
-        ),
     ]
 }
 
@@ -612,7 +600,6 @@ pub(crate) fn view_entries(include_window_items: bool) -> Vec<DesktopEntry> {
         ToggleMinimap.into(),
         ToggleDiffLayout.into(),
         Divider,
-        ToggleAttribution.into(),
     ];
 
     let mut items = vec![

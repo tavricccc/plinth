@@ -693,15 +693,6 @@ impl App {
             MarkdownCopyHtml => self.copy_as_html(),
             MarkdownCopyRich => self.copy_as_rich_text(),
             FormatCjkSpacing => self.format_cjk_spacing(),
-            ToggleAttribution => self.toggle_attribution_display(),
-            PasteAsAi => self.paste_as_ai(),
-            PasteEditsFromAi => self.paste_edits_from_ai(),
-            MarkSelectionAsAi => {
-                self.mark_selection_attribution(Some(
-                    plinth_core::attribution::ContributorKind::Ai,
-                ));
-            }
-            ClearSelectionAttribution => self.mark_selection_attribution(None),
             MarkdownTypewriterMode => {
                 self.settings_toggle(crate::layout::Setting::MarkdownTypewriter);
             }
@@ -937,7 +928,7 @@ impl App {
             }
             Action::AddFolder if self.writing_workspace() => return false,
             Action::TogglePreview if !self.preview_switch_available() => return false,
-            Action::MarkdownSourceMode | Action::ToggleAttribution
+            Action::MarkdownSourceMode
                 if !self
                     .editor
                     .active()
@@ -945,20 +936,14 @@ impl App {
             {
                 return false;
             }
-            Action::ToggleAttribution => {}
             Action::ChangeLanguageMode if !self.can_change_language() => return false,
             // 写作命令只在编辑 Markdown 时可用；其余位置同一个键执行其他命令。专注、打字机模式
-            // 与 AI 归属标注不受 `markdown.shortcuts` 影响。
             Action::MarkdownFocusMode
             | Action::MarkdownFocusParagraph
             | Action::MarkdownFocusSentence
             | Action::MarkdownTypewriterMode
             | Action::ToggleHideMarkdownSyntax
-            | Action::FormatCjkSpacing
-            | Action::PasteAsAi
-            | Action::PasteEditsFromAi
-            | Action::MarkSelectionAsAi
-            | Action::ClearSelectionAttribution => {
+            | Action::FormatCjkSpacing => {
                 if !self.markdown_writing() {
                     return false;
                 }
@@ -1022,10 +1007,7 @@ impl App {
             }
             _ => {}
         }
-        match action.module() {
-            Some(crate::keymap::Module::Agent) => self.agent_enabled(),
-            None => true,
-        }
+        true
     }
 
     /// 打开文件树中选中的条目：在笔记库里浏览目录、在编辑区打开文件，选中了多项时打开其中的

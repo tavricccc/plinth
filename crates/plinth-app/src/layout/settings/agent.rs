@@ -5,7 +5,7 @@ use plinth_render::{FontKind, Rect};
 
 use super::{
     LINK_ICON_W, SETTINGS_BOTTOM, SETTINGS_CONTROL_H, SETTINGS_DESC_LINE, SETTINGS_INSET,
-    SETTINGS_PAD, SETTINGS_SWITCH_H, SETTINGS_SWITCH_W, Setting, SettingsPart, wrap_text,
+    SETTINGS_PAD, Setting, SettingsPart, wrap_text,
 };
 use crate::app::App;
 
@@ -31,8 +31,6 @@ const CLI_EXAMPLES: [&str; 4] = [
     "plinth-cli read notes/draft.md --json",
     "plinth-cli guide",
 ];
-pub(crate) const HOOK_COMMAND: &str =
-    "plinth-cli attr hook --workspace . --harness claude --event post --json";
 
 pub(crate) struct SnippetBox {
     pub(crate) rect: Rect,
@@ -274,12 +272,6 @@ pub(crate) fn compute(
     y = cli_card.rect.bottom() + CARD_GAP;
     cards.push(cli_card);
 
-    // 4. AI 内容归属与 Hooks
-    let attr_card = build_attribution_card(app, Rect::new(x, y, card_w, 0.0), measure);
-    collect_card_parts(&attr_card, &mut parts);
-    y = attr_card.rect.bottom();
-    cards.push(attr_card);
-
     let content_h = (y - start_y) + 4.0 + SETTINGS_BOTTOM;
     AgentLayout {
         banner,
@@ -340,8 +332,7 @@ fn build_env_card(
         ),
     };
     let status_agent = |state: AgentToolState| match state {
-        AgentToolState::Ready => (t!("settings-agent-status-hooked"), ProbeBadgeTone::Ready),
-        AgentToolState::Detected => (
+        AgentToolState::Ready | AgentToolState::Detected => (
             t!("settings-agent-status-detected"),
             ProbeBadgeTone::Detected,
         ),
@@ -548,118 +539,6 @@ fn build_snippet_card(
         desc_top,
         toggles: Vec::new(),
         toggle_group: None,
-        snippet,
-    }
-}
-
-fn build_attribution_card(
-    app: &App,
-    card: Rect,
-    measure: &mut dyn FnMut(FontKind, f32, &str) -> f32,
-) -> CardGeom {
-    let (x, y, card_w) = (card.x, card.y, card.w);
-    let inner_w = (card_w - CARD_PAD_X * 2.0).max(0.0);
-    let (ui_size, small_size) = (app.fonts.ui, app.fonts.ui_small);
-    let header_args = CardBuildArgs {
-        x,
-        y,
-        card_w,
-        inner_w,
-        ui_size,
-        small_size,
-        title: t!("settings-agent-card-attr-title"),
-        badge: None,
-        header_link: None,
-        header_button: None,
-        desc: t!("settings-agent-card-attr-desc"),
-        snippet_lines: &[HOOK_COMMAND],
-        snippet_font: FontKind::Mono,
-        setting: Setting::AgentHookCommand,
-    };
-    let (badge, action, header_bottom) = build_header(&header_args, measure);
-    let desc_top = header_bottom + 6.0;
-    let mut desc_lines: Vec<String> = wrap_text(header_args.desc, inner_w, |s| {
-        measure(FontKind::Ui, small_size, s)
-    })
-    .into_iter()
-    .map(str::to_owned)
-    .collect();
-    for (setting, value) in [
-        (Setting::AttributionEnabled, app.attribution.project_enabled),
-        (
-            Setting::AttributionShowHighlights,
-            app.attribution.project_show_highlights,
-        ),
-    ] {
-        if let Some(value) = value {
-            let state = if value {
-                t!("settings-agent-override-on")
-            } else {
-                t!("settings-agent-override-off")
-            };
-            let text = t!(
-                "settings-agent-workspace-override",
-                setting = setting.label(),
-                state = state
-            );
-            let lines = wrap_text(&text, inner_w, |s| measure(FontKind::Ui, small_size, s));
-            desc_lines.extend(lines.into_iter().map(str::to_owned));
-        }
-    }
-    let desc_h = (desc_lines.len().max(1) as f32) * SETTINGS_DESC_LINE;
-
-    let group_x = x + CARD_PAD_X;
-    let group_top = desc_top + desc_h + 12.0;
-    let mut toggles = Vec::with_capacity(2);
-    for (idx, (setting, label)) in [
-        (
-            Setting::AttributionEnabled,
-            t!("settings-attribution-enabled"),
-        ),
-        (
-            Setting::AttributionShowHighlights,
-            t!("settings-attribution-highlights"),
-        ),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let row_y = group_top + idx as f32 * TOGGLE_ROW_H;
-        let row = Rect::new(group_x, row_y, inner_w, TOGGLE_ROW_H);
-        let track = Rect::new(
-            row.right() - SETTINGS_INSET - SETTINGS_SWITCH_W,
-            row.y + (TOGGLE_ROW_H - SETTINGS_SWITCH_H) / 2.0,
-            SETTINGS_SWITCH_W,
-            SETTINGS_SWITCH_H,
-        );
-        toggles.push(ToggleItem {
-            row,
-            track,
-            setting,
-            label,
-        });
-    }
-    let toggle_group = Rect::new(group_x, group_top, inner_w, TOGGLE_ROW_H * 2.0);
-    let snippet_top = toggle_group.bottom() + 12.0;
-    let snippet = build_snippet_box(
-        (x, snippet_top, inner_w),
-        small_size,
-        &[HOOK_COMMAND],
-        FontKind::Mono,
-        Setting::AgentHookCommand,
-        measure,
-    );
-    let card_h = (snippet.rect.bottom() - y) + CARD_PAD_Y;
-
-    CardGeom {
-        rect: Rect::new(x, y, card_w, card_h),
-        title: header_args.title,
-        badge,
-        action,
-        desc_lines,
-        desc_top,
-        toggles,
-        toggle_group: Some(toggle_group),
         snippet,
     }
 }

@@ -434,10 +434,6 @@ pub enum Setting {
     ExtensionsDirectory,
     /// 「扩展」页：重新扫描扩展目录并刷新能力。
     ExtensionsReload,
-    /// AI 内容归属与侧车记录的开关（`attribution.enabled`）。
-    AttributionEnabled,
-    /// 在编辑器和预览中展示 AI 归属视觉标记（`attribution.showHighlights`）。
-    AttributionShowHighlights,
     /// 「连接 Agent」页：复制 `npx skills add` 安装命令。
     AgentInstallSkill,
     /// 「连接 Agent」页：复制完整的 Agent 安装提示词。
@@ -448,8 +444,6 @@ pub enum Setting {
     AgentInstallCli,
     /// 「连接 Agent」页：复制常用 `plinth-cli` 示例命令。
     AgentCliExamples,
-    /// 「连接 Agent」页：复制 Agent Hook 接入命令。
-    AgentHookCommand,
     /// 「连接 Agent」页：重新扫描本机 CLI Agent 与 Skill 安装状态。
     AgentRescan,
     /// 「快捷键」页顶部的搜索框。
@@ -665,7 +659,6 @@ impl Setting {
             for macos in [true, false] {
                 let mut seen = std::collections::HashSet::from([Setting::KeySearch]);
                 for page in SettingsPage::ALL {
-                    // 收录平台专属项和条件项的固定归属，显示时再按当前配置过滤。
                     for section in page.sections_for_platform(macos) {
                         for setting in section.items {
                             debug_assert!(seen.insert(setting), "设置项被重复分组：{setting:?}");

@@ -478,26 +478,23 @@ pub enum Group {
     File,
     /// 视图与窗口。
     View,
-    /// AI 内容归属。
-    Agent,
 }
 
 impl Group {
     /// 全部分组，顺序与页面中从上到下一致。
-    pub const ALL: [Group; 6] = [
+    pub const ALL: [Group; 5] = [
         Group::Writing,
         Group::Edit,
         Group::Search,
         Group::File,
         Group::View,
-        Group::Agent,
     ];
 
     /// 组名是否已说明生效区域。
     ///
     /// 组名已说明生效区域时，组内命令不再标注生效范围。
     fn implies_scope(self) -> bool {
-        matches!(self, Group::Writing | Group::Edit | Group::Agent)
+        matches!(self, Group::Writing | Group::Edit)
     }
 
     /// 返回分组的标题。
@@ -508,7 +505,6 @@ impl Group {
             Group::Search => t!("cmd-group-search"),
             Group::File => t!("cmd-group-file"),
             Group::View => t!("cmd-group-view"),
-            Group::Agent => t!("cmd-group-agent"),
         }
     }
 }

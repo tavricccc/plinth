@@ -6,7 +6,7 @@ config-root-not-object = 設定檔的頂層應為物件，已使用預設設定
 config-unknown-key = 無法識別 { $key }，已忽略
 config-project-read-failed = 無法讀取（{ $error }），已忽略
 config-project-invalid-json = 不是有效的 JSON 物件，已忽略
-config-project-unsupported-key = 專案設定僅支援 format 和 attribution，已忽略 { $key }
+config-project-unsupported-key = 專案設定僅支援 format 和 markdown，已忽略 { $key }
 
 ## 各項設定的值不符合要求時。
 

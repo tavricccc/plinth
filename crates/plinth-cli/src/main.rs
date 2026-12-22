@@ -2,7 +2,6 @@
 
 mod commands;
 mod disk;
-mod identity;
 mod import;
 mod outline;
 mod props;

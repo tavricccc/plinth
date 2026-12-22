@@ -265,12 +265,6 @@ pub(super) const DEFAULT: &[PresetRow] = &[
     row(SplitRight, Global, &["alt+cmd+\\"], &["ctrl+alt+\\"]),
     row(ToggleWordWrap, Global, &["alt+z"], &["alt+z"]),
     row(RecordKeys, KeysPage, &["alt+cmd+k"], &["alt+k"]),
-    // AI 归属
-    row(ToggleAttribution, Markdown, &[], &[]),
-    row(PasteAsAi, Markdown, &[], &[]),
-    row(PasteEditsFromAi, Markdown, &[], &[]),
-    row(MarkSelectionAsAi, Markdown, &[], &[]),
-    row(ClearSelectionAttribution, Markdown, &[], &[]),
 ];
 
 /// Linux 上与 Windows 不同的键。

@@ -1,4 +1,4 @@
-//! 本机 CLI Agent 与 Plinth Skill 环境只读探测：识别已安装工具与 Hook 配置状态。
+//! 本机 CLI Agent 与 Plinth Skill 环境只读探测：识别已安装工具。
 
 #![allow(
     clippy::disallowed_methods,
@@ -30,11 +30,6 @@ pub struct AgentProbe {
     pub codex: AgentToolState,
     pub cursor: AgentToolState,
 }
-
-#[cfg(not(target_arch = "wasm32"))]
-const HOOK_MARKER: &str = "plinth-cli attr hook";
-#[cfg(not(target_arch = "wasm32"))]
-const MAX_CONFIG_BYTES: u64 = 128 * 1024;
 
 /// 基于显式目录与环境变量执行纯探测逻辑，便于在测试中隔离验证。
 #[cfg(not(target_arch = "wasm32"))]
@@ -69,19 +64,16 @@ pub(crate) fn probe_in(
         home.map(|h| h.join(".claude")),
         path_var,
         &["claude", "claude.exe"],
-        &["settings.json"],
     );
     probe.codex = probe_agent(
         home.map(|h| h.join(".codex")),
         path_var,
         &["codex", "codex.exe"],
-        &["config.toml", "hooks.json"],
     );
     probe.cursor = probe_agent(
         home.map(|h| h.join(".cursor")),
         path_var,
         &["cursor", "cursor.exe"],
-        &["hooks.json"],
     );
 
     probe
@@ -112,19 +104,11 @@ fn probe_agent(
     config_dir: Option<std::path::PathBuf>,
     path_var: Option<&OsStr>,
     binaries: &[&str],
-    hook_files: &[&str],
 ) -> AgentToolState {
     let dir_present = config_dir.as_ref().is_some_and(|dir| dir.is_dir());
     let bin_present = has_binary(path_var, binaries);
     if !dir_present && !bin_present {
         return AgentToolState::NotFound;
-    }
-    if let Some(dir) = config_dir
-        && hook_files
-            .iter()
-            .any(|name| file_contains(&dir.join(name), HOOK_MARKER))
-    {
-        return AgentToolState::Ready;
     }
     AgentToolState::Detected
 }
@@ -142,17 +126,6 @@ fn has_binary(path_var: Option<&OsStr>, names: &[&str]) -> bool {
     false
 }
 
-#[cfg(not(target_arch = "wasm32"))]
-fn file_contains(path: &Path, needle: &str) -> bool {
-    let Ok(meta) = std::fs::metadata(path) else {
-        return false;
-    };
-    if !meta.is_file() || meta.len() > MAX_CONFIG_BYTES {
-        return false;
-    }
-    std::fs::read_to_string(path).is_ok_and(|text| text.contains(needle))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -166,7 +139,7 @@ mod tests {
     }
 
     #[test]
-    fn detects_skill_dirs_path_binaries_and_configured_hooks() {
+    fn detects_skill_dirs_path_binaries() {
         let home = temp_home("full");
         let bin = home.join("bin");
         std::fs::create_dir_all(&bin).unwrap();
@@ -177,19 +150,12 @@ mod tests {
         std::fs::write(home.join(".agents/skills/plinth/SKILL.md"), "# Plinth").unwrap();
 
         std::fs::create_dir_all(home.join(".claude")).unwrap();
-        std::fs::write(
-            home.join(".claude/settings.json"),
-            r#"{"hooks":{"PostToolUse":[{"command":"plinth-cli attr hook --harness claude"}]}}"#,
-        )
-        .unwrap();
-
         std::fs::create_dir_all(home.join(".cursor")).unwrap();
-        std::fs::write(home.join(".cursor/hooks.json"), "{}").unwrap();
 
         let probe = probe_in(Some(&home), Some(bin.as_os_str()), false);
         assert_eq!(probe.plinth_cli, AgentToolState::Ready);
         assert_eq!(probe.plinth_skill, AgentToolState::Ready);
-        assert_eq!(probe.claude_code, AgentToolState::Ready);
+        assert_eq!(probe.claude_code, AgentToolState::Detected);
         assert_eq!(probe.codex, AgentToolState::Detected);
         assert_eq!(probe.cursor, AgentToolState::Detected);
 

@@ -260,7 +260,6 @@ impl App {
     /// 不跳回文件树；新目录不是 Git 仓库时「提交」视图没有了，由 `git_folder_changed` 回到文件树。
     pub(super) fn folder_opened(&mut self) {
         self.reset_folder_views();
-        self.refresh_project_attribution();
         self.watch_folder();
         self.set_sidebar(true);
         if self.panels.sidebar.view == SidebarView::Search
@@ -301,7 +300,6 @@ impl App {
             self.close_documents(&library_tabs);
         }
         self.editor.workspace = None;
-        self.refresh_project_attribution();
         // 标签都关了，没有要备份的：放开这个目录的备份锁（见 `release_folder_lock`）。
         self.release_folder_lock();
         self.reset_folder_views();

@@ -171,7 +171,6 @@ pub(super) fn draw_mark_overlay(
     }
 }
 
-/// 按字符级弱化系数分段绘制含 AI 归属的文字，保持与整段绘制完全相同的字距与字形对齐。
 pub(super) fn draw_dimmed_text_slices(
     frame: &mut Frame<'_>,
     (font, faux, size): (FontKind, plinth_render::Faux, f32),
@@ -417,7 +416,7 @@ fn build_widget_card<'a>(
     use plinth_richtext::DecorationLayer;
 
     let (tone, tag) = match widget.layer {
-        DecorationLayer::AiPreview | DecorationLayer::Attribution => (p.accent, "AI"),
+        DecorationLayer::AiPreview => (p.accent, "AI"),
         DecorationLayer::Diagnostic => (p.error, "提示"),
         DecorationLayer::Annotation => (p.warning, "批注"),
         DecorationLayer::Search => (p.warning, "查找"),
