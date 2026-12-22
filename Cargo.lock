@@ -1800,6 +1800,7 @@ dependencies = [
  "plinth-i18n",
  "plinth-markdown",
  "plinth-syntax",
+ "sha2",
  "unicode-normalization",
 ]
 
@@ -1841,6 +1842,7 @@ dependencies = [
  "png",
  "regex",
  "ropey",
+ "sha2",
 ]
 
 [[package]]
@@ -1854,6 +1856,7 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
+ "sha2",
  "toml",
 ]
 

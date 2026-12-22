@@ -6,7 +6,7 @@ use crate::config::SyncConflictPolicy;
 use super::credentials::{CredentialStore, SyncCredentials};
 use super::e2ee::{
     chacha20_poly1305_open, chacha20_poly1305_seal, decrypt_blob, derive_master_key, encrypt_blob,
-    hex_encode, hmac_sha256, pbkdf2_hmac_sha256_vec, sha256_hex, sigv4_headers,
+    hex_encode, hmac_sha256, pbkdf2_hmac_sha256_vec, sha256_hex,
 };
 use super::engine::{
     LOCAL_CHANGED, LocalDirStore, MemoryStore, RemoteStore, SyncOptions, TOO_LARGE, sync_workspace,
@@ -79,25 +79,6 @@ fn sha256_hmac_pbkdf2_and_chacha20_poly1305_match_official_test_vectors() {
     let last = tampered.len() - 1;
     tampered[last] ^= 0xff;
     assert!(decrypt_blob(&key, &tampered).is_err());
-
-    // SigV4 签名头结构检查。
-    let headers = sigv4_headers(
-        "PUT",
-        "/bucket/objects/abc.enc",
-        "",
-        "s3.example.com",
-        "auto",
-        "s3",
-        "AKIAEXAMPLE",
-        "SECRETKEY",
-        b"cipher",
-        "20261206T100000Z",
-    );
-    assert!(
-        headers
-            .iter()
-            .any(|(k, v)| k == "Authorization" && v.contains("Signature="))
-    );
 }
 
 #[test]

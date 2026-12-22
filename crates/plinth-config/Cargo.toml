@@ -16,6 +16,7 @@ plinth-syntax.workspace = true
 plinth-i18n.workspace = true
 unicode-normalization.workspace = true
 getrandom.workspace = true
+sha2.workspace = true
 
 [lints]
 workspace = true

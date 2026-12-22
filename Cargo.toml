@@ -85,6 +85,8 @@ taffy = { version = "0.16", default-features = false, features = ["std", "taffy_
 # `plinth-app` 中的计时，直接重导出 `std::time`；改用标准库后可以去掉。
 web-time = "1.1"
 getrandom = "0.2"
+# 磁盘冲突检测、同步的内容哈希：有 SHA 指令的 CPU 上比手写实现快数倍。
+sha2 = { version = "0.10", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "deny"
@@ -227,6 +229,9 @@ opt-level = 2
 opt-level = 2
 
 [profile.release.package.image-webp]
+opt-level = 2
+
+[profile.release.package.sha2]
 opt-level = 2
 
 [profile.release.package.encoding_rs]

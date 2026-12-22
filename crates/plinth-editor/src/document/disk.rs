@@ -5,6 +5,7 @@ use super::*;
 
 use plinth_backend::fs::{Metadata, SaveError, SaveOptions, Stamp};
 use plinth_i18n::t;
+use sha2::{Digest as _, Sha256};
 
 use super::progress::{Counted, ReadProgress};
 
@@ -1148,7 +1149,7 @@ fn load_with(
     // 合法的 UTF-8 边读边建 rope，内存中不会同时存在整个文件的另一份副本；BOM 的处理与
     // `decode` 相同。只有非 UTF-8（GBK、UTF-16 等）才把整个文件读入内存，交给 `decode` 识别编码。
     // 不带 BOM 的 UTF-16 也可能是合法的 UTF-8（夹着 NUL）：直接整个读入识别编码。
-    let mut utf8_hasher = hash::Sha256::new();
+    let mut utf8_hasher = Sha256::new();
     let read = match utf16_unmarked(&head) {
         Some(_) => Err(io::ErrorKind::InvalidData.into()),
         None => {
@@ -1170,7 +1171,7 @@ fn load_with(
             } else {
                 Encoding::Utf8
             };
-            (rope, encoding, utf8_hasher.finalize_hex())
+            (rope, encoding, hash::hex(utf8_hasher))
         }
         Err(e) if e.kind() == io::ErrorKind::InvalidData => {
             let mut bytes = Vec::with_capacity(size as usize);
