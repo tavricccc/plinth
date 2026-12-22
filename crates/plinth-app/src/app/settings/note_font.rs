@@ -18,13 +18,11 @@ pub(crate) const SWEI_NOTE_FONT_ID: &str = "Swei Inter";
 pub(crate) const SYSTEM_NOTE_FONT_ID: &str = "system";
 
 /// Directory storing user-imported font files (local to this machine, never synced).
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn imported_fonts_dir() -> Option<PathBuf> {
     plinth_config::files::fonts_dir()
 }
 
 /// Locate the bundled font file `name` beside the binary or in the repo.
-#[cfg(not(target_arch = "wasm32"))]
 fn bundled_font(name: &str) -> Option<PathBuf> {
     let mut dirs = Vec::new();
     if let Ok(exe) = std::env::current_exe()
@@ -54,13 +52,10 @@ fn bundled_font(name: &str) -> Option<PathBuf> {
 pub(crate) fn resolve_note_font_specs(configured: Option<&str>) -> Vec<FontSpec> {
     let id = configured.unwrap_or(BUILTIN_NOTE_FONT_ID).trim();
     if id == SYSTEM_NOTE_FONT_ID {
-        #[cfg(target_os = "windows")]
         return vec![
             FontSpec::Name("Segoe UI".to_owned()),
             FontSpec::Name("Microsoft JhengHei UI".to_owned()),
         ];
-        #[cfg(not(target_os = "windows"))]
-        return Vec::new();
     }
     let bundled = if id == BUILTIN_NOTE_FONT_ID {
         Some((
@@ -73,12 +68,9 @@ pub(crate) fn resolve_note_font_specs(configured: Option<&str>) -> Vec<FontSpec>
         None
     };
     if let Some((file, family)) = bundled {
-        #[cfg(not(target_arch = "wasm32"))]
         if let Some(path) = bundled_font(file) {
             return vec![FontSpec::Path(path)];
         }
-        #[cfg(target_arch = "wasm32")]
-        let _ = file;
         return vec![FontSpec::Name(family.to_owned())];
     }
     let path = Path::new(id);
@@ -95,10 +87,7 @@ mod tests {
     #[test]
     fn resolves_builtin_system_and_named_note_fonts() {
         let sys = resolve_note_font_specs(Some(SYSTEM_NOTE_FONT_ID));
-        #[cfg(target_os = "windows")]
         assert_eq!(sys.len(), 2);
-        #[cfg(not(target_os = "windows"))]
-        assert!(sys.is_empty());
 
         let named = resolve_note_font_specs(Some("Noto Serif TC"));
         assert_eq!(named, vec![FontSpec::Name("Noto Serif TC".to_owned())]);

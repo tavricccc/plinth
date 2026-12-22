@@ -25,7 +25,7 @@ impl App {
             }
             return;
         }
-        // 面板打开以后换了文档（⌘W、切换文档、后退前进、新建文件）：面板里的符号、书签、用法
+        // 面板打开以后换了文档（Ctrl+W、切换文档、后退前进、新建文件）：面板里的符号、书签、用法
         // 都属于原来的文档，回车会在新文档里跳到错误的位置，所以关掉。`close_picker` 会再次
         // 调用本函数，那时面板已经关了。
         if self.overlays.picker.open
@@ -34,7 +34,7 @@ impl App {
             self.close_picker();
             return;
         }
-        // 浮层和焦点不分家：快捷键、点击把焦点挪到了其他位置（⌘F、⇧⌘F、⌃G、⌃Tab、点编辑区……）
+        // 浮层和焦点不分家：快捷键、点击把焦点挪到了其他位置（Ctrl+F、Ctrl+Shift+F、Ctrl+Tab、点编辑区……）
         // 时面板、输入条跟着关掉。否则 Esc 和回车都到不了面板，面板会一直留在屏幕上。
         if self.overlays.picker.open && self.focus != Focus::Picker {
             self.close_picker();
@@ -80,7 +80,7 @@ impl App {
             (true, false) => 1,
             (true, true) => 2,
         };
-        // ⌘P 面板高度随结果数变化：至少一行（显示「正在整理文件…」「没有匹配」），最多
+        // Ctrl+P 面板高度随结果数变化：至少一行（显示「正在整理文件…」「没有匹配」），最多
         // `PICKER_MAX_ROWS` 行，且不能延伸到状态栏。
         let picker_rows = if self.overlays.picker.open {
             let room =
@@ -104,11 +104,8 @@ impl App {
         self.place_app_menu_button();
         if self.writing_workspace() {
             let show_app_menu = self.window.app_menu && self.app_menu_button_shown();
-            let lights = crate::layout::traffic_lights_end();
             let fixed_x = if show_app_menu {
                 self.layout.app_menu_button.right() + BUTTON_GAP
-            } else if lights > 0.0 {
-                lights + 8.0
             } else {
                 8.0
             };
@@ -118,7 +115,7 @@ impl App {
             let share = self.closed_header_tools_share();
             let l = &mut self.layout;
             l.sidebar_button.y = ISLAND_MARGIN + (TOP_BAR - BUTTON) / 2.0;
-            // 侧栏开关永久固定在红绿灯右侧，无论是展开、收起还是悬停预览都不横向跳动；
+            // 侧栏开关永久固定在左上角，无论是展开、收起还是悬停预览都不横向跳动；
             // 单文档收起侧栏时随悬停显隐从 `0..SIDEBAR_TRIGGER_W` 平滑展开。
             l.sidebar_button.w = SIDEBAR_TRIGGER_W * share;
             let gap = SIDEBAR_TRIGGER_GAP * share;
@@ -303,7 +300,7 @@ impl App {
         );
     }
 
-    /// 非 macOS 桌面端在顶栏左上角放置主菜单按钮（`☰`），并将侧栏开关和顶栏内容让到其右侧。
+    /// 在顶栏左上角放置主菜单按钮（`☰`），并将侧栏开关和顶栏内容让到其右侧。
     fn place_app_menu_button(&mut self) {
         let show = self.window.app_menu && self.app_menu_button_shown();
         let show_sidebar = self.sidebar_button_shown();

@@ -201,8 +201,6 @@ impl Action {
             | OpenImageSettings
             | KeyboardShortcuts
             | RecordKeys
-            | InstallShellCommand
-            | UninstallShellCommand
             | AlwaysOnTop
             | ToggleSidebar
             | ShowFiles
@@ -330,8 +328,6 @@ impl Action {
                 | CopyReference
                 | CopyActivePath
                 | RevealActiveFile
-                | InstallShellCommand
-                | UninstallShellCommand
                 | ReleaseNotes
                 | MarkdownReference
                 | ClearRecent

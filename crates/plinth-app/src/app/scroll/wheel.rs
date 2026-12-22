@@ -7,14 +7,11 @@ use super::*;
 
 use winit::event::{MouseScrollDelta, TouchPhase};
 
-/// 鼠标滚轮滚动一格的距离（逻辑像素）；macOS 上不使用。
+/// 鼠标滚轮滚动一格的距离（逻辑像素）。
 ///
-/// 依据滚轮一格的增量：Windows 的 `WHEEL_DELTA` 和 Wayland 的 `axis_value120` 都将一格记为 120，
-/// 每单位合 1 逻辑像素。
-#[cfg(not(target_os = "macos"))]
+/// 依据滚轮一格的增量：`WHEEL_DELTA` 将一格记为 120，每单位合 1 逻辑像素。
 const WHEEL_NOTCH: f32 = 120.0;
-/// Windows 上滚轮一格默认滚动的行数（行），依据 `SPI_GETWHEELSCROLLLINES` 的默认值。
-#[cfg(windows)]
+/// 滚轮一格默认滚动的行数（行），依据 `SPI_GETWHEELSCROLLLINES` 的默认值。
 const WHEEL_LINES: f32 = 3.0;
 
 /// 两次触控板滚动事件的间隔超过该值时视为新的手势（毫秒）。
@@ -174,7 +171,7 @@ impl App {
         let (dx, dy) = match delta {
             MouseScrollDelta::LineDelta(x, y) => {
                 let (step_x, step_y) = self.wheel_step();
-                let faster = cfg!(windows) && self.pointer.modifiers.alt_key();
+                let faster = self.pointer.modifiers.alt_key();
                 let gain = if faster { 3.0 } else { 1.0 };
                 (x * step_x * gain, y * step_y * gain)
             }
@@ -249,33 +246,18 @@ impl App {
 
     /// 鼠标滚轮滚动一格的距离（逻辑像素），依次为横向和竖直。
     ///
-    /// - macOS 上为 3 行：系统按滚动的速度增加每格的行数。
-    /// - Windows 上为 `WHEEL_NOTCH`，按系统设置的行数相对默认的 `WHEEL_LINES` 缩放；设置为
-    ///   一次滚动一屏时为编辑区的一屏。横向按系统设置的字符数，每个字符一个字符宽度。
-    /// - 其他系统上为 `WHEEL_NOTCH`。
+    /// 竖直为 `WHEEL_NOTCH`，按系统设置的行数相对默认的 `WHEEL_LINES` 缩放；设置为一次滚动一屏时
+    /// 为编辑区的一屏。横向按系统设置的字符数，每个字符一个字符宽度。
     pub(in crate::app) fn wheel_step(&self) -> (f32, f32) {
-        #[cfg(target_os = "macos")]
-        {
-            (self.metrics.cell * 3.0, self.fonts.line_height * 3.0)
-        }
-        #[cfg(windows)]
-        {
-            let (rows, chars) = crate::windows::wheel_scroll_amounts();
-            let line = self.fonts.line_height;
-            let page = (self.layout.text.h - line).max(line);
-            let y = rows.map_or(page, |rows| rows as f32 / WHEEL_LINES * WHEEL_NOTCH);
-            (chars as f32 * self.metrics.cell, y)
-        }
-        #[cfg(not(any(windows, target_os = "macos")))]
-        {
-            (WHEEL_NOTCH, WHEEL_NOTCH)
-        }
+        let (rows, chars) = crate::windows::wheel_scroll_amounts();
+        let line = self.fonts.line_height;
+        let page = (self.layout.text.h - line).max(line);
+        let y = rows.map_or(page, |rows| rows as f32 / WHEEL_LINES * WHEEL_NOTCH);
+        (chars as f32 * self.metrics.cell, y)
     }
 
     /// 返回本格鼠标滚轮滚动的过渡时长（见 [`wheel_glide_length`]），并记录本格的时刻；不使用
     /// 过渡时返回 `None`，直接滚动。
-    ///
-    /// macOS uses the display link. Windows schedules frames through the window loop.
     fn next_wheel_glide(&mut self) -> Option<Duration> {
         let now = Instant::now();
         let interval = self
@@ -284,11 +266,8 @@ impl App {
             .at
             .replace(now)
             .map(|at| now.duration_since(at));
-        #[cfg(target_os = "macos")]
-        let follows_refresh = self.frame.display_link.is_some();
-        #[cfg(not(target_os = "macos"))]
-        let follows_refresh = cfg!(windows);
-        (follows_refresh && self.smooth_scrolling()).then(|| wheel_glide_length(interval))
+        self.smooth_scrolling()
+            .then(|| wheel_glide_length(interval))
     }
 
     /// 鼠标滚轮是否平滑滚动（`editor.smoothScrolling`，没写时为是）。
@@ -373,10 +352,9 @@ impl App {
     /// 把滚轮事件引起的绘制推迟到下一次屏幕刷新，每次刷新最多绘制一帧。
     ///
     /// winit 收到重绘请求后在处理完当前事件时绘制，不等待屏幕刷新。滚轮事件与刷新不同步时，
-    /// 部分刷新周期绘制两帧，部分周期没有新帧，滚动出现抖动。没有显示链接（macOS 14 以下，或
-    /// Windows 上无法启动其线程）或窗口不可见时不推迟。
+    /// 部分刷新周期绘制两帧，部分周期没有新帧，滚动出现抖动。没有显示链接（无法启动
+    /// 其线程）或窗口不可见时不推迟。
     pub(in crate::app) fn pace_wheel_frame(&mut self) {
-        #[cfg(any(target_os = "macos", windows))]
         if self.frame.display_link.is_some() && !self.unseen() {
             self.frame.dirty = false;
             self.retry_frame(Instant::now());

@@ -16,7 +16,7 @@ pub(crate) enum ScrollTarget {
     Popup,
     /// 设置浮层的分组区；`false` 表示浮层打开而位置不在分组区上，不滚动。
     Settings(bool),
-    /// `⌘P` 面板的列表。
+    /// `Ctrl+P` 面板的列表。
     Picker,
     /// 文件视图底部的大纲列表。
     Outline,

@@ -248,18 +248,6 @@ impl App {
         if self.touch.tapping { TAP_SLOP } else { 4.0 }
     }
 
-    /// macOS 上没有标签时，⌘W 关闭窗口；其余情况原样返回 `action`。
-    pub(super) fn keyboard_action(&self, action: Action) -> Action {
-        if cfg!(target_os = "macos")
-            && action == Action::CloseTab
-            && self.editor.documents.is_empty()
-        {
-            Action::CloseWindow
-        } else {
-            action
-        }
-    }
-
     /// 坐标 `(x, y)` 是否落在文件树溢出全名的矩形内。
     pub(in crate::app) fn in_tree_overflow(&self, x: f32, y: f32) -> bool {
         self.panels
@@ -368,7 +356,7 @@ impl App {
                     self.open_picker();
                 }
             }
-            // 和 `⌘P` 一样，已经在列符号时再按一次关掉。
+            // 和 `Ctrl+P` 一样，已经在列符号时再按一次关掉。
             GoToSymbol if self.overlays.picker.open && self.picker_lists_symbols() => {
                 self.close_picker()
             }
@@ -421,11 +409,9 @@ impl App {
                 }
             }
             DuplicateFile => {
-                #[cfg(not(target_arch = "wasm32"))]
                 self.duplicate_active_or_selected();
             }
             MoveFile => {
-                #[cfg(not(target_arch = "wasm32"))]
                 self.move_active_or_selected();
             }
             NewNoteFromSelection => self.new_note_from_selection(),
@@ -645,7 +631,7 @@ impl App {
             ColumnSelectDown => self.extend_columns(0, 1),
             ColumnSelectLeft => self.extend_columns(-1, 0),
             ColumnSelectRight => self.extend_columns(1, 0),
-            // 查找条没开着时不处理，`⌥↩` 交给编辑区（换行）。
+            // 查找条没开着时不处理，`Alt+Enter` 交给编辑区（换行）。
             SelectAllMatches => return self.select_all_matches(),
             TransformToUppercase => editing(self, Command::ChangeCase(Case::Upper)),
             TransformToLowercase => editing(self, Command::ChangeCase(Case::Lower)),
@@ -801,8 +787,6 @@ impl App {
                 self.settings_toggle(crate::layout::Setting::DiffInline);
             }
             ShowOutline => self.show_outline(),
-            InstallShellCommand => self.install_shell_command(),
-            UninstallShellCommand => self.uninstall_shell_command(),
         }
         self.request_redraw();
         true
@@ -904,12 +888,6 @@ impl App {
             }
             Action::Unsplit | Action::NextPane | Action::PreviousPane
                 if !self.editor.panes.is_split() =>
-            {
-                return false;
-            }
-            // Windows 安装包、deb 包已经把 `plinth` 放进 `PATH`，没有要安装的。
-            Action::InstallShellCommand | Action::UninstallShellCommand
-                if crate::shell_command::placement().is_none() =>
             {
                 return false;
             }

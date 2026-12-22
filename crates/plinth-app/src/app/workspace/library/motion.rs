@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use web_time::{Duration, Instant};
+use std::time::{Duration, Instant};
 
 use super::{Attachments, Card};
 use crate::app::animation::spring::{Fade, Spring};

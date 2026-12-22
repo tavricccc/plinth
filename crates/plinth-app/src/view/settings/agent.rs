@@ -1,7 +1,7 @@
 //! 设置中的「连接 Agent」页：参考 Quiet.md 的卡片式排版，按卡片展示 Skill 安装、
 //! Agent 自助配置提示词、`plinth-cli` 示例命令。
 
-use web_time::Instant;
+use std::time::Instant;
 
 use plinth_render::{Faux, FontKind, Frame, Rect};
 

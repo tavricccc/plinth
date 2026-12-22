@@ -233,7 +233,6 @@ impl App {
             cmd,
             shift: self.pointer.modifiers.shift_key(),
             alt: self.pointer.modifiers.alt_key(),
-            macos: cfg!(target_os = "macos"),
         };
         let in_table = self.live_leaf().is_some_and(|l| l.table);
         let Some(plinth_richtext::SessionEffect::LiveKey(action)) = self

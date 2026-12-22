@@ -21,7 +21,7 @@ mod search_dialog;
 pub(super) mod switcher;
 use picker_rows::*;
 
-/// 绘制查找条（⌘F、⌥⌘F）：浮在编辑区右上角，内含查找输入框，展开后含替换输入框。
+/// 绘制查找条（Ctrl+F、Ctrl+H）：浮在编辑区右上角，内含查找输入框，展开后含替换输入框。
 pub(super) fn draw_search(app: &mut App, frame: &mut Frame<'_>) {
     // 绘制时需要更新输入框中记录的几何信息：先将输入框从 `app` 中取出，绘制后放回。
     let mut find = std::mem::take(&mut app.bars.find.input);
@@ -222,7 +222,7 @@ fn draw_search_bar(
     caret
 }
 
-/// 绘制跳转条（⌃G）：样式与查找条相同，浮在编辑区顶部居中，右端显示总行数。
+/// 绘制跳转条：样式与查找条相同，浮在编辑区顶部居中，右端显示总行数。
 pub(super) fn draw_goto(app: &mut App, frame: &mut Frame<'_>) {
     let Some(mut field) = app.bars.goto_input.take() else {
         return;
@@ -346,10 +346,10 @@ fn draw_picker_selected_pill(app: &App, frame: &mut Frame<'_>, parts: &PickerPar
     );
 }
 
-/// 绘制快速打开卡片（⌘P）：上方是输入框，下方是结果列表，整体是一张带阴影的圆角卡片。
+/// 绘制快速打开卡片（Ctrl+P）：上方是输入框，下方是结果列表，整体是一张带阴影的圆角卡片。
 ///
 /// 文件列表中每条是「文件名 + 淡色的所在目录」，选中项底色高亮，输入框右端显示文件总数。
-/// 以 `@` 开头时列出当前文档的符号。列出最近的目录（⌃R）时，每条是「目录名 + 淡色的上级
+/// 以 `@` 开头时列出当前文档的符号。列出最近的目录时，每条是「目录名 + 淡色的上级
 /// 目录」，输入框右端是在新窗口打开的按键。
 ///
 /// 文件索引尚未建好时，列表区显示「正在索引文件…」。

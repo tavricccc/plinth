@@ -70,8 +70,6 @@ pub struct LiveKeyModifiers {
     pub shift: bool,
     /// Alt / Option 键。
     pub alt: bool,
-    /// 当前是否运行在 macOS 平台（决定 ⌘← / ⌘→ 是否映射为显示行首尾）。
-    pub macos: bool,
 }
 
 /// 内核对实时编辑按键的语义路由结果。
@@ -128,13 +126,6 @@ pub fn route_live_key(
     mods: LiveKeyModifiers,
     in_table: bool,
 ) -> Option<LiveKeyAction> {
-    if mods.macos && mods.cmd && !mods.alt {
-        match key {
-            LiveKey::ArrowLeft => return Some(LiveKeyAction::LineEdge { end: false }),
-            LiveKey::ArrowRight => return Some(LiveKeyAction::LineEdge { end: true }),
-            _ => {}
-        }
-    }
     if mods.cmd && !mods.alt {
         if key == LiveKey::Enter {
             if in_table && mods.shift {

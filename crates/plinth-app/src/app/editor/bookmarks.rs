@@ -9,7 +9,7 @@ use super::*;
 use crate::app::editor::places::{Place, PlacesKind};
 
 impl App {
-    /// 切换光标所在行的书签（`⌥⌘K`）：没有则添加，已有则移除。
+    /// 切换光标所在行的书签（`Ctrl+F2`）：没有则添加，已有则移除。
     ///
     /// 当前标签不显示文本，或是不对应文件的输出标签时不做任何事。
     pub(in crate::app) fn toggle_bookmark(&mut self) {
@@ -66,7 +66,7 @@ impl App {
         }
     }
 
-    /// 在快速打开的卡片中列出当前文档的书签（`⌥⌘L`）。
+    /// 在快速打开的卡片中列出当前文档的书签。
     ///
     /// 输入内容可筛选，回车跳转到选中的书签所在行；没有书签时在状态栏提示。
     pub(in crate::app) fn list_bookmarks(&mut self) {
@@ -92,7 +92,7 @@ impl App {
         self.request_redraw();
     }
 
-    /// 清除当前文档的全部书签（`⌘K ⌥⌘K`），并在状态栏提示清除的数量。
+    /// 清除当前文档的全部书签（`Ctrl+Shift+F2`），并在状态栏提示清除的数量。
     pub(in crate::app) fn clear_bookmarks(&mut self) {
         let Some(doc) = self.editor.active_mut() else {
             return;

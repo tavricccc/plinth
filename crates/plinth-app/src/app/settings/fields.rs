@@ -64,7 +64,6 @@ impl App {
                 .as_ref()
                 .filter(|v| !v.is_empty())
                 .map(|v| v.join(", ")),
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::ExportPandocPath => self.config.export_pandoc_path.clone(),
             _ => self.font_setting(setting).clone(),
         };
@@ -218,7 +217,6 @@ impl App {
                 self.finish_setting_edit();
                 self.save_config();
             }
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::ExportPandocPath => {
                 self.config.export_pandoc_path = value;
                 self.finish_setting_edit();
@@ -366,7 +364,7 @@ impl App {
         self.settings_choose_font(setting, Some(list.join(", ")));
     }
 
-    /// 放大或缩小字号（`⌘+` `⌘−`），`⌘0` 还原（`up` 为 `None`）。
+    /// 放大或缩小字号（`Ctrl++` `Ctrl+−`），`Ctrl+0` 还原（`up` 为 `None`）。
     ///
     /// 还原即回到默认字号。改动写回配置，界面字号不变。
     pub(in crate::app) fn step_font_size(&mut self, up: Option<bool>) {

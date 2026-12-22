@@ -7,14 +7,11 @@ use std::path::PathBuf;
 
 /// 剪贴板中的图片。大图编码为 PNG 需要时间，可以留到后台线程上再编码（[`Self::into_png`]）。
 pub(crate) enum ClipImage {
-    /// 已经是 PNG。
-    #[cfg_attr(not(any(test, target_os = "macos")), allow(dead_code))]
+    /// 已经是 PNG；测试中代替系统剪贴板的图片用它。
+    #[cfg(test)]
     Png(Vec<u8>),
     /// RGBA 像素，每像素 4 字节，逐行排列。
-    #[cfg_attr(
-        any(test, target_os = "macos", target_arch = "wasm32"),
-        allow(dead_code)
-    )]
+    #[cfg(not(test))]
     Rgba {
         width: usize,
         height: usize,
@@ -26,7 +23,9 @@ impl ClipImage {
     /// 返回 PNG 编码；像素数据与尺寸不符时返回 `None`。
     pub(crate) fn into_png(self) -> Option<Vec<u8>> {
         match self {
+            #[cfg(test)]
             ClipImage::Png(png) => Some(png),
+            #[cfg(not(test))]
             ClipImage::Rgba {
                 width,
                 height,
@@ -36,32 +35,11 @@ impl ClipImage {
     }
 }
 
-/// 浏览器端（`wasm32`）的进程内剪贴板缓存。
-#[cfg(all(not(test), target_arch = "wasm32"))]
-static WASM_CLIPBOARD: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
-/// 最近一次应用主动复制的文本，供浏览器宿主同步写入系统剪贴板。
-#[cfg(all(not(test), target_arch = "wasm32"))]
-static WASM_PENDING_COPY: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
-
-/// 从浏览器宿主写入剪贴板缓存（如粘贴事件前注入系统剪贴板文本）。
-#[cfg(all(not(test), target_arch = "wasm32"))]
-pub(crate) fn set_wasm_clipboard(text: String) {
-    if let Ok(mut guard) = WASM_CLIPBOARD.lock() {
-        *guard = Some(text);
-    }
-}
-
-/// 取出应用最近一次写入剪贴板的文本，交由浏览器宿主复制。
-#[cfg(all(not(test), target_arch = "wasm32"))]
-pub(crate) fn take_wasm_clipboard() -> Option<String> {
-    WASM_PENDING_COPY.lock().ok().and_then(|mut g| g.take())
-}
-
 /// 一个窗口使用的剪贴板。
 #[derive(Default)]
 pub(crate) struct Clipboard {
     /// 系统剪贴板，首次使用时才初始化。
-    #[cfg(all(not(test), not(target_arch = "wasm32")))]
+    #[cfg(not(test))]
     system: Option<arboard::Clipboard>,
     /// 测试中代替系统剪贴板的文本。
     #[cfg(test)]
@@ -101,16 +79,7 @@ impl Clipboard {
             };
             true
         }
-        #[cfg(all(not(test), target_os = "macos"))]
-        {
-            let stored = plinth_editor::paste::encode_png(width, height, &pixels.rgba)
-                .is_some_and(|png| crate::macos::set_pasteboard_png(&png));
-            if stored {
-                self.whole_line = None;
-            }
-            stored
-        }
-        #[cfg(all(not(test), not(target_arch = "wasm32"), not(target_os = "macos")))]
+        #[cfg(not(test))]
         {
             let image = arboard::ImageData {
                 width,
@@ -125,11 +94,6 @@ impl Clipboard {
             }
             stored
         }
-        #[cfg(all(not(test), target_arch = "wasm32"))]
-        {
-            let _ = (width, height);
-            false
-        }
     }
 
     /// 返回剪贴板中的文本；没有文本或无法访问系统剪贴板时返回 `None`。
@@ -138,11 +102,7 @@ impl Clipboard {
         {
             self.copied.clone()
         }
-        #[cfg(all(not(test), target_arch = "wasm32"))]
-        {
-            WASM_CLIPBOARD.lock().ok().and_then(|g| g.clone())
-        }
-        #[cfg(all(not(test), not(target_arch = "wasm32")))]
+        #[cfg(not(test))]
         {
             self.system()?.get_text().ok()
         }
@@ -154,11 +114,7 @@ impl Clipboard {
         {
             self.copied_html.clone()
         }
-        #[cfg(all(not(test), target_arch = "wasm32"))]
-        {
-            None
-        }
-        #[cfg(all(not(test), not(target_arch = "wasm32")))]
+        #[cfg(not(test))]
         {
             self.system()?.get().html().ok()
         }
@@ -168,9 +124,7 @@ impl Clipboard {
     pub(in crate::app) fn has_markdown_source(&self) -> bool {
         #[cfg(test)]
         let data = self.copied_editor_data.clone();
-        #[cfg(all(not(test), target_os = "macos"))]
-        let data = crate::macos::pasteboard_editor_data();
-        #[cfg(all(not(test), not(target_os = "macos")))]
+        #[cfg(not(test))]
         let data: Option<String> = None;
         data.and_then(|data| serde_json::from_str::<serde_json::Value>(&data).ok())
             .and_then(|value| value.get("mode")?.as_str().map(str::to_owned))
@@ -195,17 +149,7 @@ impl Clipboard {
             self.copied_image = None;
             true
         }
-        #[cfg(all(not(test), target_arch = "wasm32"))]
-        {
-            if let Ok(mut guard) = WASM_CLIPBOARD.lock() {
-                *guard = Some(text.clone());
-            }
-            if let Ok(mut pending) = WASM_PENDING_COPY.lock() {
-                *pending = Some(text);
-            }
-            true
-        }
-        #[cfg(all(not(test), not(target_arch = "wasm32")))]
+        #[cfg(not(test))]
         {
             self.system()
                 .is_some_and(|system| system.set_text(text).is_ok())
@@ -222,12 +166,7 @@ impl Clipboard {
             self.copied_html = Some(rich);
             true
         }
-        #[cfg(all(not(test), target_arch = "wasm32"))]
-        {
-            let _ = rich;
-            self.set_text(plain, false)
-        }
-        #[cfg(all(not(test), not(target_arch = "wasm32")))]
+        #[cfg(not(test))]
         {
             let written = self
                 .system()
@@ -252,11 +191,7 @@ impl Clipboard {
         {
             sanitize_clipboard_files(self.copied_files.clone())
         }
-        #[cfg(all(not(test), target_arch = "wasm32"))]
-        {
-            Vec::new()
-        }
-        #[cfg(all(not(test), not(target_arch = "wasm32")))]
+        #[cfg(not(test))]
         {
             let raw = self
                 .system()
@@ -269,7 +204,7 @@ impl Clipboard {
     /// 把本机的文件或目录 `paths` 写入剪贴板，替换其中的文本和图片；返回是否写入了。
     ///
     /// 系统剪贴板的文件列表只能放本机上存在的文件：arboard 写入前逐项打开或规范化，打不开的项
-    /// 被丢掉，全都打不开时什么也不写（macOS 上会先清空剪贴板）。
+    /// 被丢掉，全都打不开时什么也不写。
     pub(in crate::app) fn set_files(&mut self, paths: &[PathBuf]) -> bool {
         #[cfg(test)]
         if self.unavailable {
@@ -283,12 +218,7 @@ impl Clipboard {
             self.copied_files = paths.to_vec();
             true
         }
-        #[cfg(all(not(test), target_arch = "wasm32"))]
-        {
-            let _ = paths;
-            false
-        }
-        #[cfg(all(not(test), not(target_arch = "wasm32")))]
+        #[cfg(not(test))]
         {
             self.system()
                 .is_some_and(|system| system.set().file_list(paths).is_ok())
@@ -301,23 +231,12 @@ impl Clipboard {
     }
 
     /// 返回剪贴板中的图片，还没有编码时不编码（见 [`ClipImage`]）；没有时返回 `None`。
-    ///
-    /// macOS 上直接取出剪贴板中的 PNG（只有 TIFF 时由系统转换）；其他平台上 arboard 给出 RGBA
-    /// 像素。
     pub(in crate::app) fn image(&mut self) -> Option<ClipImage> {
         #[cfg(test)]
         {
             self.copied_image.clone().map(ClipImage::Png)
         }
-        #[cfg(all(not(test), target_os = "macos"))]
-        {
-            crate::macos::pasteboard_png().map(ClipImage::Png)
-        }
-        #[cfg(all(not(test), target_arch = "wasm32"))]
-        {
-            None
-        }
-        #[cfg(all(not(test), not(target_os = "macos"), not(target_arch = "wasm32")))]
+        #[cfg(not(test))]
         {
             let image = self.system()?.get_image().ok()?;
             Some(ClipImage::Rgba {
@@ -330,21 +249,13 @@ impl Clipboard {
 
     /// 剪贴板中是否有图片。
     ///
-    /// macOS 上不取出数据；其他平台上需要解码一次。
+    /// 需要解码一次。
     pub(in crate::app) fn has_image(&mut self) -> bool {
         #[cfg(test)]
         {
             self.copied_image.is_some()
         }
-        #[cfg(all(not(test), target_os = "macos"))]
-        {
-            crate::macos::pasteboard_has_image()
-        }
-        #[cfg(all(not(test), target_arch = "wasm32"))]
-        {
-            false
-        }
-        #[cfg(all(not(test), not(target_os = "macos"), not(target_arch = "wasm32")))]
+        #[cfg(not(test))]
         {
             self.system()
                 .is_some_and(|system| system.get_image().is_ok())
@@ -352,7 +263,7 @@ impl Clipboard {
     }
 
     /// 返回系统剪贴板，首次调用时创建；创建失败时返回 `None`。
-    #[cfg(all(not(test), not(target_arch = "wasm32")))]
+    #[cfg(not(test))]
     fn system(&mut self) -> Option<&mut arboard::Clipboard> {
         if self.system.is_none() {
             self.system = arboard::Clipboard::new().ok();
@@ -361,7 +272,6 @@ impl Clipboard {
     }
 }
 
-#[cfg(any(test, not(target_arch = "wasm32")))]
 fn sanitize_clipboard_files(paths: Vec<PathBuf>) -> Vec<PathBuf> {
     paths
         .into_iter()
@@ -369,32 +279,6 @@ fn sanitize_clipboard_files(paths: Vec<PathBuf>) -> Vec<PathBuf> {
         .collect()
 }
 
-#[cfg(all(unix, any(test, not(target_arch = "wasm32"))))]
-fn sanitize_clipboard_file(path: PathBuf) -> Option<PathBuf> {
-    use std::os::unix::ffi::OsStringExt;
-
-    let bytes = path.into_os_string().into_vec();
-    let trimmed = trim_edge_bytes(&bytes);
-    if trimmed.is_empty() {
-        return None;
-    }
-    let decoded = if trimmed
-        .get(..7)
-        .is_some_and(|p| p.eq_ignore_ascii_case(b"file://"))
-    {
-        let decoded = decode_file_uri_bytes(trimmed)?;
-        let clean = trim_edge_bytes(&decoded);
-        if clean.is_empty() {
-            return None;
-        }
-        clean.to_vec()
-    } else {
-        trimmed.to_vec()
-    };
-    Some(PathBuf::from(std::ffi::OsString::from_vec(decoded)))
-}
-
-#[cfg(all(not(unix), any(test, not(target_arch = "wasm32"))))]
 fn sanitize_clipboard_file(path: PathBuf) -> Option<PathBuf> {
     let raw = path.to_string_lossy();
     let trimmed = raw.trim_matches(['\r', '\n', '\0']);
@@ -420,26 +304,6 @@ fn sanitize_clipboard_file(path: PathBuf) -> Option<PathBuf> {
     Some(PathBuf::from(trimmed))
 }
 
-#[cfg(all(unix, any(test, not(target_arch = "wasm32"))))]
-fn trim_edge_bytes(mut bytes: &[u8]) -> &[u8] {
-    while let Some(&first) = bytes.first() {
-        if matches!(first, b'\r' | b'\n' | b'\0') {
-            bytes = &bytes[1..];
-        } else {
-            break;
-        }
-    }
-    while let Some(&last) = bytes.last() {
-        if matches!(last, b'\r' | b'\n' | b'\0') {
-            bytes = &bytes[..bytes.len() - 1];
-        } else {
-            break;
-        }
-    }
-    bytes
-}
-
-#[cfg(any(test, not(target_arch = "wasm32")))]
 fn decode_file_uri_bytes(uri: &[u8]) -> Option<Vec<u8>> {
     let rest = uri.get(7..)?;
     let slash = rest.iter().position(|&b| b == b'/')?;

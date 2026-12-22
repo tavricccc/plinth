@@ -163,7 +163,7 @@ fn ctrl_w_goes_home_and_never_closes_the_window_over_open_notes() {
 
     // 主页上再按：后台还有笔记，什么也不做；Ctrl+Tab 从主页回到最近的一篇。
     app.run_action(Action::CloseTab);
-    assert!(app.library_shown() && !app.window.hidden && app.closing.prompt.is_none());
+    assert!(app.library_shown() && !app.window.closed && app.closing.prompt.is_none());
     ctrl_tab(&mut app);
     release_ctrl(&mut app);
     assert_eq!(shown(&app), "甲");

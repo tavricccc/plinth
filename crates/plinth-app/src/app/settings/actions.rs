@@ -34,66 +34,30 @@ impl App {
             }
             Setting::AgentInstallCli => {
                 let installed = crate::shell_command::agent_cli_installed();
-                let bundled = crate::shell_command::bundled_agent_cli().is_some();
                 let label = if installed {
                     t!("settings-cli-installed")
                 } else {
                     t!("settings-install-cli")
                 };
-                normal(label, !installed && bundled)
+                normal(label, false)
             }
-            #[cfg(not(target_arch = "wasm32"))]
-            Setting::ExtensionsDirectory => normal(t!("settings-extensions-open-dir"), true),
-            Setting::ExtensionsReload => normal(t!("settings-extensions-reload"), true),
             Setting::WorkspaceConfig => normal(
                 t!("settings-workspace-config-open"),
                 self.settings_workspace_config().is_some(),
             ),
-            Setting::DefaultMarkdownApp => {
-                let status = self.settings.default_markdown_status;
-                let label = if status == crate::app::DefaultMarkdownStatus::Default {
-                    t!("settings-is-default")
-                } else {
-                    t!("settings-set-default")
-                };
-                normal(
-                    label,
-                    status == crate::app::DefaultMarkdownStatus::Available,
-                )
-            }
             Setting::ResetWarnings => normal(t!("settings-reset-warnings-btn"), true),
-            #[cfg(not(target_arch = "wasm32"))]
-            Setting::ShellCommand => {
-                let (label, enabled) = match crate::shell_command::placement() {
-                    Some(placement) => {
-                        if crate::shell_command::is_installed(&placement) {
-                            (t!("settings-uninstall-cli"), true)
-                        } else {
-                            (t!("settings-install-cli"), true)
-                        }
-                    }
-                    None if cfg!(target_os = "macos") => (t!("settings-install-cli"), false),
-                    None => (t!("settings-cli-installed"), false),
-                };
-                normal(label, enabled)
-            }
-            Setting::FinderService => normal(t!("settings-finder-service-btn"), true),
-            #[cfg(not(target_arch = "wasm32"))]
+            // 安装包已经把 `plinth` 放进 `PATH`，没有要安装的。
+            Setting::ShellCommand => normal(t!("settings-cli-installed"), false),
             Setting::WorkspaceNewManaged => normal(t!("settings-workspace-new-managed-btn"), true),
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::SyncAddICloudFolder => normal(t!("settings-sync-add-icloud-btn"), true),
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::SyncAddFolder => normal(t!("settings-sync-add-folder-btn"), true),
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::DiscardedDraftsFolder => {
                 normal(t!("settings-discarded-drafts-folder-btn"), true)
             }
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::TemplatesFolder => normal(
                 t!("settings-templates-folder-btn"),
                 self.editor.root().is_some(),
             ),
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::ExportPresetsFile => normal(t!("settings-export-presets-file-btn"), true),
             Setting::CleanUnusedImages => {
                 let has_scope = self.editor.root().is_some()
@@ -134,7 +98,6 @@ impl App {
                 role: ButtonKind::Destructive,
             }),
             Setting::AgentRescan => normal(t!("settings-agent-rescan-btn"), true),
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::OpenLogsDirectory => normal(
                 t!("settings-open-logs-dir-btn"),
                 plinth_config::files::logs_dir().is_some(),
@@ -160,21 +123,6 @@ impl App {
                 copy_and_mark(self, AGENT_PROMPT);
                 return;
             }
-            Setting::AgentInstallCli => {
-                self.settings.selected = setting;
-                match crate::shell_command::install_agent_cli() {
-                    Ok(_) => {
-                        self.refresh_agent_probe();
-                        self.flash_done(t!("settings-cli-installed-toast"));
-                    }
-                    Err(e) => self.notify(
-                        NoticeKind::Error,
-                        t!("settings-cli-install-failed", error = e.to_string()),
-                    ),
-                }
-                self.request_redraw();
-                return;
-            }
             Setting::AgentCliExamples => {
                 copy_and_mark(self, CLI_EXAMPLES_TEXT);
                 return;
@@ -192,7 +140,6 @@ impl App {
                 self.flash_done(t!("settings-diagnostics-copied"));
                 return;
             }
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::OpenLogsDirectory => {
                 self.settings.selected = setting;
                 match plinth_config::files::ensure_logs_dir() {
@@ -211,17 +158,6 @@ impl App {
                 }
                 return;
             }
-            Setting::ExtensionsDirectory => {
-                self.settings.selected = setting;
-                #[cfg(not(target_arch = "wasm32"))]
-                self.open_extensions_dir();
-                return;
-            }
-            Setting::ExtensionsReload => {
-                self.settings.selected = setting;
-                self.reload_extensions();
-                return;
-            }
             Setting::WorkspaceConfig => return self.open_settings_workspace_config(),
             Setting::CleanUnusedImages => {
                 self.settings.selected = setting;
@@ -238,37 +174,31 @@ impl App {
                 self.clear_recent();
                 return;
             }
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::WorkspaceNewManaged => {
                 self.settings.selected = setting;
                 self.create_managed_workspace();
                 return;
             }
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::SyncAddICloudFolder => {
                 self.settings.selected = setting;
                 self.add_icloud_sync_folder();
                 return;
             }
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::SyncAddFolder => {
                 self.settings.selected = setting;
                 self.pick(Pick::AddSyncFolder);
                 return;
             }
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::DiscardedDraftsFolder => {
                 self.settings.selected = setting;
                 self.open_discarded_drafts_dir();
                 return;
             }
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::TemplatesFolder => {
                 self.settings.selected = setting;
                 self.open_templates_dir();
                 return;
             }
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::ExportPresetsFile => {
                 self.settings.selected = setting;
                 self.open_export_presets_file();
@@ -302,28 +232,6 @@ impl App {
                 self.sync_form_remove();
                 return;
             }
-            Setting::DefaultMarkdownApp => {
-                self.settings.selected = setting;
-                #[cfg(all(target_os = "macos", not(test)))]
-                match crate::macos::set_default_markdown_app() {
-                    Ok(()) => {
-                        self.settings.default_markdown_status =
-                            crate::macos::default_markdown_status();
-                        self.flash_done(t!("settings-default-markdown-app-toast"));
-                    }
-                    Err(e) => self.notify(
-                        NoticeKind::Error,
-                        t!("settings-default-markdown-app-failed", error = e),
-                    ),
-                }
-                #[cfg(test)]
-                if self.settings.default_markdown_status == DefaultMarkdownStatus::Available {
-                    self.settings.default_markdown_status = DefaultMarkdownStatus::Default;
-                    self.flash_done(t!("settings-default-markdown-app-toast"));
-                }
-                self.request_redraw();
-                return;
-            }
             Setting::ResetWarnings => {
                 self.settings.selected = setting;
                 self.config.open_folder_in_new_window = None;
@@ -331,35 +239,6 @@ impl App {
                 self.config.drop_folder = None;
                 self.save_config();
                 self.flash_done(t!("settings-reset-warnings-toast"));
-                self.request_redraw();
-                return;
-            }
-            #[cfg(not(target_arch = "wasm32"))]
-            Setting::ShellCommand => {
-                self.settings.selected = setting;
-                if let Some(placement) = crate::shell_command::placement() {
-                    if crate::shell_command::is_installed(&placement) {
-                        self.uninstall_shell_command();
-                    } else {
-                        self.install_shell_command();
-                    }
-                }
-                return;
-            }
-            Setting::FinderService => {
-                self.settings.selected = setting;
-                #[cfg(all(target_os = "macos", not(test)))]
-                {
-                    let url = "x-apple.systempreferences:com.apple.Keyboard-Settings.extension";
-                    let res = crate::system::open_url(url).or_else(|_| {
-                        crate::system::open_with_default_app(std::path::Path::new(
-                            "/System/Applications/System Settings.app",
-                        ))
-                    });
-                    if let Err(error) = res {
-                        self.flash(t!("settings-link-open-failed", error = error.to_string()));
-                    }
-                }
                 self.request_redraw();
                 return;
             }
@@ -403,20 +282,15 @@ impl App {
 
     /// 生成用于问题排查的脱敏诊断摘要（不含本地路径、文档名或凭据）。
     pub(crate) fn diagnostics_summary(&self) -> String {
-        let locale = plinth_i18n::external_locale()
-            .unwrap_or_else(|| plinth_i18n::locale().tag().to_owned());
-        let on_off = |on: bool| if on { "on" } else { "off" };
         format!(
-            "- App: {} {}\n- OS: {} ({})\n- Locale: {}\n- Theme: {}\n- Modules: extensions={} ({})\n- UI: animations={}",
+            "- App: {} {}\n- OS: {} ({})\n- Locale: {}\n- Theme: {}\n- UI: animations={}",
             crate::layout::PRODUCT_NAME,
             crate::layout::version_label(),
             std::env::consts::OS,
             std::env::consts::ARCH,
-            locale,
+            plinth_i18n::locale().tag(),
             self.theme_choice.name(),
-            on_off(self.extensions_enabled()),
-            self.extensions.entries.len(),
-            on_off(self.animations_on()),
+            if self.animations_on() { "on" } else { "off" },
         )
     }
 }

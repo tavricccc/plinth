@@ -78,7 +78,7 @@ impl App {
         usable_seed(range, selection, |from, to| doc.text_range(from, to))
     }
 
-    /// 执行编辑区中的「查找下一个」（`F3`、`⌘G`），`backwards` 为 `true` 时反向查找。
+    /// 执行编辑区中的「查找下一个」（`F3`、`Ctrl+G`），`backwards` 为 `true` 时反向查找。
     ///
     /// 还没有查找内容时，先用光标所在的词（`search_seed`）作为查找内容。
     pub(in crate::app) fn find_again(&mut self, backwards: bool) {
@@ -488,7 +488,7 @@ impl App {
         self.jump_to_match(pos, backwards);
     }
 
-    /// 打开跳转到行的输入条（`⌃G`）；输入条已打开时将其关闭，使同一快捷键可以切换开关。
+    /// 打开跳转到行的输入条；输入条已打开时将其关闭，使同一快捷键可以切换开关。
     ///
     /// 没有可显示文本的文档时不处理。
     pub(in crate::app) fn open_goto(&mut self) {

@@ -36,7 +36,7 @@ pub(in crate::view) fn draw_outline(app: &mut App, frame: &mut Frame<'_>) {
     if section.h <= 0.0 {
         return;
     }
-    app.sync_outline(web_time::Instant::now());
+    app.sync_outline(std::time::Instant::now());
     let p = &{ app.palette };
     let clip = section.intersect(app.layout.window);
     if app.panels.sidebar.view == crate::layout::SidebarView::Outline || app.in_document_outline() {

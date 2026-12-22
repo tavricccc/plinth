@@ -1,5 +1,5 @@
-//! 文件树多选的测试：⌘ 单击、⇧ 单击、⇧↑↓ 选中多项，对选中的各项删除、复制、复制路径、
-//! 拖动移动（按着 ⌥ 时复制），剪切后粘贴移动，一起打开，比较两个文件。
+//! 文件树多选的测试：Ctrl 单击、⇧ 单击、⇧↑↓ 选中多项，对选中的各项删除、复制、复制路径、
+//! 拖动移动（按着 Alt 时复制），剪切后粘贴移动，一起打开，比较两个文件。
 
 use winit::keyboard::ModifiersState;
 
@@ -47,8 +47,8 @@ fn delete_key_trashes_the_selection_and_a_selected_folder_covers_its_children() 
     app.run_action(crate::keymap::Action::DeleteFile);
     assert!(!root.join("src").exists());
     assert!(!root.join("a.txt").exists());
-    let moved = format!("已将 2 项移到{}", crate::app::snapshot::trash_name());
-    assert_eq!(app.status.message.as_deref(), Some(moved.as_str()));
+    let moved = "已将 2 项移到回收站";
+    assert_eq!(app.status.message.as_deref(), Some(moved));
 
     std::fs::remove_dir_all(&dir).unwrap();
 }
@@ -57,21 +57,18 @@ fn delete_key_trashes_the_selection_and_a_selected_folder_covers_its_children() 
 fn permanent_delete_skips_the_trash() {
     let dir = sample_folder("tree-permanent-delete");
     let mut app = app_with(&dir, false);
-    // 用到废纸篓就失败。
+    // 用到回收站就失败。
     app.trash = |_| Err(std::io::Error::other("trash"));
     paint(&mut app);
     let root = app.editor.workspace.as_ref().unwrap().root.clone();
 
-    // 确认框说明无法恢复，按钮是「永久删除」；平常的删除是移到废纸篓。
+    // 确认框说明无法恢复，按钮是「永久删除」；平常的删除是移到回收站。
     let file = [root.join("a.txt")];
     let (message, _, button) = app.delete_prompt(&file, true);
     assert_eq!(message, "要永久删除「a.txt」吗？");
     assert_eq!(button, "永久删除");
     let (_, _, button) = app.delete_prompt(&file, false);
-    assert_eq!(
-        button,
-        format!("移到{}", crate::app::snapshot::trash_name())
-    );
+    assert_eq!(button, "移到回收站");
 
     let a = row_of(&app, "a.txt");
     click_row_with(&mut app, a, ModifiersState::empty());

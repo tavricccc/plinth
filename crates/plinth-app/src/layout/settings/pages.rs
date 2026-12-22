@@ -21,8 +21,6 @@ pub enum SettingsPage {
     ImportExport,
     /// 连接 Agent：Skill 安装、CLI 工具。
     Agent,
-    /// 扩展与插件（Beta）：管理本地 L0/L1 扩展包与目录。
-    Extensions,
     /// 快捷键：只列出键位，不含设置项，整页由 [`KeysLayout`] 单独布局。
     Keys,
     /// 关于：版本号、更新日志与产品资源链接。
@@ -105,7 +103,7 @@ pub struct Section {
 
 impl SettingsPage {
     /// 全部分类，顺序与分类栏从上到下的顺序一致。
-    pub const ALL: [SettingsPage; 12] = [
+    pub const ALL: [SettingsPage; 11] = [
         SettingsPage::General,
         SettingsPage::Appearance,
         SettingsPage::Editor,
@@ -116,7 +114,6 @@ impl SettingsPage {
         SettingsPage::ImportExport,
         SettingsPage::Keys,
         SettingsPage::Agent,
-        SettingsPage::Extensions,
         SettingsPage::About,
     ];
 
@@ -132,7 +129,6 @@ impl SettingsPage {
             SettingsPage::Editor => t!("settings-page-editor"),
             SettingsPage::Markdown => t!("settings-page-markdown"),
             SettingsPage::Agent => t!("settings-page-agent"),
-            SettingsPage::Extensions => t!("settings-page-extensions"),
             SettingsPage::Keys => t!("settings-page-keys"),
             SettingsPage::General => t!("settings-page-general"),
             SettingsPage::Workspace => t!("settings-page-workspace"),
@@ -145,10 +141,6 @@ impl SettingsPage {
 
     /// 返回这一页的各组设置项，组内的项从上到下排列。
     pub fn sections(self) -> Vec<Section> {
-        self.sections_for_platform(cfg!(target_os = "macos"))
-    }
-
-    pub(crate) fn sections_for_platform(self, macos: bool) -> Vec<Section> {
         let group = |title, items| Section {
             title: Some(title),
             demo: None,
@@ -161,14 +153,13 @@ impl SettingsPage {
         };
         match self {
             SettingsPage::General => {
-                let mut app_items = vec![Setting::ExternalFileOpen, Setting::RestoreWindow];
-                if macos {
-                    app_items.push(Setting::QuitOnLastWindowClose);
-                }
-                app_items.push(Setting::NetworkProxy);
-                app_items.push(Setting::ResetWarnings);
+                let app_items = vec![
+                    Setting::ExternalFileOpen,
+                    Setting::RestoreWindow,
+                    Setting::NetworkProxy,
+                    Setting::ResetWarnings,
+                ];
 
-                #[allow(unused_mut)]
                 let mut sections = vec![
                     group(t!("settings-section-language"), vec![Setting::Language]),
                     group(t!("settings-section-application"), app_items),
@@ -184,33 +175,21 @@ impl SettingsPage {
                     ));
                 }
 
-                #[cfg(not(target_arch = "wasm32"))]
-                {
-                    let mut os = Vec::new();
-                    if macos {
-                        os.push(Setting::DefaultMarkdownApp);
-                    }
-                    os.push(Setting::ShellCommand);
-                    if macos {
-                        os.push(Setting::FinderService);
-                    }
-                    sections.push(group(t!("settings-section-os"), os));
-                }
+                sections.push(group(
+                    t!("settings-section-os"),
+                    vec![Setting::ShellCommand],
+                ));
 
                 sections
             }
             SettingsPage::Appearance => {
-                #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
-                let mut interface_items = vec![
+                let interface_items = vec![
                     Setting::LayoutPreset,
                     Setting::IconStyle,
                     Setting::UiZoom,
                     Setting::UiAnimations,
+                    Setting::AppMenuButton,
                 ];
-                #[cfg(not(target_arch = "wasm32"))]
-                if !macos {
-                    interface_items.push(Setting::AppMenuButton);
-                }
                 vec![
                     group(
                         t!("settings-section-theme"),
@@ -386,7 +365,6 @@ impl SettingsPage {
                     ],
                 ),
                 group(t!("settings-section-save-restore"), {
-                    #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
                     let mut items = vec![
                         Setting::AutoSave,
                         Setting::HotExit,
@@ -396,11 +374,8 @@ impl SettingsPage {
                         Setting::DefaultLineEnding,
                         Setting::InsertFinalNewline,
                     ];
-                    #[cfg(not(target_arch = "wasm32"))]
-                    {
-                        items.push(Setting::DiscardedDraftsFolder);
-                        items.push(Setting::TemplatesFolder);
-                    }
+                    items.push(Setting::DiscardedDraftsFolder);
+                    items.push(Setting::TemplatesFolder);
                     items
                 }),
                 group(
@@ -450,26 +425,18 @@ impl SettingsPage {
                 ),
             ],
             SettingsPage::Workspaces => {
-                #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
-                let mut folder_items = Vec::new();
-                #[cfg(not(target_arch = "wasm32"))]
-                {
-                    folder_items.push(Setting::WorkspaceNewManaged);
-                    folder_items.push(Setting::SyncAddFolder);
-                    if macos || cfg!(windows) {
-                        folder_items.push(Setting::SyncAddICloudFolder);
-                    }
-                }
+                let folder_items = vec![
+                    Setting::WorkspaceNewManaged,
+                    Setting::SyncAddFolder,
+                    Setting::SyncAddICloudFolder,
+                ];
                 vec![
                     group(t!("cloud-library"), vec![Setting::CloudServer]),
                     group(t!("settings-section-sync-folders"), folder_items),
                 ]
             }
             SettingsPage::ImportExport => {
-                #[cfg_attr(
-                    not(all(not(target_arch = "wasm32"), feature = "experimental-modules")),
-                    allow(unused_mut)
-                )]
+                #[cfg_attr(not(feature = "experimental-modules"), allow(unused_mut))]
                 let mut sections = vec![
                     #[cfg(feature = "experimental-modules")]
                     group(
@@ -478,7 +445,7 @@ impl SettingsPage {
                     ),
                     group(t!("settings-section-export-defaults"), {
                         let mut items = vec![Setting::ExportPreset, Setting::ExportAfterAction];
-                        #[cfg(all(not(target_arch = "wasm32"), feature = "experimental-modules"))]
+                        #[cfg(feature = "experimental-modules")]
                         items.push(Setting::ExportPresetsFile);
                         items
                     }),
@@ -504,7 +471,7 @@ impl SettingsPage {
                         vec![Setting::ExportPresetsManager],
                     ),
                 ];
-                #[cfg(all(not(target_arch = "wasm32"), feature = "experimental-modules"))]
+                #[cfg(feature = "experimental-modules")]
                 sections.push(group(
                     t!("settings-section-external-tools"),
                     vec![Setting::ExportPandocPath],
@@ -533,24 +500,13 @@ impl SettingsPage {
                     items: vec![Setting::AgentInstallCli, Setting::AgentCliExamples],
                 },
             ],
-            SettingsPage::Extensions => vec![Section {
-                title: Some(t!("settings-section-extensions-manage")),
-                demo: None,
-                items: vec![
-                    Setting::ExperimentalExtensions,
-                    Setting::ExtensionsDirectory,
-                    Setting::ExtensionsReload,
-                ],
-            }],
             SettingsPage::Keys => Vec::new(),
             SettingsPage::About => {
-                #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
                 let mut diag = vec![
                     Setting::Version,
                     Setting::ReleaseNotes,
                     Setting::CopyDiagnostics,
                 ];
-                #[cfg(not(target_arch = "wasm32"))]
                 diag.push(Setting::OpenLogsDirectory);
                 vec![
                     group(t!("settings-section-diagnostics"), diag),

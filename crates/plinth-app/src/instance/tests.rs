@@ -1,4 +1,4 @@
-//! 单实例转交的测试：消息编解码与版本兼容、套接字路径、规范路径与目录权限。
+//! 单实例转交的测试：消息编解码和命名管道上的消息长度限制。
 
 use super::*;
 
@@ -17,101 +17,47 @@ fn messages_round_trip() {
         target("/p/中文:名字.txt", None, None),
         target("/p", None, None),
     ];
-    let launch = |targets: &[Target], token: Option<&str>| Launch {
-        targets: targets.to_vec(),
-        token: token.map(str::to_owned),
-    };
     assert_eq!(
-        decode(&encode(&targets, None)),
-        Some(launch(&targets, None))
+        decode(&encode(&targets)),
+        Some(Launch {
+            targets: targets.clone()
+        })
     );
-    assert_eq!(decode(&encode(&[], None)), Some(Launch::default()));
-    let token = "plinth-1234_TIME5678";
-    assert_eq!(
-        decode(&encode(&targets, Some(token))),
-        Some(launch(&targets, Some(token)))
-    );
-    assert_eq!(
-        decode(&encode(&[], Some(token))),
-        Some(launch(&[], Some(token)))
-    );
-    // 没有令牌时发第 1 版消息，较早版本的 plinth 也能收下。
-    assert!(encode(&targets, None).starts_with(HELLO.as_bytes()));
-    // 不合法的令牌不写入消息。
-    for bad in ["", "a\nb", "a\0b"] {
-        assert_eq!(
-            encode(&targets, Some(bad)),
-            encode(&targets, None),
-            "{bad:?}"
-        );
-    }
-    assert_eq!(decode(b"plinth-open 2\n"), None);
-    assert_eq!(decode(b"plinth-open 2\ntoken"), None);
+    assert_eq!(decode(&encode(&[])), Some(Launch::default()));
     assert_eq!(decode(b"plinth-open 1\n/p\0x\0\0"), None);
     assert_eq!(decode(b"plinth-open 3\n"), None);
 }
 
-#[cfg(unix)]
-#[test]
-fn only_private_runtime_dirs_are_used() {
-    use std::os::unix::fs::PermissionsExt;
-    let dir = std::env::temp_dir().join(format!("plinth-runtime-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let mode = |m| std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(m)).unwrap();
-    mode(0o700);
-    assert!(private_dir(&dir));
-    // 别人能进的目录（例如大家共用的 /tmp）不用。
-    mode(0o755);
-    assert!(!private_dir(&dir));
-    assert!(!private_dir(Path::new("/tmp")));
-    assert!(!private_dir(&dir.join("missing")));
-    std::fs::remove_dir_all(&dir).unwrap();
-}
-
-#[cfg(unix)]
-#[test]
-fn oversized_messages_are_dropped() {
-    use std::io::{Read, Write};
-    let path = std::env::temp_dir().join(format!("plinth-big-{}.sock", std::process::id()));
-    let (tx, rx) = std::sync::mpsc::channel();
-    let listener = imp::Listener::bind_at(path.clone(), move |launch: Launch, answer| {
-        if answer.send(true).is_ok() {
-            let _ = tx.send(launch.targets);
-        }
-    })
-    .unwrap();
-
-    // 回归：消息不限长度时全部读进内存。超过上限的消息不交给界面线程，也不答复。
-    let mut stream = std::os::unix::net::UnixStream::connect(&path).unwrap();
-    // 前 `MESSAGE_LIMIT + 1` 字节和整条消息都是格式正确的消息，只能靠长度拒绝。
-    let mut message = HELLO.as_bytes().to_vec();
-    message.resize(imp::MESSAGE_LIMIT as usize + 1 - 3, b'a');
-    message.extend_from_slice(b"\0\0\0/b\0\0\0");
-    let _ = stream.write_all(&message);
-    let _ = stream.shutdown(std::net::Shutdown::Write);
-    let mut reply = Vec::new();
-    let _ = stream.read_to_end(&mut reply);
-    assert!(reply.is_empty());
-    // 超长消息之后的正常消息仍然收下，且是收到的第一条。
-    let targets = vec![target("/p/q", Some(1), None)];
-    assert!(imp::forward_to(&path, &targets, None));
-    let got = rx.recv_timeout(std::time::Duration::from_secs(2));
-    assert_eq!(got, Ok(targets));
-    drop(listener);
-}
-
 /// 回归：消息不限长度时会全部读进内存；管道上的长度前缀超过上限时不读消息，也不交给界面线程。
-#[cfg(windows)]
 #[test]
 fn oversized_pipe_messages_are_dropped() {
-    let message = encode(&[target(r"C:\p", None, None)], None);
-    let framed = |length: u64| {
-        let mut bytes = length.to_le_bytes().to_vec();
-        bytes.extend_from_slice(&message);
-        std::io::Cursor::new(bytes)
+    use std::io::{Read, Write};
+
+    let pipe = PathBuf::from(format!(r"\\.\pipe\plinth-test-{}-size", std::process::id()));
+    let (opened, launches) = std::sync::mpsc::channel();
+    let _listener = Listener::bind_at(pipe.clone(), move |launch, answer| {
+        let _ = opened.send(launch);
+        let _ = answer.send(true);
+    })
+    .unwrap();
+    let message = encode(&[target(r"C:\p", None, None)]);
+    // 写出长度前缀和消息，返回对方的答复；没有收下时对方直接断开，没有答复。
+    let send = |length: u64| {
+        let mut stream = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&pipe)
+            .unwrap();
+        stream.write_all(&length.to_le_bytes()).unwrap();
+        // 对方看到过长的前缀就断开，此时写入可能失败。
+        let _ = stream.write_all(&message);
+        let mut reply = String::new();
+        let _ = stream.read_to_string(&mut reply);
+        reply
     };
-    let read = |mut bytes| imp::read_message(&mut bytes);
-    assert_eq!(read(framed(message.len() as u64)).unwrap().targets.len(), 1);
-    assert_eq!(read(framed(imp::MESSAGE_LIMIT + 1)), None);
-    assert_eq!(read(framed(message.len() as u64 + 1)), None, "读不全");
+    assert_eq!(send(message.len() as u64), "ok\n");
+    assert_eq!(launches.recv().unwrap().targets.len(), 1);
+    assert_eq!(send(imp::MESSAGE_LIMIT + 1), "");
+    assert_eq!(send(message.len() as u64 + 1), "", "读不全");
+    assert!(launches.try_recv().is_err());
 }

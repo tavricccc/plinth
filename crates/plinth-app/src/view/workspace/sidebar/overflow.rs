@@ -22,9 +22,6 @@ pub(in crate::view) fn tree_overflow(app: &App, frame: &mut Frame<'_>) -> Option
     }
     let index = app.overflow_candidate()?;
     let entry = app.editor.workspace.as_ref()?.rows().get(index)?;
-    if app.cloud_status(&entry.path).is_some() {
-        return None;
-    }
     let tree = app.layout.tree;
     let (row, clip) = overflow_row(app, index);
     let shift = -app.panels.tree.scroll_x;
@@ -74,9 +71,6 @@ pub(in crate::view) fn draw_tree_overflow_closing(app: &App, frame: &mut Frame<'
             continue;
         };
         let entry = &ws.rows()[index];
-        if app.cloud_status(&entry.path).is_some() {
-            continue;
-        }
         let (row, clip) = overflow_row(app, index);
         let end = tree_label_x(
             app,

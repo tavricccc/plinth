@@ -1,29 +1,22 @@
 //! 多源批量导入：Notion / 飞书 / Word (`.docx`) / Markdown 文件夹与压缩包迁入新目录，并输出结构化报告。
 
-#[cfg(not(target_arch = "wasm32"))]
 use std::path::{Path, PathBuf};
 
 use plinth_i18n::t;
-#[cfg(not(target_arch = "wasm32"))]
 use plinth_preview::import::{ImportOptions, ImportReport, ImportSource, import_path};
 
 use crate::app::App;
-#[cfg(not(target_arch = "wasm32"))]
 use crate::app::NoticeKind;
-#[cfg(not(target_arch = "wasm32"))]
 use crate::app::UserEvent;
-#[cfg(not(target_arch = "wasm32"))]
 use crate::app::workspace::files::Pick;
 
 /// 后台批量导入完成后的结果。
-#[cfg(not(target_arch = "wasm32"))]
 #[derive(Debug)]
 pub(crate) struct ImportOutcome {
     open_after: bool,
     result: Result<ImportReport, String>,
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn run_import_job(
     source: &Path,
     dest: &Path,
@@ -64,7 +57,6 @@ pub enum ImportFormat {
     MarkdownFolder,
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 impl ImportFormat {
     fn to_source(self) -> ImportSource {
         match self {
@@ -80,19 +72,10 @@ impl ImportFormat {
 impl App {
     /// 打开系统文件/目录选择框以开始导入。
     pub(crate) fn start_import(&mut self, format: ImportFormat) {
-        #[cfg(target_arch = "wasm32")]
-        {
-            let _ = format;
-            self.flash(t!("import-web-unsupported"));
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            self.pick(Pick::Import(format));
-        }
+        self.pick(Pick::Import(format));
     }
 
     /// 执行多源非破坏性导入：写入新目录、按需本地化图片并打开入口文档或报告。
-    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn finish_import(&mut self, format: ImportFormat, source: PathBuf) {
         if self.tasks.importing {
             self.flash(t!("import-in-progress"));
@@ -144,7 +127,6 @@ impl App {
     }
 
     /// 吸收后台导入完成的结果：提示统计、刷新工作区与库，按需打开主文档。
-    #[cfg(not(target_arch = "wasm32"))]
     pub(in crate::app) fn finish_import_done(&mut self, outcome: ImportOutcome) {
         self.tasks.importing = false;
         let report = match outcome.result {
@@ -196,7 +178,7 @@ impl App {
     }
 }
 
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(not(test))]
 pub(in crate::app) fn curl_fetch_image(url: &str) -> Result<Vec<u8>, String> {
     plinth_preview::import::validate_remote_image_url_with_dns(url)?;
     let output = crate::web::curl()

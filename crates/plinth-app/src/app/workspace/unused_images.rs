@@ -337,7 +337,7 @@ impl App {
         self.find_unused_images_checked()?.ok()
     }
 
-    /// 扫描并预览未被引用的本地图片，确认后安全移入系统回收站/废纸篓。
+    /// 扫描并预览未被引用的本地图片，确认后安全移入系统回收站。
     pub(in crate::app) fn clean_unused_images(&mut self) {
         let Some(scan_result) = self.find_unused_images_checked() else {
             self.notify(NoticeKind::Warning, t!("workspace-unused-images-no-scope"));

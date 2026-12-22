@@ -4,7 +4,7 @@
 //! 位置并对齐到逻辑像素，绘制后 [`App::end_scroll_frame`] 换回目标位置：连续的跳转都按目标计算，
 //! 绘制与命中测试使用同一个位置。
 
-use web_time::Duration;
+use std::time::Duration;
 
 use super::*;
 

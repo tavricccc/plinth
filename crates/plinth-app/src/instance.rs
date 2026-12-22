@@ -1,138 +1,36 @@
 //! 单实例转交：新启动的进程把要打开的目录和文件交给已在运行的 plinth，随即退出。
 //!
-//! 已在运行的 plinth 持有 [`AppLock`]（每个用户只有一个），等待连接的位置由 `app_socket_path`
-//! 或 `app_pipe_name` 决定，后者只在 Windows 上使用。Unix 套接字放在只有当前用户能创建的目录中，
-//! 命名管道拒绝来自其他主机的连接。消息格式为一行版本号，第 2 版在其后另有一行激活令牌（见
-//! [`launch_token`]），之后每三个（路径、行、列）一组：路径、行号、列号各占一个以 NUL 结尾的
-//! 字段。没有激活令牌时发送第 1 版消息。
+//! 已在运行的 plinth 持有 [`AppLock`]（每个用户只有一个），在 [`app_pipe_name`] 的命名管道上等待
+//! 连接，管道拒绝来自其他主机的连接。消息格式为一行版本号，之后每三个（路径、行、列）一组：
+//! 路径、行号、列号各占一个以 NUL 结尾的字段。
 //!
 //! 持有 [`AppLock`] 的进程正在退出时回 `busy`，连接失败时新进程自己打开目标。
 
 #![allow(
     clippy::disallowed_methods,
-    reason = "只访问本机：本机的单实例通道和私有目录"
+    reason = "只访问本机：本机的单实例通道和锁文件"
 )]
 
 use std::path::{Path, PathBuf};
 
 use crate::cli::Target;
 
-/// 消息的第一行：协议名和版本。第 1 版不带激活令牌。
-#[cfg(any(not(target_arch = "wasm32"), test))]
+/// 消息的第一行：协议名和版本。
 const HELLO: &str = "plinth-open 1\n";
-/// 带激活令牌的消息（第 2 版）的第一行，下一行是令牌。
-#[cfg(any(not(target_arch = "wasm32"), test))]
-const HELLO_TOKEN: &str = "plinth-open 2\n";
 
 /// 新启动的 plinth 交来的内容。
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Launch {
     /// 要打开的目录和文件；为空时把当前窗口切到前台。
     pub targets: Vec<Target>,
-    /// 新进程收到的激活令牌（见 [`launch_token`]）；没有时为 `None`。
-    pub token: Option<String>,
 }
 
-/// 启动本进程的程序给出的激活令牌：`XDG_ACTIVATION_TOKEN`（Wayland），其次
-/// `DESKTOP_STARTUP_ID`（X11）；没有或不合法时返回 `None`。
+/// 把目标 `targets` 编码成消息字节。
 ///
-/// 随目标交给正在运行的 plinth，供其切换或新建窗口时使用。
-#[cfg(all(unix, not(target_os = "macos")))]
-pub fn launch_token() -> Option<String> {
-    ["XDG_ACTIVATION_TOKEN", "DESKTOP_STARTUP_ID"]
-        .into_iter()
-        .filter_map(|name| std::env::var(name).ok())
-        .find(|token| valid_token(token))
-}
-
-/// 启动本进程的程序给出的激活令牌；本平台没有，始终返回 `None`。
-#[cfg(not(all(unix, not(target_os = "macos"))))]
-pub fn launch_token() -> Option<String> {
-    None
-}
-
-/// 激活令牌能否写入消息：非空，且不含换行符和 NUL。
-#[cfg(any(not(target_arch = "wasm32"), test))]
-fn valid_token(token: &str) -> bool {
-    !token.is_empty() && !token.contains(['\n', '\0'])
-}
-
-/// 返回整个应用的套接字路径（正在运行的 plinth 监听的位置）；无法构造合法路径时返回 `None`。
-#[cfg(unix)]
-pub fn app_socket_path() -> Option<PathBuf> {
-    private_file("app", "sock")
-}
-
-/// 返回当前用户私有目录中名为 `plinth-{name}.{extension}` 的文件路径。
-///
-/// 路径长度超出系统对套接字路径的限制时返回 `None`。
-pub(crate) fn private_file(name: &str, extension: &str) -> Option<PathBuf> {
-    // 限制取下限：macOS 的套接字路径最多 104 字节（含结尾的 NUL），Linux 为 108 字节，
-    // 这里按 104 字节减去结尾 NUL 占用的 1 字节，路径本身不得超过 103 字节。
-    const LIMIT: usize = 103;
-    // macOS 的 `$TMPDIR` 每个用户各有一个，其他用户无法进入；Linux 使用 `$XDG_RUNTIME_DIR`。
-    // 两者都可能被环境变量指到其他用户可写的目录，因此同样检查归属与权限，不合格时改用
-    // 状态文件所在的目录。
-    let runtime = if cfg!(target_os = "macos") {
-        Some(std::env::temp_dir())
-    } else {
-        std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from)
-    };
-    let dir = runtime.filter(|dir| private_dir(dir)).or_else(|| {
-        // 状态文件所在的目录在第一次启动时可能不存在，需要先以 0700 权限创建，否则无法
-        // 获取锁文件，也无法创建套接字。
-        let dir = plinth_config::state_path()?.parent()?.to_path_buf();
-        create_private_dir(&dir);
-        Some(dir)
-    })?;
-    // 测试使用另一套名字，避免把目标交给本机正在运行的 plinth 并使其切换到前台。
-    let prefix = if cfg!(test) { "plinth-test" } else { "plinth" };
-    let path = dir.join(format!("{prefix}-{name}.{extension}"));
-    (path.as_os_str().len() <= LIMIT).then_some(path)
-}
-
-/// 是否只有当前用户能访问目录 `dir`：属主与主目录相同，且其他用户没有任何权限。
-///
-/// `$XDG_RUNTIME_DIR` 的规范要求权限为 0700。环境变量指向其他位置或目录权限被放宽时，
-/// 该目录不被采用。
-#[cfg(unix)]
-fn private_dir(dir: &Path) -> bool {
-    use std::os::unix::fs::{MetadataExt, PermissionsExt};
-    let (Ok(metadata), Some(home)) = (std::fs::metadata(dir), std::env::var_os("HOME")) else {
-        return false;
-    };
-    let Ok(home) = std::fs::metadata(home) else {
-        return false;
-    };
-    metadata.is_dir() && metadata.uid() == home.uid() && metadata.permissions().mode() & 0o077 == 0
-}
-
-/// 创建目录 `dir` 及其上级目录，新建目录的权限为 0700。
-///
-/// 创建失败时不报告错误，由后续使用该目录的操作失败。
-fn create_private_dir(dir: &Path) {
-    let mut builder = std::fs::DirBuilder::new();
-    builder.recursive(true);
-    #[cfg(unix)]
-    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-    let _ = builder.create(dir);
-}
-
-/// 是否只有当前用户能访问目录 `dir`；不支持 Unix 权限的系统上只检查目录是否存在。
-#[cfg(not(unix))]
-fn private_dir(dir: &Path) -> bool {
-    dir.is_dir()
-}
-/// 把目标 `targets` 和激活令牌 `token` 编码成消息字节。
-///
-/// 有合法的令牌时以 [`HELLO_TOKEN`] 和令牌一行开头，否则以 [`HELLO`] 开头；之后每项依次为
-/// 路径、行号、列号三个以 NUL 结尾的字段，行号与列号从 0 起，没有指定时字段为空。
-#[cfg(any(not(target_arch = "wasm32"), test))]
-fn encode(targets: &[Target], token: Option<&str>) -> Vec<u8> {
-    let mut out = match token.filter(|token| valid_token(token)) {
-        Some(token) => format!("{HELLO_TOKEN}{token}\n").into_bytes(),
-        None => HELLO.as_bytes().to_vec(),
-    };
+/// 以 [`HELLO`] 开头，之后每项依次为路径、行号、列号三个以 NUL 结尾的字段，行号与列号从 0 起，
+/// 没有指定时字段为空。
+fn encode(targets: &[Target]) -> Vec<u8> {
+    let mut out = HELLO.as_bytes().to_vec();
     for target in targets {
         out.extend_from_slice(target.path.as_os_str().as_encoded_bytes());
         out.push(0);
@@ -146,26 +44,13 @@ fn encode(targets: &[Target], token: Option<&str>) -> Vec<u8> {
     out
 }
 
-/// 解码 [`encode`] 的结果（第 1 版或第 2 版消息）；格式不对时返回 `None`。
-#[cfg(any(not(target_arch = "wasm32"), test))]
+/// 解码 [`encode`] 的结果；格式不对时返回 `None`。
 fn decode(bytes: &[u8]) -> Option<Launch> {
-    let (token, body) = match bytes.strip_prefix(HELLO_TOKEN.as_bytes()) {
-        Some(rest) => {
-            let end = rest.iter().position(|&b| b == b'\n')?;
-            let token = std::str::from_utf8(&rest[..end]).ok()?;
-            (Some(token.to_owned()), &rest[end + 1..])
-        }
-        None => (None, bytes.strip_prefix(HELLO.as_bytes())?),
-    };
-    let token = token.filter(|token| valid_token(token));
-    Some(Launch {
-        targets: decode_targets(body)?,
-        token,
-    })
+    let targets = decode_targets(bytes.strip_prefix(HELLO.as_bytes())?)?;
+    Some(Launch { targets })
 }
 
 /// 解码消息头之后的目标；格式不对时返回 `None`。
-#[cfg(any(not(target_arch = "wasm32"), test))]
 fn decode_targets(body: &[u8]) -> Option<Vec<Target>> {
     if body.is_empty() {
         return Some(Vec::new());
@@ -193,175 +78,15 @@ fn decode_targets(body: &[u8]) -> Option<Vec<Target>> {
         .collect()
 }
 
-/// 经 `send` 把目标 `targets` 和激活令牌 `token` 交出，返回对方是否已收下。
-///
-/// `send` 发出一条消息并返回对方答复的一行，对方未答复即断开时为空字符串。带令牌的消息未得到
-/// 答复时，对方是不支持第 2 版的较早版本，改发第 1 版消息；答复 `busy` 时不重发。
-#[cfg(any(not(target_arch = "wasm32"), test))]
-fn deliver(
-    targets: &[Target],
-    token: Option<&str>,
-    send: impl Fn(&[u8]) -> std::io::Result<String>,
-) -> bool {
-    let reply = |token| send(&encode(targets, token));
-    match reply(token) {
-        Ok(line) if line.is_empty() && token.is_some_and(valid_token) => {
-            reply(None).is_ok_and(|line| line == "ok\n")
-        }
-        Ok(line) => line == "ok\n",
-        Err(_) => false,
-    }
-}
-
-/// 把 [`encode`] 写出的路径字节还原成路径。
-#[cfg(unix)]
-fn path_from_bytes(bytes: &[u8]) -> Option<PathBuf> {
-    use std::os::unix::ffi::OsStrExt;
-    Some(PathBuf::from(std::ffi::OsStr::from_bytes(bytes)))
-}
-
 /// 把 [`encode`] 写出的路径字节还原成路径；不是 UTF-8 时返回 `None`。
-#[cfg(all(not(unix), any(not(target_arch = "wasm32"), test)))]
 fn path_from_bytes(bytes: &[u8]) -> Option<PathBuf> {
     std::str::from_utf8(bytes).ok().map(PathBuf::from)
-}
-
-#[cfg(unix)]
-mod imp {
-    use std::io::{BufRead, BufReader, Read, Write};
-    use std::os::unix::fs::PermissionsExt;
-    use std::os::unix::net::{UnixListener, UnixStream};
-    use std::path::{Path, PathBuf};
-    use std::sync::Arc;
-    use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::mpsc::{Sender, channel};
-    use std::time::Duration;
-
-    use super::{Launch, app_socket_path, decode, deliver};
-    use crate::cli::Target;
-
-    /// 收到交来的目标之后等待界面线程答复的时长（毫秒）。
-    ///
-    /// 取值由界面线程的正常处理耗时决定，取自调参：界面线程阻塞（例如系统菜单处于打开状态）
-    /// 超过该时长仍未答复时回 `busy`，由新进程自己打开目标。
-    const ANSWER_TIMEOUT: Duration = Duration::from_millis(1500);
-    /// 新进程等待对方回复的时长（秒）。
-    ///
-    /// 取值由 [`ANSWER_TIMEOUT`] 决定：比对方等待界面线程答复的时长更长，保证对方先给出答复。
-    const REPLY_TIMEOUT: Duration = Duration::from_secs(3);
-    /// 单条消息可读取的最大字节数（字节），超过时按格式错误处理。
-    ///
-    /// 取值由系统对命令行参数总长的限制决定：macOS 为 1 MiB，Linux 默认为 2 MiB；参数中的相对
-    /// 路径改写为绝对路径后长度会增加，因此留出余量。
-    pub(super) const MESSAGE_LIMIT: u64 = 16 << 20;
-    /// 把 `targets` 和激活令牌 `token` 交给正在运行的 plinth，返回对方是否已收下。
-    ///
-    /// 目标投递到 [`app_socket_path`] 对应的套接字，由对方决定切换到已打开该目录的窗口还是
-    /// 新建窗口；`targets` 为空时对方把当前窗口切换到前台。
-    pub fn forward_to_app(targets: &[Target], token: Option<&str>) -> bool {
-        app_socket_path().is_some_and(|path| forward_to(&path, targets, token))
-    }
-
-    /// 把 `targets` 和激活令牌 `token` 交给 `path` 上的 plinth，返回对方是否已收下。
-    ///
-    /// 连接失败、写入失败或对方没有回复 `ok` 时按未收下处理。
-    pub(super) fn forward_to(path: &Path, targets: &[Target], token: Option<&str>) -> bool {
-        deliver(targets, token, |message| {
-            let mut stream = UnixStream::connect(path)?;
-            stream.set_read_timeout(Some(REPLY_TIMEOUT))?;
-            stream.set_write_timeout(Some(REPLY_TIMEOUT))?;
-            stream.write_all(message)?;
-            stream.shutdown(std::net::Shutdown::Write)?;
-            let mut reply = String::new();
-            BufReader::new(stream).read_line(&mut reply)?;
-            Ok(reply)
-        })
-    }
-
-    /// 在整个应用的套接字上等待其他 plinth 交来的目标，丢弃时停止监听并删除套接字文件。
-    pub struct Listener {
-        path: PathBuf,
-        stop: Arc<AtomicBool>,
-    }
-
-    impl Listener {
-        /// 开始在整个应用的套接字上等待其他 plinth 交来的目标，无法创建套接字时返回 `None`。
-        ///
-        /// 每收到一次，就在后台线程中以交来的内容和答复通道调用 `open`：界面线程收下时向通道
-        /// 发送 `true`，发送成功才打开目标，发送失败说明新进程已不再等待并自行打开；不收时发送
-        /// `false` 或关闭通道。
-        ///
-        /// 调用方必须已持有 [`AppLock`](super::AppLock)：此时同名的套接字文件只可能由异常退出的
-        /// 进程留下，先移除再创建。无法创建时返回 `None`，其他 plinth 仍然自行打开目标。
-        pub fn bind_app(open: impl Fn(Launch, Sender<bool>) + Send + 'static) -> Option<Listener> {
-            Self::bind_at(app_socket_path()?, open)
-        }
-
-        /// 在套接字 `path` 上等待交给整个应用的目标，`open` 的约定同 [`Listener::bind_app`]。
-        ///
-        /// 无法创建套接字时返回 `None`。
-        pub(super) fn bind_at(
-            path: PathBuf,
-            open: impl Fn(Launch, Sender<bool>) + Send + 'static,
-        ) -> Option<Listener> {
-            let _ = std::fs::remove_file(&path);
-            let listener = UnixListener::bind(&path).ok()?;
-            // 权限设为 0600，只允许当前用户连接。
-            let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
-            let stop = Arc::new(AtomicBool::new(false));
-            let stopped = stop.clone();
-            std::thread::Builder::new()
-                .name("plinth-instance".into())
-                .spawn(move || {
-                    for stream in listener.incoming() {
-                        if stopped.load(Ordering::Relaxed) {
-                            break;
-                        }
-                        let Ok(mut stream) = stream else {
-                            continue;
-                        };
-                        let _ = stream.set_read_timeout(Some(REPLY_TIMEOUT));
-                        let mut bytes = Vec::new();
-                        let read = (&mut stream)
-                            .take(MESSAGE_LIMIT + 1)
-                            .read_to_end(&mut bytes);
-                        if read.is_err() || bytes.len() as u64 > MESSAGE_LIMIT {
-                            continue;
-                        }
-                        // 内容不是 plinth 发出的或格式不正确时不答复。
-                        let Some(launch) = decode(&bytes) else {
-                            continue;
-                        };
-                        let (answer, answered) = channel();
-                        open(launch, answer);
-                        let reply: &[u8] = match answered.recv_timeout(ANSWER_TIMEOUT) {
-                            Ok(true) => b"ok\n",
-                            _ => b"busy\n",
-                        };
-                        let _ = stream.write_all(reply);
-                    }
-                })
-                .ok()?;
-            Some(Listener { path, stop })
-        }
-    }
-
-    impl Drop for Listener {
-        fn drop(&mut self) {
-            // 监听线程阻塞在 `accept` 上，需要先连接一次使其返回，线程读到停止标志后退出，
-            // 之后才能移除套接字文件；先移除文件会使该连接失败，监听线程无法退出。
-            self.stop.store(true, Ordering::Relaxed);
-            let _ = UnixStream::connect(&self.path);
-            let _ = std::fs::remove_file(&self.path);
-        }
-    }
 }
 
 /// 返回整个应用的命名管道名，格式为 `\\.\pipe\plinth-<用户名>-app`。
 ///
 /// 便携版的管道名中另有便携数据目录的散列（见 [`path_tag`]）：便携版与安装版、不同位置的便携版
 /// 各自是独立的应用，不互相转交目标。
-#[cfg(windows)]
 pub fn app_pipe_name() -> PathBuf {
     let user = std::env::var("USERNAME").unwrap_or_default();
     // 测试使用另一套名字，避免把目标交给本机正在运行的 plinth 并使其切换到前台。
@@ -375,7 +100,6 @@ pub fn app_pipe_name() -> PathBuf {
 /// 返回目录 `dir` 的散列（64 位 FNV-1a），不区分大小写：Windows 上路径不区分大小写。
 ///
 /// 用于命名管道名；同一目录在各次运行中得到相同的值。
-#[cfg(windows)]
 fn path_tag(dir: &Path) -> u64 {
     let text = dir.to_string_lossy().to_lowercase();
     text.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
@@ -383,11 +107,10 @@ fn path_tag(dir: &Path) -> u64 {
     })
 }
 
-#[cfg(windows)]
 #[allow(unsafe_code)] // 建命名管道、重叠 I/O 等待与超时取消
 mod imp {
     use std::fs::File;
-    use std::io::{self, Read};
+    use std::io;
     use std::os::windows::ffi::OsStrExt;
     use std::os::windows::io::{AsRawHandle, FromRawHandle};
     use std::path::{Path, PathBuf};
@@ -416,7 +139,7 @@ mod imp {
         CreateEventW, INFINITE, SetEvent, WaitForMultipleObjects, WaitForSingleObject,
     };
 
-    use super::{Launch, app_pipe_name, decode, deliver};
+    use super::{Launch, app_pipe_name, decode, encode};
     use crate::cli::Target;
 
     /// 收到交来的目标之后等待界面线程答复的时长（毫秒）。
@@ -432,8 +155,8 @@ mod imp {
     const REPLY_LIMIT: usize = 64;
     /// 单条消息可读取的最大字节数（字节），超过时按格式错误处理。
     ///
-    /// 取值由系统对命令行参数总长的限制决定：macOS 为 1 MiB，Linux 默认为 2 MiB；参数中的
-    /// 相对路径改写为绝对路径后长度会增加，因此留出余量。
+    /// 远大于系统对命令行参数总长的限制：参数中的相对路径改写为绝对路径后长度会增加，因此留出
+    /// 余量。
     pub(super) const MESSAGE_LIMIT: u64 = 16 << 20;
 
     /// 手动重置的 Win32 事件句柄，丢弃时关闭。
@@ -696,26 +419,28 @@ mod imp {
         Ok(String::from_utf8_lossy(&line).into_owned())
     }
 
-    /// 把 `targets` 和激活令牌 `token` 交给正在运行的 plinth，返回对方是否已收下。
+    /// 把 `targets` 交给正在运行的 plinth，返回对方是否已收下。
     ///
     /// 目标投递到 [`app_pipe_name`] 对应的命名管道。
-    pub fn forward_to_app(targets: &[Target], token: Option<&str>) -> bool {
-        forward_to(&app_pipe_name(), targets, token)
+    pub fn forward_to_app(targets: &[Target]) -> bool {
+        forward_to(&app_pipe_name(), targets)
     }
 
-    /// 把 `targets` 和激活令牌 `token` 交给 `pipe` 上的 plinth，返回对方是否已收下。
+    /// 把 `targets` 交给 `pipe` 上的 plinth，返回对方是否已收下。
     ///
     /// 连接失败、写入失败、超时或对方没有回复 `ok` 时按未收下处理。
-    pub(super) fn forward_to(pipe: &Path, targets: &[Target], token: Option<&str>) -> bool {
-        deliver(targets, token, |message| {
+    pub(super) fn forward_to(pipe: &Path, targets: &[Target]) -> bool {
+        let message = encode(targets);
+        let send = || -> io::Result<String> {
             let deadline = Instant::now() + IO_TIMEOUT;
             let stream = open_overlapped(pipe, deadline)?;
             allow_server_foreground(&stream);
             let len = (message.len() as u64).to_le_bytes();
             write_all_timeout(&stream, &len, deadline)?;
-            write_all_timeout(&stream, message, deadline)?;
+            write_all_timeout(&stream, &message, deadline)?;
             read_line_timeout(&stream, REPLY_LIMIT, deadline)
-        })
+        };
+        send().is_ok_and(|line| line == "ok\n")
     }
 
     /// 允许管道 `pipe` 另一端的服务进程把自己的窗口切到前台；取不到对方的进程编号时没有效果。
@@ -899,22 +624,6 @@ mod imp {
         }
     }
 
-    /// 读取一条带长度前缀的消息并解码，读取失败或格式错误时返回 `None`。
-    ///
-    /// 长度超过 [`MESSAGE_LIMIT`] 或数据不足时同样返回 `None`。
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub(super) fn read_message(stream: &mut impl Read) -> Option<Launch> {
-        let mut length = [0; 8];
-        stream.read_exact(&mut length).ok()?;
-        let length = u64::from_le_bytes(length);
-        if length > MESSAGE_LIMIT {
-            return None;
-        }
-        let mut bytes = vec![0; length as usize];
-        stream.read_exact(&mut bytes).ok()?;
-        decode(&bytes)
-    }
-
     impl Drop for Listener {
         fn drop(&mut self) {
             // 触发停止事件使 `connect_overlapped` 立即返回，并等待监听线程干净退出。
@@ -926,37 +635,12 @@ mod imp {
     }
 }
 
-#[cfg(not(any(unix, windows)))]
-mod imp {
-    use super::Launch;
-    use crate::cli::Target;
-
-    /// 把 `targets` 和激活令牌交给正在运行的 plinth，返回是否已收下。
-    ///
-    /// 不支持的平台上始终返回 `false`，由新进程自行打开目标。
-    pub fn forward_to_app(_targets: &[Target], _token: Option<&str>) -> bool {
-        false
-    }
-
-    /// 不支持的平台上的空实现，不会等待目标。
-    pub struct Listener;
-
-    impl Listener {
-        /// 开始等待目标，不支持的平台上始终返回 `None`。
-        pub fn bind_app(
-            _open: impl Fn(Launch, std::sync::mpsc::Sender<bool>) + Send + 'static,
-        ) -> Option<Listener> {
-            None
-        }
-    }
-}
-
 pub use imp::{Listener, forward_to_app};
 
 /// 「整个应用」这一角色的持有凭据。
 ///
-/// 每个用户同时只有一个进程能获取（文件锁，进程退出时由系统释放）；持有该凭据的进程在本地
-/// 套接字（Windows 上为命名管道）上等待，其他 plinth 把要打开的目录和文件交给该进程。
+/// 每个用户同时只有一个进程能获取（文件锁，进程退出时由系统释放）；持有该凭据的进程在
+/// 命名管道上等待，其他 plinth 把要打开的目录和文件交给该进程。
 /// 两个 plinth 几乎同时启动时，未获取到凭据的进程仍然自行打开窗口。
 pub struct AppLock {
     _file: std::fs::File,
@@ -967,12 +651,20 @@ impl AppLock {
     ///
     /// 锁已被另一个 plinth 持有时，或无法创建锁文件时返回 `None`。
     pub fn acquire() -> Option<AppLock> {
-        let path = private_file("app", "lock")?;
+        // 状态文件所在的目录在第一次启动时可能不存在。
+        let dir = plinth_config::state_path()?.parent()?.to_path_buf();
+        let _ = std::fs::create_dir_all(&dir);
+        // 测试使用另一套名字，不与本机正在运行的 plinth 争锁。
+        let name = if cfg!(test) {
+            "plinth-test-app.lock"
+        } else {
+            "plinth-app.lock"
+        };
         let file = std::fs::OpenOptions::new()
             .create(true)
             .truncate(false)
             .write(true)
-            .open(path)
+            .open(dir.join(name))
             .ok()?;
         file.try_lock().ok()?;
         Some(AppLock { _file: file })

@@ -28,7 +28,7 @@ fn closing_unsaved_tabs_asks_save_discard_or_cancel() {
     assert!(app.editor.documents.is_empty());
     assert_eq!(std::fs::read_to_string(&main).unwrap(), original);
 
-    // ⇧⌘T 重新打开，光标回到关闭时的位置。
+    // Ctrl+Shift+T 重新打开，光标回到关闭时的位置。
     app.reopen_closed();
     assert_eq!(
         app.editor.active().unwrap().path.as_deref(),
@@ -417,7 +417,7 @@ fn delete_from_the_tree_closes_clean_tabs_and_keeps_dirty_ones() {
         app.status
             .message
             .as_deref()
-            .is_some_and(|m| m.contains(&format!("已移到{}", super::trash_name())))
+            .is_some_and(|m| m.contains("已移到回收站"))
     );
     // 选中原位置上的行（即原先排在 `src` 之后的那一行）。
     let ws = app.editor.workspace.as_ref().unwrap();
@@ -429,7 +429,7 @@ fn delete_from_the_tree_closes_clean_tabs_and_keeps_dirty_ones() {
     assert!(app.save_document(config, None));
     assert!(root.join("src/config.rs").is_file());
 
-    // 焦点在文件树时按 ⌘⌫ 走同一流程；根目录本身不能删除。
+    // 焦点在文件树时按 Delete 走同一流程；根目录本身不能删除。
     app.ask_delete(&root);
     assert!(root.is_dir());
 

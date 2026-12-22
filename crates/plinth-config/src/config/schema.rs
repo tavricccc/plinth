@@ -100,7 +100,8 @@ impl Config {
     ];
 
     /// 已经移除的单项设置，处理方式同 [`Config::RETIRED`]：图片固定存放在库内的 `assets`，
-    /// 链接固定写相对路径；编辑区不再有标签栏；强调色只从固定的十色中选。
+    /// 链接固定写相对路径；编辑区不再有标签栏；强调色只从固定的十色中选；
+    /// 不再有扩展；关闭最后一个窗口就是退出。
     const RETIRED_KEYS: &[&str] = &[
         "markdown.imageFolder",
         "markdown.imageInsertAction",
@@ -110,6 +111,8 @@ impl Config {
         "ui.tabStyle",
         "tree.previewOnClick",
         "ui.accentColor",
+        "experimental.extensions",
+        "editor.quitOnLastWindowClose",
     ];
 
     const FILES: &[Field<Self>] = &[
@@ -282,7 +285,6 @@ impl Config {
             ExternalFileOpen,
             |name| t!("config-external-file-open-invalid", name = name)
         ),
-        bool_field!("quitOnLastWindowClose", quit_on_last_window_close),
         string_field!("defaultFileLocation", default_file_location),
         bool_field!("openFolderInNewWindow", open_folder_in_new_window),
         enum_field!("dropFolder", drop_folder, FolderDrop, |name| {
@@ -867,10 +869,7 @@ impl Config {
     )];
 
     /// `experimental` 一节，存放尚未稳定的实验性功能开关。
-    const EXPERIMENTAL: &[Field<Self>] = &[
-        bool_field!("agent", experimental_agent),
-        bool_field!("extensions", experimental_extensions),
-    ];
+    const EXPERIMENTAL: &[Field<Self>] = &[bool_field!("agent", experimental_agent)];
 
     /// 在 `fields` 中找键名为 `key` 的一项。
     pub(super) fn find<'a>(fields: &'a [Field<Self>], key: &str) -> Option<&'a Field<Self>> {

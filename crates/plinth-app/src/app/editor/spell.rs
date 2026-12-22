@@ -289,15 +289,6 @@ impl App {
             {
                 continue;
             }
-            #[cfg(all(target_os = "macos", not(test)))]
-            if self
-                .preview
-                .markdown
-                .spell_cache
-                .is_correct(word, &custom_dict)
-            {
-                continue;
-            }
             let start_char = rope.byte_to_char(range.start.min(rope.len_bytes()));
             let end_char = rope.byte_to_char(range.end.min(rope.len_bytes()));
             issues.push(SourceSpellIssue {

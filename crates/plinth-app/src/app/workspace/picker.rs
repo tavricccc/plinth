@@ -1,4 +1,4 @@
-//! 快速打开面板（`⌘P`）：面板的开关、查询、选择，以及最近打开的文件。
+//! 快速打开面板（`Ctrl+P`）：面板的开关、查询、选择，以及最近打开的文件。
 //!
 //! 输入框内容以 `@` 开头时列出当前文件的符号。
 
@@ -129,7 +129,7 @@ impl PickerMotion {
     }
 }
 
-/// 把快速打开（`⌘P`）的查询拆成文件名和末尾的 `:行[:列]`。
+/// 把快速打开（`Ctrl+P`）的查询拆成文件名和末尾的 `:行[:列]`。
 ///
 /// 例如 `main.rs:42` 拆成（`main.rs`，`42`），`main.rs:42:7` 拆成（`main.rs`，`42:7`），
 /// `:42` 拆成（空，`42`）。冒号后面的部分不是数字时不拆分。
@@ -656,7 +656,7 @@ impl App {
         !self.overlays.picker.index.is_ready() && self.overlays.picker.index.is_empty()
     }
 
-    /// 打开目录之后，在后台建立 `⌘P` 面板的文件表，使第一次按 `⌘P` 时即可列出文件。
+    /// 打开目录之后，在后台建立 `Ctrl+P` 面板的文件表，使第一次按 `Ctrl+P` 时即可列出文件。
     ///
     /// 目录处于监视状态时，文件表建好后随变化增量更新，不需要重新遍历。建表耗时：大目录约
     /// 1 至 2 秒，整个主目录约 3 秒以上。基准测试模式和没有事件循环时不建立，
@@ -734,7 +734,7 @@ impl App {
         self.request_redraw();
     }
 
-    /// 把当前文件记入最近打开列表，供 `⌘P` 面板的「最近打开」使用。
+    /// 把当前文件记入最近打开列表，供 `Ctrl+P` 面板的「最近打开」使用。
     pub(super) fn note_recent_file(&mut self) {
         // 最多记录的文件数（个）：取一屏行数 `PICKER_MAX_ROWS` 的 3 倍。
         const MAX_RECENT_FILES: usize = 30;
@@ -922,7 +922,7 @@ impl App {
 
     /// 让文件表失效并重新遍历整个目录。
     ///
-    /// 用户点击刷新目录，或没有监视目录时需要使用 `⌘P`，都会调用。
+    /// 用户点击刷新目录，或没有监视目录时需要使用 `Ctrl+P`，都会调用。
     pub(super) fn picker_invalidate(&mut self) {
         self.overlays.picker.stale = false;
         let Some(root) = self.overlays.picker.index.root().map(Path::to_path_buf) else {
@@ -954,7 +954,7 @@ impl App {
         }
     }
 
-    /// `⌘P`、笔记库搜索或属性弹层稳定打开、且下方主区不会随面板交互变化时返回 `true`，
+    /// `Ctrl+P`、笔记库搜索或属性弹层稳定打开、且下方主区不会随面板交互变化时返回 `true`，
     /// 允许复用底层静态主区快照（[`FrameState::backdrop`]），仅重绘浮层卡片本身。
     pub(crate) fn picker_backdrop_eligible(&self) -> bool {
         let p = &self.overlays.picker;
@@ -1040,7 +1040,7 @@ pub struct Picker {
     pub(crate) folder_hits: Vec<(PathBuf, String)>,
     /// 查询末尾的 `:行` 或 `:行:列`，打开文件后跳转到该位置。
     pub(crate) goto: Option<String>,
-    /// 是否需要在下次打开 ⌘P 时于后台重新扫描文件表。
+    /// 是否需要在下次打开 Ctrl+P 时于后台重新扫描文件表。
     ///
     /// 目录监视不可用时，窗口重新获得焦点后目录内容可能已有增删。
     pub(crate) stale: bool,
@@ -1050,7 +1050,7 @@ pub struct Picker {
     pub(crate) symbols: Option<crate::app::editor::symbols::SymbolList>,
     /// 转到定义找到多个位置时，卡片中列出的位置。
     pub(crate) places: Option<crate::app::editor::places::Places>,
-    /// 面板是否列出最近打开的目录（`⌃R`）；为真时 `Picker::hits` 是最近列表中的下标。
+    /// 面板是否列出最近打开的目录；为真时 `Picker::hits` 是最近列表中的下标。
     pub(crate) folders: bool,
     /// 面板是否列出语言（更改文件的语言）；为真时 `Picker::hits` 的含义见
     /// `status::language_picker::LanguageRow::of`。
@@ -1063,10 +1063,10 @@ pub struct Picker {
     pub(crate) templates: bool,
     /// 当前加载的新建笔记模板条目，`Picker::hits` 保存筛选后的下标。
     pub(crate) template_entries: Vec<super::templates::TemplateEntry>,
-    /// ⌘P 面板上次排版时的高度，以及当时的窗口大小。
+    /// Ctrl+P 面板上次排版时的高度，以及当时的窗口大小。
     pub(crate) height: Option<(f32, (f32, f32))>,
     pub(in crate::app) motion: Option<PickerMotion>,
-    /// `⌘P` 面板出现、消失的动画。
+    /// `Ctrl+P` 面板出现、消失的动画。
     pub(crate) card: crate::app::animation::CardFx,
     /// 位置浮窗（定义、用法、书签）位于名字上方时浮窗底边的纵坐标。
     ///

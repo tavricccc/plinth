@@ -1,4 +1,4 @@
-//! 快速打开（⌘P）的跨文件 Markdown 标题检索与工作区目录收集。
+//! 快速打开（Ctrl+P）的跨文件 Markdown 标题检索与工作区目录收集。
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};

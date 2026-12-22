@@ -150,8 +150,8 @@ pub(crate) fn keep_snapshot(root: &Path, doc_path: &Path, text: &str) -> bool {
 }
 
 fn now_ms() -> u64 {
-    web_time::SystemTime::now()
-        .duration_since(web_time::UNIX_EPOCH)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as u64)
 }
 
@@ -255,9 +255,6 @@ impl App {
 
     /// 在文件或目录移动/重命名后，迁移对应的本地版本历史快照。
     pub(in crate::app) fn relocate_local_history(&self, from: &Path, to: &Path, dir_move: bool) {
-        if cfg!(target_arch = "wasm32") && self.history.local_history_root.is_none() {
-            return;
-        }
         let Some(root) = self.local_history_root() else {
             return;
         };
@@ -266,9 +263,6 @@ impl App {
 
     /// 在文档保存完成后，为其写入一条本地版本历史快照。
     pub(in crate::app) fn record_local_history(&self, id: DocumentId) {
-        if cfg!(target_arch = "wasm32") && self.history.local_history_root.is_none() {
-            return;
-        }
         let Some(root) = self.local_history_root() else {
             return;
         };

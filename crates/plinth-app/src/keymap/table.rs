@@ -16,34 +16,19 @@ pub struct Binding {
 }
 
 impl Binding {
-    /// 返回绑定在 `os` 上的显示文字；两段组合键的两段之间用空格连接。
-    pub fn label(&self, os: Os) -> String {
+    /// 返回绑定的显示文字；两段组合键的两段之间用空格连接。
+    pub fn label(&self) -> String {
         match self.second {
-            // 连按两下同一个修饰键：macOS 上写作 `⇧⇧`，其他系统上写作 `Shift Shift`。
-            Some(second) if os == Os::Mac && self.first.key == KeyCode::Tap => {
-                self.first.label(os) + &second.label(os)
-            }
-            Some(second) => format!("{} {}", self.first.label(os), second.label(os)),
-            None => self.first.label(os),
+            Some(second) => format!("{} {}", self.first.label(), second.label()),
+            None => self.first.label(),
         }
     }
 
     /// 返回带视觉留白的绑定文字，供「快捷键」设置页胶囊展示。
-    pub fn spaced_label(&self, os: Os) -> String {
+    pub fn spaced_label(&self) -> String {
         match self.second {
-            Some(second) if os == Os::Mac && self.first.key == KeyCode::Tap => {
-                format!(
-                    "{} {}",
-                    self.first.spaced_label(os),
-                    second.spaced_label(os)
-                )
-            }
-            Some(second) => format!(
-                "{}  {}",
-                self.first.spaced_label(os),
-                second.spaced_label(os)
-            ),
-            None => self.first.spaced_label(os),
+            Some(second) => format!("{}  {}", self.first.spaced_label(), second.spaced_label()),
+            None => self.first.spaced_label(),
         }
     }
 }

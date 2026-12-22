@@ -137,30 +137,25 @@ impl FontSubpageLayout {
         // 统一字库卡片：第一行搜索栏 + 刷新按钮，第二行 5 段国际化筛选胶囊，下方实时字体列表。
         let own_top = y;
         let mut own_rows = Vec::new();
-        let mut import = Rect::default();
-        if cfg!(windows) {
-            y += FONT_CHAIN_ROW_H;
-            for (idx, family) in plinth_render::installed_fonts().iter().enumerate() {
-                if !family.is_imported() {
-                    continue;
-                }
-                let row = Rect::new(x, y, group_w, FONT_CHAIN_ROW_H);
-                let delete = Rect::new(
-                    row.right() - SETTINGS_INSET - ICON_BTN,
-                    y + (row.h - ICON_BTN) / 2.0,
-                    ICON_BTN,
-                    ICON_BTN,
-                );
-                own_rows.push((idx, row, delete));
-                y += row.h;
+        y += FONT_CHAIN_ROW_H;
+        for (idx, family) in plinth_render::installed_fonts().iter().enumerate() {
+            if !family.is_imported() {
+                continue;
             }
-            import = Rect::new(x, y, group_w, FONT_CHAIN_ROW_H);
-            y += import.h;
+            let row = Rect::new(x, y, group_w, FONT_CHAIN_ROW_H);
+            let delete = Rect::new(
+                row.right() - SETTINGS_INSET - ICON_BTN,
+                y + (row.h - ICON_BTN) / 2.0,
+                ICON_BTN,
+                ICON_BTN,
+            );
+            own_rows.push((idx, row, delete));
+            y += row.h;
         }
+        let import = Rect::new(x, y, group_w, FONT_CHAIN_ROW_H);
+        y += import.h;
         let own_card = Rect::new(x, own_top, group_w, y - own_top);
-        if cfg!(windows) {
-            y += 14.0;
-        }
+        y += 14.0;
         let catalog_top = y;
         let toolbar_y = y + TOOLBAR_PAD;
         let refresh_box_w = (refresh_w + 16.0).clamp(48.0, 96.0);

@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use plinth_editor::DocumentId;
 use plinth_render::Rect;
-use web_time::Instant;
+use std::time::Instant;
 
 use super::block_ops::{BlockDrag, BlockHit};
 

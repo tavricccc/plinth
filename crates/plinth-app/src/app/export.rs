@@ -1,34 +1,24 @@
 //! 文档导出（PDF、HTML、PNG 长图、洁净标准 Markdown、DOCX）与便携富文本复制。
 
-#[cfg(not(target_arch = "wasm32"))]
 mod pandoc;
-#[cfg(not(target_arch = "wasm32"))]
 mod raster;
 
 use std::borrow::Cow;
-#[cfg(not(target_arch = "wasm32"))]
 use std::path::Path;
 use std::path::PathBuf;
 
 use plinth_config::ExportPreset;
-#[cfg(not(target_arch = "wasm32"))]
 use plinth_config::{FrontMatterExport, PdfPageSize};
-#[cfg(not(target_arch = "wasm32"))]
 use plinth_editor::DocumentId;
 use plinth_i18n::t;
-#[cfg(not(target_arch = "wasm32"))]
 use plinth_preview::export::html::{HtmlExportOptions, HtmlTheme, write_html_export};
-#[cfg(not(target_arch = "wasm32"))]
 use plinth_preview::export::markdown::{MarkdownExportOptions, write_markdown_bundle};
 use plinth_preview::export::rich_html::{RichStyle, render_rich_html_with_line_breaks};
 use plinth_theme::Rgba;
 
-#[cfg(not(target_arch = "wasm32"))]
 use crate::app::UserEvent;
-#[cfg(not(target_arch = "wasm32"))]
 use crate::app::workspace::files::Pick;
 use crate::app::{App, NoticeKind};
-#[cfg(not(target_arch = "wasm32"))]
 use crate::theme::Palette;
 
 const DEFAULT_BODY_FONT_STACK: &str = "-apple-system, BlinkMacSystemFont, \"Segoe UI\", \"PingFang SC\", \"Hiragino Sans GB\", \"Microsoft YaHei\", sans-serif";
@@ -58,7 +48,6 @@ pub enum ExportFormat {
 
 impl ExportFormat {
     /// 文件扩展名（不含前导点号）。
-    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) const fn extension(self) -> &'static str {
         match self {
             Self::Pdf => "pdf",
@@ -73,7 +62,6 @@ impl ExportFormat {
     }
 
     /// 系统保存面板的默认建议文件名。
-    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn default_filename(self, doc_path: Option<&Path>) -> String {
         let stem = doc_path
             .and_then(|p| p.file_stem())
@@ -86,7 +74,6 @@ impl ExportFormat {
 }
 
 /// 结合当前启用预设与 `config` 中单项覆盖后的有效导出参数。
-#[cfg(not(target_arch = "wasm32"))]
 #[derive(Debug, Clone)]
 pub(crate) struct EffectiveExportOptions {
     pub(crate) pdf_page_size: PdfPageSize,
@@ -99,7 +86,6 @@ pub(crate) struct EffectiveExportOptions {
 }
 
 /// 后台导出完成后的结果。
-#[cfg(not(target_arch = "wasm32"))]
 #[derive(Debug)]
 pub(crate) struct ExportOutcome {
     target: PathBuf,
@@ -107,7 +93,6 @@ pub(crate) struct ExportOutcome {
 }
 
 /// 界面线程为后台导出采集的纯数据快照（不含任何 `!Send` 的渲染器句柄）。
-#[cfg(not(target_arch = "wasm32"))]
 pub(in crate::app) struct ExportSnapshot {
     pub(super) format: ExportFormat,
     pub(super) source: String,
@@ -140,7 +125,6 @@ pub(in crate::app) struct ExportSnapshot {
     pub(super) code_font_stack: String,
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 pub(in crate::app) fn run_export_job(snapshot: ExportSnapshot) -> ExportOutcome {
     let target = snapshot.target.clone();
     let result = match snapshot.format {
@@ -224,7 +208,6 @@ impl App {
         self.config.export_markdown_front_matter = Some(preset.markdown_front_matter);
         self.config.export_markdown_wikilinks_to_relative =
             Some(preset.markdown_wikilinks_to_relative);
-        #[cfg(not(target_arch = "wasm32"))]
         if let Some(path) = plinth_config::export_presets_path()
             && let Err(error) = self.export_presets.save_to(&path)
         {
@@ -238,7 +221,6 @@ impl App {
     }
 
     /// 打开或初始化 `<config_dir>/export-presets.json`。
-    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn open_export_presets_file(&mut self) {
         let Some(path) = plinth_config::export_presets_path() else {
             self.notify(NoticeKind::Warning, t!("export-presets-unavailable"));
@@ -264,7 +246,6 @@ impl App {
     }
 
     /// 返回当前生效的导出参数（以单项配置覆盖预设中的同名项）。
-    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn effective_export_options(&self) -> EffectiveExportOptions {
         let preset = self.active_export_preset();
         EffectiveExportOptions {
@@ -308,30 +289,17 @@ impl App {
         };
         self.tasks.last_export_format = Some(format);
         let doc_id = doc.id;
-        #[cfg(not(target_arch = "wasm32"))]
         self.pick(Pick::Export(format, doc_id));
-        #[cfg(target_arch = "wasm32")]
-        {
-            let _ = (format, doc_id);
-            self.notify(NoticeKind::Warning, t!("export-web-unsupported"));
-        }
     }
 
     /// 触发文件树中指定路径 Markdown 笔记的导出：弹出系统保存面板（桌面端）。
     pub(in crate::app) fn start_export_path(&mut self, format: ExportFormat, source_path: PathBuf) {
-        #[cfg(not(target_arch = "wasm32"))]
         if self.tasks.exporting {
             self.flash(t!("export-in-progress"));
             return;
         }
         self.tasks.last_export_format = Some(format);
-        #[cfg(not(target_arch = "wasm32"))]
         self.pick(Pick::ExportPath(format, source_path));
-        #[cfg(target_arch = "wasm32")]
-        {
-            let _ = (format, source_path);
-            self.notify(NoticeKind::Warning, t!("export-web-unsupported"));
-        }
     }
 
     /// 使用最近一次使用的导出格式与当前设置重新触发导出。
@@ -342,7 +310,6 @@ impl App {
     }
 
     /// 在保存对话框选定目标路径后完成导出写入（桌面端交由后台阻塞线程池执行，避免阻塞界面）。
-    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn finish_export(
         &mut self,
         format: ExportFormat,
@@ -374,7 +341,6 @@ impl App {
     }
 
     /// 按磁盘或已打开文档中的源码内容完成指定路径笔记的导出。
-    #[cfg(not(target_arch = "wasm32"))]
     pub(in crate::app) fn finish_export_path(
         &mut self,
         format: ExportFormat,
@@ -413,7 +379,6 @@ impl App {
         self.finish_export_source(format, source, Some(source_path), default_title, target);
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     fn finish_export_source(
         &mut self,
         format: ExportFormat,
@@ -455,7 +420,6 @@ impl App {
         }
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     pub(in crate::app) fn export_snapshot(
         &self,
         format: ExportFormat,
@@ -498,7 +462,6 @@ impl App {
         }
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     pub(in crate::app) fn finish_export_done(&mut self, outcome: ExportOutcome) {
         self.tasks.exporting = false;
         match outcome.result {
@@ -538,65 +501,54 @@ impl App {
 
     /// 渲染当前文档为 PDF 并交给系统默认 PDF 查看器/打印面板处理。
     pub(crate) fn print_active_document(&mut self) {
-        #[cfg(target_arch = "wasm32")]
-        {
-            self.notify(NoticeKind::Warning, t!("print-web-unsupported"));
+        if self.tasks.exporting {
+            self.flash(t!("export-in-progress"));
+            return;
         }
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            if self.tasks.exporting {
-                self.flash(t!("export-in-progress"));
-                return;
-            }
-            let Some(doc) = self.editor.active() else {
-                self.notify(NoticeKind::Warning, t!("export-no-document"));
-                return;
-            };
-            let source = doc
-                .text()
-                .rope()
-                .map(ToString::to_string)
-                .unwrap_or_default();
-            let doc_path = doc.path.clone();
-            let default_title = doc_path
-                .as_deref()
-                .and_then(|p| p.file_stem())
-                .and_then(|s| s.to_str())
-                .filter(|s| !s.is_empty())
-                .unwrap_or("Untitled")
-                .to_owned();
-            let target = std::env::temp_dir().join(format!(
-                "plinth-print-{}-{}.pdf",
-                std::process::id(),
-                doc.id.0
-            ));
-            let mut snapshot = self.export_snapshot(
-                ExportFormat::Pdf,
-                source,
-                doc_path.clone(),
-                default_title,
-                target,
-            );
-            let parsed = plinth_preview::markdown::parse_with_options(
-                &snapshot.source,
-                snapshot.parse_options,
-            );
-            snapshot.base_resolver =
-                self.prepare_markdown_base_resolver(doc_path.as_deref(), &parsed);
-            if let Some(proxy) = self.link.proxy.clone() {
-                self.tasks.exporting = true;
-                self.flash(t!("print-preparing"));
-                plinth_editor::background::spawn_blocking(move || {
-                    let outcome = run_export_job(snapshot);
-                    let _ = proxy.send_event(UserEvent::PrintDone(Box::new(outcome)));
-                });
-            } else {
-                self.finish_print_done(run_export_job(snapshot));
-            }
+        let Some(doc) = self.editor.active() else {
+            self.notify(NoticeKind::Warning, t!("export-no-document"));
+            return;
+        };
+        let source = doc
+            .text()
+            .rope()
+            .map(ToString::to_string)
+            .unwrap_or_default();
+        let doc_path = doc.path.clone();
+        let default_title = doc_path
+            .as_deref()
+            .and_then(|p| p.file_stem())
+            .and_then(|s| s.to_str())
+            .filter(|s| !s.is_empty())
+            .unwrap_or("Untitled")
+            .to_owned();
+        let target = std::env::temp_dir().join(format!(
+            "plinth-print-{}-{}.pdf",
+            std::process::id(),
+            doc.id.0
+        ));
+        let mut snapshot = self.export_snapshot(
+            ExportFormat::Pdf,
+            source,
+            doc_path.clone(),
+            default_title,
+            target,
+        );
+        let parsed =
+            plinth_preview::markdown::parse_with_options(&snapshot.source, snapshot.parse_options);
+        snapshot.base_resolver = self.prepare_markdown_base_resolver(doc_path.as_deref(), &parsed);
+        if let Some(proxy) = self.link.proxy.clone() {
+            self.tasks.exporting = true;
+            self.flash(t!("print-preparing"));
+            plinth_editor::background::spawn_blocking(move || {
+                let outcome = run_export_job(snapshot);
+                let _ = proxy.send_event(UserEvent::PrintDone(Box::new(outcome)));
+            });
+        } else {
+            self.finish_print_done(run_export_job(snapshot));
         }
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     pub(in crate::app) fn finish_print_done(&mut self, outcome: ExportOutcome) {
         self.tasks.exporting = false;
         match outcome.result {
@@ -759,7 +711,6 @@ impl App {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn export_html(snapshot: &ExportSnapshot) -> Result<(), String> {
     let p = snapshot.palette;
     let bg = rgba_hex(p.editor_bg, p.editor_bg);
@@ -830,7 +781,6 @@ fn sanitize_custom_font_name(raw: &str) -> Option<String> {
     (!trimmed.is_empty()).then(|| trimmed.to_owned())
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn export_markdown_file(
     source: &str,
     doc_path: Option<&Path>,

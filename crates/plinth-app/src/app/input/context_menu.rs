@@ -10,8 +10,6 @@ use std::path::{Path, PathBuf};
 use plinth_core::{Indent, LineEnding};
 use plinth_editor::{DocumentId, EntryKind};
 use plinth_i18n::t;
-#[cfg(target_os = "macos")]
-use plinth_render::Image;
 
 use super::*;
 use crate::icons;
@@ -71,20 +69,20 @@ impl MenuLabel {
 /// 菜单项左边图标的宽和高（逻辑像素），等于 `icons::folder` 绘制的目录图标的尺寸 15×12。
 const MENU_ICON: (f32, f32) = (15.0, 12.0);
 
-/// 系统菜单在第一项上方留出的空白（逻辑像素）。
+/// 菜单在第一项上方留出的空白（逻辑像素）。
 ///
-/// 弹出位置是第一项的左上角，因此菜单外框比内容高出此值。5 为 macOS 26 上的实测值。
+/// 弹出位置是第一项的左上角，因此菜单外框比内容高出此值。
 const MENU_TOP_PADDING: f32 = 5.0;
 
 /// 按钮下方弹出的菜单与按钮的间距（逻辑像素，经验值），所有按钮菜单（包括「⋯」）共用。
 const MENU_GAP: f32 = 4.0;
 
-/// 弹出系统菜单的按钮。
+/// 弹出菜单的按钮。
 ///
 /// 菜单打开期间，按钮绘制为按下的样子。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MenuButton {
-    /// 非 macOS 桌面端顶栏左上角的主菜单按钮（`☰`）。
+    /// 顶栏左上角的主菜单按钮（`☰`）。
     AppMenu,
     /// 侧栏顶部的项目名。
     Project,
@@ -174,13 +172,12 @@ pub enum MenuCommand {
     CaptureTemplate(usize),
     /// 项目名菜单：最近列表中的目录，参数为列表下标（从 0 起）。
     OpenRecent(usize),
-    /// 项目名菜单（按住 `⌥`）：在新窗口中打开最近列表中的目录。
+    /// 在新窗口中打开最近列表中的目录。
     OpenRecentInNewWindow(usize),
     /// 项目菜单：新建窗口。
     NewWindow,
     OpenFolder,
     OpenDefaultApp,
-    #[cfg(not(target_arch = "wasm32"))]
     CopyFolderPrompt,
     CloseFolder,
     Cut,
@@ -206,7 +203,6 @@ pub enum MenuCommand {
     /// 设置中「默认文件位置」菜单中的预设目录（下标指向 `App::default_file_location_options`）。
     DefaultFileLocationPreset(usize),
     /// 设置中「默认文件位置」菜单的「选择文件夹…」。
-    #[cfg(not(target_arch = "wasm32"))]
     DefaultFileLocationChoose,
     /// 设置中「向正文拖入普通文件」菜单的一项，参数为
     /// [`DropFileAction::ALL`](plinth_config::DropFileAction::ALL) 中的序号（从 0 起）。
@@ -222,8 +218,6 @@ pub enum MenuCommand {
     /// Preset selected for editing in the Export Presets Manager subpage.
     ExportSubpagePreset(usize),
     SettingsLanguage(plinth_i18n::LocaleChoice),
-    /// 设置通用页中「界面语言」菜单的扩展语言包（下标指向 `ExtensionRegistry::localizations`）。
-    SettingsExternalLocale(usize),
     OpenFolderMode(Option<bool>),
     /// 设置通用页中「外部文件打开方式」菜单的一项。
     ExternalFileOpen(usize),
@@ -243,7 +237,6 @@ pub enum MenuCommand {
     /// 状态栏保存状态弹窗：浏览本地版本历史。
     StatusOpenHistory,
     /// 状态栏保存状态弹窗：在文件管理器中显示。
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     StatusRevealFile,
     /// 状态栏保存状态弹窗：切换只读状态。
     StatusToggleReadOnly,
@@ -486,7 +479,6 @@ impl MenuCommand {
             MenuCommand::GroupFolder(..) => "",
             MenuCommand::Reveal => crate::system::reveal_label(),
             MenuCommand::OpenDefaultApp => t!("menu-open-default-app"),
-            #[cfg(not(target_arch = "wasm32"))]
             MenuCommand::CopyFolderPrompt => t!("menu-copy-folder-prompt"),
             MenuCommand::FindInFolder => t!("cmd-find-in-folder"),
             MenuCommand::CopyPath => t!("cmd-copy-path"),
@@ -561,7 +553,6 @@ impl MenuCommand {
                 .map_or("", |&choice| crate::layout::startup_behavior_label(choice)),
             MenuCommand::DefaultFileLocationNone => t!("settings-default-file-location-none"),
             MenuCommand::DefaultFileLocationPreset(_) => "",
-            #[cfg(not(target_arch = "wasm32"))]
             MenuCommand::DefaultFileLocationChoose => t!("settings-default-file-location-choose"),
             MenuCommand::MarkdownDropFileAction(i) => plinth_config::DropFileAction::ALL
                 .get(i)
@@ -575,7 +566,6 @@ impl MenuCommand {
                     crate::layout::file_tree_sort_order_label(choice)
                 }),
             MenuCommand::SettingsLanguage(choice) => crate::layout::language_label(choice),
-            MenuCommand::SettingsExternalLocale(_) => "",
             MenuCommand::OpenFolderMode(choice) => crate::layout::open_folder_label(choice),
             MenuCommand::FontDefault => t!("settings-font-default"),
             MenuCommand::ExportPreset(_) | MenuCommand::ExportSubpagePreset(_) => "",
@@ -783,10 +773,10 @@ impl MenuCommand {
 
     /// 返回菜单右侧显示的快捷键：在此菜单弹出位置可用的单个按键。
     ///
-    /// 两步组合键无法写入系统菜单，因此不返回。同一个键在这里先给了别的命令时也不返回：
-    /// 搜索面板里 `⌥⌘C` 是「区分大小写」开关，写在「复制路径」旁边时按下它不会生效。
+    /// 两步组合键不写在菜单里，因此不返回。同一个键在这里先给了别的命令时也不返回：
+    /// 搜索面板里 `Alt+C` 是「区分大小写」开关，写在「复制路径」旁边时按下它不会生效。
     pub fn shortcut(self, context: Context) -> Option<Stroke> {
-        // 右键菜单中的「新建文件…」是在点中的目录里新建，与 `⌘N` 新建未命名文档不同，
+        // 右键菜单中的「新建文件…」是在点中的目录里新建，与 `Ctrl+N` 新建未命名文档不同，
         // 因此不显示快捷键。
         if matches!(self, MenuCommand::NewFile | MenuCommand::NewBase) {
             return None;
@@ -818,7 +808,7 @@ pub enum TableMenuKind {
 /// 菜单所作用的目标：右键点击的位置，或弹出菜单的按钮。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MenuTarget {
-    /// 非 macOS 桌面端顶栏左上角的主菜单。
+    /// 顶栏左上角的主菜单。
     AppMenu,
     /// 文件树中的一项；`None` 表示空白处，即根目录。
     Tree(Option<PathBuf>),
@@ -912,7 +902,6 @@ pub enum MenuTarget {
     /// 无工作区侧栏「最近打开」的一行右键菜单。
     RecentFolder(usize),
     /// 设置页「常用文件夹与同步」的一行右键菜单。
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     SyncFolder(usize),
     /// 状态栏中一个文档的只读标记。
     ReadOnly(DocumentId),
@@ -951,8 +940,6 @@ pub enum MenuEntry {
     Heading(String),
     /// 一条命令，布尔值表示是否可用。
     Item(MenuCommand, bool),
-    /// 按住 `⌥` 时代替前一项显示的命令（系统菜单的备选项），布尔值表示是否可用。
-    Alternate(MenuCommand, bool),
     /// 分隔线。
     Separator,
     /// 子菜单，参数为标题、可选语义锚点图标和子项。
@@ -967,14 +954,13 @@ impl MenuEntry {
     /// 菜单 `entries` 里第 `tag` 个命令：按显示顺序从 1 起数，子菜单里的也数进去，分隔线和子
     /// 菜单的标题不算；0 和超出的编号是「没有」。
     ///
-    /// 系统菜单上每一项的编号（`NSMenuItem` 的 tag）就是该序号（`App::prepare_menu` 按同样
-    /// 的顺序编）。选中以后按弹出时记下的这份菜单（[`ContextMenu`]）找回命令，编号只在这一个
+    /// 菜单上每一项的编号就是该序号（`App::popup_rows` 按同样的顺序编）。选中以后按弹出时记下的这份菜单（[`ContextMenu`]）找回命令，编号只在这一个
     /// 菜单里有意义。
     pub fn command_at(entries: &[MenuEntry], tag: isize) -> Option<MenuCommand> {
         fn walk(entries: &[MenuEntry], seen: &mut isize, tag: isize) -> Option<MenuCommand> {
             for entry in entries {
                 match entry {
-                    MenuEntry::Item(command, _) | MenuEntry::Alternate(command, _) => {
+                    MenuEntry::Item(command, _) => {
                         *seen += 1;
                         if *seen == tag {
                             return Some(*command);
@@ -996,9 +982,7 @@ impl MenuEntry {
     /// `entries`（含子菜单）中是否包含可用的 `command`。
     pub(crate) fn offers(entries: &[MenuEntry], command: MenuCommand) -> bool {
         entries.iter().any(|entry| match entry {
-            MenuEntry::Item(c, enabled) | MenuEntry::Alternate(c, enabled) => {
-                *c == command && *enabled
-            }
+            MenuEntry::Item(c, enabled) => *c == command && *enabled,
             MenuEntry::Submenu(_, _, items) => MenuEntry::offers(items, command),
             MenuEntry::Separator | MenuEntry::Heading(_) => false,
         })

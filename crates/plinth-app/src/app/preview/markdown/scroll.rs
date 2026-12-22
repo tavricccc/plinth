@@ -1,6 +1,6 @@
 //! Markdown 预览的滚动：锚点跳转、表格的横向滚动，以及与源代码一侧的同步。
 
-use web_time::{Duration, Instant};
+use std::time::{Duration, Instant};
 
 use super::*;
 

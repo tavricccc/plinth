@@ -1,6 +1,6 @@
 //! 全屏查看 Mermaid 图与图片灯箱的状态与交互。
 //!
-//! 覆盖整个编辑区（分栏时含右侧预览）：拖动或滚动平移；捏合，或按住 `⌘`（其他系统为 `Ctrl`）
+//! 覆盖整个编辑区（分栏时含右侧预览）：拖动或滚动平移；捏合，或按住 `Ctrl`
 //! 滚动，以鼠标处为中心缩放；`Esc` 或点击图片外遮罩关闭。绘制见
 //! `view::preview::markdown::viewer`。
 
@@ -713,7 +713,7 @@ impl App {
         grabbed
     }
 
-    /// 处理全屏查看时的滚动 `(dx, dy)`（逻辑像素）：按住 `⌘`（其他系统为 `Ctrl`）时以鼠标处为
+    /// 处理全屏查看时的滚动 `(dx, dy)`（逻辑像素）：按住 `Ctrl` 时以鼠标处为
     /// 中心缩放，否则平移。
     ///
     /// 鼠标位于查看区域内时返回 `true`。
@@ -735,11 +735,7 @@ impl App {
             self.request_redraw();
             return true;
         }
-        let zooming = if cfg!(target_os = "macos") {
-            self.pointer.modifiers.super_key()
-        } else {
-            self.pointer.modifiers.control_key()
-        };
+        let zooming = self.pointer.modifiers.control_key();
         if zooming {
             self.zoom_diagram((dy * WHEEL_ZOOM).exp(), Some((x, y)));
         } else {

@@ -67,8 +67,6 @@ impl App {
             crate::set_locale(new.language.unwrap_or_default().resolve());
         }
         let title_bar = old.ui_native_title_bar != new.ui_native_title_bar;
-        let experimental_extensions_changed =
-            old.experimental_extensions != new.experimental_extensions;
 
         if fonts || language {
             // 别的窗口已经用上了这些字体，这里也用得上；万一用不上，留着原来的字体。
@@ -139,9 +137,6 @@ impl App {
         }
         if title_bar {
             self.sync_title_bar();
-        }
-        if experimental_extensions_changed {
-            self.sync_extensions();
         }
         self.relayout();
         self.request_redraw();

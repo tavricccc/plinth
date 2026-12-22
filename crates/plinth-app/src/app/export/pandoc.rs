@@ -40,7 +40,6 @@ pub(super) fn export_format(
     cmd.stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
-    #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(&mut cmd, 0x0800_0000);
 
     let mut child = match cmd.spawn() {

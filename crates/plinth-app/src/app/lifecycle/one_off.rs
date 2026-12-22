@@ -6,7 +6,6 @@
 //! 临时打开时不记录现场、不加入最近列表、不备份，不影响下次启动的状态。
 
 use std::collections::HashSet;
-#[cfg(not(target_arch = "wasm32"))]
 use std::io::Read;
 use std::sync::mpsc;
 
@@ -22,7 +21,6 @@ pub fn stdin_title() -> &'static str {
 ///
 /// 管道中的内容无法像文件那样按需读取，只能全部放进内存；达到上限后停止读取，并通过提示说明。
 /// 该值为经验值，只限制内存占用。
-#[cfg(not(target_arch = "wasm32"))]
 const STDIN_LIMIT: usize = 256 << 20;
 
 /// 临时打开模式的状态。
@@ -39,7 +37,6 @@ pub struct OneOff {
 }
 
 /// 后台线程送回的一段标准输入。
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 enum Piece {
     Text(String),
     /// 读取结束；带原因时表示出错或达到 [`STDIN_LIMIT`]。
@@ -63,11 +60,6 @@ impl App {
     /// 在后台线程中读取标准输入，分段通过返回的通道送回；每送出一段，唤醒界面线程。
     fn read_stdin(&self) -> mpsc::Receiver<Piece> {
         let (send, receive) = mpsc::channel();
-        #[cfg(target_arch = "wasm32")]
-        {
-            let _ = send;
-        }
-        #[cfg(not(target_arch = "wasm32"))]
         {
             let wake = self.link.proxy.clone();
             std::thread::spawn(move || {
@@ -176,7 +168,7 @@ impl App {
         }
     }
 
-    /// `--wait` 等待的标签全部关闭后，按 ⌘Q 的流程退出。
+    /// `--wait` 等待的标签全部关闭后，按 Ctrl+Q 的流程退出。
     ///
     /// 其他标签有未保存的修改时逐个询问（临时打开时不写备份）；
     /// 用户取消后窗口保持打开，之后按正常流程退出。应用层在每个事件处理完后调用，因此退出在关闭

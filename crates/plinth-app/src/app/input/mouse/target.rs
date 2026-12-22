@@ -299,15 +299,11 @@ impl App {
         if let Some((block, col)) = self.table_col_resize_at(x, y) {
             return Target::TableColResize(block, col);
         }
-        // 可编辑的预览中默认单击正文链接用于放置光标编辑文字、按住 `⌘`/`Ctrl` 单击打开，
+        // 可编辑的预览中默认单击正文链接用于放置光标编辑文字、按住 `Ctrl`/`Ctrl` 单击打开，
         // 设为「直接打开」时相反；预览控件与 `[TOC]` 目录项始终保持直接单击生效。
         let open_on_click =
             self.config.markdown_link_click == Some(plinth_config::LinkClickBehavior::Open);
-        let cmd_held = if cfg!(target_os = "macos") {
-            self.pointer.modifiers.super_key()
-        } else {
-            self.pointer.modifiers.control_key()
-        };
+        let cmd_held = self.pointer.modifiers.control_key();
         if let Some(link) = self.markdown_link_at(x, y)
             && (!self.markdown_live()
                 || self.markdown_link_is_control(link)

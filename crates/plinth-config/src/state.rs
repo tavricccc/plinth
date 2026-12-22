@@ -114,9 +114,6 @@ pub struct State {
     /// 上次运行的程序的版本号（如 `0.1.626`）；没有记录时为 `None`。启动时与当前版本比较，
     /// 得知这是否为更新之后的第一次启动。
     pub version: Option<String>,
-    /// 从磁盘映像等位置运行时不询问是否移到「应用程序」文件夹：用户曾选择不移动并勾选「不再
-    /// 询问」。仅在 macOS 上使用。
-    pub stay_outside_applications: bool,
     /// 最近列表前 [`BADGE_COLORS`] 个目录的徽章颜色（值在 `0..BADGE_COLORS` 之内），互不相同；
     /// 更早的目录按名字取色。
     ///
@@ -632,10 +629,6 @@ impl State {
         state.draft_sidebar_open = root.get("draftSidebarOpen").and_then(Json::as_bool);
         state.nearby_notes_hidden =
             root.get("nearbyNotesHidden").and_then(Json::as_bool) == Some(true);
-        state.stay_outside_applications = root
-            .get("stayOutsideApplications")
-            .and_then(Json::as_bool)
-            .unwrap_or(false);
         state.panel_width = root
             .get("panelWidth")
             .and_then(Json::as_number)
@@ -958,9 +951,6 @@ impl State {
         }
         if self.nearby_notes_hidden {
             fields.push(("nearbyNotesHidden", Json::Bool(true)));
-        }
-        if self.stay_outside_applications {
-            fields.push(("stayOutsideApplications", Json::Bool(true)));
         }
         if let Some(width) = self.panel_width {
             fields.push(("panelWidth", Json::Number(f64::from(width))));

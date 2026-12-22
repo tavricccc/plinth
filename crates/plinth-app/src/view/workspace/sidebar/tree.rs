@@ -1,6 +1,6 @@
 //! 侧栏文件树行、折叠目录、云盘徽章、置顶目录与重命名输入行绘制。
 
-use std::f32::consts::{FRAC_PI_2, PI, TAU};
+use std::f32::consts::FRAC_PI_2;
 use std::path::PathBuf;
 
 use plinth_editor::{Entry, EntryKind};
@@ -27,17 +27,9 @@ pub(super) fn draw_tree(app: &mut App, frame: &mut Frame<'_>) {
         // 顶部已经显示「未打开目录」，这里只提示打开方式，并与该文本左对齐。
         let row = Rect::new(tree.x, tree.y + 4.0, tree.w, TREE_ROW);
         let x = app.layout.sidebar_header.x + 14.0;
-        // 只有 macOS 的选择器能同时选文件和目录，其他平台上提示打开目录的快捷键。
-        let hint = if cfg!(target_os = "macos") {
-            match keymap::shortcut(Action::OpenFile) {
-                Some(key) => t!("workspace-tree-open-hint-key", key = key),
-                None => t!("workspace-tree-open-hint").to_owned(),
-            }
-        } else {
-            match keymap::shortcut(Action::OpenFolder) {
-                Some(key) => t!("workspace-tree-open-folder-hint-key", key = key),
-                None => t!("workspace-tree-open-folder-hint").to_owned(),
-            }
+        let hint = match keymap::shortcut(Action::OpenFolder) {
+            Some(key) => t!("workspace-tree-open-folder-hint-key", key = key),
+            None => t!("workspace-tree-open-folder-hint").to_owned(),
         };
         ui_text_small(frame, app, x, row, &hint, p.text_dim, tree);
         return;
@@ -274,13 +266,6 @@ pub(super) fn draw_tree(app: &mut App, frame: &mut Frame<'_>) {
                 &mut row_actions,
             );
         }
-        if let Some(status) = app.cloud_status(&entry.path) {
-            let badge = cloud_badge_rect(tree, row);
-            draw_cloud_badge(app, frame, status, badge, row_clip);
-            app.hits
-                .cloud_badges
-                .push((badge.intersect(row_clip), status));
-        }
     }
 
     if let Some(reorder) = app.tree_dragging().and_then(|d| d.reorder.as_ref()) {
@@ -357,7 +342,7 @@ fn draw_tree_entry(
     let hovered = index.is_some_and(|i| {
         matches!(
             app.pointer.hover,
-            Hover::TreeRow(row) | Hover::CloudBadge(row) | Hover::TreeRowAction(row, _)
+            Hover::TreeRow(row) | Hover::TreeRowAction(row, _)
                 if row == i
         ) || app.panels.tree.overflow.is_some_and(|(_, o)| o == i)
     });
@@ -375,16 +360,11 @@ fn draw_tree_entry(
     let label_x = tree_label_x(app, row, depth, shift);
     // 合并显示的一行放不下时折叠中间的各级；鼠标在这一行上时展开完整路径，任意一级都点得到。
     let side_bg = crate::view::workspace_sidebar_bg(app);
-    let badge = app
-        .cloud_status(&entry.path)
-        .map(|_| cloud_badge_rect(tree, row));
     let action_reserve = if show_actions { 44.0 } else { 0.0 };
     // The writing sidebar lists what is pinned in a section of its own.
-    let show_pin_right = entry.pinned && !notebook && !show_actions && badge.is_none();
+    let show_pin_right = entry.pinned && !notebook && !show_actions;
     let pin_reserve = if show_pin_right { 16.0 } else { 0.0 };
-    let base_right = if let Some(badge) = badge {
-        badge.x - 6.0
-    } else if notebook {
+    let base_right = if notebook {
         tree.right() - 14.0
     } else {
         tree.right() - 12.0
@@ -421,8 +401,7 @@ fn draw_tree_entry(
         None if !hovered || notebook => label_x + full,
         _ => label_x + view.width,
     };
-    let overflows =
-        !notebook && badge.is_none() && !show_actions && label_overflows(tree, label_end);
+    let overflows = !notebook && !show_actions && label_overflows(tree, label_end);
     let pill = if notebook {
         (
             Rect::new(
@@ -564,8 +543,8 @@ fn draw_tree_entry(
         icons::link_badge(frame, (x + 2.5, cy + 4.0), bg, p.text_muted, clip);
     }
 
-    // 名字画到哪里为止：留给云盘角标、置顶图标或悬停操作按钮时让出宽度，其余到侧栏边缘。
-    let (text_right, cut) = if badge.is_some() || show_actions || show_pin_right {
+    // 名字画到哪里为止：留给置顶图标或悬停操作按钮时让出宽度，其余到侧栏边缘。
+    let (text_right, cut) = if show_actions || show_pin_right {
         (label_x + room, false)
     } else {
         (tree.right(), overflows)
@@ -635,7 +614,7 @@ fn draw_tree_entry(
             }
         } else {
             let label = entry_display_label(app, entry);
-            let text = if notebook || badge.is_some() {
+            let text = if notebook {
                 truncate_end(frame, &label, app.fonts.ui, room.max(0.0))
             } else {
                 Cow::Borrowed(label.as_ref())
@@ -687,7 +666,7 @@ fn draw_tree_entry(
     }
 
     if show_actions && let Some(row_idx) = index {
-        let right_edge = badge.map_or(tree.right() - 8.0, |b| b.x - 4.0);
+        let right_edge = tree.right() - 8.0;
         let btn = 20.0_f32;
         let y = row.y + (row.h - btn) * 0.5;
         let more_rect = Rect::new(right_edge - btn, y, btn, btn);
@@ -711,50 +690,6 @@ fn draw_tree_entry(
                 icons::ui(frame, icon, center(btn_rect), 13.0, icon_color, clip);
                 row_actions.push((btn_rect.intersect(clip), row_idx, action));
             }
-        }
-    }
-}
-
-fn cloud_badge_rect(tree: Rect, row: Rect) -> Rect {
-    Rect::new(tree.right() - 29.0, row.y, 16.0, row.h).intersect(tree)
-}
-
-fn draw_cloud_badge(
-    app: &App,
-    frame: &mut Frame<'_>,
-    status: crate::app::workspace::cloud::CloudStatus,
-    badge: Rect,
-    clip: Rect,
-) {
-    use crate::app::workspace::cloud::CloudStatus;
-    use plinth_render::Stroke;
-
-    let p = &app.palette;
-    let (x, y) = center(badge);
-    match status {
-        CloudStatus::OnlineOnly => icons::cloud_outline(frame, (x, y), p.text_muted, clip),
-        CloudStatus::Downloading | CloudStatus::Uploading => {
-            let radius = 4.5;
-            frame.stroke(&[Stroke::Circle(x, y, radius)], 1.3, p.separator, clip);
-            let start = if app.animations_on() {
-                icons::spin_turn().rem_euclid(1.0) * TAU - PI
-            } else {
-                -FRAC_PI_2
-            };
-            frame.stroke(
-                &[Stroke::Arc(x, y, radius, start, start + 2.2)],
-                1.3,
-                p.text_muted,
-                clip,
-            );
-        }
-        CloudStatus::Failed => {
-            let warning = [
-                Stroke::Circle(x, y, 5.0),
-                Stroke::Line(x, y - 2.5, x, y + 0.4),
-                Stroke::Line(x, y + 2.6, x, y + 2.7),
-            ];
-            frame.stroke(&warning, 1.1, p.error, clip);
         }
     }
 }

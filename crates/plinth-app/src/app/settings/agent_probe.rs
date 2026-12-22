@@ -5,13 +5,10 @@
     reason = "只读探测本机已安装的 CLI Agent 与 Skill 目录"
 )]
 
-#[cfg(not(target_arch = "wasm32"))]
 use std::ffi::OsStr;
-#[cfg(not(target_arch = "wasm32"))]
 use std::path::Path;
 
 /// 本机单个 Agent 工具 / Skill 的探测状态。
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum AgentToolState {
     #[default]
@@ -32,7 +29,6 @@ pub struct AgentProbe {
 }
 
 /// 基于显式目录与环境变量执行纯探测逻辑，便于在测试中隔离验证。
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn probe_in(
     home: Option<&Path>,
     path_var: Option<&OsStr>,
@@ -79,27 +75,16 @@ pub(crate) fn probe_in(
     probe
 }
 
-/// 扫描当前宿主机的 CLI Agent 与 Skill 安装状态（Web 端返回已探测空状态）。
+/// 扫描本机的 CLI Agent 与 Skill 安装状态。
 pub(crate) fn probe_host() -> AgentProbe {
-    #[cfg(target_arch = "wasm32")]
-    {
-        AgentProbe {
-            probed: true,
-            ..AgentProbe::default()
-        }
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let home = std::env::var_os("HOME")
-            .or_else(|| std::env::var_os("USERPROFILE"))
-            .map(std::path::PathBuf::from);
-        let path_var = std::env::var_os("PATH");
-        let cli_linked = crate::shell_command::agent_cli_installed();
-        probe_in(home.as_deref(), path_var.as_deref(), cli_linked)
-    }
+    let home = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(std::path::PathBuf::from);
+    let path_var = std::env::var_os("PATH");
+    let cli_linked = crate::shell_command::agent_cli_installed();
+    probe_in(home.as_deref(), path_var.as_deref(), cli_linked)
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn probe_agent(
     config_dir: Option<std::path::PathBuf>,
     path_var: Option<&OsStr>,
@@ -113,7 +98,6 @@ fn probe_agent(
     AgentToolState::Detected
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn has_binary(path_var: Option<&OsStr>, names: &[&str]) -> bool {
     let Some(path_var) = path_var else {
         return false;

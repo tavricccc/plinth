@@ -294,7 +294,6 @@ fn appearance_typography_accent_and_font_picker_ux() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-#[cfg(windows)]
 #[test]
 fn own_font_import_select_and_delete() {
     // Isolate the process-wide font catalog and the user's local settings.

@@ -3,7 +3,6 @@
 common-cancel = 取消
 common-dont-ask = 不再询问
 common-list-separator = 、
-common-reveal-in-finder = 在访达中显示
 common-reveal-in-folder = 在文件资源管理器中显示
 common-close-dialog-first = 请先关闭当前对话框
 
@@ -35,7 +34,6 @@ common-deleted-items = 已删除 { $count } 项
 common-trash-delete-failed = 无法删除「{ $name }」：{ $error }
 common-trash-failed-code = 无法移到{ common-trash }（错误代码 { $code }）
 common-trash-cancelled = 已取消，未移到{ common-trash }
-common-trash-unsupported = 此平台不支持移到回收站
 common-trash-in-progress = 正在删除文件，请稍候
 
 ## 打开链接（Markdown 预览）
@@ -45,12 +43,6 @@ common-link-scheme-not-allowed = 仅支持 http、https 和 mailto 链接
 
 ## 移到「应用程序」文件夹
 
-app-move-title = 要将 Plinth 移到「应用程序」文件夹吗？
-app-move-detail = Plinth 当前在「{ $folder }」中直接运行，无法自动更新。移到「应用程序」文件夹后，原件将移到废纸篓，系统中只保留这一份 Plinth。
-app-move-detail-image = Plinth 当前从磁盘映像运行，无法自动更新。移到「应用程序」文件夹后，磁盘映像将被推出，系统中只保留这一份 Plinth。
-app-move-button = 移到「应用程序」文件夹
-app-move-stay = 不移动
-app-move-failed = 无法移到「应用程序」文件夹：{ $error }
 close-confirm-quit = 要退出吗？
 close-confirm-window = 要关闭此窗口吗？
 net-proxy = 连不上代理服务器

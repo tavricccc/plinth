@@ -1,11 +1,10 @@
-//! 设置浮层（⌘,）的绘制：盖住整个窗口的模态卡片，左侧是分类栏，右侧是当前页。
+//! 设置浮层（Ctrl+,）的绘制：盖住整个窗口的模态卡片，左侧是分类栏，右侧是当前页。
 //!
 //! 分类、滚动位置和控件状态来自 `app::settings`；本模块按 [`SettingsLayout`] 给出的
 //! 几何绘制，并记录当前页中各控件的可点击区域。
 
 pub(crate) mod agent;
 pub(crate) mod demo;
-mod extensions;
 mod fonts;
 mod keys;
 mod status_bar;
@@ -99,7 +98,7 @@ pub(crate) fn draw_cached(app: &mut App, frame: &mut Frame<'_>) -> bool {
 }
 
 /// 绘制动画途中的一帧：恢复底下的窗口、压上淡入淡出的遮罩（一次绘制完成）；卡片当作一个图层叠
-/// 上去，与 `⌘P` 面板、输入条用同一套方式（`super::blend_card`、`dialog_curve`）。
+/// 上去，与 `Ctrl+P` 面板、输入条用同一套方式（`super::blend_card`、`dialog_curve`）。
 fn draw_motion(app: &App, frame: &mut Frame<'_>, layout: &SettingsLayout) {
     let p = &app.palette;
     let curve = match app.settings.motion {
@@ -155,10 +154,6 @@ fn draw_dialog(app: &mut App, frame: &mut Frame<'_>, layout: &SettingsLayout) {
         keys::draw(app, frame, layout)
     } else if layout.page == SettingsPage::Agent && !layout.searching {
         frame.within(layout.body, |frame| agent::draw(app, frame, layout.body))
-    } else if layout.page == SettingsPage::Extensions && !layout.searching {
-        frame.within(layout.body, |frame| {
-            extensions::draw(app, frame, layout.body)
-        })
     } else {
         frame.within(layout.body, |frame| draw_body(app, frame, layout))
     };
@@ -196,18 +191,6 @@ fn draw_nav(app: &App, frame: &mut Frame<'_>, layout: &SettingsLayout) {
     for &(page, row) in &layout.pages {
         draw_nav_row(app, frame, layout, page, row);
     }
-}
-
-fn draw_beta_badge(app: &App, frame: &mut Frame<'_>, x: f32, row: Rect, clip: Rect) {
-    let label = t!("settings-badge-beta");
-    let text_w = frame.measure(FontKind::Ui, app.fonts.ui_small, label);
-    let h = 18.0_f32.min((row.h - 4.0).max(14.0));
-    let w = text_w + 12.0;
-    let rect = Rect::new(x, row.y + (row.h - h) / 2.0, w, h);
-    if rect.right() > clip.right() {
-        return;
-    }
-    widgets::badge(app, frame, rect, label, widgets::BadgeTone::Neutral, clip);
 }
 
 /// 绘制分类栏中的一项。
@@ -252,7 +235,6 @@ fn draw_nav_row(
         SettingsPage::ImportExport => icons::import_export(frame, icon, icon_color, layout.nav),
         SettingsPage::Keys => icons::keyboard(frame, icon, icon_color, layout.nav),
         SettingsPage::Agent => icons::brackets(frame, icon, icon_color, layout.nav),
-        SettingsPage::Extensions => icons::puzzle(frame, icon, icon_color, layout.nav),
         SettingsPage::About => icons::info(frame, icon, icon_color, layout.nav),
     });
     let room = (row.w - 38.0).max(0.0);
@@ -478,16 +460,10 @@ fn draw_row(
     };
     let editing = matches!(&app.settings.editing, Some((s, _)) if *s == row.setting);
     let room = crate::layout::description_room(row.row, row.control).max(0.0);
-    let is_beta_setting = row.setting == Setting::ExperimentalExtensions;
-    let badge_reserve = if is_beta_setting {
-        frame.measure(FontKind::Ui, app.fonts.ui_small, t!("settings-badge-beta")) + 20.0
-    } else {
-        0.0
-    };
     let max_label_width = if row.setting == Setting::KeySearch {
         (row.row.w - SETTINGS_INSET * 2.0 - 20.0).max(0.0)
     } else {
-        (room - badge_reserve).max(0.0)
+        room
     };
     let label =
         widgets::truncate_medium_end(frame, row.setting.label(), app.fonts.ui, max_label_width);
@@ -501,9 +477,7 @@ fn draw_row(
         _ if tall => {
             let (top, bottom) = two_lines(row.row);
             let end = widgets::ui_text_medium(frame, app, x, top, &label, label_color, clip);
-            if is_beta_setting {
-                draw_beta_badge(app, frame, end + 8.0, top, clip);
-            } else if let Some(error) = error {
+            if let Some(error) = error {
                 let err_room = (row.control.x - 12.0 - end - 16.0).max(0.0);
                 let error = ellipsize(frame, &error, app.fonts.ui_small, err_room);
                 let w = frame.measure(FontKind::Ui, app.fonts.ui_small, &error);
@@ -530,8 +504,6 @@ fn draw_row(
                         Setting::AgentInstallCli => {
                             if crate::shell_command::agent_cli_installed() {
                                 t!("settings-agent-install-cli-done")
-                            } else if crate::shell_command::bundled_agent_cli().is_some() {
-                                t!("settings-agent-install-cli-desc")
                             } else {
                                 t!("settings-agent-install-cli-missing")
                             }
@@ -539,17 +511,6 @@ fn draw_row(
                         Setting::WorkspaceConfig if app.settings_workspace_config().is_none() => {
                             t!("settings-workspace-config-no-folder")
                         }
-                        Setting::DefaultMarkdownApp => match app.settings.default_markdown_status {
-                            crate::app::DefaultMarkdownStatus::Default => {
-                                t!("settings-default-markdown-app-done")
-                            }
-                            crate::app::DefaultMarkdownStatus::Available => {
-                                t!("settings-default-markdown-app-desc")
-                            }
-                            crate::app::DefaultMarkdownStatus::Unavailable => {
-                                t!("settings-default-markdown-app-missing")
-                            }
-                        },
                         _ => setting.description().unwrap_or_default(),
                     };
                     let size = app.fonts.ui_small;
@@ -708,7 +669,6 @@ fn draw_field(app: &mut App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect
                 .map(|v| v.join(", ")),
             t!("settings-spell-dict-placeholder"),
         ),
-        #[cfg(not(target_arch = "wasm32"))]
         Setting::ExportPandocPath => (
             app.config.export_pandoc_path.clone(),
             t!("settings-export-pandoc-placeholder"),

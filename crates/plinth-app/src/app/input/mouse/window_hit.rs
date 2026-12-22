@@ -7,7 +7,6 @@ impl App {
     ///
     /// 窗口过程只读取同步后的副本，不借用 [`App`]；系统拖动窗口的模态循环期间重入窗口过程时，
     /// 不会与应用状态的借用冲突。
-    #[cfg(windows)]
     pub(crate) fn sync_window_input(&self) {
         if let Some(input) = &self.touch.window_input {
             input.update(self.window_hit_test());
@@ -19,7 +18,6 @@ impl App {
     /// 系统在落指时即按命中测试的结果决定是否接管窗口拖动，因此该划分必须在落指前同步；
     /// 顶栏中的控件按客户区处理，接收常规输入事件。浮层或设置页打开、已有接触点时返回
     /// 空划分，整个窗口按客户区处理。
-    #[cfg(windows)]
     pub(in crate::app) fn window_hit_test(&self) -> crate::windows::WindowHitTest {
         if self.touch_intercepted() || self.settings.open || self.touch.active() {
             return Default::default();

@@ -3,7 +3,7 @@
 //! 点按在抬手时才发出，滑动列表时不会先打开文件或触发按钮。出现第二个接触点时取消当前手势，
 //! 全部接触点结束后才识别下一次操作；手势取消或窗口失焦时同样不补发点击。
 
-use web_time::{Duration, Instant};
+use std::time::{Duration, Instant};
 
 use winit::dpi::PhysicalPosition;
 use winit::event::{DeviceId, MouseButton, MouseScrollDelta, Touch, TouchPhase};
@@ -98,7 +98,6 @@ pub(in crate::app) struct TouchState {
     /// 是否正在把一次点按作为鼠标点击发出；为真时连击判定按 [`TAP_SLOP`] 放宽位置偏差。
     pub(in crate::app) tapping: bool,
     /// 向系统命中测试提供可交互区域的句柄；窗口创建前或安装失败时为 `None`。
-    #[cfg(windows)]
     pub(in crate::app) window_input: Option<crate::windows::WindowInput>,
 }
 
@@ -262,7 +261,6 @@ impl App {
                     gesture.mode = Mode::Held;
                 }
                 self.start_touch_window(point, operation);
-                #[cfg(windows)]
                 self.sync_window_input();
                 return;
             }
@@ -285,7 +283,6 @@ impl App {
             self.set_hover(Hover::None);
         }
         // 命中测试的结果取决于是否有接触点（见 `App::window_hit_test`），落指和抬手后需要同步。
-        #[cfg(windows)]
         self.sync_window_input();
     }
 
@@ -309,9 +306,9 @@ impl App {
     fn start_touch_window(&mut self, (x, y): Point, operation: WindowTouch) {
         if operation == WindowTouch::Move
             && self.title_bar_pressed(x, y)
-            && self.title_bar_zooms_at(x)
+            && self.title_bar_double_click_zooms(x)
         {
-            self.title_bar_double_click();
+            self.toggle_maximized();
             return;
         }
         let Some(window) = &self.window.handle else {
@@ -347,7 +344,6 @@ impl App {
             self.pointer.last_click = None;
             self.pointer.cursor_inside = false;
             self.set_hover(Hover::None);
-            #[cfg(windows)]
             self.sync_window_input();
         }
     }

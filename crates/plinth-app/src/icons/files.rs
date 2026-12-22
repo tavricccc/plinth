@@ -58,49 +58,7 @@ pub enum FileGlyph {
     Plain,
 }
 
-impl FileGlyph {
-    /// 全部记号（包括 `file_kind` 用到的每一个缩写）：目录菜单按它预先画好每种图标，漏掉的记号
-    /// 在菜单里没有图标。
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    pub const ALL: [FileGlyph; 36] = [
-        FileGlyph::Code,
-        FileGlyph::Text,
-        FileGlyph::Data,
-        FileGlyph::Shell,
-        FileGlyph::Image,
-        FileGlyph::Archive,
-        FileGlyph::Audio,
-        FileGlyph::Video,
-        FileGlyph::Font,
-        FileGlyph::Binary,
-        FileGlyph::Lock,
-        FileGlyph::Json,
-        FileGlyph::Config,
-        FileGlyph::Markdown,
-        FileGlyph::Docker,
-        FileGlyph::Git,
-        FileGlyph::License,
-        FileGlyph::Info,
-        FileGlyph::Key,
-        FileGlyph::Package,
-        FileGlyph::Table,
-        FileGlyph::Database,
-        FileGlyph::Letters("TS"),
-        FileGlyph::Letters("ETS"),
-        FileGlyph::Letters("JS"),
-        FileGlyph::Letters("PY"),
-        FileGlyph::Letters("GO"),
-        FileGlyph::Letters("RS"),
-        FileGlyph::Letters("C"),
-        FileGlyph::Letters("C++"),
-        FileGlyph::Letters("C#"),
-        FileGlyph::Letters("KT"),
-        FileGlyph::Letters("RB"),
-        FileGlyph::Letters("SW"),
-        FileGlyph::Java,
-        FileGlyph::Plain,
-    ];
-}
+impl FileGlyph {}
 
 /// 绘制目录图标，15×12 槽位（MingCute `folder` / `folder_open`）。
 pub fn folder(frame: &mut Frame<'_>, (x, y): (f32, f32), open: bool, color: Color, clip: Rect) {

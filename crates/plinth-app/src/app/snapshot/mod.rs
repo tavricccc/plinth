@@ -94,10 +94,7 @@ fn sample_folder(name: &str) -> PathBuf {
 /// 为多光标、折叠和选区等底层编辑器内核测试安装兼容键位（测试结束后应调用 [`restore_default_keys`]）。
 fn install_editor_test_keys() {
     let mut map = std::collections::BTreeMap::new();
-    let (cmd, fold, col_mods) = match crate::keymap::Os::CURRENT {
-        crate::keymap::Os::Mac => ("cmd", "alt+cmd+[", "shift+alt+cmd"),
-        _ => ("ctrl", "ctrl+shift+[", "ctrl+shift+alt"),
-    };
+    let (cmd, fold, col_mods) = ("ctrl", "ctrl+shift+[", "ctrl+shift+alt");
     map.insert(
         "columnSelectDown".to_owned(),
         vec![format!("{col_mods}+down")],
@@ -219,7 +216,7 @@ pub(super) fn paint_once(app: &mut App) {
     app.frame.renderer = Some(renderer);
 }
 
-/// 直接删除 `path`（文件或目录），不移入废纸篓，避免测试在用户的废纸篓中留下内容。
+/// 直接删除 `path`（文件或目录），不移入回收站，避免测试在用户的回收站中留下内容。
 fn delete_for_test(path: &Path) -> std::io::Result<()> {
     if path.is_dir() {
         std::fs::remove_dir_all(path)
@@ -250,8 +247,7 @@ fn menu_commands(app: &App) -> Vec<(MenuCommand, bool)> {
     ) {
         for entry in entries {
             match entry {
-                crate::app::input::context_menu::MenuEntry::Item(c, enabled)
-                | crate::app::input::context_menu::MenuEntry::Alternate(c, enabled) => {
+                crate::app::input::context_menu::MenuEntry::Item(c, enabled) => {
                     out.push((*c, *enabled))
                 }
                 crate::app::input::context_menu::MenuEntry::Submenu(_, _, items) => {
@@ -413,13 +409,6 @@ fn settings_point(app: &App, part: SettingsPart) -> (f32, f32) {
                     .find(|(_, p)| *p == part)
                     .unwrap()
                     .0
-            } else if layout.page == SettingsPage::Extensions && !layout.searching {
-                app.extensions_layout(layout.body)
-                    .parts
-                    .iter()
-                    .find(|(_, p)| *p == part)
-                    .unwrap()
-                    .0
             } else {
                 layout.row(s).unwrap().control
             }
@@ -427,13 +416,6 @@ fn settings_point(app: &App, part: SettingsPart) -> (f32, f32) {
         SettingsPart::Copy(s) | SettingsPart::Link(s) => {
             if layout.page == SettingsPage::Agent && !layout.searching {
                 app.agent_layout(layout.body)
-                    .parts
-                    .iter()
-                    .find(|(_, p)| *p == part)
-                    .unwrap()
-                    .0
-            } else if layout.page == SettingsPage::Extensions && !layout.searching {
-                app.extensions_layout(layout.body)
                     .parts
                     .iter()
                     .find(|(_, p)| *p == part)
@@ -456,14 +438,6 @@ fn settings_point(app: &App, part: SettingsPart) -> (f32, f32) {
         SettingsPart::SyncFolderRename(i) => layout.sync_folders.rows[i].rename,
         SettingsPart::SyncFolderPin(i) => layout.sync_folders.rows[i].pin,
         SettingsPart::SyncFolderRemove(i) => layout.sync_folders.rows[i].remove,
-        SettingsPart::ExtensionToggle(_) => {
-            app.extensions_layout(layout.body)
-                .parts
-                .iter()
-                .find(|(_, p)| *p == part)
-                .unwrap()
-                .0
-        }
         SettingsPart::KeySearch => app.keys_layout().header.search,
         SettingsPart::KeySearchClear => app.keys_layout().header.clear.unwrap(),
         SettingsPart::Record => app.keys_layout().header.record,
@@ -496,22 +470,9 @@ fn click_part(app: &mut App, part: SettingsPart) {
     click(app, point);
 }
 
-/// 主修饰键（macOS 上是 ⌘，其他系统上是 Ctrl）按下时的修饰键状态：⌘ 单击、⌘ 悬停用。
+/// 按住 Ctrl 时的修饰键状态：Ctrl 单击、Ctrl 悬停用。
 fn command_modifiers() -> winit::keyboard::ModifiersState {
-    if cfg!(target_os = "macos") {
-        winit::keyboard::ModifiersState::SUPER
-    } else {
-        winit::keyboard::ModifiersState::CONTROL
-    }
-}
-
-/// 测试中的界面文字中回收站的叫法（中文）：macOS 上叫「废纸篓」，其他系统叫「回收站」。
-fn trash_name() -> &'static str {
-    if cfg!(target_os = "macos") {
-        "废纸篓"
-    } else {
-        "回收站"
-    }
+    winit::keyboard::ModifiersState::CONTROL
 }
 
 /// 在 `(x, y)` 处按下并释放左键。

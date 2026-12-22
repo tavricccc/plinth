@@ -3,7 +3,6 @@
 common-cancel = Cancel
 common-dont-ask = Don’t ask again
 common-list-separator = {", "}
-common-reveal-in-finder = Reveal in Finder
 common-reveal-in-folder = Reveal in File Explorer
 common-close-dialog-first = Close the open dialog first
 
@@ -44,7 +43,6 @@ common-deleted-items = Deleted { $count } items
 common-trash-delete-failed = Couldn’t delete “{ $name }”: { $error }
 common-trash-failed-code = Couldn’t move to the { common-trash } (error { $code })
 common-trash-cancelled = Cancelled; nothing was moved to the { common-trash }
-common-trash-unsupported = Moving to the Recycle Bin isn’t supported on this platform
 common-trash-in-progress = Deletion is already in progress
 
 ## Opening links (Markdown preview)
@@ -54,12 +52,6 @@ common-link-scheme-not-allowed = Only http, https, and mailto links are supporte
 
 ## Move to the Applications folder
 
-app-move-title = Move Plinth to the Applications folder?
-app-move-detail = Plinth is running directly from “{ $folder }” and can’t update itself. After it moves to the Applications folder, the original is moved to the Trash and only this copy of Plinth stays on your Mac.
-app-move-detail-image = Plinth is running from a disk image and can’t update itself. After it moves to the Applications folder, the disk image is ejected and only this copy of Plinth stays on your Mac.
-app-move-button = Move to Applications Folder
-app-move-stay = Don’t Move
-app-move-failed = Couldn’t move to the Applications folder: { $error }
 close-confirm-quit = Quit?
 close-confirm-window = Close this window?
 net-proxy = Couldn’t connect to the proxy server

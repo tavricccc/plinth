@@ -1,6 +1,6 @@
 //! 多光标与列选择的界面命令：在上下行添加光标、添加下一处匹配、选中全部匹配、在行尾添加光标、
-//! 光标撤销、键盘列选择、把查找结果转为选区、只保留主光标，以及 `⌥` 单击添加光标、`⌥` 拖动
-//! 添加选区、`⇧⌥` 拖动（或中键拖动）进行列选择。
+//! 光标撤销、键盘列选择、把查找结果转为选区、只保留主光标，以及 `Alt` 单击添加光标、`Alt` 拖动
+//! 添加选区、`Alt+Shift` 拖动（或中键拖动）进行列选择。
 //!
 //! 多个选区的数据和在各选区上执行编辑命令见 `plinth_editor` 的 `cursors` 模块。
 
@@ -9,7 +9,7 @@ use plinth_i18n::t;
 use super::*;
 
 impl App {
-    /// 在最上方光标的上一行添加光标（`⌥⌘↑`）；`down` 为真时在最下方光标的下一行添加（`⌥⌘↓`）。
+    /// 在最上方光标的上一行添加光标（`Ctrl+Alt+↑`）；`down` 为真时在最下方光标的下一行添加（`Ctrl+Alt+↓`）。
     pub(in crate::app) fn add_cursor_vertically(&mut self, down: bool) {
         let tab_width = self.editor.active_tab_width();
         if let Some(doc) = self.text_document() {
@@ -18,7 +18,7 @@ impl App {
         }
     }
 
-    /// 把下一处与主选区相同的文本加入选区（`⌘D`）；`skip` 为真时跳过主选区这一处（`⌘K ⌘D`）。
+    /// 把下一处与主选区相同的文本加入选区（`Ctrl+D`）；`skip` 为真时跳过主选区这一处（`Ctrl+K Ctrl+D`）。
     pub(in crate::app) fn add_next_occurrence(&mut self, skip: bool) {
         let Some(doc) = self.text_document() else {
             return;
@@ -36,7 +36,7 @@ impl App {
         self.cursors_changed();
     }
 
-    /// 选中与主选区（或光标处的词）相同的全部文本（`⇧⌘L`）。
+    /// 选中与主选区（或光标处的词）相同的全部文本（`Ctrl+Shift+L`）。
     pub(in crate::app) fn select_all_occurrences(&mut self) {
         let Some(doc) = self.text_document() else {
             return;
@@ -52,7 +52,7 @@ impl App {
         self.cursors_changed();
     }
 
-    /// 在选中的每一行行尾添加光标（`⇧⌥I`）。
+    /// 在选中的每一行行尾添加光标（`Alt+Shift+I`）。
     pub(in crate::app) fn add_cursors_to_line_ends(&mut self) {
         if let Some(doc) = self.text_document() {
             doc.add_cursors_to_line_ends();
@@ -60,7 +60,7 @@ impl App {
         }
     }
 
-    /// 撤销光标操作（`⌘U`）；`redo` 为真时重做光标操作（`⇧⌘U`）。
+    /// 撤销光标操作（`Ctrl+U`）；`redo` 为真时重做光标操作（`Ctrl+Shift+U`）。
     pub(in crate::app) fn step_cursors(&mut self, redo: bool) {
         if let Some(doc) = self.text_document() {
             if redo {
@@ -72,7 +72,7 @@ impl App {
         }
     }
 
-    /// 执行键盘列选择（`⇧⌥⌘` 加方向键）：选择框的终点横向移动 `dx` 个字符、纵向移动 `dy` 行。
+    /// 执行键盘列选择：选择框的终点横向移动 `dx` 个字符、纵向移动 `dy` 行。
     pub(in crate::app) fn extend_columns(&mut self, dx: isize, dy: isize) {
         let tab_width = self.editor.active_tab_width();
         if let Some(doc) = self.text_document() {
@@ -81,7 +81,7 @@ impl App {
         }
     }
 
-    /// 查找条打开时（`⌥↩`）把全部查找结果转为选区，焦点回到编辑区，以便同时修改。
+    /// 查找条打开时（`Alt+Enter`）把全部查找结果转为选区，焦点回到编辑区，以便同时修改。
     ///
     /// 查找条未打开或查找内容为空时返回 `false`，按键交给编辑区。
     pub(in crate::app) fn select_all_matches(&mut self) -> bool {
@@ -122,7 +122,7 @@ impl App {
         true
     }
 
-    /// `⌥` 拖动：从按下处 `origin`（字符偏移）选到鼠标所在处，作为新增的选区；其余选区不变。
+    /// `Alt` 拖动：从按下处 `origin`（字符偏移）选到鼠标所在处，作为新增的选区；其余选区不变。
     pub(in crate::app) fn drag_add_selection(&mut self, x: f32, y: f32, origin: usize) {
         let t = self.layout.text;
         let scrolled = self.scroll_while_dragging(Some(x), y);
@@ -152,7 +152,7 @@ impl App {
         removed
     }
 
-    /// `⌥` 单击：在 `pos`（字符偏移）处添加光标；点在已有的光标或选区上时移除该光标或选区。
+    /// `Alt` 单击：在 `pos`（字符偏移）处添加光标；点在已有的光标或选区上时移除该光标或选区。
     pub(in crate::app) fn toggle_cursor(&mut self, pos: usize) {
         if let Some(doc) = self.text_document() {
             doc.toggle_cursor(pos);

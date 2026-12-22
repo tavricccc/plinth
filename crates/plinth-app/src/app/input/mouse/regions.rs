@@ -112,7 +112,6 @@ impl App {
             Some(SettingsPart::SyncFolderRename(i)) => self.start_rename_workspace(i),
             Some(SettingsPart::SyncFolderPin(i)) => self.toggle_pin_sync_folder(i),
             Some(SettingsPart::SyncFolderRemove(i)) => self.remove_sync_folder(i),
-            Some(SettingsPart::ExtensionToggle(i)) => self.toggle_extension(i),
             Some(SettingsPart::Switch(setting)) => {
                 self.settings.selected = setting;
                 self.settings_toggle(setting);
@@ -355,7 +354,7 @@ impl App {
     ///
     /// 松开时没有拖动才算单击，拖动则表示移动选中的各项（见 `TreeDrag`）。
     ///
-    /// `⌘` 单击把这一行加入或移出选区，`⇧` 单击选中从上次单击的行到这一行；这两种只改选区，
+    /// `Ctrl` 单击把这一行加入或移出选区，`⇧` 单击选中从上次单击的行到这一行；这两种只改选区，
     /// 不打开文件、不拖动。按在已经多选的一行上时先保留选区，好拖动全部；松开时没有拖动才只选
     /// 这一行。
     pub(super) fn click_tree(&mut self, x: f32, y: f32) {
@@ -412,7 +411,7 @@ impl App {
     /// 处理对编辑区窗口坐标 (`x`, `y`)（逻辑像素）处的点击：放置光标，双击选词，三击或点击行号栏
     /// 选中整行。
     ///
-    /// `⌘` 单击转到定义，其他平台上为 `Ctrl` 单击。
+    /// `Ctrl` 单击转到定义。
     pub(super) fn click_editor(&mut self, x: f32, y: f32) {
         let l = self.layout;
 
@@ -437,7 +436,7 @@ impl App {
 
         let count = self.click_count(x, y);
 
-        // `⇧⌥` 按下拖动框出一列；`⌥` 单击添加或移除一个光标，按住拖动则添加一个选区。
+        // `Alt+Shift` 按下拖动框出一列；`Alt` 单击添加或移除一个光标，按住拖动则添加一个选区。
         let (shift, alt) = (
             self.pointer.modifiers.shift_key(),
             self.pointer.modifiers.alt_key(),
@@ -463,7 +462,7 @@ impl App {
             return;
         };
         doc.goal_cell = None;
-        // 普通的点击回到单光标（`⇧` 单击扩展的也只是主选区）；点之前的选区可以用 `⌘U` 退回。
+        // 普通的点击回到单光标（`⇧` 单击扩展的也只是主选区）；点之前的选区可以用 `Ctrl+U` 退回。
         doc.record_cursors();
         doc.collapse_selections();
 

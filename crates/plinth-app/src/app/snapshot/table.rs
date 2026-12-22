@@ -164,7 +164,7 @@ fn workbooks_open_as_tables_with_sheet_tabs() {
 
     // 其他程序改了文件：重新读，仍停在第二张工作表。
     std::fs::write(&path, workbook(3, "第二版")).unwrap();
-    let modified = web_time::SystemTime::now() + std::time::Duration::from_secs(5);
+    let modified = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
     std::fs::File::options()
         .write(true)
         .open(&path)

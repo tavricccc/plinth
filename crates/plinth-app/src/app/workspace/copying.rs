@@ -1,7 +1,7 @@
 //! 文件树里在后台进行的复制（拖入、粘贴）：超过一定时间还没有结束时在右上角显示进度，可以取消。
 
 use std::sync::Arc;
-use web_time::{Duration, Instant};
+use std::time::{Duration, Instant};
 
 use plinth_editor::Copying;
 use plinth_editor::paste::CopyError;

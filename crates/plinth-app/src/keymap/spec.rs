@@ -1,20 +1,18 @@
 //! 快捷键的文字写法：键位方案、配置文件和导入共用。
 //!
-//! 一段按键是用 `+` 连接的修饰键和键名，如 `cmd+shift+p`；两段组合键之间用一个空格分隔，如
+//! 一段按键是用 `+` 连接的修饰键和键名，如 `ctrl+shift+p`；两段组合键之间用一个空格分隔，如
 //! `ctrl+k ctrl+s`。只写一个修饰键表示单按该修饰键，`shift shift` 即连按两下 Shift。修饰键
-//! 写作 `ctrl`、`shift`、`alt`、`cmd`（macOS 上的 ⌘，其他系统上的 Win / Super 键，也可以写
-//! `meta`、`win`、`super`）。键名不区分大小写。
+//! 写作 `ctrl`、`shift`、`alt`、`meta`（Win 键，也可以写 `cmd`、`win`、`super`）。键名不区分大小写。
 
 use super::*;
 
-/// 返回一段按键的写法，如 `cmd+shift+p`；单按修饰键时只写该修饰键。
-pub fn stroke_spec(stroke: Stroke, os: Os) -> String {
-    let meta = if os == Os::Mac { "cmd" } else { "meta" };
+/// 返回一段按键的写法，如 `ctrl+shift+p`；单按修饰键时只写该修饰键。
+pub fn stroke_spec(stroke: Stroke) -> String {
     let mut parts: Vec<String> = [
         (Mods::CTRL, "ctrl"),
         (Mods::SHIFT, "shift"),
         (Mods::ALT, "alt"),
-        (Mods::META, meta),
+        (Mods::META, "meta"),
     ]
     .into_iter()
     .filter(|&(bit, _)| stroke.mods.has(bit))
@@ -39,10 +37,10 @@ pub fn stroke_spec(stroke: Stroke, os: Os) -> String {
 }
 
 /// 返回一条绑定的按键写法；两段组合键的两段之间用空格连接。
-pub fn binding_spec(first: Stroke, second: Option<Stroke>, os: Os) -> String {
+pub fn binding_spec(first: Stroke, second: Option<Stroke>) -> String {
     match second {
-        Some(second) => format!("{} {}", stroke_spec(first, os), stroke_spec(second, os)),
-        None => stroke_spec(first, os),
+        Some(second) => format!("{} {}", stroke_spec(first), stroke_spec(second)),
+        None => stroke_spec(first),
     }
 }
 
@@ -60,7 +58,7 @@ pub fn parse_spec(text: &str) -> Option<(Stroke, Option<Stroke>)> {
     }
 }
 
-/// 解析一段按键的写法，如 `cmd+shift+p` 或单按修饰键的 `shift`。
+/// 解析一段按键的写法，如 `ctrl+shift+p` 或单按修饰键的 `shift`。
 fn parse_stroke(text: &str) -> Option<Stroke> {
     let lower = text.to_ascii_lowercase();
     let tokens: Vec<&str> = split_tokens(&lower)?;

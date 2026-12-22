@@ -69,15 +69,6 @@ pub(super) fn draw_tooltip(app: &App, frame: &mut Frame<'_>) {
                     None => return,
                 }
             }
-            Hover::CloudBadge(_) => {
-                let (x, y) = app.mouse();
-                let Some(&(badge, status)) =
-                    app.hits.cloud_badges.iter().find(|(r, _)| r.contains(x, y))
-                else {
-                    return;
-                };
-                (badge, status.label().to_owned())
-            }
             Hover::AppMenuButton => (
                 app.layout.app_menu_button,
                 t!("workspace-tip-menu").to_owned(),
@@ -165,11 +156,7 @@ pub(super) fn draw_tooltip(app: &App, frame: &mut Frame<'_>) {
                     Some(broken) => format!("{text}\n{}", broken.reason()),
                     None => text,
                 };
-                let key = if cfg!(target_os = "macos") {
-                    "⌘"
-                } else {
-                    "Ctrl"
-                };
+                let key = "Ctrl";
                 match app.pointer.hover {
                     Hover::MarkdownLinkText(_) => {
                         let hint = t!("preview-markdown-link-hint", key = key);

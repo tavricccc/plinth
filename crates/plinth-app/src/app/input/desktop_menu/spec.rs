@@ -1,4 +1,4 @@
-//! 跨平台共用的主菜单结构、本地化标题与命令可用性状态。
+//! 主菜单的结构、本地化标题与命令可用性状态。
 
 use plinth_i18n::t;
 
@@ -12,7 +12,7 @@ pub(crate) struct DesktopMenuState {
     pub hidden: bool,
 }
 
-/// 跨平台共享的主菜单项描述：macOS 转为系统 `NSMenuItem`，Windows / Linux 转为窗口内浮层菜单项。
+/// 主菜单的一项，转为窗口内浮层菜单项。
 #[derive(Clone)]
 pub(crate) enum DesktopEntry {
     Command(Action),
@@ -23,7 +23,7 @@ pub(crate) enum DesktopEntry {
     Divider,
 }
 
-/// Restrained semantic anchor icons shared across desktop menu renderers.
+/// Restrained semantic anchor icons of the application menu.
 ///
 /// Only high-frequency anchor items (~25-35% of top-level commands plus concrete formatting shapes)
 /// map to an icon; abstract commands stay text-only so anchors remain scannable and unambiguous.
@@ -72,54 +72,7 @@ pub(crate) enum MenuAnchorIcon {
 }
 
 impl MenuAnchorIcon {
-    /// Native Apple SF Symbol name rendered on macOS top menu bar items.
-    #[cfg(target_os = "macos")]
-    pub(crate) const fn sf_symbol(self) -> &'static str {
-        match self {
-            Self::Settings => "gearshape",
-            Self::NewFile => "plus",
-            Self::OpenFolder => "folder",
-            Self::Save => "square.and.arrow.down",
-            Self::Trash => "trash",
-            Self::Export => "square.and.arrow.up",
-            Self::Print => "printer",
-            Self::Undo => "arrow.uturn.backward",
-            Self::Redo => "arrow.uturn.forward",
-            Self::Cut => "scissors",
-            Self::Copy => "doc.on.doc",
-            Self::Paste => "doc.on.clipboard",
-            Self::Search => "magnifyingglass",
-            Self::Heading => "number",
-            Self::Bold => "bold",
-            Self::Italic => "italic",
-            Self::Underline => "underline",
-            Self::Strikethrough => "strikethrough",
-            Self::Highlight => "highlighter",
-            Self::Code => "chevron.left.forwardslash.chevron.right",
-            Self::List => "list.bullet",
-            Self::Quote => "text.quote",
-            Self::Table => "tablecells",
-            Self::Link => "link",
-            Self::Image => "photo",
-            Self::ClearFormatting => "eraser",
-            Self::Theme => "circle.lefthalf.filled",
-            Self::Sidebar => "sidebar.left",
-            Self::Back => "chevron.left",
-            Self::Forward => "chevron.right",
-            Self::ZoomIn => "plus.magnifyingglass",
-            Self::ZoomOut => "minus.magnifyingglass",
-            Self::NewFolder => "folder.badge.plus",
-            Self::Bookmark => "bookmark",
-            Self::Close => "xmark",
-            Self::SplitRight => "rectangle.split.2x1",
-            Self::SplitDown => "rectangle.split.1x2",
-            Self::SortAsc => "arrow.up",
-            Self::SortDesc => "arrow.down",
-            Self::Pin => "pin",
-        }
-    }
-
-    /// Matching bundled SVG UI icon for non-macOS menu renderers and unit tests.
+    /// Matching bundled SVG UI icon.
     pub(crate) const fn icon(self) -> crate::icons::UiIcon {
         use crate::icons::UiIcon;
         match self {
@@ -239,7 +192,7 @@ pub(crate) fn action_title(action: Action) -> &'static str {
     }
 }
 
-pub(crate) fn file_entries(include_close_window: bool) -> Vec<DesktopEntry> {
+pub(crate) fn file_entries() -> Vec<DesktopEntry> {
     use Action::*;
     use DesktopEntry::{Divider, Submenu};
 
@@ -262,7 +215,7 @@ pub(crate) fn file_entries(include_close_window: bool) -> Vec<DesktopEntry> {
         OpenExportSettings.into(),
     ]);
 
-    let mut items = vec![
+    vec![
         NewFile.into(),
         NewWindow.into(),
         NewFromTemplate.into(),
@@ -332,11 +285,8 @@ pub(crate) fn file_entries(include_close_window: bool) -> Vec<DesktopEntry> {
         Divider,
         CloseTab.into(),
         CloseFolder.into(),
-    ];
-    if include_close_window {
-        items.push(CloseWindow.into());
-    }
-    items
+        CloseWindow.into(),
+    ]
 }
 
 pub(crate) fn edit_entries() -> Vec<DesktopEntry> {
@@ -584,7 +534,7 @@ pub(crate) fn format_entries() -> Vec<DesktopEntry> {
     ]
 }
 
-pub(crate) fn view_entries(include_window_items: bool) -> Vec<DesktopEntry> {
+pub(crate) fn view_entries() -> Vec<DesktopEntry> {
     use Action::*;
     use DesktopEntry::{Divider, Group, Submenu, ToggleFullscreen};
 
@@ -597,7 +547,7 @@ pub(crate) fn view_entries(include_window_items: bool) -> Vec<DesktopEntry> {
         Divider,
     ];
 
-    let mut items = vec![
+    vec![
         Submenu(
             t!("menu-theme-group"),
             Some(MenuAnchorIcon::Theme),
@@ -634,18 +584,14 @@ pub(crate) fn view_entries(include_window_items: bool) -> Vec<DesktopEntry> {
         ResetZoom.into(),
         Divider,
         AlwaysOnTop.into(),
-    ];
-    if include_window_items {
-        items.push(Divider);
-        items.push(ToggleFullscreen);
-        items.push(Group(t!("menu-splits"), None, window_split_actions()));
-    }
-    items
-}
-
-pub(crate) fn window_split_actions() -> &'static [Action] {
-    use Action::*;
-    &[SplitRight, SplitDown, PreviousPane, NextPane, Unsplit]
+        Divider,
+        ToggleFullscreen,
+        Group(
+            t!("menu-splits"),
+            None,
+            &[SplitRight, SplitDown, PreviousPane, NextPane, Unsplit],
+        ),
+    ]
 }
 
 pub(crate) fn help_entries() -> Vec<DesktopEntry> {

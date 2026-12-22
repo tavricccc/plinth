@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use web_time::Instant;
+use std::time::Instant;
 
 use super::{CardContent, Grid, folder_preview};
 use crate::app::animation::spring::Spring;
@@ -291,8 +291,7 @@ impl App {
         };
         self.library.pressed = None;
         self.library.press_shot = None;
-        let animate =
-            (cfg!(target_arch = "wasm32") || self.window.handle.is_some()) && self.animations_on();
+        let animate = self.window.handle.is_some() && self.animations_on();
         let now = Instant::now();
         let scroll = self.library.scroll;
 
@@ -446,8 +445,7 @@ impl App {
         };
         self.library.pressed = None;
         self.library.press_shot = None;
-        let animate =
-            (cfg!(target_arch = "wasm32") || self.window.handle.is_some()) && self.animations_on();
+        let animate = self.window.handle.is_some() && self.animations_on();
         if animate && drag.started {
             let scroll = self.library.scroll;
             let mut returning = drag;

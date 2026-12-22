@@ -325,8 +325,6 @@ pub enum Action {
     PreviousDifference,
     /// 切换差异的单栏显示和并排显示。
     ToggleDiffLayout,
-    InstallShellCommand,
-    UninstallShellCommand,
 }
 
 impl Action {
@@ -407,11 +405,7 @@ impl Action {
             RevealInFinder => crate::system::reveal_label(),
             CopyActivePath => t!("cmd-copy-active-path"),
             RevealActiveFile => {
-                if cfg!(target_os = "macos") {
-                    t!("cmd-reveal-active-file-in-finder")
-                } else {
-                    t!("cmd-reveal-active-file-in-folder")
-                }
+                t!("cmd-reveal-active-file-in-folder")
             }
             Quit => t!("cmd-quit"),
             Undo => t!("cmd-undo"),
@@ -578,8 +572,6 @@ impl Action {
             NextDifference => t!("cmd-next-difference"),
             PreviousDifference => t!("cmd-previous-difference"),
             ToggleDiffLayout => t!("cmd-toggle-diff-layout"),
-            InstallShellCommand => t!("cmd-install-shell-command"),
-            UninstallShellCommand => t!("cmd-uninstall-shell-command"),
             TogglePreview => t!("cmd-toggle-preview"),
             MarkdownSourceMode => t!("cmd-markdown-source-mode"),
             ToggleHideMarkdownSyntax => t!("cmd-toggle-hide-markdown-syntax"),
@@ -992,8 +984,6 @@ pub const ACTIONS: &[Action] = {
         ReleaseNotes,
         MarkdownReference,
         RecordKeys,
-        InstallShellCommand,
-        UninstallShellCommand,
         ToggleStickyScroll,
         ToggleMinimap,
         ToggleLineNumbers,

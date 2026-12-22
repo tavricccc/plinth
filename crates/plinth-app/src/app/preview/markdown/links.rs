@@ -147,7 +147,7 @@ impl App {
     }
 
     /// 第 `index` 个链接是否为 `[TOC]` 目录项锚点：在实时预览中可直接单击跳转；正文中的
-    /// `#锚点` 与 `[[#标题]]` 统一为普通单击进入编辑、按住 `⌘`/`Ctrl` 单击跳转。
+    /// `#锚点` 与 `[[#标题]]` 统一为普通单击进入编辑、按住 `Ctrl`/`Ctrl` 单击跳转。
     pub(crate) fn markdown_link_is_anchor(&self, index: usize) -> bool {
         self.hits.markdown_direct_links.contains(&index)
     }
@@ -503,9 +503,7 @@ pub(crate) fn local_target(doc: Option<&Path>, url: &str) -> Option<PathBuf> {
     if path.is_empty() {
         return None;
     }
-    #[cfg_attr(not(windows), allow(unused_mut))]
     let mut path = percent_decode(path);
-    #[cfg(windows)]
     if is_file_url
         && matches!(
             path.as_bytes(),
@@ -514,8 +512,6 @@ pub(crate) fn local_target(doc: Option<&Path>, url: &str) -> Option<PathBuf> {
     {
         path.remove(0);
     }
-    #[cfg(not(windows))]
-    let _ = is_file_url;
     let path = Path::new(&path);
     Some(if path.is_absolute() {
         path.to_path_buf()

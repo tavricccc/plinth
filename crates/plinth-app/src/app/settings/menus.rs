@@ -41,14 +41,7 @@ impl App {
     }
 
     pub(in crate::app) fn set_settings_language(&mut self, choice: plinth_i18n::LocaleChoice) {
-        let had_external = self.extensions.state.active_locale.is_some()
-            || plinth_i18n::external_locale().is_some();
-        if had_external {
-            self.extensions.state.active_locale = None;
-            self.extensions.save_state();
-            plinth_i18n::clear_external_locale();
-        }
-        if !had_external && self.config.language.unwrap_or_default() == choice {
+        if self.config.language.unwrap_or_default() == choice {
             return;
         }
         self.config.language = Some(choice);
@@ -106,14 +99,7 @@ impl App {
         };
 
         let label = match setting {
-            Setting::Language => {
-                if self.extensions_enabled()
-                    && let Some((_, loc)) = self.extensions.active_localization()
-                {
-                    return Cow::Borrowed(&loc.name);
-                }
-                language_label(self.config.language.unwrap_or_default())
-            }
+            Setting::Language => language_label(self.config.language.unwrap_or_default()),
             Setting::OpenFolder => open_folder_label(self.config.open_folder_in_new_window),
             Setting::ExternalFileOpen => {
                 external_file_open_label(self.config.external_file_open.unwrap_or_default())

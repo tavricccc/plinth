@@ -7,10 +7,10 @@ use std::collections::{HashMap, HashSet};
 use std::sync::mpsc;
 
 /// Maximum time in seconds to wait for a remote page title fetch.
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(not(test))]
 const FETCH_TIMEOUT_SECS: &str = "12";
 /// Maximum HTML bytes to download when extracting `<title>` (256 KiB).
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(not(test))]
 const FETCH_MAX_BYTES: &str = "262144";
 
 /// In-memory cache & background receiver for web link page titles.
@@ -56,7 +56,7 @@ impl LinkPreviewCache {
         }
         self.in_flight.insert(url.to_owned());
 
-        #[cfg(all(not(target_arch = "wasm32"), not(test)))]
+        #[cfg(not(test))]
         {
             let target = url.to_owned();
             let tx = self.tx.clone();
@@ -65,7 +65,7 @@ impl LinkPreviewCache {
                 let _ = tx.send((target, title));
             });
         }
-        #[cfg(any(target_arch = "wasm32", test))]
+        #[cfg(test)]
         {
             let _ = &self.tx;
         }
@@ -73,7 +73,7 @@ impl LinkPreviewCache {
     }
 }
 
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(not(test))]
 fn fetch_page_title(url: &str) -> Option<String> {
     if !url.starts_with("http://") && !url.starts_with("https://") {
         return None;

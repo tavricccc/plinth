@@ -65,7 +65,7 @@ impl App {
     /// 键盘焦点在预览上时（只看预览，或分栏时点击了右侧）按键滚动预览，返回是否处理了该键。
     ///
     /// ↑↓ 滚动一小段，`PageUp` / `PageDown`、空格（加 ⇧ 向上）滚动一屏，Home / End、
-    /// ⌘↑ / ⌘↓ 滚动到开头、末尾；Esc 清除选区。分栏时在预览上输入、回车、删除：焦点回到
+    /// Ctrl+Home / Ctrl+End 滚动到开头、末尾；Esc 清除选区。分栏时在预览上输入、回车、删除：焦点回到
     /// 左侧的文字，按普通编辑处理。可编辑的预览中按键作用于文档，见 [`App::live_key`]。
     pub(in crate::app) fn markdown_key(&mut self, key: &Key, cmd: bool) -> bool {
         let Some(area) = self.markdown_shown_area() else {
@@ -394,7 +394,7 @@ impl App {
         (!text.is_empty()).then_some(text)
     }
 
-    /// 选中预览中的全部文字（⌘A）。
+    /// 选中预览中的全部文字（Ctrl+A）。
     pub(crate) fn markdown_select_all(&mut self) {
         let chars = self
             .preview

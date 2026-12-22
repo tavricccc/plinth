@@ -17,17 +17,15 @@ fn pointer_moves_are_timed_until_the_next_frame() {
     let first = log.moved;
     log.pointer_moved();
     assert_eq!(log.moved, first);
-    assert_eq!(log.time_query(|| 7), 7);
     log.frame_skipped();
     log.record(FramePhases::total_only(ms(5)), ms(16), (100, 100), 2);
     log.record(FramePhases::total_only(ms(5)), ms(16), (100, 100), 0);
     assert_eq!((log.waits.len(), log.moved), (1, None));
-    assert_eq!((log.queries.get().0, log.skipped, log.reclaimed), (1, 1, 2));
+    assert_eq!((log.skipped, log.reclaimed), (1, 2));
 
-    // 未启用时都不记录，查询照常执行。
+    // 未启用时都不记录。
     let mut off = make_log(false);
     off.pointer_moved();
     off.frame_skipped();
-    assert_eq!(off.time_query(|| 7), 7);
-    assert_eq!((off.moved, off.skipped, off.queries.get().0), (None, 0, 0));
+    assert_eq!((off.moved, off.skipped), (None, 0));
 }

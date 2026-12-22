@@ -160,11 +160,6 @@ impl<'a> Frame<'a> {
         self.bounds
     }
 
-    /// 尝试登记一枚硬件光标层：没有这样的层，恒返回 `false`，调用方自己画光标。
-    pub fn push_hardware_caret(&mut self, _rect: Rect, _color: Color, _radius: f32) -> bool {
-        false
-    }
-
     /// 在 `clip` 之内执行 `paint`，结束后恢复调用前的裁剪区域，返回 `paint` 的结果。
     ///
     /// `paint` 中的所有绘制都不会超出 `clip`，不论各个调用传入的裁剪框是什么。滚动区域（设置页、

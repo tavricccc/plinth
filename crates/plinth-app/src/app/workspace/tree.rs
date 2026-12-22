@@ -369,7 +369,6 @@ impl App {
     /// 窗口建好时按现场恢复侧栏的开关：启动时恢复的目录在窗口创建之前打开。
     ///
     /// 侧栏直接到位，没有收起动画。
-    #[cfg(not(target_arch = "wasm32"))]
     pub(in crate::app) fn restore_sidebar_for_window(&mut self) {
         if self.window.standalone_doc {
             self.panels.sidebar.visible = self.nearby_notes_open();
@@ -482,7 +481,7 @@ impl App {
         self.change_dir(index, expanding, |ws| ws.toggle(index));
     }
 
-    /// 递归展开或收起文件树里第 `index` 行的目录（`⌥` 单击），带动画：收起的目录展开到底，展开
+    /// 递归展开或收起文件树里第 `index` 行的目录（`Alt` 单击），带动画：收起的目录展开到底，展开
     /// 的目录连同各级子目录一起收起。目录太多只展开了一部分时提示。
     pub(in crate::app) fn toggle_dir_recursively(&mut self, index: usize) {
         let Some(entry) = self
@@ -573,7 +572,7 @@ impl App {
         }
     }
 
-    /// 切换侧栏的显示（`⌘B`、`⌘1` 和顶栏按钮）。
+    /// 切换侧栏的显示（`Ctrl+B`、`Ctrl+1` 和顶栏按钮）。
     ///
     /// 显示时焦点交给文件树或搜索输入框，隐藏时还给编辑区。
     pub(in crate::app) fn toggle_sidebar(&mut self) {
@@ -587,7 +586,7 @@ impl App {
                 self.update_state(|state| state.nearby_notes_hidden = !opening);
             }
             if opening && self.panels.sidebar.view == SidebarView::Outline {
-                self.sync_outline(web_time::Instant::now());
+                self.sync_outline(std::time::Instant::now());
                 self.focus = Focus::Outline;
             } else {
                 self.focus = Focus::Editor;
@@ -1325,7 +1324,6 @@ impl App {
 
 /// 文件树的界面状态：滚动位置、工具栏与行的命中区域、展开收起与拖动的过程。
 pub struct TreeState {
-    pub(crate) cloud: crate::app::workspace::cloud::CloudRows,
     /// 鼠标所在文件树行的名字显示不全时，叠加在编辑区上方绘制的区域，以及该行的序号。
     pub(crate) overflow: Option<(Rect, usize)>,
     /// 文件树的纵向滚动量（逻辑像素）。
@@ -1340,7 +1338,7 @@ pub struct TreeState {
     pub(crate) labels: crate::app::workspace::tree_label::TreeLabels,
     /// 文件树中连续键入的字符与最后一次键入的时刻，用于跳到名称以这些字符开头的行
     /// （`App::on_key_tree`）。
-    pub(crate) typed: Option<(String, web_time::Instant)>,
+    pub(crate) typed: Option<(String, std::time::Instant)>,
     /// 目录展开、收起的动画。
     pub(crate) motion: Option<TreeMotion>,
     /// 在文件树中按住的项；拖动该项可移动到其他目录。
@@ -1357,7 +1355,6 @@ pub struct TreeState {
 impl Default for TreeState {
     fn default() -> Self {
         Self {
-            cloud: Default::default(),
             overflow: None,
             scroll: 0.0,
             scroll_x: 0.0,

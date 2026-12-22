@@ -45,7 +45,7 @@ pub(super) fn draw_top_tools(app: &App, frame: &mut Frame<'_>) {
 
 /// 绘制写作工作区侧栏顶部的两段产品入口：
 /// 1) 主栏首行的工作区下拉切换器 + 右侧新建图标按钮（`SquarePen`）；
-/// 2) 无边框柔和搜索胶囊（右侧附 `⌘P` 键帽），点击打开统一命令与搜索面板。
+/// 2) 无边框柔和搜索胶囊（右侧附 `Ctrl+P` 键帽），点击打开统一命令与搜索面板。
 pub(super) fn draw_workspace_header(app: &App, frame: &mut Frame<'_>) {
     let Some(root) = app.library_root() else {
         return;
@@ -55,15 +55,11 @@ pub(super) fn draw_workspace_header(app: &App, frame: &mut Frame<'_>) {
     let clip = app.layout.sidebar;
     let side_bg = crate::view::workspace_sidebar_bg(app);
     let folders_open = app.notebook_menu_open(SidebarTarget::FolderMenu);
-    let switching = matches!(app.file_hover(), Some(crate::app::DropZone::NotebookSwitch));
 
     let switcher = nav.folder_menu;
     if switcher.w > 0.0 && switcher.h > 0.0 {
         let hovered = app.shell_hovered(switcher, clip);
         draw_button(frame, p, switcher, clip, hovered, folders_open);
-        if switching {
-            frame.rect_clipped(switcher, p.accent.alpha(0.13), RADIUS_ROW, clip);
-        }
         let raw_name = if crate::cloud_root().as_deref() == Some(root) {
             t!("cloud-library").to_owned()
         } else {
@@ -141,7 +137,7 @@ pub(super) fn draw_workspace_header(app: &App, frame: &mut Frame<'_>) {
             icon_color,
             search,
         );
-        let key = crate::keymap::shortcut(Action::QuickOpen).unwrap_or_else(|| "⌘P".to_owned());
+        let key = crate::keymap::shortcut(Action::QuickOpen).unwrap_or_else(|| "Ctrl+P".to_owned());
         let key_w = frame.measure(FontKind::Ui, app.fonts.ui_small, &key);
         let badge_w = key_w + 10.0;
         let badge = Rect::new(

@@ -801,26 +801,10 @@ impl Renderer {
         None
     }
 
-    /// 最近一次成功呈现的帧是否使用了硬件光标层：没有这样的层，恒为 `false`。
-    pub fn has_hardware_carets(&self) -> bool {
-        false
-    }
-
     /// 最近一次成功呈现的帧是否执行了局部像素搬运（`scroll_next_frame` 未退化为全量重绘）。
     pub fn last_frame_moved(&self) -> bool {
         self.last_frame_moved
     }
-
-    /// 当前窗口呈现路径是否支持逐像素透明通道：软件缓冲始终不透明，恒为 `false`。
-    pub fn supports_window_alpha(&self) -> bool {
-        false
-    }
-
-    /// 切换硬件光标层的显隐：没有这样的层，什么也不做。
-    pub fn set_hardware_caret_visible(&mut self, _visible: bool) {}
-
-    /// 记录下一帧硬件光标层的显隐状态：没有这样的层，什么也不做。
-    pub fn prepare_hardware_caret_visible(&mut self, _visible: bool) {}
 
     /// 处理空闲的呈现缓冲：释放窗口缓冲，下一帧重建；距上次绘制未到规定时长时不做处理。
     pub fn make_idle_purgeable(&mut self) {

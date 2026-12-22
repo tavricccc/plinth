@@ -48,7 +48,7 @@ pub(crate) struct InputBars {
     pub search: Search,
     /// 查找条的界面状态。
     pub find: editor::find::FindBar,
-    /// 跳转条（⌃G）的输入；`None` 表示跳转条未打开。
+    /// 跳转条的输入；`None` 表示跳转条未打开。
     pub goto_input: Option<TextField>,
     /// 跳转条的当前用途。
     pub prompt_kind: PromptKind,

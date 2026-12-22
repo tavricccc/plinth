@@ -9,7 +9,7 @@ use plinth_render::{FontKind, Frame, Rect};
 
 use super::*;
 use crate::app::Focus;
-use crate::keymap::{Action, Binding, Keys, Os, When};
+use crate::keymap::{Action, Binding, Keys, When};
 use crate::layout::{KeysLayout, SettingsPart, settings_thumb};
 
 /// 绘制「快捷键」页，返回搜索框内光标的矩形（供输入法候选框定位）。
@@ -410,8 +410,8 @@ fn keys_label(action: Action, (first, second): Keys, spaced: bool) -> String {
         when: When::Global,
     };
     if spaced {
-        binding.spaced_label(Os::CURRENT)
+        binding.spaced_label()
     } else {
-        binding.label(Os::CURRENT)
+        binding.label()
     }
 }

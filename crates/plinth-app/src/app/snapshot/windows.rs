@@ -1,4 +1,4 @@
-//! 单进程多窗口（`crate::plinth`）的测试：关闭单个窗口、⌘Q 退出全部、切换到开着目录的窗口、
+//! 单进程多窗口（`crate::plinth`）的测试：关闭单个窗口、退出全部、切换到开着目录的窗口、
 //! 窗口之间同步设置与被剪切的文件。
 //!
 //! 测试没有事件循环，每步之后手动执行一次应用层收尾
@@ -24,23 +24,18 @@ fn two_windows(
 }
 
 #[test]
-fn closing_one_of_two_windows_drops_it_and_the_last_one_stays_hidden() {
+fn closing_one_of_two_windows_drops_it_and_closing_the_last_one_quits() {
     let (mut plinth, a, b, dir) = two_windows("windows-close");
     plinth.app(b).request_close_window();
-    assert!(plinth.app(b).window.hidden);
+    assert!(plinth.app(b).window.closed);
     plinth.settle_for_test();
     assert_eq!(plinth.keys(), [a], "还有别的窗口时关掉的窗口去掉");
 
-    // 最后一个窗口：macOS 上关闭时保留（点击程序坞图标会带着开始页回来），不退出；其他系统上
     // 关闭最后一个窗口就是退出。
     plinth.app(a).request_close_window();
-    let (_, exit) = plinth.settle_for_test();
+    plinth.settle_for_test();
     assert_eq!(plinth.keys(), [a]);
-    if cfg!(target_os = "macos") {
-        assert!(plinth.app(a).window.hidden && !exit);
-    } else {
-        assert!(plinth.app(a).closing.quit_requested);
-    }
+    assert!(plinth.app(a).closing.quit_requested);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -55,7 +50,7 @@ fn closing_a_window_without_a_folder_asks_about_unsaved_files() {
     plinth.app(b).new_file();
     plinth.app(b).run(Command::Insert("笔记".into()));
     plinth.app(b).request_close_window();
-    assert!(plinth.app(b).closing.prompt.is_some() && !plinth.app(b).window.hidden);
+    assert!(plinth.app(b).closing.prompt.is_some() && !plinth.app(b).window.closed);
     plinth.app(b).answer_save_prompt(SaveChoice::Cancel);
     plinth.settle_for_test();
     assert_eq!(plinth.keys(), [a, b], "取消了就留着");
@@ -63,7 +58,7 @@ fn closing_a_window_without_a_folder_asks_about_unsaved_files() {
     // 开着目录的窗口仍然不询问：内容写入备份，以后打开该目录时恢复。
     plinth.app(a).run(Command::Insert("// 还没存\n".into()));
     plinth.app(a).request_close_window();
-    assert!(plinth.app(a).closing.prompt.is_none() && plinth.app(a).window.hidden);
+    assert!(plinth.app(a).closing.prompt.is_none() && plinth.app(a).window.closed);
     let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::remove_dir_all(&root);
 }
@@ -297,36 +292,29 @@ fn files_cut_in_one_window_move_into_another_windows_folder() {
     let _ = std::fs::remove_dir_all(&b_dir);
 }
 
-/// 开着热退出时，已写进备份的文档在退出时不再询问。
-///
-/// 回归：此前的实现只要有未保存的文档就要询问，macOS 上取消退出会让系统注销和关机随之中断。
-/// 没写过备份的文档、关了热退出的文档仍然要问。
+/// 开着热退出时，未保存的文档写进备份，退出时不询问；关了热退出时仍然要问。
 #[test]
-fn unsaved_files_already_backed_up_do_not_need_asking_at_quit() {
+fn unsaved_files_are_backed_up_again_at_quit() {
     let dir = search_folder("windows-quit-backed-up");
     let root = super::workspace::session::backup_root("windows-quit-backed-up");
     let mut app = app_with(&dir.join("src/main.rs"), false);
     app.backup.root = Some(root.clone());
-    assert!(!app.asks_before_quit());
-
     app.run(Command::Insert("// 还没存\n".into()));
-    assert!(app.asks_before_quit(), "还没写过备份");
     super::workspace::session::back_up_now(&mut app);
-    assert!(
-        !app.asks_before_quit(),
-        "已写进备份，退出时再按当前内容写一次"
-    );
     // 退出时按当前内容再写一次：备份之后又输入的内容也在里面。
     app.run(Command::Insert("// 又改了\n".into()));
-    assert!(!app.asks_before_quit());
+    app.request_quit();
+    assert!(app.closing.prompt.is_none() && app.closing.quit_requested);
     app.prepare_exit();
     let folder = app.editor.workspace.as_ref().unwrap().root.clone();
     let backups = plinth_editor::backup::Backups::new(&root, Some(&folder)).read_all();
     let text = backups[0].text().unwrap();
     assert!(text.starts_with("// 还没存\n// 又改了\n"), "{text:?}");
 
+    app.closing.quit_requested = false;
     app.config.hot_exit = Some(false);
-    assert!(app.asks_before_quit());
+    app.request_quit();
+    assert!(app.closing.prompt.is_some());
     let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::remove_dir_all(&root);
 }

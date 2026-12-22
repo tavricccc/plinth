@@ -12,7 +12,6 @@ mod app;
 mod bench;
 mod cli;
 mod crash;
-mod extensions;
 mod field;
 mod frame_log;
 mod icons;
@@ -47,7 +46,6 @@ use plinth::{Envelope, Plinth};
 ///
 /// 无需窗口的情形（输出用法或版本、把目标交给已在运行的 plinth、参数有误）直接返回或退出进程。
 pub fn run() {
-    shell_command::enter_real_path();
     crash::install();
     windows::attach_console();
     // `--help` 和无法识别的选项不需要窗口，先处理参数；用法与错误信息按系统语言输出。
@@ -84,10 +82,6 @@ pub fn run() {
     for problem in &problems {
         eprintln!("plinth: {problem}");
     }
-
-    // 非 UTF-8 文件按内容推测编码；内容很短、特征不足时参考用户的语言（简体中文倾向 GBK）。
-    // 必须在打开文件之前设置。
-    set_encoding_region();
 
     // 在创建窗口之前读入文件，使第一帧即可显示内容。
     let mut editor = Editor::default();
@@ -425,24 +419,12 @@ fn hand_over(args: &cli::Args) -> bool {
             col: None,
         });
     }
-    instance::forward_to_app(&targets, instance::launch_token().as_deref())
+    instance::forward_to_app(&targets)
 }
 
 /// 设置界面语言。
 pub(crate) fn set_locale(locale: plinth_i18n::Locale) {
     plinth_i18n::set_locale(locale);
-}
-
-/// 按系统语言设置推测编码时参考的地区。
-///
-/// 读取环境变量；没有设置时按默认的地区推测。
-fn set_encoding_region() {
-    let language = ["LC_ALL", "LC_CTYPE", "LANG"]
-        .iter()
-        .find_map(|key| std::env::var(key).ok().filter(|v| !v.is_empty()));
-    if let Some(language) = language {
-        plinth_editor::encoding::set_region_from_language(&language);
-    }
 }
 
 /// 打开上次退出时的项目目录，返回是否打开成功。

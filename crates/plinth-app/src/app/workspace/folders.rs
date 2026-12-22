@@ -249,12 +249,7 @@ impl App {
                         .map(|j| MenuEntry::Item(MenuCommand::GroupFolder(i, j), true)),
                 );
                 let title = self.recent_title(&folders[0]);
-                // 子菜单取代这一项和紧随其后的「在新窗口打开」。
-                let alternate = matches!(menu.get(at + 1), Some(MenuEntry::Alternate(..)));
-                menu.splice(
-                    at..at + 1 + usize::from(alternate),
-                    [MenuEntry::Submenu(title, None, items)],
-                );
+                menu[at] = MenuEntry::Submenu(title, None, items);
             }
             at += 1;
         }
@@ -337,7 +332,7 @@ impl App {
         self.new_window(Some(path.to_path_buf()));
     }
 
-    /// 按打开的目录设置窗口标题（程序坞、「窗口」菜单里的名字）。
+    /// 按打开的目录设置窗口标题（任务栏上的名字）。
     pub(in crate::app) fn update_window_title(&self) {
         if let Some(name) = self.editor.workspace.as_ref().map(|ws| ws.name.as_str()) {
             self.set_window_title(name);

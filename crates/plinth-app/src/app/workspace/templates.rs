@@ -1,4 +1,4 @@
-//! 新建笔记模板选择器：汇总内置常用模板、工作区自定义模板目录与已启用扩展模板。
+//! 新建笔记模板选择器：汇总内置常用模板与工作区自定义模板目录。
 
 use plinth_config::templates::{self, Source, Template};
 use plinth_i18n::t;
@@ -25,7 +25,6 @@ impl TemplateEntry {
             source: match &template.source {
                 Source::Builtin => t!("tpl-source-builtin").to_owned(),
                 Source::Library => t!("tpl-source-workspace").to_owned(),
-                Source::Extension(id) => id.clone(),
             },
             content: template.text(date),
         }
@@ -48,11 +47,6 @@ impl App {
     /// Every template that a note can start from, those used last on this device first.
     pub(crate) fn templates(&self) -> Vec<TemplateEntry> {
         let mut all = templates::list(self.editor.root());
-        if self.extensions_enabled() {
-            all.extend((self.extensions.templates.iter()).map(|entry| {
-                Template::from_extension(&entry.extension_id, &entry.title, &entry.content)
-            }));
-        }
         templates::recent_first(&mut all, &self.state.recent_templates);
         let date = local_date_stamp();
         all.iter()
@@ -142,7 +136,6 @@ impl App {
     }
 
     /// 在系统文件管理器中打开当前工作区自定义模板目录（优先沿用 `.templates`，否则自动创建 `templates`）。
-    #[cfg(not(target_arch = "wasm32"))]
     pub(in crate::app) fn open_templates_dir(&mut self) {
         let Some(root) = self.editor.root() else {
             return;

@@ -14,7 +14,7 @@ mod window_hit;
 use scrollbar_hit::thumb_grab;
 use target::*;
 
-use web_time::Instant;
+use std::time::Instant;
 
 use winit::event::{MouseButton, MouseScrollDelta, TouchPhase};
 use winit::window::CursorIcon;
@@ -140,10 +140,7 @@ impl App {
     ///
     /// 触控板的手势阶段 `phase` 用于区分两次手势：调整字号与滚动的方向都在手势开始时确定。
     pub(in crate::app) fn on_wheel_event(&mut self, delta: MouseScrollDelta, phase: TouchPhase) {
-        #[cfg(windows)]
-        {
-            self.scroll.wheel.touchpad = crate::windows::from_touchpad();
-        }
+        self.scroll.wheel.touchpad = crate::windows::from_touchpad();
         let fresh = self.note_wheel_gesture(delta, phase);
         let wheel = move |app: &mut App| {
             let (mx, my) = app.pointer.mouse;
@@ -202,12 +199,7 @@ impl App {
                     self.scroll.wheel.zoom = 0.0;
                     return false;
                 }
-                // macOS 按滚动速度给出不足一格的量，每个事件按一格计。
-                if cfg!(target_os = "macos") {
-                    y.signum()
-                } else {
-                    y
-                }
+                y
             }
             MouseScrollDelta::PixelDelta(delta) => {
                 if fresh {
@@ -255,21 +247,13 @@ impl App {
         true
     }
 
-    /// 处理顶栏空白处的点击：拖动窗口；双击时按系统设置缩放或最小化窗口。
+    /// 处理顶栏空白处的点击：拖动窗口；双击时切换最大化。
     pub(super) fn click_title_bar(&mut self, x: f32, y: f32) {
-        if self.title_bar_pressed(x, y) && self.title_bar_zooms_at(x) {
-            self.title_bar_double_click();
+        if self.title_bar_pressed(x, y) && self.title_bar_double_click_zooms(x) {
+            self.toggle_maximized();
         } else if let Some(window) = &self.window.handle {
             let _ = window.drag_window();
         }
-    }
-
-    /// 是否在双击顶栏空白处横坐标 `x`（逻辑像素）的位置时执行标题栏的双击动作。
-    ///
-    /// macOS 上该动作由系统偏好决定，任何位置都执行；其他系统上见
-    /// [`Self::title_bar_double_click_zooms`]。
-    pub(in crate::app) fn title_bar_zooms_at(&self, x: f32) -> bool {
-        cfg!(target_os = "macos") || self.title_bar_double_click_zooms(x)
     }
 
     /// 记录顶栏空白处按下的位置和时刻，返回本次按下是否构成双击。

@@ -1,6 +1,6 @@
 //! 文件监视的测试：外部修改如何反映到文件树、文件表、已打开的文档和搜索结果。
 
-use web_time::{Duration, SystemTime};
+use std::time::{Duration, SystemTime};
 
 use plinth_editor::Changes;
 
@@ -69,10 +69,13 @@ fn outside_changes_reach_the_tree_the_index_and_open_files() {
     assert_eq!(app.active_conflict().as_deref(), Some("a.txt"));
     assert!(app.notice.text.is_none(), "{:?}", app.notice.text);
 
-    // ⌘P 的文件表在后台更新：测试中没有事件循环，需要等待更新完成后手动取回。
-    let deadline = web_time::Instant::now() + Duration::from_secs(10);
+    // Ctrl+P 的文件表在后台更新：测试中没有事件循环，需要等待更新完成后手动取回。
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
     while !app.overlays.picker.index.is_ready() || app.overlays.picker.index.len() == indexed {
-        assert!(web_time::Instant::now() < deadline, "⌘P 的文件表没改好");
+        assert!(
+            std::time::Instant::now() < deadline,
+            "Ctrl+P 的文件表没改好"
+        );
         std::thread::sleep(Duration::from_millis(5));
         app.picker_indexed();
     }
@@ -90,7 +93,10 @@ fn outside_changes_reach_the_tree_the_index_and_open_files() {
     app.apply_changes(changes(&dir, &["new.rs"]));
     assert!(!tree_names(&app).contains(&"new.rs".to_owned()));
     while !app.overlays.picker.index.is_ready() || app.overlays.picker.index.len() != indexed {
-        assert!(web_time::Instant::now() < deadline, "⌘P 的文件表没改好");
+        assert!(
+            std::time::Instant::now() < deadline,
+            "Ctrl+P 的文件表没改好"
+        );
         std::thread::sleep(Duration::from_millis(5));
         app.picker_indexed();
     }
@@ -137,7 +143,7 @@ fn conflicts_wait_for_the_user_to_pick_a_side() {
     app.on_mouse_up(MouseButton::Left);
     assert_eq!(app.editor.active().unwrap().selection, caret);
 
-    // ⌘S 不会静默覆盖：没有系统提示框时提示先选择，磁盘上仍是其他程序写入的内容。
+    // Ctrl+S 不会静默覆盖：没有系统提示框时提示先选择，磁盘上仍是其他程序写入的内容。
     app.save_active();
     assert_eq!(disk("a.txt"), "theirs\n");
 
@@ -162,7 +168,7 @@ fn conflicts_wait_for_the_user_to_pick_a_side() {
     assert_eq!(view.hunks.len(), 1);
     paint(&mut app);
 
-    // 回到 a.txt，使用磁盘版本：内容替换为磁盘上的版本，没有未保存的修改；⌘Z 恢复本地的修改。
+    // 回到 a.txt，使用磁盘版本：内容替换为磁盘上的版本，没有未保存的修改；Ctrl+Z 恢复本地的修改。
     app.open_path(&dir.join("a.txt"));
     paint(&mut app);
     let take = button(&app, ConflictAction::TakeDisk);
@@ -176,7 +182,7 @@ fn conflicts_wait_for_the_user_to_pick_a_side() {
     app.run(Command::Undo);
     assert!(app.editor.active().unwrap().is_dirty());
 
-    // short.rs 保留本地的修改：冲突解除，之后 ⌘S 直接覆盖磁盘上的文件。
+    // short.rs 保留本地的修改：冲突解除，之后 Ctrl+S 直接覆盖磁盘上的文件。
     app.open_path(&dir.join("short.rs"));
     paint(&mut app);
     let keep = button(&app, ConflictAction::KeepMine);
@@ -471,35 +477,6 @@ fn readonly_save_failure_offers_save_as_and_clears_retry_queue() {
     assert_eq!(app.notice.action, Some(NoticeAction::SaveAs(id)));
 
     let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[cfg(unix)]
-#[test]
-fn tree_delete_symlink_closes_canonical_tab_and_restores_home() {
-    let dir = sample_folder("watch-symlink-delete");
-    let external = sample_folder("watch-symlink-external");
-    let ext_note = external.join("linked.md");
-    std::fs::write(&ext_note, "# Linked\n").unwrap();
-
-    let mut app = blank_app(false);
-    app.panels.sidebar.legacy_chrome = false;
-    app.open_folder_now(&dir);
-    let symlink_path = dir.join("linked.md");
-    std::os::unix::fs::symlink(&ext_note, &symlink_path).unwrap();
-
-    // 通过符号链接打开文件，再在写作工作区从文件树删除该符号链接：应关闭干净标签并回到主页。
-    app.open_path(&symlink_path);
-    assert_eq!(app.editor.documents.len(), 1);
-    app.delete_entries(std::slice::from_ref(&symlink_path), true);
-
-    assert_eq!(app.editor.documents.len(), 1);
-    assert_eq!(
-        app.editor.documents[0].reading.as_ref(),
-        Some(&plinth_editor::Reading::Library)
-    );
-
-    let _ = std::fs::remove_dir_all(&dir);
-    let _ = std::fs::remove_dir_all(&external);
 }
 
 #[test]

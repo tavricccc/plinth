@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use web_time::{Duration, Instant};
+use std::time::{Duration, Instant};
 use winit::keyboard::{Key, ModifiersState, NamedKey};
 
 use super::*;

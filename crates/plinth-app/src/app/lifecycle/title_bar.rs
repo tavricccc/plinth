@@ -1,4 +1,4 @@
-//! 应用自己绘制的标题栏（macOS 以外的平台，配置 `ui.titleBarStyle` 不是 `native` 时）：窗口
+//! 应用自己绘制的标题栏（配置 `ui.titleBarStyle` 不是 `native` 时）：窗口
 //! 不要系统的边框和标题栏，顶栏右端放最小化、最大化（还原）、关闭三个按钮，顶栏空白处仍然可以
 //! 拖动窗口、双击最大化；窗口没有最大化时，四边和四角各留一条细边，按下拖动改变窗口大小。
 
@@ -49,15 +49,12 @@ pub(crate) fn resize_cursor(direction: ResizeDirection) -> CursorIcon {
 impl App {
     /// 按配置决定是否由应用绘制标题栏，并相应地打开或关闭系统的边框和标题栏。
     pub(in crate::app) fn sync_title_bar(&mut self) {
-        self.window.controls = !self.settings.standalone
-            && !cfg!(any(target_os = "macos", target_arch = "wasm32"))
-            && self.config.ui_native_title_bar != Some(true);
-        self.window.app_menu =
-            !self.settings.standalone && !cfg!(any(target_os = "macos", target_arch = "wasm32"));
+        self.window.controls =
+            !self.settings.standalone && self.config.ui_native_title_bar != Some(true);
+        self.window.app_menu = !self.settings.standalone;
         if let Some(window) = &self.window.handle {
             window.set_decorations(!self.window.controls);
         }
-        self.sync_window_corners();
     }
 
     /// 在顶栏右端放置窗口按钮，标题行让出这一块。
@@ -107,19 +104,6 @@ impl App {
             return None;
         }
         let w = self.layout.window;
-        let corner_radius = self.window.corner_radii[0];
-        if corner_radius > 0.5 {
-            let corner = RESIZE_EDGE.max((corner_radius * 0.65 / self.zoom()).min(8.0));
-            let (left, right) = (x < corner, x >= w.right() - corner);
-            let (top, bottom) = (y < corner, y >= w.bottom() - corner);
-            match (top, bottom, left, right) {
-                (true, _, true, _) => return Some(ResizeDirection::NorthWest),
-                (true, _, _, true) => return Some(ResizeDirection::NorthEast),
-                (_, true, true, _) => return Some(ResizeDirection::SouthWest),
-                (_, true, _, true) => return Some(ResizeDirection::SouthEast),
-                _ => {}
-            }
-        }
         let (left, right) = (x < RESIZE_EDGE, x >= w.right() - RESIZE_EDGE);
         let (top, bottom) = (y < RESIZE_EDGE, y >= w.bottom() - RESIZE_EDGE);
         Some(match (top, bottom, left, right) {

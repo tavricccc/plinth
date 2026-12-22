@@ -34,11 +34,7 @@ fn folding_from_keys_the_gutter_and_the_dots() {
     let mut app = app_with(&dir, false);
     crate::app::snapshot::install_editor_test_keys();
     app.open_path(&sticky_file(&dir));
-    let fold = if cfg!(target_os = "macos") {
-        ["alt", "cmd"].as_slice()
-    } else {
-        ["ctrl", "shift"].as_slice()
-    };
+    let fold = ["ctrl", "shift"].as_slice();
 
     // 光标位于 `load` 内：折叠的是 `load`，光标移到 `def` 所在行的行尾，其后的行随之上移。
     let pos = app.editor.active().unwrap().text().line_start(10);
@@ -88,7 +84,7 @@ fn folding_from_keys_the_gutter_and_the_dots() {
     click(&mut app, plain);
     assert!(folded(&app).is_empty());
 
-    // ⌘K ⌘0 全部折叠，⌘K ⌘J 全部展开。
+    // Ctrl+K Ctrl+0 全部折叠，Ctrl+K Ctrl+J 全部展开。
     assert!(press(&mut app, &["cmd"], Char('k')));
     assert!(press(&mut app, &["cmd"], Char('0')));
     assert_eq!(folded(&app), [(2, 66), (3, 63), (65, 66)]);

@@ -28,10 +28,8 @@ plinth-cpui = { path = "crates/plinth-cpui" }
 plinth-richtext = { path = "crates/plinth-richtext" }
 plinth-typeset = { path = "crates/plinth-typeset" }
 plinth-theme = { path = "crates/plinth-theme" }
-plinth-ext = { path = "crates/plinth-ext" }
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
-toml = { version = "0.8", default-features = false, features = ["parse"] }
 
 # 只把 LF、CR、CRLF 当换行。默认的 `unicode_lines` 还认 VT、FF、U+0085、U+2028、U+2029，
 # 行号会和编译器、git、grep 报的对不上（C 和 Python 源码里常见分页符 FF）。
@@ -82,8 +80,6 @@ unic-langid = "0.9"
 sys-locale = "0.3"
 # 声明式面板的 Flexbox 布局计算（仅启用 flexbox，不引入 CSS Grid 和解析器）。
 taffy = { version = "0.16", default-features = false, features = ["std", "taffy_tree", "flexbox"] }
-# `plinth-app` 中的计时，直接重导出 `std::time`；改用标准库后可以去掉。
-web-time = "1.1"
 getrandom = "0.2"
 # 磁盘冲突检测、同步的内容哈希：有 SHA 指令的 CPU 上比手写实现快数倍。
 sha2 = { version = "0.10", default-features = false }
@@ -172,9 +168,6 @@ opt-level = "s"
 opt-level = "s"
 
 [profile.release.package.plinth-emoji]
-opt-level = "s"
-
-[profile.release.package.plinth-ext]
 opt-level = "s"
 
 [profile.release.package.plinth-i18n]

@@ -3,14 +3,14 @@
 
 mod display_link;
 // 测试中以 `TreeState::dragged_out` 代替系统的拖放。
-#[cfg_attr(test, allow(dead_code))]
+#[cfg(not(test))]
 mod drag;
 mod jump_list;
 mod pointer;
 mod touch;
 
 pub use display_link::DisplayLink;
-#[cfg_attr(test, allow(unused_imports))]
+#[cfg(not(test))]
 pub use drag::drag_files;
 pub use jump_list::sync_jump_list;
 pub use pointer::{from_touchpad, mouse_location};

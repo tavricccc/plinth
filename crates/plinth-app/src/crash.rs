@@ -12,7 +12,7 @@ use std::fmt::Write as _;
 use std::io::Write as _;
 use std::panic::PanicHookInfo;
 use std::path::{Path, PathBuf};
-use web_time::{SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 /// 日志超过该大小（字节，经验值）时改名为 `crash.log.old`，重新开始写。
 const MAX_BYTES: u64 = 64 << 10;

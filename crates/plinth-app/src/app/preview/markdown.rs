@@ -29,7 +29,7 @@ pub(crate) mod block_ops;
 mod book;
 mod decorations;
 mod images;
-#[cfg(all(test, not(target_arch = "wasm32")))]
+#[cfg(test)]
 pub(in crate::app) use images::{CACHE_AGE, clean_cache};
 pub(crate) use images::{image_path, is_remote};
 mod interaction;
@@ -99,7 +99,7 @@ pub(crate) struct MarkdownPreview {
     pub(crate) pending: Option<u64>,
     /// 首次为当前文档发起后台解析的时刻：在该文档拿到第一份解析结果前，用于配合
     /// [`App::holding_frame`] 保留上一帧，避免大文档切换时闪出一帧空白。
-    pub(crate) first_parse_since: Option<(DocumentId, web_time::Instant)>,
+    pub(crate) first_parse_since: Option<(DocumentId, std::time::Instant)>,
     /// 已判断过是否自动聚焦的文档及当时是否为可编辑预览：每次切入文档（或切换为可编辑预览）
     /// 只判断一次，之后焦点移到侧栏、搜索框等处时不再被抢回编辑区。
     pub(crate) auto_focus_seen: Option<(DocumentId, bool)>,
@@ -171,7 +171,7 @@ pub(crate) struct MarkdownPreview {
     pub height: f32,
     /// 选中的文字：起点和终点（整份文字里的字符偏移，见 `laid::Laid::text`）。
     pub selection: Option<(usize, usize)>,
-    /// 最近一次点击是否在预览上：为真时分栏中的 ⌘C、⌘A、⌘F 作用于预览；点击左侧文字后
+    /// 最近一次点击是否在预览上：为真时分栏中的 Ctrl+C、Ctrl+A、Ctrl+F 作用于预览；点击左侧文字后
     /// 恢复为作用于文字。
     pub focused: bool,
 
@@ -542,17 +542,6 @@ impl MarkdownPreview {
     /// 丢弃已读取的图片（联网设置改变时调用）：下次绘制时重新排版并重新读取。
     pub fn forget_images(&mut self) {
         self.images.forget();
-    }
-
-    /// 失效公式解析与排版缓存（扩展宏表变化时调用）。
-    pub(crate) fn invalidate_math_caches(&mut self) {
-        self.memo = Default::default();
-        self.recent_memos.clear();
-        self.session.invalidate_parsed();
-        self.checked = self.session.checked_revision;
-        self.pending = None;
-        self.parse_serial = self.session.parse_serial;
-        self.base_embeds_cache = None;
     }
 
     /// 按 `(doc, parse_serial)` 缓存当前已解析文档是否包含 Base 嵌入块，避免每帧遍历整棵 AST。

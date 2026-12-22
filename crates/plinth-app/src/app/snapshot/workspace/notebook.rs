@@ -98,7 +98,7 @@ fn notebook_links_with_equally_near_targets_open_a_choice_not_a_note() {
 
 #[test]
 fn notebook_saves_within_one_second_and_flushes_the_latest_edit_before_switching() {
-    use web_time::{Duration, Instant};
+    use std::time::{Duration, Instant};
 
     let (mut app, root) = note_app("minc-writing-autosave");
     let tea = root.join("Recipes/茶.md");

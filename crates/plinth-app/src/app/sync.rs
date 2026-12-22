@@ -1,33 +1,25 @@
 //! Personal cloud transport. Local workspaces never run remote jobs.
 
-#[cfg(not(target_arch = "wasm32"))]
 mod curl;
-#[cfg(not(target_arch = "wasm32"))]
 mod webdav;
 
 use std::path::Path;
-#[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 
-#[cfg(not(target_arch = "wasm32"))]
 use plinth_config::sync::{
     CredentialStore, FolderSyncProfile, LOCAL_CHANGED, SyncCredentials, SyncOptions, SyncSummary,
     sync_workspace,
 };
 use plinth_i18n::t;
-#[cfg(not(target_arch = "wasm32"))]
-use web_time::{Duration, Instant};
+use std::time::{Duration, Instant};
 
 use crate::app::App;
-#[cfg(not(target_arch = "wasm32"))]
 use crate::app::{NoticeKind, UserEvent};
 
 /// 窗口有焦点时自动同步的间隔。
-#[cfg(not(target_arch = "wasm32"))]
 const AUTO_SYNC_INTERVAL: Duration = Duration::from_secs(60);
 
 /// 自动同步的状态。
-#[cfg(not(target_arch = "wasm32"))]
 #[derive(Default)]
 pub(crate) struct AutoSync {
     /// 上一次同步开始或结束的时刻。
@@ -39,7 +31,6 @@ pub(crate) struct AutoSync {
 }
 
 /// 后台工作区同步完成后的结果。
-#[cfg(not(target_arch = "wasm32"))]
 #[derive(Debug)]
 pub(crate) struct SyncOutcome {
     root: PathBuf,
@@ -49,7 +40,6 @@ pub(crate) struct SyncOutcome {
     result: Result<SyncSummary, String>,
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 struct RemoteSyncJob {
     root: PathBuf,
     state_dir: PathBuf,
@@ -58,7 +48,6 @@ struct RemoteSyncJob {
     cred: SyncCredentials,
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn run_sync_job(job: RemoteSyncJob, quiet: bool) -> SyncOutcome {
     let RemoteSyncJob {
         root,
@@ -100,51 +89,43 @@ pub(crate) fn validate_sync_binding(path: &Path) -> Result<(), String> {
 impl App {
     /// Start a sync after saving the server settings.
     pub(crate) fn sync_active_workspace(&mut self) {
-        #[cfg(target_arch = "wasm32")]
-        {
-            self.flash(t!("sync-web-unsupported"));
+        if self.tasks.syncing {
+            self.flash(t!("sync-in-progress"));
+            return;
         }
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            if self.tasks.syncing {
-                self.flash(t!("sync-in-progress"));
-                return;
-            }
-            let Some(root) = self.editor.root().map(Path::to_path_buf) else {
-                self.notify(NoticeKind::Warning, t!("sync-no-workspace"));
-                return;
-            };
-            if let Err(reason) = validate_sync_binding(&root) {
+        let Some(root) = self.editor.root().map(Path::to_path_buf) else {
+            self.notify(NoticeKind::Warning, t!("sync-no-workspace"));
+            return;
+        };
+        if let Err(reason) = validate_sync_binding(&root) {
+            self.notify(NoticeKind::Warning, reason);
+            return;
+        }
+
+        let Some((root, profile)) = self.auto_sync_profile() else {
+            return;
+        };
+        let job = match self.remote_sync_job(root, profile) {
+            Ok(job) => job,
+            Err(reason) => {
                 self.notify(NoticeKind::Warning, reason);
                 return;
             }
+        };
 
-            let Some((root, profile)) = self.auto_sync_profile() else {
-                return;
-            };
-            let job = match self.remote_sync_job(root, profile) {
-                Ok(job) => job,
-                Err(reason) => {
-                    self.notify(NoticeKind::Warning, reason);
-                    return;
-                }
-            };
-
-            if let Some(proxy) = self.link.proxy.clone() {
-                self.tasks.syncing = true;
-                self.flash(t!("sync-started"));
-                plinth_editor::background::spawn_blocking(move || {
-                    let outcome = run_sync_job(job, false);
-                    let _ = proxy.send_event(UserEvent::SyncDone(Box::new(outcome)));
-                });
-            } else {
-                self.finish_sync_workspace(run_sync_job(job, false));
-            }
+        if let Some(proxy) = self.link.proxy.clone() {
+            self.tasks.syncing = true;
+            self.flash(t!("sync-started"));
+            plinth_editor::background::spawn_blocking(move || {
+                let outcome = run_sync_job(job, false);
+                let _ = proxy.send_event(UserEvent::SyncDone(Box::new(outcome)));
+            });
+        } else {
+            self.finish_sync_workspace(run_sync_job(job, false));
         }
     }
 
     /// Load credentials for the personal vault only.
-    #[cfg(not(target_arch = "wasm32"))]
     fn remote_sync_job(
         &self,
         root: PathBuf,
@@ -168,7 +149,6 @@ impl App {
 
     /// 事件循环空闲时调用：窗口有焦点时每隔 [`AUTO_SYNC_INTERVAL`] 在后台同步一次已启用的远端
     /// 绑定，取回其他设备的改动。返回下一次需要调用的时刻。
-    #[cfg(not(target_arch = "wasm32"))]
     pub(in crate::app) fn auto_sync_tick(&mut self, now: Instant) -> Option<Instant> {
         if !self.window.focused {
             return None;
@@ -183,7 +163,6 @@ impl App {
     }
 
     /// 在后台同步当前工作区；没有启用远端绑定或正在同步时什么也不做。
-    #[cfg(not(target_arch = "wasm32"))]
     pub(in crate::app) fn auto_sync(&mut self, now: Instant) {
         let Some(proxy) = self.link.proxy.clone() else {
             return;
@@ -211,7 +190,6 @@ impl App {
         });
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     pub(in crate::app) fn auto_sync_profile(&self) -> Option<(PathBuf, FolderSyncProfile)> {
         let root = self.configured_cloud()?;
         if self.editor.root() != Some(root.as_path()) {
@@ -227,14 +205,11 @@ impl App {
         if self.editor.root() != Some(root.as_path()) {
             return None;
         }
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            if self.tasks.syncing {
-                return Some(t!("cloud-syncing").to_owned());
-            }
-            if let Some(reason) = &self.tasks.auto_sync.failure {
-                return Some(t!("cloud-retry", reason = reason.as_str()));
-            }
+        if self.tasks.syncing {
+            return Some(t!("cloud-syncing").to_owned());
+        }
+        if let Some(reason) = &self.tasks.auto_sync.failure {
+            return Some(t!("cloud-retry", reason = reason.as_str()));
         }
         let secs = self.sync_profiles.for_folder(&root)?.last_synced_unix?;
         let (year, month, day, h, m, _) = crate::system::local_time_from_secs(secs as i64);
@@ -248,19 +223,15 @@ impl App {
     }
 
     pub(crate) fn cloud_retry_available(&self) -> bool {
-        #[cfg(not(target_arch = "wasm32"))]
-        return !self.tasks.syncing
+        !self.tasks.syncing
             && self.tasks.auto_sync.failure.is_some()
             && self
                 .editor
                 .root()
-                .is_some_and(|root| self.configured_cloud().as_deref() == Some(root));
-        #[cfg(target_arch = "wasm32")]
-        false
+                .is_some_and(|root| self.configured_cloud().as_deref() == Some(root))
     }
 
     /// 自动同步失败时只在第一次提示；传输期间本地又有保存属于正常情况，下一轮会重试。
-    #[cfg(not(target_arch = "wasm32"))]
     fn report_sync_failure(&mut self, error: &str, quiet: bool) {
         if error.starts_with(LOCAL_CHANGED) {
             return;
@@ -283,7 +254,6 @@ impl App {
         }
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     pub(in crate::app) fn finish_sync_workspace(&mut self, outcome: SyncOutcome) {
         self.tasks.syncing = false;
         self.tasks.auto_sync.last = Some(Instant::now());
@@ -325,7 +295,6 @@ impl App {
         self.request_redraw();
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     fn after_workspace_sync(&mut self) {
         self.check_disk();
         self.invalidate_flat_notes();
@@ -338,7 +307,6 @@ impl App {
         self.request_redraw();
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     fn report_sync_summary(&mut self, summary: &SyncSummary) {
         let up = summary.uploaded.to_string();
         let down = summary.downloaded.to_string();

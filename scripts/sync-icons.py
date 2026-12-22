@@ -126,7 +126,6 @@ MINGCUTE_ICONS: dict[str, str] = {
     "pin": "files/pin.svg",
     "plus": "system/add.svg",
     "printer": "devices/print.svg",
-    "puzzle": "devices/plugin_2.svg",
     "quote": "editing/quote_left.svg",
     "radiobox": "system/radiobox.svg",
     "redo-2": "arrow/forward_2.svg",

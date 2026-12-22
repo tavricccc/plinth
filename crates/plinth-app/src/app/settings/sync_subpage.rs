@@ -212,13 +212,9 @@ impl App {
             self.sync_profiles = previous;
             return;
         }
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            self.tasks.auto_sync = Default::default();
-        }
+        self.tasks.auto_sync = Default::default();
         self.close_settings();
         if self.editor.root() == Some(root.as_path()) {
-            #[cfg(not(target_arch = "wasm32"))]
             self.sync_active_workspace();
         } else if !self.focus_window_with(&root) {
             self.new_window(Some(root));
@@ -262,7 +258,7 @@ impl App {
     }
 
     fn persist_sync_profiles(&mut self) -> bool {
-        #[cfg(all(not(target_arch = "wasm32"), not(test)))]
+        #[cfg(not(test))]
         let Some(path) = plinth_config::sync::sync_profiles_path() else {
             self.notify(
                 NoticeKind::Error,
@@ -270,7 +266,7 @@ impl App {
             );
             return false;
         };
-        #[cfg(all(not(target_arch = "wasm32"), not(test)))]
+        #[cfg(not(test))]
         if let Err(error) = self.sync_profiles.save_to(&path) {
             self.notify(
                 NoticeKind::Error,
@@ -283,7 +279,7 @@ impl App {
 
     /// 凭据有变化时写入凭据文件。
     fn persist_credentials(&mut self, root: &Path, credentials: SyncCredentials) -> bool {
-        #[cfg(all(not(target_arch = "wasm32"), not(test)))]
+        #[cfg(not(test))]
         {
             let mut store = CredentialStore::load();
             if store.get(root).cloned().unwrap_or_default() == credentials {
@@ -298,7 +294,7 @@ impl App {
                 return false;
             }
         }
-        #[cfg(any(target_arch = "wasm32", test))]
+        #[cfg(test)]
         let _ = (root, credentials);
         true
     }

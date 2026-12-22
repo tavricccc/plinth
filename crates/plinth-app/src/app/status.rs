@@ -16,7 +16,7 @@ pub(super) mod motion;
 pub(super) mod status_bar;
 pub(crate) mod words;
 
-const SAVED_NOTICE_DURATION: web_time::Duration = web_time::Duration::from_secs(2);
+const SAVED_NOTICE_DURATION: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// 活动文档创建时间 / 编辑时间的按路径缓存（保存原时间戳，支持切换格式即时生效）。
 #[derive(Default)]
@@ -94,8 +94,8 @@ pub(crate) fn format_status_timestamp(
 }
 
 fn now_unix_secs() -> i64 {
-    web_time::SystemTime::now()
-        .duration_since(web_time::UNIX_EPOCH)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs() as i64)
 }
 
@@ -384,7 +384,7 @@ impl App {
         let Some(prev) = self.status.floating_fade_at else {
             if (self.status.floating_clarity - target).abs() > 0.005 {
                 self.status.floating_fade_at = Some(now);
-                return Some(now + web_time::Duration::from_millis(16));
+                return Some(now + std::time::Duration::from_millis(16));
             }
             return None;
         };
@@ -404,7 +404,7 @@ impl App {
         } else {
             self.status.floating_clarity += delta.signum() * speed * dt;
             self.request_redraw();
-            Some(now + web_time::Duration::from_millis(16))
+            Some(now + std::time::Duration::from_millis(16))
         }
     }
 }

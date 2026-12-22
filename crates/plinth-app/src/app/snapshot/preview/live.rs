@@ -92,12 +92,8 @@ fn enter_after_a_task_with_children_inserts_directly_below_the_task() {
     let first = shown.find("First").unwrap();
     let point = point_of(&app, shown[..first].chars().count() + 2);
     super::click(&mut app, point);
-    let end = if cfg!(target_os = "macos") {
-        NamedKey::ArrowRight
-    } else {
-        NamedKey::End
-    };
-    assert!(app.markdown_key(&Key::Named(end), cfg!(target_os = "macos")));
+    let end = NamedKey::End;
+    assert!(app.markdown_key(&Key::Named(end), false));
     assert_eq!(with_caret(&app), source.replacen("First", "First|", 1));
     assert!(app.markdown_key(&Key::Named(NamedKey::Enter), false));
     assert_eq!(
@@ -433,14 +429,12 @@ fn input_rules_support_single_step_undo_and_respect_ime_preedit() {
     }
 
     // 4. IME 组字期间不得触发空格任务框或围栏输入规则。
-    {
-        let (mut app, dir) = live_doc("md-rule-ime-guard", "前文\n\n[]\n\n后文\n");
-        put_caret(&mut app, "[]", true);
-        app.ime.preedit = "kong".into();
-        assert!(!app.markdown_key(&space, false));
-        assert_eq!(doc_text(&app), "前文\n\n[]\n\n后文\n");
-        let _ = std::fs::remove_dir_all(&dir);
-    }
+    let (mut app, dir) = live_doc("md-rule-ime-guard", "前文\n\n[]\n\n后文\n");
+    put_caret(&mut app, "[]", true);
+    app.ime.preedit = "kong".into();
+    assert!(!app.markdown_key(&space, false));
+    assert_eq!(doc_text(&app), "前文\n\n[]\n\n后文\n");
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -454,7 +448,7 @@ fn select_all_in_live_markdown_selects_block_then_body_excluding_frontmatter() {
     };
     let body = source.strip_prefix("---\ntitle: note\n---\n\n").unwrap();
 
-    // 1. 段落内：第一次 ⌘A 选段落，第二次 ⌘A 选整篇正文（不含 frontmatter）
+    // 1. 段落内：第一次 Ctrl+A 选段落，第二次 Ctrl+A 选整篇正文（不含 frontmatter）
     put_caret(&mut app, "paragraph", false);
     app.start_live_editing();
     app.run_action(crate::keymap::Action::SelectAll);
@@ -462,7 +456,7 @@ fn select_all_in_live_markdown_selects_block_then_body_excluding_frontmatter() {
     app.run_action(crate::keymap::Action::SelectAll);
     assert_eq!(selected(&app), body);
 
-    // 2. 表格单元格内：第一次 ⌘A 选单元格内容，第二次 ⌘A 选整篇正文
+    // 2. 表格单元格内：第一次 Ctrl+A 选单元格内容，第二次 Ctrl+A 选整篇正文
     put_caret(&mut app, "cell one", false);
     app.start_live_editing();
     app.run_action(crate::keymap::Action::SelectAll);
@@ -470,7 +464,7 @@ fn select_all_in_live_markdown_selects_block_then_body_excluding_frontmatter() {
     app.run_action(crate::keymap::Action::SelectAll);
     assert_eq!(selected(&app), body);
 
-    // 3. 代码块内：第一次 ⌘A 选代码正文，第二次 ⌘A 选整篇正文
+    // 3. 代码块内：第一次 Ctrl+A 选代码正文，第二次 Ctrl+A 选整篇正文
     put_caret(&mut app, "let x = 1;", false);
     app.start_live_editing();
     app.run_action(crate::keymap::Action::SelectAll);

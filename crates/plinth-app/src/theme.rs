@@ -406,7 +406,7 @@ impl Default for ViewFonts {
 }
 
 // 区域尺寸（逻辑像素）：按三档字号下的界面比例调参得出。
-/// 顶栏高度：红绿灯、侧栏开关和标题都在这一行（对齐 Obsidian `--header-height: 40px`）。
+/// 顶栏高度：侧栏开关和标题都在这一行（对齐 Obsidian `--header-height: 40px`）。
 pub const TOP_BAR: f32 = 40.0;
 /// 窗口边缘到侧栏、编辑区的留白；采用贴边紧凑线框布局。
 pub const ISLAND_MARGIN: f32 = 0.0;
@@ -524,7 +524,7 @@ pub const TOOLTIP_WARM_WINDOW: Duration = Duration::from_millis(350);
 /// 宽度为准。
 pub const TOOLTIP_MAX_WIDTH: f32 = 700.0;
 
-// 设置浮层（⌘,）的尺寸（逻辑像素），取自调参，按各页内容在默认字号下无滚动条放下校准。浮层
+// 设置浮层（Ctrl+,）的尺寸（逻辑像素），取自调参，按各页内容在默认字号下无滚动条放下校准。浮层
 // 分左右两栏：左侧是分类栏，
 // 右侧是一页，分几组，每行一项：名称在左，控件靠右。
 /// 设置卡片的宽度；换页时不变，窗口放不下时缩小，内容滚动。
@@ -627,20 +627,3 @@ pub const KEYS_EDIT_H: f32 = KEYS_ROW + 38.0;
 
 /// 快速打开面板的宽度（逻辑像素）；列表中要放下「路径 + 文件名」，比查找条宽。
 pub const PICKER_WIDTH: f32 = 620.0;
-
-/// 红绿灯第一个按钮距窗口左边缘的距离（逻辑像素）：紧凑贴近窗口左上角。
-pub const TRAFFIC_LIGHT_LEFT: f32 = ISLAND_MARGIN + 12.0;
-/// 红绿灯相邻按钮之间的紧凑中心步距（逻辑像素）。
-pub const TRAFFIC_LIGHT_SPACING: f32 = 20.0;
-/// 红绿灯右端（最后一个按钮的右边缘）距窗口左边缘的距离（逻辑像素）的默认值：按钮边长 14、
-/// 步距 20，即 `TRAFFIC_LIGHT_LEFT + TRAFFIC_LIGHT_SPACING × 2 + 14`。
-///
-/// 窗口创建后按系统实际摆放的位置更新（[`crate::layout::set_traffic_lights_end`]）。非 macOS
-/// 没有红绿灯，为 0。
-pub const TRAFFIC_LIGHTS_END: f32 = if cfg!(any(target_os = "macos", target_arch = "wasm32")) {
-    TRAFFIC_LIGHT_LEFT + TRAFFIC_LIGHT_SPACING * 2.0 + 14.0
-} else {
-    0.0
-};
-/// 红绿灯与右侧第一个图标之间的距离（逻辑像素，按两者可见的边缘计算）。
-pub const LIGHTS_GAP: f32 = 12.0;

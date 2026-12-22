@@ -6,7 +6,6 @@ use super::*;
 use crate::app::input::context_menu::{MenuCommand, MenuEntry, tree_menu, tree_selection_menu};
 
 impl App {
-    #[cfg(not(target_arch = "wasm32"))]
     pub(in crate::app) fn finish_folder_prompt(&mut self, prompt: plinth_editor::FolderPrompt) {
         if prompt.files == 0 {
             self.flash(t!("workspace-prompt-no-files"));
@@ -30,7 +29,7 @@ impl App {
                 .is_some_and(|w| w.multi_selected())
         {
             let mut menu = tree_selection_menu(self.tree_selected_files().len());
-            if !cfg!(target_arch = "wasm32") && self.tree_selected_markdown_files().len() >= 2 {
+            if self.tree_selected_markdown_files().len() >= 2 {
                 let insert_at = menu
                     .iter()
                     .position(|entry| matches!(entry, MenuEntry::Separator))
@@ -70,9 +69,8 @@ impl App {
             let is_image_or_svg = path.is_some_and(|p| {
                 plinth_preview::image::is_image(p) || plinth_preview::image::is_svg(p)
             });
-            let can_export = !cfg!(target_arch = "wasm32")
-                && !is_image_or_svg
-                && path.is_some_and(plinth_preview::markdown::is_markdown);
+            let can_export =
+                !is_image_or_svg && path.is_some_and(plinth_preview::markdown::is_markdown);
             return notebook_note_first_file_menu(
                 can_paste,
                 is_image_or_svg,
@@ -88,7 +86,6 @@ impl App {
         if kind.is_none() && !self.notebook_sidebar() {
             menu.extend(self.folder_items(folder));
         }
-        #[cfg(not(target_arch = "wasm32"))]
         if kind != Some(EntryKind::File) {
             // With the other commands that copy something about the folder.
             insert_after(
@@ -106,27 +103,25 @@ impl App {
                 MenuEntry::Submenu("資料夾圖示".to_owned(), None, icon_items),
             ]);
         }
-        if !cfg!(target_arch = "wasm32") {
-            if kind == Some(EntryKind::File) {
-                insert_after(
-                    &mut menu,
-                    &[MenuCommand::OpenInNewWindow],
-                    MenuCommand::OpenInStandaloneWindow,
-                );
-            }
-            if kind == Some(EntryKind::File)
-                && path.is_some_and(|p| {
-                    plinth_preview::image::is_image(p) || plinth_preview::image::is_svg(p)
-                })
-            {
-                menu.push(MenuEntry::Item(MenuCommand::CopyImagePixels, true));
-            }
+        if kind == Some(EntryKind::File) {
             insert_after(
                 &mut menu,
-                &[MenuCommand::Reveal],
-                MenuCommand::OpenDefaultApp,
+                &[MenuCommand::OpenInNewWindow],
+                MenuCommand::OpenInStandaloneWindow,
             );
         }
+        if kind == Some(EntryKind::File)
+            && path.is_some_and(|p| {
+                plinth_preview::image::is_image(p) || plinth_preview::image::is_svg(p)
+            })
+        {
+            menu.push(MenuEntry::Item(MenuCommand::CopyImagePixels, true));
+        }
+        insert_after(
+            &mut menu,
+            &[MenuCommand::Reveal],
+            MenuCommand::OpenDefaultApp,
+        );
         menu
     }
 
@@ -158,7 +153,6 @@ impl App {
             let selection = selection.unwrap_or_default();
             match command {
                 MenuCommand::OpenFiles => self.open_tree_selection(),
-                #[cfg(not(target_arch = "wasm32"))]
                 MenuCommand::TreeMergeNotes => self.merge_selected_notes(),
                 MenuCommand::CompareFiles => {
                     if let [left, right] = &self.tree_selected_files()[..] {
@@ -283,7 +277,6 @@ impl App {
             MenuCommand::CopyImagePixels => self.copy_image_pixels(target),
             MenuCommand::CopyPath => self.copy_path(&target, false),
             MenuCommand::CopyRelativePath => self.copy_path(&target, true),
-            #[cfg(not(target_arch = "wasm32"))]
             MenuCommand::CopyFolderPrompt => {
                 if let Some(proxy) = self.link.proxy.clone() {
                     plinth_editor::background::spawn(move || {
@@ -308,9 +301,7 @@ impl App {
                 self.start_rename(&target);
             }
             MenuCommand::TreeExport(format) => self.start_export_path(format, target),
-            #[cfg(not(target_arch = "wasm32"))]
             MenuCommand::TreeDuplicateNote => self.duplicate_paths(vec![target]),
-            #[cfg(not(target_arch = "wasm32"))]
             MenuCommand::TreeMoveTo => self.pick(Pick::MoveTo(vec![target])),
             MenuCommand::FolderIconChoice(idx) => {
                 if let Ok(rel) = target.strip_prefix(&root)
@@ -390,7 +381,6 @@ impl App {
             .collect()
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     fn merge_selected_notes(&mut self) {
         let notes = self.tree_selected_markdown_files();
         if notes.len() < 2 {
@@ -587,18 +577,15 @@ fn notebook_note_first_file_menu(
         Item(TreeExport(ExportFormat::Latex), can_export),
         Item(TreeExport(ExportFormat::Rtf), can_export),
     ]);
-    let mut file_ops = Vec::new();
-    if !cfg!(target_arch = "wasm32") {
-        file_ops.push(Item(OpenDefaultApp, true));
-    }
-    file_ops.extend([
+    let mut file_ops = vec![
+        Item(OpenDefaultApp, true),
         Item(Reveal, true),
         Item(CopyPath, true),
         Item(CopyRelativePath, true),
         Separator,
         Item(Cut, true),
         Item(Copy, true),
-    ]);
+    ];
     if can_paste {
         file_ops.push(Item(Paste, true));
     }
@@ -608,15 +595,13 @@ fn notebook_note_first_file_menu(
         Item(NewFolder, true),
         Item(OpenInNewWindow, true),
     ]);
-    if is_image_or_svg && !cfg!(target_arch = "wasm32") {
+    if is_image_or_svg {
         file_ops.push(Item(CopyImagePixels, true));
     }
 
-    let mut menu = vec![Item(TreePinNote(!pinned), true)];
-    if !cfg!(target_arch = "wasm32") {
-        menu.push(Item(OpenInStandaloneWindow, true));
-    }
-    menu.extend([
+    vec![
+        Item(TreePinNote(!pinned), true),
+        Item(OpenInStandaloneWindow, true),
         Item(TreeOpenSplitRight, true),
         Item(SplitDown, true),
         Separator,
@@ -629,11 +614,10 @@ fn notebook_note_first_file_menu(
         ),
         Separator,
         Item(Rename, true),
-        Item(TreeDuplicateNote, !cfg!(target_arch = "wasm32")),
-        Item(TreeMoveTo, !cfg!(target_arch = "wasm32")),
+        Item(TreeDuplicateNote, true),
+        Item(TreeMoveTo, true),
         Item(Delete, true),
         Separator,
         Submenu(t!("menu-tree-file-ops-group").to_owned(), None, file_ops),
-    ]);
-    menu
+    ]
 }

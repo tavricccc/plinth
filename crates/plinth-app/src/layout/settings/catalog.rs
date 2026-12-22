@@ -275,7 +275,7 @@ pub enum Setting {
     HideMarkdownExt,
     /// 侧栏文件树右键菜单风格（笔记优先 / 传统文件树）。
     TreeMenuStyle,
-    /// 非 macOS 桌面端在顶栏左上角显示主菜单按钮（`ui.menuButton`）。
+    /// 在顶栏左上角显示主菜单按钮（`ui.menuButton`）。
     AppMenuButton,
     MarkdownHideSyntax,
     SelectionToolbar,
@@ -288,13 +288,10 @@ pub enum Setting {
     ImageName,
     MarkdownDropFileAction,
     /// 在 Plinth 数据目录下新建独立托管工作区并自动生成 `Welcome.md`。
-    #[cfg(not(target_arch = "wasm32"))]
     WorkspaceNewManaged,
     /// 一键创建或打开 iCloud 云盘中的 Plinth 常用目录。
-    #[cfg(not(target_arch = "wasm32"))]
     SyncAddICloudFolder,
     /// 通过系统面板将本机或云盘文件夹加入常用列表。
-    #[cfg(not(target_arch = "wasm32"))]
     SyncAddFolder,
     WorkspaceConfig,
     /// 导入时自动将外链图片本地化。
@@ -304,7 +301,6 @@ pub enum Setting {
     /// 当前启用的导出预设方案。
     ExportPreset,
     /// 打开或编辑导出预设配置文件（`export-presets.json`）。
-    #[cfg(not(target_arch = "wasm32"))]
     ExportPresetsFile,
     /// 默认导出 PDF 纸张尺寸。
     ExportPdfPageSize,
@@ -313,7 +309,6 @@ pub enum Setting {
     /// 导出标准 Markdown 时对 YAML Front Matter 的处理。
     ExportMarkdownFrontMatter,
     /// 外部 Pandoc 可执行文件路径。
-    #[cfg(not(target_arch = "wasm32"))]
     ExportPandocPath,
     /// 深浅卡片：自动、浅色、深色。
     Theme,
@@ -354,10 +349,8 @@ pub enum Setting {
     /// 是否将打开过的文件夹与外部文件记入最近列表。
     RememberRecentFiles,
     /// 打开放弃（不保存）草稿的临时恢复目录。
-    #[cfg(not(target_arch = "wasm32"))]
     DiscardedDraftsFolder,
     /// 打开当前工作区新建笔记的自定义模板目录。
-    #[cfg(not(target_arch = "wasm32"))]
     TemplatesFolder,
     /// 保存时自动在末尾补充换行符。
     InsertFinalNewline,
@@ -381,8 +374,6 @@ pub enum Setting {
     DiffInline,
     /// 文件树把连续的单子目录合并显示为一行。
     CompactFolders,
-    /// macOS 上将 Plinth 设为 `.md` / `.markdown` 的系统默认打开方式。
-    DefaultMarkdownApp,
     /// Markdown 预览显示行号（`markdown.lineNumbers`）。
     MarkdownLineNumbers,
     /// Markdown 代码块显示行号和分隔线（`markdown.codeLineNumbers`）。
@@ -401,11 +392,8 @@ pub enum Setting {
     NetworkProxy,
     /// 重置所有确认弹窗的「不再询问」记录。
     ResetWarnings,
-    /// 将 `plinth` 命令行工具安装到系统 PATH 或卸载。
-    #[cfg(not(target_arch = "wasm32"))]
+    /// `plinth` 命令行工具：说明它已由安装包加入 PATH。
     ShellCommand,
-    /// 打开 macOS 系统设置管理「访达」服务菜单入口。
-    FinderService,
     /// 「关于」页的版本号，只读。
     Version,
     /// 「通用」页的更新状态和「检查更新」按钮。
@@ -418,12 +406,6 @@ pub enum Setting {
     Repository,
     /// 「关于」页的开源许可：许可证名称，链接到许可证全文。
     License,
-    /// 扩展与插件体系总开关（`experimental.extensions`）。
-    ExperimentalExtensions,
-    /// 「扩展」页：打开本地扩展目录。
-    ExtensionsDirectory,
-    /// 「扩展」页：重新扫描扩展目录并刷新能力。
-    ExtensionsReload,
     /// 「连接 Agent」页：复制 `npx skills add` 安装命令。
     AgentInstallSkill,
     /// 「连接 Agent」页：复制完整的 Agent 安装提示词。
@@ -442,8 +424,6 @@ pub enum Setting {
     KeySearch,
     /// 通用页：外部传入文件打开方式。
     ExternalFileOpen,
-    /// 通用页（macOS）：关闭最后一个窗口时退出应用。
-    QuitOnLastWindowClose,
     /// 外观页：状态栏和统计弹窗的字数统计单位。
     WordCountUnit,
     /// 外观页：界面过渡与微交互动效开关。
@@ -524,7 +504,7 @@ pub enum Setting {
     NewDocDefaultH1,
     /// Markdown 页：长代码段或表格默认折叠，点击展开阅读。
     CollapseTallBlocks,
-    /// Markdown 页：支持 Typora 风格 `⌘1–⌘6` 快速切换标题层级。
+    /// Markdown 页：支持 Typora 风格 `Ctrl+1–Ctrl+6` 快速切换标题层级。
     HeadingShortcutsTypora,
     /// 文件与工作区页：侧栏文件树行高密度（紧凑 / 舒适）。
     SidebarDensity,
@@ -532,7 +512,7 @@ pub enum Setting {
     OutlineSide,
     /// 文件与工作区页：删除文件或目录前先弹出二次确认。
     ConfirmDelete,
-    /// 文件与工作区页：删除后的回收站去向（系统废纸篓 / 工作区 `.trash/` / 彻底删除）。
+    /// 文件与工作区页：删除后的回收站去向（系统回收站 / 工作区 `.trash/` / 彻底删除）。
     TrashDestination,
     /// 文件与工作区页：新建笔记与「另存为」默认扩展名（`.md` / `.markdown` / `.txt`）。
     DefaultFileExtension,
@@ -646,16 +626,11 @@ impl Setting {
     pub fn page(self) -> Option<SettingsPage> {
         static PAGES: LazyLock<HashMap<Setting, SettingsPage>> = LazyLock::new(|| {
             let mut pages = HashMap::from([(Setting::KeySearch, SettingsPage::Keys)]);
-            for macos in [true, false] {
-                let mut seen = std::collections::HashSet::from([Setting::KeySearch]);
-                for page in SettingsPage::ALL {
-                    for section in page.sections_for_platform(macos) {
-                        for setting in section.items {
-                            debug_assert!(seen.insert(setting), "设置项被重复分组：{setting:?}");
-                            if let Some(previous) = pages.insert(setting, page) {
-                                debug_assert_eq!(previous, page, "设置项跨页重复：{setting:?}");
-                            }
-                        }
+            for page in SettingsPage::ALL {
+                for section in page.sections() {
+                    for setting in section.items {
+                        let previous = pages.insert(setting, page);
+                        debug_assert!(previous.is_none(), "设置项被重复分组：{setting:?}");
                     }
                 }
             }

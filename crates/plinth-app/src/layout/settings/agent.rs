@@ -9,7 +9,7 @@ use super::{
 };
 use crate::app::App;
 
-pub(crate) const CARD_GAP: f32 = 16.0;
+const CARD_GAP: f32 = 16.0;
 pub(crate) const CARD_PAD_X: f32 = 20.0;
 pub(crate) const CARD_PAD_Y: f32 = 16.0;
 pub(crate) const SNIPPET_RADIUS: f32 = 8.0;
@@ -20,7 +20,7 @@ pub(crate) const COPY_BTN: f32 = 26.0;
 const COPY_SLOT_W: f32 = 34.0;
 const PILL_H: f32 = 20.0;
 const ACTION_BTN_H: f32 = SETTINGS_CONTROL_H;
-pub(crate) const TOGGLE_ROW_H: f32 = 40.0;
+const TOGGLE_ROW_H: f32 = 40.0;
 
 pub(crate) const SKILL_COMMAND: &str = "npx skills add DEEIX-AI/plinth";
 pub(crate) const AGENT_PROMPT: &str = "Install the Plinth skill and CLI by following https://github.com/DEEIX-AI/plinth/blob/main/docs/AGENT_INSTALL.md";
@@ -38,13 +38,6 @@ pub(crate) struct SnippetBox {
     pub(crate) lines: Vec<String>,
     pub(crate) font: FontKind,
     pub(crate) setting: Setting,
-}
-
-pub(crate) struct ToggleItem {
-    pub(crate) row: Rect,
-    pub(crate) track: Rect,
-    pub(crate) setting: Setting,
-    pub(crate) label: &'static str,
 }
 
 pub(crate) struct HeaderAction {
@@ -142,7 +135,6 @@ pub(crate) fn compute(
     let start_y = body.y + 4.0 - scroll;
 
     let cli_installed = crate::shell_command::agent_cli_installed();
-    let cli_bundled = crate::shell_command::bundled_agent_cli().is_some();
 
     let mut y = start_y;
     let mut cards = Vec::with_capacity(4);
@@ -236,17 +228,7 @@ pub(crate) fn compute(
     cards.push(prompt_card);
 
     // 3. CLI (`plinth-cli`)
-    let cli_action = if cli_installed {
-        Some((t!("settings-agent-card-cli-done"), None, true))
-    } else if cli_bundled {
-        Some((
-            t!("settings-agent-card-cli-install"),
-            Some(SettingsPart::Action(Setting::AgentInstallCli)),
-            false,
-        ))
-    } else {
-        None
-    };
+    let cli_action = cli_installed.then(|| (t!("settings-agent-card-cli-done"), None, true));
     let cli_card = build_snippet_card(
         CardBuildArgs {
             x,

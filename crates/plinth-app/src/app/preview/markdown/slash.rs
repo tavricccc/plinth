@@ -223,7 +223,6 @@ impl App {
         let Some(id) = self.editor.active().map(|d| d.id) else {
             return;
         };
-        #[cfg(not(target_arch = "wasm32"))]
         {
             if self.link.proxy.is_some() {
                 let kind = if image {
@@ -248,45 +247,6 @@ impl App {
         let id = doc.id;
         doc.begin_undo_group();
         let applied = self.apply_slash(command, start);
-        if let Some(doc) = self.editor.document_mut(id) {
-            doc.end_undo_group();
-        }
-        applied
-    }
-
-    /// 插入扩展 `/` 片段 `body`（支持 `$0` 或 `\u{1}` 光标占位），作为单步撤销事务执行。
-    pub(in crate::app) fn apply_snippet(&mut self, body: &str, inline: bool, start: usize) -> bool {
-        let Some(doc) = self.editor.active_mut() else {
-            return false;
-        };
-        let id = doc.id;
-        doc.begin_undo_group();
-        let caret = doc.selection.head;
-        doc.selection = plinth_core::Selection::new(start, caret);
-        self.run_source_edit(plinth_editor::Command::Insert(String::new()));
-
-        let expanded = plinth_richtext::expand_snippet(body);
-        let applied = if inline {
-            let cur = self.editor.active().map_or(0, |d| d.selection.head);
-            self.run(plinth_editor::Command::Insert(expanded.text));
-            if let Some(doc) = self.editor.active_mut() {
-                doc.selection = plinth_core::Selection::point(cur + expanded.caret_chars);
-            }
-            true
-        } else if let Some((line, _, _)) = self.selected_lines()
-            && let Some(rope) = self.editor.active().and_then(|d| d.text().rope())
-        {
-            let content = line_text(rope, line);
-            let at = expanded.caret_byte;
-            match content.trim().is_empty() {
-                true => self.replace_lines(line, line, &expanded.text, at..at),
-                false => self.insert_below(line, &expanded.text, at),
-            }
-            true
-        } else {
-            false
-        };
-
         if let Some(doc) = self.editor.document_mut(id) {
             doc.end_undo_group();
         }

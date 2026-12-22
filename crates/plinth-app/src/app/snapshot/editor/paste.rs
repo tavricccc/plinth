@@ -110,7 +110,7 @@ fn the_tree_copies_files_and_pastes_text_and_images_as_new_files() {
         ws.selected_entry().map(|e| e.path.clone())
     };
 
-    // ⌘C 复制选中的文件本身，⌘V 粘贴到同一目录中，得到副本并选中该副本。
+    // Ctrl+C 复制选中的文件本身，Ctrl+V 粘贴到同一目录中，得到副本并选中该副本。
     select(&mut app, &dir.join("a.txt"));
     assert!(press(&mut app, &["cmd"], Char('c')));
     assert_eq!(app.clipboard.copied_files, [dir.join("a.txt")]);

@@ -1,4 +1,4 @@
-//! Availability and dispatch for desktop application menus (macOS menu bar and Windows/Linux app menu).
+//! Availability and dispatch for the application menu.
 
 pub(crate) mod spec;
 pub(crate) use spec::DesktopMenuState;
@@ -56,20 +56,11 @@ impl App {
                     self.focus == Focus::Editor && doc.is_some_and(|d| !d.selection.is_empty())
                 }
                 ConvertFullHalfWidth => self.focus == Focus::Editor && writable_text,
-                DuplicateFile => {
-                    !cfg!(target_arch = "wasm32")
-                        && (self.shortcut_target().is_some() || doc.is_some())
-                }
+                DuplicateFile => self.shortcut_target().is_some() || doc.is_some(),
                 MoveFile => {
-                    !cfg!(target_arch = "wasm32")
-                        && (self.shortcut_target().is_some()
-                            || doc.is_some_and(|d| d.path.is_some()))
+                    self.shortcut_target().is_some() || doc.is_some_and(|d| d.path.is_some())
                 }
-                ExportLastSettings => {
-                    !cfg!(target_arch = "wasm32")
-                        && doc.is_some()
-                        && self.tasks.last_export_format.is_some()
-                }
+                ExportLastSettings => doc.is_some() && self.tasks.last_export_format.is_some(),
                 Copy | SelectAll => accepts_copy,
                 Paste => {
                     field
@@ -89,20 +80,17 @@ impl App {
                             && (writable_text || self.editable_diff_active())
                 }
                 ImportAuto | ImportNotion | ImportFeishu | ImportDocx | ImportMarkdownFolder => {
-                    !cfg!(target_arch = "wasm32")
+                    true
                 }
                 CleanUnusedImages => {
-                    !cfg!(target_arch = "wasm32")
-                        && (self.editor.root().is_some() || doc.is_some_and(|d| d.path.is_some()))
+                    self.editor.root().is_some() || doc.is_some_and(|d| d.path.is_some())
                 }
                 Save | SaveAs | SaveAll | ExportPdf | ExportHtml | ExportImage | ExportMarkdown
                 | ExportDocx | ExportEpub | ExportLatex | ExportRtf | MarkdownCopyPlain
                 | MarkdownCopyHtml | MarkdownCopyRich | CloseTab => doc.is_some(),
-                Print => !cfg!(target_arch = "wasm32") && doc.is_some(),
+                Print => doc.is_some(),
                 ClearRecent => !self.state.recent.is_empty() || !self.state.recent_files.is_empty(),
-                LocalHistory => {
-                    !cfg!(target_arch = "wasm32") && doc.is_some_and(|d| d.path.is_some())
-                }
+                LocalHistory => doc.is_some_and(|d| d.path.is_some()),
                 SaveWithEncoding => doc.is_some_and(|d| d.encoding.writable()),
                 ReopenWithEncoding => doc.is_some_and(|d| d.path.is_some()),
                 ReloadAll => self.editor.documents.iter().any(|d| d.path.is_some()),
@@ -191,7 +179,7 @@ impl App {
         self.run_action(action);
     }
 
-    /// 打开或收起非 macOS 桌面端左上角主菜单（`☰` / 单按 `Alt`）。
+    /// 打开或收起左上角主菜单（`☰` / 单按 `Alt`）。
     pub(in crate::app) fn toggle_app_menu(&mut self) {
         if self.overlays.menu_button == Some(MenuButton::AppMenu) {
             self.dismiss_popup();
@@ -207,13 +195,13 @@ impl App {
         self.open_button_menu(MenuButton::AppMenu, MenuTarget::AppMenu, at);
     }
 
-    /// 构造非 macOS 桌面端左上角主菜单的多级结构（与 macOS 菜单栏共享命令定义）。
+    /// 构造左上角主菜单的多级结构。
     pub(in crate::app) fn app_menu_entries(&self) -> Vec<MenuEntry> {
         let sections = [
-            (t!("menu-file"), spec::file_entries(true)),
+            (t!("menu-file"), spec::file_entries()),
             (t!("menu-edit"), spec::edit_entries()),
             (t!("menu-format"), spec::format_entries()),
-            (t!("menu-view"), spec::view_entries(true)),
+            (t!("menu-view"), spec::view_entries()),
             (t!("menu-help"), spec::help_entries()),
         ];
         let mut entries: Vec<MenuEntry> = sections

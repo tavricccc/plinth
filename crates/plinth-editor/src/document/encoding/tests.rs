@@ -1,4 +1,4 @@
-//! 编码识别与解码的测试：BOM、不带 BOM 的 UTF-16、合法与损坏的 UTF-8、按地区猜测旧编码、无法
+//! 编码识别与解码的测试：BOM、不带 BOM 的 UTF-16、合法与损坏的 UTF-8、按内容猜测旧编码、无法
 //! 表示的字符。
 
 use super::*;
@@ -9,7 +9,7 @@ fn legacy_encoding_survives_a_character_cut_by_the_sample_limit() {
     let input = format!("a{}", phrase.repeat(1500));
     let bytes = encode(&input, Encoding::Legacy(encoding_rs::GBK)).unwrap();
 
-    let decoded = decode_in(&bytes, None);
+    let decoded = decode(&bytes);
     assert_eq!(decoded.encoding, Encoding::Legacy(encoding_rs::GB18030));
     assert_eq!(decoded.text, input);
 }

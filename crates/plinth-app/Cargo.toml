@@ -14,7 +14,6 @@ experimental-modules = []
 
 [dependencies]
 plinth-theme.workspace = true
-plinth-ext.workspace = true
 plinth-emoji.workspace = true
 plinth-backend.workspace = true
 plinth-config.workspace = true
@@ -34,7 +33,6 @@ ropey.workspace = true
 unicode-segmentation.workspace = true
 serde_json.workspace = true
 roxmltree.workspace = true
-web-time.workspace = true
 # `image-data`：读剪贴板中的图片，由 arboard 解码成 RGBA 像素，再由 plinth-editor 编码为 PNG。
 arboard = { workspace = true, features = ["image-data"] }
 notify.workspace = true

@@ -47,7 +47,7 @@ impl SearchButton {
     }
 }
 
-/// 产品化居中搜索弹框（Notion 风格 `⌘P`）顶部搜索框、筛选胶囊行、结果行与底栏尺寸。
+/// 产品化居中搜索弹框（Notion 风格 `Ctrl+P`）顶部搜索框、筛选胶囊行、结果行与底栏尺寸。
 pub const SEARCH_DIALOG_BAR_H: f32 = 50.0;
 pub const SEARCH_DIALOG_FILTERS_H: f32 = 38.0;
 pub const SEARCH_DIALOG_FOOTER_H: f32 = 32.0;
@@ -61,7 +61,7 @@ pub const MENU_PICKER_BAR: f32 = 34.0;
 /// 分支、位置选择器列表下方的留白（逻辑像素）：和搜索框下面留的一样。
 pub const MENU_PICKER_PAD: f32 = 4.0;
 
-/// 快速打开面板（⌘P）的几何：上方是输入框所在的一行，下方是结果列表。
+/// 快速打开面板（Ctrl+P）的几何：上方是输入框所在的一行，下方是结果列表。
 ///
 /// 绘制、点击和滚动都用这份几何，保证绘制位置与点击位置一致。列表上下各留 [`PICKER_PAD`] 的留白，
 /// 滚动的行裁剪在留白以内。
@@ -108,7 +108,7 @@ impl PickerParts {
         }
     }
 
-    /// 写作工作区居中搜索对话框（`⌘P`）的几何：`50 px` 搜索行、`38 px` 筛选胶囊行（命令/符号模式为 0）、
+    /// 写作工作区居中搜索对话框（`Ctrl+P`）的几何：`50 px` 搜索行、`38 px` 筛选胶囊行（命令/符号模式为 0）、
     /// `36 px` 列表行和 `32 px` 快捷键说明底栏。
     pub fn search_dialog(card: Rect, show_filters: bool) -> PickerParts {
         let bar_h = SEARCH_DIALOG_BAR_H.min(card.h);
@@ -302,7 +302,7 @@ impl SearchParts {
     }
 }
 
-/// 返回「跳转到行」输入条（⌃G）的位置：位于编辑区顶部居中，绘制和点击判断共用。
+/// 返回「跳转到行」输入条的位置：位于编辑区顶部居中，绘制和点击判断共用。
 ///
 /// 宽度最多 320 像素，编辑区较窄时随它收窄；顶边距编辑区 8 像素。
 pub fn goto_bar(editor: Rect) -> Rect {

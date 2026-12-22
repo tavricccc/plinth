@@ -1,9 +1,9 @@
-//! 多光标与列选择的测试：键位表中的快捷键、`⌥` 单击、`⇧⌥` 拖动与中键拖动、多光标的复制粘贴，
+//! 多光标与列选择的测试：键位表中的快捷键、`Alt` 单击、`Alt+Shift` 拖动与中键拖动、多光标的复制粘贴，
 //! 以及多个光标、列选择的截图。
 
 use super::*;
 use crate::app::snapshot::editor::navigation::press;
-use crate::keymap::{KeyCode, Os};
+use crate::keymap::KeyCode;
 use winit::keyboard::ModifiersState;
 
 /// 测试样本：6 行长短不一的 Rust 代码，用于区分列位置与行尾。
@@ -51,14 +51,8 @@ fn carets(app: &App) -> Vec<((usize, usize), (usize, usize))> {
         .collect()
 }
 
-/// 当前系统上「在上下行添加光标」所用的修饰键，取自键位表。
-fn add_cursor_mods() -> &'static [&'static str] {
-    match Os::CURRENT {
-        Os::Mac => &["cmd", "alt"],
-        Os::Windows => &["ctrl", "alt"],
-        Os::Linux => &["shift", "alt"],
-    }
-}
+/// 「在上下行添加光标」所用的修饰键。
+const ADD_CURSOR_MODS: &[&str] = &["ctrl", "alt"];
 
 /// 位置 `pos`（行，列）处的光标，起点与终点相同。
 fn caret(pos: (usize, usize)) -> ((usize, usize), (usize, usize)) {
@@ -72,13 +66,13 @@ fn cursors_are_added_with_the_keymap_and_removed_with_escape() {
     let line = app.editor.active().unwrap().text().line_start(1);
     app.select(line + 8, line + 8);
 
-    // ⌥⌘↓ 两次：第 2、3 行同一列各添加一个光标，键入的字出现在三处，一次撤销全部还原。
-    assert!(press(&mut app, add_cursor_mods(), KeyCode::Down));
-    assert!(press(&mut app, add_cursor_mods(), KeyCode::Down));
+    // Ctrl+Alt+↓ 两次：第 2、3 行同一列各添加一个光标，键入的字出现在三处，一次撤销全部还原。
+    assert!(press(&mut app, ADD_CURSOR_MODS, KeyCode::Down));
+    assert!(press(&mut app, ADD_CURSOR_MODS, KeyCode::Down));
     assert_eq!(carets(&app), [caret((1, 8)), caret((2, 8)), caret((3, 8))]);
     app.run(Command::Insert("_".into()));
     assert!(text(&app).contains("let _alpha = 1;\n    let _beta = 2;\n    let _gamma = 3;"));
-    // ⇧⌘→ 使各光标分别选到行尾，之后同时替换。
+    // Ctrl+Shift+→ 使各光标分别选到行尾，之后同时替换。
     app.run(Command::LineEnd { extend: true });
     app.run(Command::Insert("x;".into()));
     assert!(text(&app).contains("let _x;\n    let _x;\n    let _x;"));
@@ -92,7 +86,7 @@ fn cursors_are_added_with_the_keymap_and_removed_with_escape() {
     assert_eq!(carets(&app), [caret((3, 8))]);
     assert!(!press(&mut app, &[], KeyCode::Escape));
 
-    // ⌘D：先选中光标处的词，再逐个加入下一处（到达末尾后从开头查找）；全部选中后 ⇧⌘D
+    // Ctrl+D：先选中光标处的词，再逐个加入下一处（到达末尾后从开头查找）；全部选中后 Ctrl+Shift+D
     // 没有可移往的下一处，选区不变。
     let at = app.editor.active().unwrap().text().line_start(4) + 16;
     app.select(at, at);
@@ -104,7 +98,7 @@ fn cursors_are_added_with_the_keymap_and_removed_with_escape() {
     assert_eq!(carets(&app), [((1, 8), (1, 13)), ((4, 15), (4, 20))]);
     assert_eq!(app.status.message.as_deref(), Some("无其他匹配项"));
 
-    // ⇧⌘L：选中全部匹配，同时改名。
+    // Ctrl+Shift+L：选中全部匹配，同时改名。
     let at = app.editor.active().unwrap().text().line_start(2) + 9;
     app.select(at, at);
     assert!(press(&mut app, &["cmd", "shift"], KeyCode::Char('l')));
@@ -122,7 +116,7 @@ fn cursors_are_added_with_the_keymap_and_removed_with_escape() {
 fn alt_click_adds_cursors_and_shift_alt_drag_selects_a_column() {
     let (mut app, dir) = cursors_app("cursor-mouse", false);
 
-    // 普通单击放置一个光标，⌥ 单击再添加一个；⌥ 单击已有的光标则移除该光标。
+    // 普通单击放置一个光标，Alt 单击再添加一个；Alt 单击已有的光标则移除该光标。
     click_at(&mut app, 1, 4);
     app.pointer.modifiers = ModifiersState::ALT;
     click_at(&mut app, 3, 4);
@@ -137,7 +131,7 @@ fn alt_click_adds_cursors_and_shift_alt_drag_selects_a_column() {
     click_at(&mut app, 0, 0);
     assert_eq!(carets(&app), [caret((0, 0))]);
 
-    // ⇧⌥ 拖动框选一列，指针最终所在的行为主选区。
+    // Alt+Shift 拖动框选一列，指针最终所在的行为主选区。
     app.pointer.modifiers = ModifiersState::SHIFT | ModifiersState::ALT;
     let (x, y) = point(&app, 1, 12);
     app.on_mouse_move(x, y);

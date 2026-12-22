@@ -41,8 +41,6 @@ pub(crate) enum WikiResult<'a> {
 /// One parsed note link citation.
 #[derive(Clone)]
 pub(crate) struct Citation {
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub(crate) label: String,
     pub(crate) syntax: LinkSyntax,
     pub(crate) target: String,
 }
@@ -193,17 +191,9 @@ fn normalize(path: &Path) -> Option<PathBuf> {
 }
 
 fn citations(text: &str) -> impl Iterator<Item = Citation> + '_ {
-    extract(text).map(|link| {
-        let label = if link.label.is_empty() {
-            &link.target
-        } else {
-            &link.label
-        };
-        Citation {
-            label: label.chars().take(100).collect(),
-            syntax: link.syntax,
-            target: link.target,
-        }
+    extract(text).map(|link| Citation {
+        syntax: link.syntax,
+        target: link.target,
     })
 }
 
@@ -228,15 +218,6 @@ fn scan(root: &Path, notes: &mut BTreeMap<PathBuf, Arc<Vec<Citation>>>, start: &
     reason = "the local note index must not download iCloud placeholders"
 )]
 fn read_note(notes: &mut BTreeMap<PathBuf, Arc<Vec<Citation>>>, path: PathBuf) {
-    #[cfg(target_os = "macos")]
-    if path
-        .symlink_metadata()
-        .is_ok_and(|metadata| crate::system::is_dataless(&metadata))
-    {
-        // Keep the note discoverable by its name so opening a link can download it.
-        notes.insert(path, Arc::default());
-        return;
-    }
     if let Ok(bytes) = plinth_backend::fs::read(&path) {
         let (text, encoding) = plinth_editor::encoding::decode_unknown(&bytes);
         if encoding != plinth_editor::Encoding::Binary {

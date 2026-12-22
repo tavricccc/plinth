@@ -9,7 +9,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::fmt::Write as _;
-use web_time::{Duration, Instant};
+use std::time::{Duration, Instant};
 
 /// 两次输出之间的时长。
 ///
@@ -264,8 +264,6 @@ pub struct FrameLog {
     moved: Option<Instant>,
     /// 本轮各次鼠标移动到其后第一帧画完的间隔。
     waits: Vec<Duration>,
-    /// 本轮查询光标下的窗口的次数和累计耗时。
-    queries: std::cell::Cell<(u32, Duration)>,
     /// 本轮因呈现缓冲都被占用而没有画出的帧数。
     skipped: usize,
     /// 本轮取用时内容已被系统收回的呈现缓冲的块数。
@@ -291,7 +289,6 @@ impl FrameLog {
             slow_by_phase: [0; 4],
             moved: None,
             waits: Vec::new(),
-            queries: std::cell::Cell::new((0, Duration::ZERO)),
             skipped: 0,
             reclaimed: 0,
         }
@@ -340,22 +337,6 @@ impl FrameLog {
         if self.enabled {
             self.moved.get_or_insert_with(Instant::now);
         }
-    }
-
-    /// 执行查询光标下的窗口的 `query`，启用时记录其耗时。
-    #[cfg_attr(
-        not(any(target_os = "macos", test)),
-        allow(dead_code, reason = "仅 macOS 使用")
-    )]
-    pub fn time_query<T>(&self, query: impl FnOnce() -> T) -> T {
-        if !self.enabled {
-            return query();
-        }
-        let started = Instant::now();
-        let result = query();
-        let (count, total) = self.queries.get();
-        self.queries.set((count + 1, total + started.elapsed()));
-        result
     }
 
     /// 记录一帧因呈现缓冲都被占用而没有画出。
@@ -427,14 +408,13 @@ impl FrameLog {
             let index = (times.len().saturating_sub(1) as f64 * q) as usize;
             times.get(index).map_or(0.0, |&d| ms(d))
         };
-        let (queries, query_time) = self.queries.take();
         eprintln!(
             "plinth frame-log: frames={} draw_p50_ms={:.2} draw_p95_ms={:.2} draw_max_ms={:.2} \
              parse_p95_ms={:.2} layout_p95_ms={:.2} paint_p95_ms={:.2} present_p95_ms={:.2} \
              slow_frames={} slow_phases=parse:{},layout:{},draw:{},present:{} \
              refresh_ms={:.2} size={}x{} pointer_moves={} \
              pointer_to_frame_p50_ms={:.2} pointer_to_frame_p95_ms={:.2} \
-             pointer_to_frame_max_ms={:.2} window_queries={} window_query_total_ms={:.2} \
+             pointer_to_frame_max_ms={:.2} \
              skipped_frames={} reclaimed_surfaces={}",
             self.times.len(),
             at(&self.times, 0.5),
@@ -456,8 +436,6 @@ impl FrameLog {
             at(&self.waits, 0.5),
             at(&self.waits, 0.95),
             at(&self.waits, 1.0),
-            queries,
-            ms(query_time),
             self.skipped,
             self.reclaimed,
         );

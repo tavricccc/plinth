@@ -23,7 +23,6 @@ mod edit;
 mod embed;
 mod records;
 
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) use embed::MarkdownBaseEmbedResolver;
 pub(crate) use embed::markdown_has_base_embeds;
 

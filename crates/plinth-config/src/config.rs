@@ -125,8 +125,6 @@ pub struct Config {
     pub startup_behavior: Option<StartupBehavior>,
     /// 外部传入单个文档（不属于当前已打开工作区）时的打开方式。
     pub external_file_open: Option<ExternalFileOpen>,
-    /// macOS 上关闭最后一个窗口时是否自动退出应用（默认为否）。
-    pub quit_on_last_window_close: Option<bool>,
     /// 默认文件位置：在「打开新文件」启动或对话框无当前工作目录时用作默认文件夹，未设置时为空。
     pub default_file_location: Option<String>,
     /// 把目录拖进已打开目录的窗口时怎样处理，默认每次询问。
@@ -356,8 +354,6 @@ pub struct Config {
     pub fix_commands: BTreeMap<String, String>,
     /// 是否启用实验性功能（连接 Agent ）；默认开启，显式设为 `false` 时关闭。
     pub experimental_agent: Option<bool>,
-    /// 是否启用实验性扩展与插件体系（Beta），默认为否。
-    pub experimental_extensions: Option<bool>,
     /// 导入时是否自动将外链图片下载至工作区附件目录，默认为是。
     pub import_localize_images: Option<bool>,
     /// 导入完成后是否自动打开新目录，默认为是。

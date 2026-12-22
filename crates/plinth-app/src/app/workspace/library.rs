@@ -1,10 +1,8 @@
 //! 本地笔记库：浏览真实目录，在后台读取卡片的摘要，不导入或改写文件。
 
 use std::collections::{HashMap, VecDeque};
-#[cfg(not(target_arch = "wasm32"))]
 use std::fs::File;
 use std::io;
-#[cfg(not(target_arch = "wasm32"))]
 use std::io::Read;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, mpsc};
@@ -31,9 +29,7 @@ const SCAN_BATCH_SIZE: usize = 8;
 const CACHED_FOLDERS: usize = 6;
 const CACHED_CARDS_PER_FOLDER: usize = 4096;
 const CACHED_PREVIEW_BYTES_PER_FOLDER: usize = 8 * 1024 * 1024;
-#[cfg(not(target_arch = "wasm32"))]
 const PREVIEW_BYTES: u64 = 4096;
-#[cfg(not(target_arch = "wasm32"))]
 const DOCXML_PREVIEW_BYTES: u64 = 256 * 1024;
 const PREVIEW_LINES: usize = 14;
 const LINE_CHARS: usize = 200;
@@ -270,7 +266,7 @@ pub(crate) struct Library {
     generation: Arc<AtomicU64>,
     queued: bool,
     running: bool,
-    loading_since: Option<web_time::Instant>,
+    loading_since: Option<std::time::Instant>,
     scans: (mpsc::Sender<Scan>, mpsc::Receiver<Scan>),
 }
 
@@ -435,10 +431,8 @@ impl App {
         let over_folder = self.library.drop_over_folder().map(Path::to_path_buf);
         let grid = Grid::new(self.layout.editor, &self.library.cards);
         let card_size = (grid.width.max(1.0), grid.height.max(1.0));
-        let animate = self.library_shown()
-            && (cfg!(target_arch = "wasm32") || self.window.handle.is_some())
-            && self.animations_on();
-        let now = web_time::Instant::now();
+        let animate = self.library_shown() && self.window.handle.is_some() && self.animations_on();
+        let now = std::time::Instant::now();
         self.sync_library_drag_motion(now, animate);
         self.library
             .folders
@@ -493,7 +487,7 @@ impl App {
         }
         self.focus = focus;
         self.outline_source_changed();
-        self.sync_outline(web_time::Instant::now());
+        self.sync_outline(std::time::Instant::now());
         self.relayout();
         self.remember_workspace_visit();
         self.request_redraw();
@@ -714,7 +708,7 @@ impl App {
         self.library.folder = Some(folder);
         self.library.scroll = 0.0;
         self.library.pressed = None;
-        self.library.loading_since = Some(web_time::Instant::now());
+        self.library.loading_since = Some(std::time::Instant::now());
         self.hits.library.clear();
         self.refresh_library();
     }
@@ -852,7 +846,7 @@ impl App {
         if progressive {
             self.library
                 .loading_since
-                .get_or_insert_with(web_time::Instant::now);
+                .get_or_insert_with(std::time::Instant::now);
         }
         self.library.queued = false;
         self.library.running = true;
@@ -1283,55 +1277,36 @@ fn folder_preview(root: &Path, folder: &Path, show_hidden: bool) -> Option<Folde
 )]
 fn read_page(root: &Path, path: &Path) -> Option<Vec<PreviewLine>> {
     let docxml = is_docxml_candidate(path);
-    #[cfg(target_arch = "wasm32")]
+    let metadata = std::fs::symlink_metadata(path).ok()?;
+    if !metadata.is_file()
+        || crate::system::is_dataless(&metadata)
+        || !plinth_config::files::canonicalize(path).is_ok_and(|path| path.starts_with(root))
     {
-        let meta = plinth_backend::fs::symlink_metadata(path).ok()?;
-        if !meta.is_file()
-            || !plinth_config::files::canonicalize(path).is_ok_and(|p| p.starts_with(root))
-        {
+        return None;
+    }
+    let limit = if docxml {
+        DOCXML_PREVIEW_BYTES
+    } else {
+        PREVIEW_BYTES
+    };
+    let mut bytes = Vec::new();
+    File::open(path)
+        .ok()?
+        .take(limit)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    if docxml {
+        if !plinth_preview::docxml::is_docxml_bytes(&bytes) {
             return None;
         }
-        let text = plinth_backend::fs::read_to_string(path).ok()?;
-        if docxml {
-            let converted = plinth_preview::docxml::convert(text.as_bytes()).ok()?;
-            return Some(preview_lines(&converted.markdown));
-        }
-        return Some(preview_lines(&text));
+        let converted = plinth_preview::docxml::convert(&bytes).ok()?;
+        return Some(preview_lines(&converted.markdown));
     }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let metadata = std::fs::symlink_metadata(path).ok()?;
-        if !metadata.is_file()
-            || crate::system::is_dataless(&metadata)
-            || !plinth_config::files::canonicalize(path).is_ok_and(|path| path.starts_with(root))
-        {
-            return None;
-        }
-        let limit = if docxml {
-            DOCXML_PREVIEW_BYTES
-        } else {
-            PREVIEW_BYTES
-        };
-        let mut bytes = Vec::new();
-        File::open(path)
-            .ok()?
-            .take(limit)
-            .read_to_end(&mut bytes)
-            .ok()?;
-        if docxml {
-            if !plinth_preview::docxml::is_docxml_bytes(&bytes) {
-                return None;
-            }
-            let converted = plinth_preview::docxml::convert(&bytes).ok()?;
-            return Some(preview_lines(&converted.markdown));
-        }
-        let text =
-            plinth_editor::encoding::decode_prefix(&bytes, metadata.len() > bytes.len() as u64);
-        Some(preview_lines(&text))
-    }
+    let text = plinth_editor::encoding::decode_prefix(&bytes, metadata.len() > bytes.len() as u64);
+    Some(preview_lines(&text))
 }
 
-#[cfg(all(test, not(target_arch = "wasm32")))]
+#[cfg(test)]
 #[test]
 fn library_preview_reads_multilingual_utf16() {
     let text = "# 日本語 한국어\n\nالعربية";

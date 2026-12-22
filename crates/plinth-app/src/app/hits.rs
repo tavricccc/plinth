@@ -58,7 +58,6 @@ pub struct Hits {
     pub(crate) tree_segments: Vec<(usize, f32, f32, PathBuf)>,
     /// Quick action buttons (`+` / `…`) rendered on hovered directory rows.
     pub(crate) tree_row_actions: Vec<(Rect, usize, TreeRowAction)>,
-    pub(crate) cloud_badges: Vec<(Rect, workspace::cloud::CloudStatus)>,
     /// 选择面板本帧绘制的按钮区域，点击和悬停据此判定目标。
     pub(crate) picker_parts: Vec<(Rect, PickerPart)>,
     /// 绘制时记下的可点击位置。
@@ -128,8 +127,6 @@ pub struct Hits {
     pub(crate) keys_parts: Vec<(Rect, crate::layout::SettingsPart)>,
     /// 当前帧「连接 Agent」卡片页中绘制出的按钮、开关、链接和复制卡片区；悬停和点击用这里的。
     pub(crate) agent_parts: Vec<(Rect, crate::layout::SettingsPart)>,
-    /// 当前帧「扩展 (Beta)」卡片页中绘制出的按钮与开关；悬停和点击用这里的。
-    pub(crate) extensions_parts: Vec<(Rect, crate::layout::SettingsPart)>,
 }
 
 impl Hits {
@@ -184,7 +181,6 @@ impl Hits {
             tree_more,
             tree_segments,
             tree_row_actions,
-            cloud_badges,
             picker_parts,
             outline,
             notice_card,
@@ -212,7 +208,6 @@ impl Hits {
             install_links,
             keys_parts,
             agent_parts,
-            extensions_parts,
         } = self;
         start.clear();
         library.clear();
@@ -237,7 +232,6 @@ impl Hits {
         *tree_more = None;
         tree_segments.clear();
         tree_row_actions.clear();
-        cloud_badges.clear();
         picker_parts.clear();
         outline.clear();
         *notice_card = None;
@@ -260,7 +254,6 @@ impl Hits {
         install_links.clear();
         keys_parts.clear();
         agent_parts.clear();
-        extensions_parts.clear();
     }
 }
 

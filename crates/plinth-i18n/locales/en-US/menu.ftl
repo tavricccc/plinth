@@ -271,4 +271,3 @@ workspace-template-picker-count = { $count } templates
 print-preparing = Preparing PDF for printing…
 print-ready = Opened print PDF in system viewer
 print-failed = Print failed: { $error }
-print-web-unsupported = Printing from the browser preview isn’t supported

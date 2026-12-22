@@ -7,7 +7,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
-use web_time::{Duration, Instant};
+use std::time::{Duration, Instant};
 
 use plinth_core::text::line_slice;
 use plinth_editor::{
@@ -561,7 +561,7 @@ impl App {
         self.request_redraw();
     }
 
-    /// 把侧栏切换到文件树，并把焦点交给文件树（`⇧⌘E`）。
+    /// 把侧栏切换到文件树，并把焦点交给文件树（`Ctrl+Shift+E`）。
     pub(in crate::app) fn show_files(&mut self) {
         self.set_sidebar_view(SidebarView::Files);
         if self.window.standalone_doc {
@@ -581,7 +581,7 @@ impl App {
         self.request_redraw();
     }
 
-    /// 把侧栏切换到搜索面板，并把焦点放进查找输入框（`⇧⌘F` / `⇧⌘H`）。
+    /// 把侧栏切换到搜索面板，并把焦点放进查找输入框（`Ctrl+Shift+F` / `Ctrl+Shift+H`）。
     ///
     /// 有合适的选区（没有选区时为光标所在的词）时，用它作为查找内容。`replace` 为 `true` 时
     /// 同时展开替换行；此时如果已有查找内容，焦点放进替换输入框。没有打开目录时在状态栏提示。

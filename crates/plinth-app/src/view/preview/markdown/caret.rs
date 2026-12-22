@@ -121,11 +121,6 @@ pub(super) fn draw_live_caret(
         let scroll = (0.0, app.preview.markdown.scroll());
         let (gx, gy, gh) = app.glide_caret((x, y, h), scroll, true);
         let bar = Rect::new(gx.round() - 1.0, gy + 1.0, 2.0, gh - 2.0);
-        if app.hardware_caret_eligible()
-            && frame.push_hardware_caret(bar.intersect(clip), p.caret, 1.0)
-        {
-            return Rect::new(x, y, 2.0, h);
-        }
         if app.blink.visible {
             frame.rect_clipped(bar, p.caret, 1.0, clip);
         }

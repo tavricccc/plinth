@@ -232,7 +232,7 @@ fn go_to_symbol_previews_filters_and_jumps() {
 /// 模拟一次按键，返回该按键是否被当作快捷键处理。
 ///
 /// `mods` 为修饰键名称：`"cmd"`、`"ctrl"`、`"shift"`、`"alt"`。
-/// `"cmd"` 在 macOS 上是 `⌘`；`"term"` 在 macOS 上是 `⌘`，在其他系统上是 `Ctrl+Shift`。
+/// `"cmd"` 同 `"ctrl"`；`"term"` 是 `Ctrl+Shift`。
 ///
 /// # Panics
 ///
@@ -242,11 +242,10 @@ pub(in crate::app::snapshot) fn press(
     mods: &[&str],
     key: crate::keymap::KeyCode,
 ) -> bool {
-    use crate::keymap::{Mods, Os, Stroke};
+    use crate::keymap::{Mods, Stroke};
     let mut m = Mods::NONE;
     for name in mods {
         m = m | match *name {
-            "cmd" | "term" if Os::CURRENT == Os::Mac => Mods::META,
             "term" => Mods::CTRL | Mods::SHIFT,
             "cmd" | "ctrl" => Mods::CTRL,
             "shift" => Mods::SHIFT,
@@ -265,12 +264,8 @@ fn shortcuts_come_from_the_keymap() {
     let mut app = app_with(&dir, false);
     app.open_path(&dir.join("main.py"));
 
-    // 两段组合键（通过自定义配置验证）：按下第一段后在状态栏提示等待第二段，`⌘K ⌘S` 打开设置中的「快捷键」页。
-    let cmd = if cfg!(target_os = "macos") {
-        "cmd"
-    } else {
-        "ctrl"
-    };
+    // 两段组合键（通过自定义配置验证）：按下第一段后在状态栏提示等待第二段，`Ctrl+K Ctrl+S` 打开设置中的「快捷键」页。
+    let cmd = "ctrl";
     let chord_map = [(
         "keyboardShortcuts".to_owned(),
         vec![format!("{cmd}+k {cmd}+s")],
@@ -314,7 +309,7 @@ fn shortcuts_come_from_the_keymap() {
     // 不是快捷键的按键不拦截：字符仍然输入编辑区。
     assert!(!press(&mut app, &[], Char('g')));
 
-    // 编辑区命令：⇧⌘K 删除行。
+    // 编辑区命令：Ctrl+Shift+K 删除行。
     let lines = |app: &App| app.editor.active().unwrap().text().line_count();
     let before = lines(&app);
     assert!(press(&mut app, &["cmd", "shift"], Char('k')));
@@ -328,25 +323,6 @@ fn shortcuts_come_from_the_keymap() {
     assert!(press(&mut app, &[], KeyCode::Space));
     assert_eq!(active_name(&app), "main.py");
     assert_eq!(app.focus, Focus::Tree);
-
-    // 同一个键在编辑区和文件树中的含义不同（macOS 上 ⌘⌫：编辑区删除到行首，文件树删除文件）。
-    if cfg!(target_os = "macos") {
-        app.focus = Focus::Editor;
-        let end = app.editor.active().unwrap().text().line_len(0);
-        app.select(end, end);
-        assert!(press(&mut app, &["cmd"], KeyCode::Backspace));
-        assert_eq!(app.editor.active().unwrap().text().line_len(0), 0);
-        // 文件树中 ↩ 触发原地重命名。
-        app.focus = Focus::Tree;
-        assert!(press(&mut app, &[], KeyCode::Enter));
-        assert!(
-            app.panels
-                .name_input
-                .as_ref()
-                .is_some_and(|n| n.renaming.as_ref().is_some_and(|p| p.ends_with("main.py")))
-        );
-        assert_eq!(app.focus, Focus::Prompt);
-    }
 
     std::fs::remove_dir_all(&dir).unwrap();
 }
@@ -383,7 +359,7 @@ fn switching_tabs_closes_lists_that_belong_to_the_old_file() {
     assert!(!app.overlays.picker.open);
     assert_eq!(app.focus, Focus::Editor);
 
-    // 由面板自身打开文件的操作（⌘P 选中文件）仍然生效：先关闭面板，再切换标签。
+    // 由面板自身打开文件的操作（Ctrl+P 选中文件）仍然生效：先关闭面板，再切换标签。
     app.open_symbols();
     app.picker_accept();
     assert!(!app.overlays.picker.open);

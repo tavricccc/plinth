@@ -16,7 +16,7 @@ impl App {
         }
     }
 
-    /// 把当前的 `files.visibility` 与 `files.exclude` 应用到工作区文件树、⌘P 索引与全局搜索。
+    /// 把当前的 `files.visibility` 与 `files.exclude` 应用到工作区文件树、Ctrl+P 索引与全局搜索。
     pub(in crate::app) fn apply_file_filters(&mut self) {
         let supported_only =
             self.config.files_visibility == Some(plinth_config::FileTreeVisibility::SupportedOnly);
@@ -114,7 +114,7 @@ impl App {
         self.config.confirm_delete != Some(false)
     }
 
-    /// 返回删除文件后的默认去向（系统废纸篓 / 工作区 `.trash/` / 彻底删除）。
+    /// 返回删除文件后的默认去向（系统回收站 / 工作区 `.trash/` / 彻底删除）。
     pub(crate) fn trash_destination(&self) -> plinth_config::TrashDestination {
         self.config.trash_destination.unwrap_or_default()
     }
@@ -400,14 +400,12 @@ impl App {
             Setting::HotExit => self.config.hot_exit != Some(false),
             Setting::ConfirmClose => self.config.confirm_close == Some(true),
             Setting::ConfirmDelete => self.confirm_delete_on(),
-            Setting::QuitOnLastWindowClose => self.config.quit_on_last_window_close == Some(true),
             Setting::RememberRecentFiles => self.config.remember_recent_files != Some(false),
             Setting::InsertFinalNewline => self.config.insert_final_newline == Some(true),
             Setting::WordWrap => self.config.word_wrap == Some(true),
             Setting::Outline => self.config.outline != Some(false),
             Setting::LineNumbers => self.config.line_numbers != Some(false),
             Setting::DiffInline => self.config.diff_inline == Some(true),
-            Setting::ExperimentalExtensions => self.extensions_enabled(),
             Setting::CompactFolders => self.config.compact_folders != Some(false),
             Setting::NewDocDefaultH1 => self.config.markdown_new_doc_default_h1 == Some(true),
             Setting::CollapseTallBlocks => self.config.markdown_collapse_tall_blocks == Some(true),
@@ -512,14 +510,12 @@ impl App {
             Setting::HotExit => self.config.hot_exit = Some(on),
             Setting::ConfirmClose => self.config.confirm_close = Some(on),
             Setting::ConfirmDelete => self.config.confirm_delete = Some(on),
-            Setting::QuitOnLastWindowClose => self.config.quit_on_last_window_close = Some(on),
             Setting::RememberRecentFiles => self.config.remember_recent_files = Some(on),
             Setting::InsertFinalNewline => self.config.insert_final_newline = Some(on),
             Setting::WordWrap => self.config.word_wrap = Some(on),
             Setting::Outline => self.config.outline = Some(on),
             Setting::LineNumbers => self.config.line_numbers = Some(on),
             Setting::DiffInline => self.config.diff_inline = Some(on),
-            Setting::ExperimentalExtensions => self.set_experimental_extensions(on),
             Setting::CompactFolders => self.config.compact_folders = Some(on),
             Setting::MarkdownLineNumbers => self.config.markdown_line_numbers = Some(on),
             Setting::MarkdownCodeLineNumbers => self.config.markdown_code_line_numbers = Some(on),
@@ -677,7 +673,7 @@ impl App {
         ) {
             self.reset_settings_demos();
         }
-        // 由命令切换（如 ⌥Z 自动换行）时只在设置可见时播放开关动画。
+        // 由命令切换（如 Alt+Z 自动换行）时只在设置可见时播放开关动画。
         let visible = self.settings.open && setting.page().is_some();
         self.settings.switch_slide = self
             .clock(super::animation::SWITCH_SLIDE)

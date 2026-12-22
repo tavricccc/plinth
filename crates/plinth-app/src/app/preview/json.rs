@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 use std::sync::mpsc;
-use web_time::Instant;
+use std::time::Instant;
 
 use plinth_editor::{DocumentId, PreviewKind, PreviewMode};
 use plinth_render::Rect;

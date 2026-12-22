@@ -148,7 +148,7 @@ impl App {
         self.jumps.navigation.observe(here, revision);
     }
 
-    /// 后退或前进一项（`forward` 为 `true` 时前进；macOS 上后退为 `⌃-`，前进为 `⌃⇧-`）。
+    /// 后退或前进一项（`forward` 为 `true` 时前进）。
     ///
     /// 目标标签已关闭时按路径重新打开；文件已不存在时跳过该项，继续向同一方向查找。
     pub(in crate::app) fn navigate(&mut self, forward: bool) {

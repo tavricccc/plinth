@@ -361,8 +361,8 @@ pub(crate) fn format_relative_time(modified_secs: Option<u64>) -> String {
     let Some(secs) = modified_secs else {
         return String::new();
     };
-    let now = web_time::SystemTime::now()
-        .duration_since(web_time::UNIX_EPOCH)
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
         .map_or(secs, |d| d.as_secs());
     let delta = now.saturating_sub(secs);
     if delta < 60 {

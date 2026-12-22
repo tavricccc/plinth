@@ -18,7 +18,7 @@ fn url_fragments_and_escapes_are_distinct_from_filename_punctuation() {
     let index = update(&root, None, Changes::All);
     let backlinks = &index.backlinks(&target).unwrap()[&source];
     assert_eq!(backlinks.len(), 1);
-    assert_eq!(backlinks[0].label, "中文");
+    assert_eq!(backlinks[0].target, "./notes/章%20节%23.md#中文标题");
     assert!(index.backlinks(&source).is_none());
     std::fs::remove_dir_all(root).unwrap();
 }

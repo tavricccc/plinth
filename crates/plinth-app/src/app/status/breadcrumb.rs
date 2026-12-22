@@ -1,13 +1,9 @@
 //! 状态栏的路径：每一段都可以点击，点击后列出该目录的内容，子目录可逐级展开。
 
-use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
 use plinth_editor::{EntryKind, keypath, list_dir};
 use plinth_i18n::t;
-use plinth_render::{Color, Image};
-
-use crate::icons;
 
 use super::*;
 
@@ -22,66 +18,6 @@ const FOLDER_MENU_MAX: usize = 300;
 /// 菜单项左侧是打勾标记所在的列。弹出菜单时，位置向左偏移此距离，使打勾项的文字大致对准
 /// 被点击的路径段。
 pub(super) const MENU_TITLE_INSET: f32 = 21.0;
-
-/// 目录菜单里图标的大小（逻辑像素）。
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-const FOLDER_ICON: f32 = 16.0;
-
-/// 目录菜单里的图标：和文件树、改动列表同一套（目录、各类文件的记号），不用系统的
-/// 文件图标，菜单和侧栏看起来是一个应用。
-///
-/// 子菜单在菜单跟踪期间才读，那时拿不到渲染器，所以弹出菜单前把每种记号用白色画一张，读子菜单
-/// 时按文件类型的颜色染色。图标只有一种颜色加不同的透明度，染色与直接用那个颜色画效果相同。
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-struct FolderIcons {
-    /// 深色配色：文件类型的颜色按它取。
-    dark: bool,
-    /// 目录图标的颜色。
-    folder_color: Color,
-    folder: Image,
-    files: Vec<(icons::FileGlyph, Image)>,
-}
-
-thread_local! {
-    /// 弹出目录菜单前画好的图标，菜单关闭后清掉。
-    static FOLDER_ICONS: RefCell<Option<FolderIcons>> = const { RefCell::new(None) };
-}
-
-/// 把白色画的 `image`（预乘的 ARGB）染成 `color`。
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-fn tint(image: &Image, color: Color) -> Image {
-    let channel = |c: f32, a: u32| ((c.clamp(0.0, 1.0) * a as f32).round() as u32).min(a);
-    let pixels = image
-        .pixels
-        .iter()
-        .map(|&px| {
-            let a = px >> 24;
-            (a << 24) | channel(color.r, a) << 16 | channel(color.g, a) << 8 | channel(color.b, a)
-        })
-        .collect();
-    Image {
-        pixels,
-        width: image.width,
-        height: image.height,
-    }
-}
-
-/// 目录菜单里 `name` 这一项的图标；菜单没有画好图标时为 `None`。
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-fn folder_icon(name: &str, is_dir: bool) -> Option<Image> {
-    FOLDER_ICONS.with_borrow(|icons| {
-        let icons = icons.as_ref()?;
-        if is_dir {
-            return Some(tint(&icons.folder, icons.folder_color));
-        }
-        let (glyph, [dark, light]) = crate::theme::file_kind(name);
-        let image = &icons.files.iter().find(|(g, _)| *g == glyph)?.1;
-        Some(tint(
-            image,
-            Color::hex(if icons.dark { dark } else { light }),
-        ))
-    })
-}
 
 /// 状态栏路径中的一段。
 pub struct Crumb {
@@ -168,43 +104,6 @@ fn crumb_folder<'a>(crumb: &'a Path, current: &Path) -> Option<&'a Path> {
     }
 }
 
-/// 把 [`folder_entries`] 的结果转换为 macOS 目录菜单的菜单项，`None` 表示分隔线。
-///
-/// 弹出菜单和展开子菜单时都会调用。
-#[cfg(target_os = "macos")]
-pub(in crate::app) fn macos_folder_items(
-    dir: &Path,
-    current: &Path,
-) -> Vec<Option<crate::macos::FolderItem>> {
-    use crate::macos::FolderItem;
-
-    folder_entries(dir, current)
-        .into_iter()
-        .map(|entry| match entry {
-            FolderEntry::Item {
-                name,
-                path,
-                kind,
-                checked,
-            } => Some(FolderItem {
-                icon: folder_icon(&name, kind == EntryKind::Dir),
-                title: name,
-                path: Some(path),
-                is_dir: kind == EntryKind::Dir,
-                checked,
-            }),
-            FolderEntry::Separator => None,
-            FolderEntry::Note(text) => Some(FolderItem {
-                icon: None,
-                title: text,
-                path: None,
-                is_dir: false,
-                checked: false,
-            }),
-        })
-        .collect()
-}
-
 impl App {
     /// 返回当前文件在状态栏上显示的路径段；没有活动文档时返回空列表。
     ///
@@ -284,40 +183,10 @@ impl App {
         path
     }
 
-    /// 用白色画好目录菜单要的图标（见 [`FolderIcons`]）；没有渲染器时为 `None`，菜单没有图标。
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    fn folder_icons(&mut self) -> Option<FolderIcons> {
-        let (dark, folder_color) = (self.palette.dark, self.palette.folder);
-        let renderer = self.frame.renderer.as_mut()?;
-        let s = FOLDER_ICON;
-        let clip = Rect::new(0.0, 0.0, s, s);
-        let white = Color::hex(0xFFFFFF);
-        // 目录图标 15 × 12、文件图标 12 × 15，都放在 16 见方的正中。
-        let folder = renderer.draw_transparent(s, s, |frame| {
-            icons::folder(frame, (0.5, 2.0), false, white, clip);
-        });
-        let files = icons::FileGlyph::ALL
-            .into_iter()
-            .map(|glyph| {
-                let image = renderer.draw_transparent(s, s, |frame| {
-                    icons::file(frame, (2.0, 0.5), glyph, white, clip);
-                });
-                (glyph, image)
-            })
-            .collect();
-        Some(FolderIcons {
-            dark,
-            folder_color,
-            folder,
-            files,
-        })
-    }
-
     /// 处理对路径第 `index` 段（从 0 起）的点击：弹出该段的目录菜单。
     ///
     /// 当前文件及其上层目录项打勾，打勾项对准被点击的段；子目录展开时才读内容。在菜单中选中
-    /// 文件时打开它：系统菜单经事件循环回到 [`UserEvent::FolderItem`]，没有系统菜单时（macOS
-    /// 以外的平台，以及没有窗口的测试中）在窗口中画出同样的菜单（`PopupRow::Entry`）。
+    /// 文件时打开它（`PopupRow::Entry`）。
     pub(in crate::app) fn open_crumb_menu(&mut self, index: usize) {
         let Some(current) = self.editor.active().and_then(|d| d.path.clone()) else {
             return;
@@ -333,51 +202,24 @@ impl App {
         };
 
         let top_crumb = rect.y < self.layout.window.h * 0.5;
-        if !cfg!(target_os = "macos") || self.window.handle.is_none() {
-            // 打勾那一行的文字对准被点击的段：文字前面是打勾和图标两列；顶部面包屑则向下展开。
-            let (at, flags) = if top_crumb {
-                ((rect.x - POPUP_TEXT_X, rect.bottom() + 4.0), (false, false))
-            } else {
-                (
-                    (rect.x - POPUP_TEXT_X, rect.y + rect.h / 2.0),
-                    (true, false),
-                )
-            };
-            let mut popup = PopupMenu::new(folder_rows(dir, &current), at, flags);
-            popup.current = Some(current);
-            self.overlays.context_menu = Some(ContextMenu {
-                target: crate::app::input::context_menu::MenuTarget::Folder,
-                entries: Vec::new(),
-                popup: Some(popup),
-            });
-            self.overlays.menu_button = Some(MenuButton::Crumb(index));
-            self.set_hover(Hover::None);
-            self.request_redraw();
-            return;
-        }
-
-        // 菜单弹出期间系统在跟踪菜单事件，窗口不会重绘，因此先同步绘制一次，
-        // 把这一段显示为按下状态。
+        // 打勾那一行的文字对准被点击的段：文字前面是打勾和图标两列；顶部面包屑则向下展开。
+        let (at, flags) = if top_crumb {
+            ((rect.x - POPUP_TEXT_X, rect.bottom() + 4.0), (false, false))
+        } else {
+            (
+                (rect.x - POPUP_TEXT_X, rect.y + rect.h / 2.0),
+                (true, false),
+            )
+        };
+        let mut popup = PopupMenu::new(folder_rows(dir, &current), at, flags);
+        popup.current = Some(current);
+        self.overlays.context_menu = Some(ContextMenu {
+            target: crate::app::input::context_menu::MenuTarget::Folder,
+            entries: Vec::new(),
+            popup: Some(popup),
+        });
         self.overlays.menu_button = Some(MenuButton::Crumb(index));
-        self.paint_now();
-
-        #[cfg(target_os = "macos")]
-        if let Some(window) = self.window.handle.clone() {
-            let icons = self.folder_icons();
-            FOLDER_ICONS.set(icons);
-            let anchor_y = if top_crumb {
-                f64::from(rect.bottom() + 4.0)
-            } else {
-                f64::from(rect.y)
-            };
-            let at = (f64::from(rect.x - MENU_TITLE_INSET), anchor_y);
-            crate::macos::popup_folder_menu(&window, dir, &current, at);
-            FOLDER_ICONS.set(None);
-        }
-        #[cfg(not(target_os = "macos"))]
-        let _ = (dir, rect);
-
-        self.overlays.menu_button = None;
+        self.set_hover(Hover::None);
         self.request_redraw();
     }
 }
