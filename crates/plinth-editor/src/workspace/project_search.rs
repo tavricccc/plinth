@@ -6,6 +6,7 @@
 //! 编码解码复用打开文件时的同一套逻辑，使匹配位置与打开后的文本、行号一致。
 
 mod matches;
+mod queue;
 mod replace;
 mod scan;
 mod walk;
