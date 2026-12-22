@@ -62,6 +62,14 @@ impl Fonts {
         self
     }
 
+    /// Leaves out the bundled faces of `family`: a file may have one that is only for the interface of
+    /// the app.
+    #[must_use]
+    pub fn without(mut self, family: &str) -> Self {
+        self.bundled.retain(|slot| slot.info.family != family);
+        self
+    }
+
     /// Whether the fonts of the system have been read.
     #[must_use]
     pub fn system_read(&self) -> bool {

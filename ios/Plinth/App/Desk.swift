@@ -12,6 +12,11 @@ final class Desk {
 
     enum NoteAction { case find, replace }
 
+    /// What is seen of a Typst document.
+    enum TypstView: String, CaseIterable {
+        case source, split, pages
+    }
+
     /// The window has room for more than one thing. All else in here is about such a window.
     var isWide = false
     var showsSidebar = UserDefaults.standard.object(forKey: "sidebar") as? Bool ?? true {
@@ -20,6 +25,12 @@ final class Desk {
     var showsOutline = UserDefaults.standard.bool(forKey: "outline") {
         didSet { UserDefaults.standard.set(showsOutline, forKey: "outline") }
     }
+    /// What the user wants to see of Typst documents where there is room for a choice.
+    private(set) var chosenTypst = UserDefaults.standard.string(forKey: "typst").flatMap(TypstView.init) ?? .split {
+        didSet { UserDefaults.standard.set(chosenTypst.rawValue, forKey: "typst") }
+    }
+    /// The open note is a Typst document.
+    var hasTypst = false
     var sheet: Sheet?
     /// Waits for the open note to do it.
     var noteAction: NoteAction?
@@ -31,6 +42,8 @@ final class Desk {
 
     /// A page narrower than this is no pleasure to write on.
     private static let narrowest: CGFloat = 420
+    /// The source and the pages of a Typst document next to each other.
+    private static let split: CGFloat = 680
 
     var hasSidebar: Bool { isWide && showsSidebar }
     var sidebarWidth: CGFloat { hasSidebar ? sidebar : 0 }
@@ -38,7 +51,22 @@ final class Desk {
     var outline: CGFloat { hasLargeText ? 340 : 280 }
 
     /// The sidebar goes first where there is no room for both.
-    var hasOutline: Bool { isWide && showsOutline && width - sidebarWidth - outline >= Self.narrowest }
+    var hasOutline: Bool { isWide && showsOutline && width - sidebarWidth - outline >= needed }
+
+    /// Side by side stays as long as there is room without the outline.
+    private var needed: CGFloat { hasTypst && typst == .split ? Self.split : Self.narrowest }
+
+    /// What is seen of a Typst document in a wide window.
+    var typst: TypstView {
+        chosenTypst == .split && width - sidebarWidth < Self.split ? .source : chosenTypst
+    }
+
+    func show(_ view: TypstView) {
+        withAnimation(.glide) {
+            chosenTypst = view
+            if typst != view { showsSidebar = false }
+        }
+    }
 
     func toggleSidebar() { withAnimation(.glide) { showsSidebar.toggle() } }
 
@@ -47,6 +75,8 @@ final class Desk {
             guard !hasOutline else { return showsOutline = false }
             showsOutline = true
             if !hasOutline { showsSidebar = false }
+            // Upright there is no room for all of it, whatever goes away.
+            if !hasOutline, hasTypst { chosenTypst = .source }
         }
     }
 }

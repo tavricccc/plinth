@@ -14,6 +14,10 @@ struct Note: Identifiable, Hashable, Sendable {
     var folder: String { Vault.folder(of: id) }
     /// An HTML file, which can be read but not written.
     var isPage: Bool { Vault.isPage(id) }
+    var isMarkdown: Bool { Vault.isMarkdown(id) }
+
+    /// Tells the kinds of files apart where only names stand.
+    var symbol: String { isPage ? "doc.richtext" : Vault.isTypst(id) ? "doc.plaintext" : "doc.text" }
 }
 
 /// One line of the miniature of a note.
@@ -28,7 +32,7 @@ struct PreviewLine: Hashable, Sendable {
     var text = ""
     var depth = 0
 
-    private static let limit = 12
+    static let limit = 12
 
     /// The lines that fit on a card, without a heading that only repeats the name.
     static func lines(of blocks: [Block], name: String, folder: String) -> [PreviewLine] {
@@ -149,6 +153,14 @@ actor NoteIndex {
                         links: [], todos: [], thoughts: [])
                     continue
                 }
+                if Vault.isTypst(path) {
+                    let blocks = PlinthCore.parse(typst: text, lines: PreviewLine.limit).blocks
+                    found[path] = Entry(
+                        modified: modified, size: size, text: text, excerpt: Self.excerpt(of: blocks, name: name),
+                        lines: PreviewLine.lines(of: blocks, name: name, folder: Vault.folder(of: path)),
+                        links: [], todos: [], thoughts: [])
+                    continue
+                }
                 let blocks = PlinthCore.parse(String(text.prefix(3000))).blocks
                 found[path] = Entry(
                     modified: modified, size: size, text: text,
@@ -196,7 +208,7 @@ actor NoteIndex {
                 return named || place != nil
             }
             guard all else { continue }
-            let excerpt = match.map { Self.snippet(entry.text, around: $0) } ?? entry.excerpt
+            let excerpt = match.map { Self.snippet(entry.text, around: $0, isMarkdown: !Vault.isTypst(path)) } ?? entry.excerpt
             hits.append((Note(id: path, excerpt: excerpt, modified: entry.modified), inName))
         }
         return hits.sorted {
@@ -204,21 +216,23 @@ actor NoteIndex {
         }.map(\.note)
     }
 
-    private static func snippet(_ text: String, around match: Range<String.Index>) -> String {
+    private static func snippet(_ text: String, around match: Range<String.Index>, isMarkdown: Bool) -> String {
         let line = text.lineRange(for: match)
         // Where links lead is only of interest if that is what was looked for.
         let plain = String(text[line])
             .replacing(/!?\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/) { String($0.1) }
             .replacing(/!?\[([^\]]*)\]\([^)]*\)/) { String($0.1) }
-        if plain != text[line], let place = plain.range(of: text[match]) { return snippet(plain, around: place) }
+        if isMarkdown, plain != text[line], let place = plain.range(of: text[match]) { return snippet(plain, around: place, isMarkdown: isMarkdown) }
         let start = text.index(match.lowerBound, offsetBy: -12, limitedBy: line.lowerBound)
             ?? line.lowerBound
         let end = text.index(match.upperBound, offsetBy: 80, limitedBy: line.upperBound)
             ?? line.upperBound
-        let excerpt = text[start..<end]
-            .replacing(/^\s*(#{1,6}\s+|>\s?|[-*+]\s+(\[[ xX]\]\s+)?|\d+[.)]\s+)+/, with: "")
-            .replacing(/\*\*|~~|==|`/, with: "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        var excerpt = String(text[start..<end])
+        if isMarkdown {
+            excerpt = excerpt.replacing(/^\s*(#{1,6}\s+|>\s?|[-*+]\s+(\[[ xX]\]\s+)?|\d+[.)]\s+)+/, with: "")
+                .replacing(/\*\*|~~|==|`/, with: "")
+        }
+        excerpt = excerpt.trimmingCharacters(in: .whitespacesAndNewlines)
         return start > line.lowerBound ? "…\(excerpt)" : excerpt
     }
 

@@ -12,7 +12,9 @@ enum Vault {
     /// waits for the network, so a save can never land between its check and its write.
     static let lock = NSLock()
 
-    static let noteExtensions: Set<String> = ["md", "markdown", "txt"]
+    static let noteExtensions: Set<String> = ["md", "markdown", "txt", typst]
+    /// Notes that are typeset instead of being Markdown.
+    static let typst = "typ"
     /// Files that are shown as a page and not written here.
     static let pageExtensions: Set<String> = ["html", "htm"]
     static let untitled = "未命名"
@@ -39,6 +41,11 @@ enum Vault {
     static func isPage(_ path: String) -> Bool {
         pageExtensions.contains((path as NSString).pathExtension.lowercased())
     }
+
+    static func isTypst(_ path: String) -> Bool { (path as NSString).pathExtension.lowercased() == typst }
+
+    /// A note that the rules of Markdown apply to: links, tasks, properties and blocks.
+    static func isMarkdown(_ path: String) -> Bool { isNote(path) && !isTypst(path) }
 
     /// Whether `path` is one of the user's own templates; see `crates/plinth-config/src/templates.rs`.
     static func isTemplate(_ path: String) -> Bool { folder(of: path).lowercased() == "templates" }

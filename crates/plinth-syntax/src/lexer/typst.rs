@@ -70,6 +70,12 @@ fn word(c: char) -> bool {
     c.is_alphanumeric() || c == '_' || c == '-'
 }
 
+/// 不用空格分词的文字：汉字、假名和谚文。
+fn is_east_asian(c: char) -> bool {
+    matches!(c as u32, 0x1100..=0x11FF | 0x2E80..=0x9FFF | 0xAC00..=0xD7FF | 0xF900..=0xFAFF
+        | 0x20000..=0x3FFFF)
+}
+
 impl Lexer<'_> {
     /// 分析 Typst 的一行，返回下一行开头的状态。
     pub(super) fn typst_line(&mut self, from: LineState) -> LineState {
@@ -274,8 +280,9 @@ impl Lexer<'_> {
                 end
             }
             mark @ ('*' | '_') => {
-                let inner = |c: Option<&char>| c.is_some_and(|c| c.is_alphanumeric());
-                // 单词中间的 `*`、`_` 是普通文字；中文算单词。
+                let inner =
+                    |c: Option<&char>| c.is_some_and(|c| c.is_alphanumeric() && !is_east_asian(*c));
+                // 单词中间的 `*`、`_` 是普通文字；中日韩文字不算单词，与 Typst 一致。
                 if i > 0 && inner(chars.get(i - 1)) && inner(chars.get(i + 1)) {
                     return i + 1;
                 }

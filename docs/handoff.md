@@ -8,6 +8,7 @@
 
 - **平台**：只有 Windows 和 iPhone / iPad。macOS、Linux、網頁版的程式碼已刪除。
 - **與上游無關**：不必保持接近。以好用、快、好維護為準。
+- **Typst**：Windows、iPhone、iPad 都能編輯。不做協作、線上套件和所見即所得。
 - **沒有的功能**：分頁、擴充功能、主題匯入、自訂配色、終端機、命令面板、Vim、SSH 工作空間、AI 來源紀錄。舊設定安靜略過，不動使用者資料夾裡的檔案。
 - **外觀**：自動、淺色、深色，加 10 種強調色，兩端相同。
 - **Windows**：一個窗格一次一篇筆記，保留左右對照。大綱從右邊打開。
@@ -31,9 +32,12 @@
 - **解析**：打字時只重讀受影響的段落。`Markdown::far_ranges` 記下和其他段落互相影響的範圍，碰到才整篇重讀。iPhone 走 `crates/plinth-mobile-ffi/src/last.rs`，用同一套。
 - **匯出**：HTML 和 iPhone 的 PDF、圖片共用 `crates/plinth-preview/src/export/html.rs`，看起來和 App 裡一樣。電腦版的 PDF、圖片是另一套（`export/raster.rs`）。
 - **間距**：iPhone 在 `Rhythm` 和 `PageMetrics`，Windows 在 `crates/plinth-theme/src/style.rs` 的 SHEET。
-- **字型**：Windows 用資源圓體 TW（`release/windows/fonts/`）。iPhone 用 SF Pro Rounded，缺的字由 `ios/Plinth/Resources/PlinthHanRounded-*.ttf` 補（`scripts/ios-font.py` 產生，不含空白和拉丁字母）。
+- **字型**：Windows 用資源圓體 TW（`release/windows/fonts/`）。iPhone 用 SF Pro Rounded，缺的字由 `ios/Plinth/Resources/PlinthHanRounded-*.ttc` 補（`scripts/ios-font.py` 產生）。同一個檔案裡有兩套字型：App 用的不含空白和拉丁字母，Typst 用的叫 `Resource Han Rounded TW`，和 Windows 排出來一樣。
 - **Typst**：排版、去標記摘要、標記按鍵和匯出都在 `crates/plinth-typst`，不依賴編輯器和介面，iPhone 用同一套。Windows 每份顯示中的文件一條執行緒（`app/preview/pdf/typst.rs`），頁面沿用 PDF 檢視。堆疊固定 64 MB，因為 `third_party/stacker` 不會加大堆疊（iOS 不必編 C）。Typst 的訊息只有英文。
 - **Typst 字型**：和官方 App 相同，放在 `release/windows/fonts/`，中文用資源圓體。沒有附 New Computer Modern 內文字型。
+- **iOS 的 Typst**：介面在 `ios/Plinth/Typst/`，橋接在 `Bridge/TypstCore.swift` 和 `crates/plinth-mobile-ffi/src/typst.rs`（位置在這裡從 UTF-8 換成 UTF-16）。`TypstHost` 每份文件一個引擎，在自己的佇列上只排最新的文字。iPhone 和窄視窗切換原始碼與頁面；iPad 三選一，選擇會記住。並排放不下時先收側邊欄，再收大綱。
+- **`.typ` 也是筆記**：`Vault.isNote` 包含它，只適用 Markdown 的功能要用 `Vault.isMarkdown` 擋。從 Markdown 連過去要寫副檔名（`[[報告.typ]]`）。
+- **Typst 原始碼的中文字型**：`SourceStyler` 直接指定筆記的中文字型。交給系統找替代字型，長文件每打一個字會慢 3 倍以上。
 - **iOS 捲動頂端**：用 `softTopEdge()`，不要用 `.automatic`。
 - **計時測試**：`testLongNotesStayFast` 要單獨跑。
 - **舊檔案編碼**：只看內容猜，不參考系統語言。試過參考地區，認對的反而變少。
@@ -47,8 +51,7 @@
 
 ## 接下來
 
-1. **Typst**：Windows 已完成。接著做 iPad（可選並排或切換）和 iPhone（兩個模式切換，不即時）。不做協作、線上套件和所見即所得。
-2. 舊的 AI 來源紀錄檔還在使用者的庫裡，要清除須先問。
+1. 舊的 AI 來源紀錄檔還在使用者的庫裡，要清除須先問。
 
 ## 需要使用者親手試
 

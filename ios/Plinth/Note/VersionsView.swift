@@ -20,17 +20,23 @@ struct VersionsView: View {
 
     private var other: String { current == versions.note ? versions.copy : versions.note }
 
-    private var note: ParsedNote? {
-        guard let data = try? Vault.read(shown), let text = try? TextFormat.decode(data).0 else { return nil }
-        return PlinthCore.parse(text)
-    }
+    private var text: String? { (try? Vault.read(shown)).flatMap { try? TextFormat.decode($0).0 } }
 
     var body: some View {
+        let text = text
         NavigationStack {
             Group {
-                if let note {
-                    ReadingView(note: note, folder: Vault.url(Vault.folder(of: shown)), target: $target) { _ in }
-                        .id(shown)
+                if let text {
+                    Group {
+                        if Vault.isTypst(shown) {
+                            TypstReading(text: text, path: shown)
+                        } else {
+                            ReadingView(
+                                note: PlinthCore.parse(text), folder: Vault.url(Vault.folder(of: shown)), target: $target
+                            ) { _ in }
+                        }
+                    }
+                    .id(shown)
                 } else {
                     EmptyMessage("無法讀取這個版本", symbol: "doc")
                 }
@@ -46,7 +52,7 @@ struct VersionsView: View {
                         Text("保留這個版本").fontWeight(.semibold).foregroundStyle(theme.onInk).frame(maxWidth: .infinity, minHeight: 34)
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(note == nil)
+                    .disabled(text == nil)
                     Button("兩份都保留") {
                         library.keepBoth(versions)
                         dismiss()

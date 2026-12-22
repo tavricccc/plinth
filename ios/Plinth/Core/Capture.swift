@@ -155,6 +155,13 @@ final class Capture {
         Self.recentTemplates = Array(([template.id] + Self.recentTemplates.filter { $0 != template.id }).prefix(8))
     }
 
+    /// Starts an empty Typst document, on the whole screen.
+    func startTypst() {
+        let folder = folder
+        close()
+        library.create(text: "", as: Vault.typst, in: folder, onItsOwn: true)
+    }
+
     /// New notes go into the folder on screen.
     var folder: String { library.tab == .home ? library.folder ?? "" : "" }
 

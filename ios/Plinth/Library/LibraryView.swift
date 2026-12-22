@@ -411,7 +411,7 @@ struct LibraryView: View {
         }
     }
 
-    private static let fileTypes = [UTType("net.daringfireball.markdown"), .plainText, .html].compactMap { $0 }
+    private static let fileTypes = [UTType("net.daringfireball.markdown"), UTType(filenameExtension: Vault.typst), .plainText, .html].compactMap { $0 }
 
     private func pickFiles(importing: Bool) {
         importsFiles = importing

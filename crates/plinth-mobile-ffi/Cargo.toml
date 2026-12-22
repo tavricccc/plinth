@@ -1,6 +1,6 @@
 [package]
 name = "plinth-mobile-ffi"
-description = "C ABI bridge exposing Plinth's Markdown, theme, merge and sync code to iOS."
+description = "C ABI bridge exposing Plinth's Markdown, Typst, theme, merge and sync code to iOS."
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
@@ -17,7 +17,9 @@ plinth-core.workspace = true
 plinth-i18n.workspace = true
 plinth-markdown.workspace = true
 plinth-preview.workspace = true
+plinth-syntax.workspace = true
 plinth-theme.workspace = true
+plinth-typst.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 

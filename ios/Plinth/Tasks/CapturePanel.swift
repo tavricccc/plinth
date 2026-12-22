@@ -86,7 +86,7 @@ private struct Panel: View {
                 .opacity(capture.isEmpty ? 0.3 : 1)
                 .accessibilityLabel(capture.isChanging ? "完成" : "加入")
             }
-            if capture.mode == .note, !templates.isEmpty { templateRow }
+            if capture.mode == .note { templateRow }
         }
         .padding(12)
         .padding(.top, 6)
@@ -133,6 +133,7 @@ private struct Panel: View {
     private var templateRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
+                chip("Typst", isOn: false) { capture.startTypst() }
                 ForEach(templates) { template in
                     chip(template.name, isOn: false) { capture.start(from: template) }
                 }

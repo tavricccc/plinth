@@ -4,8 +4,8 @@
 <dict>
     <key>UIAppFonts</key>
     <array>
-        <string>PlinthHanRounded-Regular.ttf</string>
-        <string>PlinthHanRounded-Bold.ttf</string>
+        <string>PlinthHanRounded-Regular.ttc</string>
+        <string>PlinthHanRounded-Bold.ttc</string>
         <string>SweiInter-Regular.ttf</string>
         <string>SweiInter-Bold.ttf</string>
     </array>
@@ -112,6 +112,16 @@
         </dict>
         <dict>
             <key>CFBundleTypeName</key>
+            <string>Typst Document</string>
+            <key>LSHandlerRank</key>
+            <string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>org.typst.source</string>
+            </array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key>
             <string>HTML Document</string>
             <key>LSHandlerRank</key>
             <string>Alternate</string>
@@ -143,6 +153,23 @@
                 <key>public.mime-type</key>
                 <array>
                     <string>text/markdown</string>
+                </array>
+            </dict>
+        </dict>
+        <dict>
+            <key>UTTypeConformsTo</key>
+            <array>
+                <string>public.plain-text</string>
+            </array>
+            <key>UTTypeDescription</key>
+            <string>Typst Document</string>
+            <key>UTTypeIdentifier</key>
+            <string>org.typst.source</string>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key>
+                <array>
+                    <string>typ</string>
                 </array>
             </dict>
         </dict>

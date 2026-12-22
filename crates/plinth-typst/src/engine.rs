@@ -7,11 +7,12 @@ use std::sync::Arc;
 use typst::diag::{Severity, SourceDiagnostic};
 use typst::foundations::Smart;
 use typst::introspection::PagedPosition;
-use typst::layout::{Abs, Frame, FrameItem, Point, Transform};
+use typst::layout::{Abs, Frame, FrameItem, Point, Size, Transform};
 use typst::model::Destination;
 use typst::syntax::{LinkedNode, Side, Source, Span, SyntaxKind};
 use typst::text::{FontInfo, FontVariant};
 use typst::utils::{Scalar, hash128};
+use typst::visualize::Geometry;
 use typst::{World, WorldExt};
 use typst_ide::{Jump, jump_from_click, jump_from_cursor};
 use typst_layout::PagedDocument;
@@ -245,28 +246,44 @@ impl Engine {
             page,
             f64::from(width) / page.frame.width().to_pt().max(1e-6),
         )?;
-        // The page is placed at the upper left corner. Its proportions are those of the picture, so at
-        // most a row is missing or left over from rounding.
-        let mut rgba = vec![255; width as usize * height as usize * 4];
-        let (from, to) = (pixmap.width() as usize * 4, width as usize * 4);
-        for (row, drawn) in rgba
-            .chunks_exact_mut(to)
-            .zip(pixmap.data().chunks_exact(from))
+        Some(opaque(&pixmap, width, height))
+    }
+
+    /// Draws the part of page `page` at `x`, `y`, measured in points, with `scale` pixels per point: what
+    /// is on screen stays sharp however far the page is magnified. `None` as for [`Engine::picture`].
+    #[must_use]
+    pub fn part(
+        &self,
+        page: usize,
+        (x, y): (f64, f64),
+        scale: f64,
+        width: u32,
+        height: u32,
+    ) -> Option<Picture> {
+        let page = self.shown.as_ref()?.0.pages().get(page)?;
+        let drawable = scale.is_finite() && scale > 0.0 && x.is_finite() && y.is_finite();
+        if !drawable
+            || f64::from(width) * f64::from(height) > MAX_PIXELS
+            || width == 0
+            || height == 0
         {
-            let pixels = row.as_chunks_mut::<4>().0.iter_mut();
-            for (out, px) in pixels.zip(drawn.as_chunks::<4>().0) {
-                // The colours are multiplied by the opacity already.
-                let white = 255 - px[3];
-                for (out, value) in out.iter_mut().zip(&px[..3]) {
-                    *out = value.saturating_add(white);
-                }
-            }
+            return None;
         }
-        Some(Picture {
-            width,
-            height,
-            rgba,
-        })
+        let side = |pixels: u32| Abs::pt(f64::from(pixels) / scale);
+        let mut frame = Frame::hard(Size::new(side(width), side(height)));
+        let at = Point::new(Abs::pt(-x), Abs::pt(-y));
+        // As a shape on the page the background keeps its place, also when it is a gradient.
+        if let Some(fill) = page.fill_or_white() {
+            let sheet = Geometry::Rect(page.frame.size()).filled(fill);
+            frame.push(at, FrameItem::Shape(sheet, Span::detached()));
+        }
+        frame.push_frame(at, page.frame.clone());
+        let part = typst_layout::Page {
+            frame,
+            fill: Smart::Custom(None),
+            ..page.clone()
+        };
+        Some(opaque(&draw(&part, scale)?, width, height))
     }
 
     /// Where a click on `spot` leads: along a link, or to the place in the text.
@@ -422,6 +439,31 @@ fn draw(page: &typst_layout::Page, scale: f64) -> Option<tiny_skia::Pixmap> {
         ..typst_render::RenderOptions::default()
     };
     on_large_stack(|| typst_render::render(page, &options))
+}
+
+/// `pixmap` on white, cut or filled up to exactly this size. The proportions are the same, so at most a row
+/// is missing or left over from rounding.
+fn opaque(pixmap: &tiny_skia::Pixmap, width: u32, height: u32) -> Picture {
+    let mut rgba = vec![255; width as usize * height as usize * 4];
+    let (from, to) = (pixmap.width() as usize * 4, width as usize * 4);
+    for (row, drawn) in rgba
+        .chunks_exact_mut(to)
+        .zip(pixmap.data().chunks_exact(from))
+    {
+        let pixels = row.as_chunks_mut::<4>().0.iter_mut();
+        for (out, px) in pixels.zip(drawn.as_chunks::<4>().0) {
+            // The colours are multiplied by the opacity already.
+            let white = 255 - px[3];
+            for (out, value) in out.iter_mut().zip(&px[..3]) {
+                *out = value.saturating_add(white);
+            }
+        }
+    }
+    Picture {
+        width,
+        height,
+        rgba,
+    }
 }
 
 /// Looks for the fonts that were missing in a run; returns whether some were found.

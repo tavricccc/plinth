@@ -93,7 +93,8 @@ struct Typeface: Equatable, Identifiable {
 
     /// Every family on the device, apart from those that came with the app or from the user.
     static func installed() -> [Typeface] {
-        let bundled = [swei.font(17), builtIn.font(17)].map(\.familyName)
+        // The last one is in the file of the first, for Typst documents.
+        let bundled = [builtIn.font(17), swei.font(17)].map(\.familyName) + ["Resource Han Rounded TW"]
         let own = Set(FontFiles.families + bundled)
         return UIFont.familyNames.filter { !$0.hasPrefix(".") && !own.contains($0) }
             .compactMap(Typeface.init(family:))

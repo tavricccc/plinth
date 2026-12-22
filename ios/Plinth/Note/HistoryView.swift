@@ -137,7 +137,11 @@ private struct VersionPreview: View {
     var body: some View {
         Group {
             if let text {
-                ReadingView(note: PlinthCore.parse(text), folder: Vault.url(Vault.folder(of: path)), target: $target) { _ in }
+                if Vault.isTypst(path) {
+                    TypstReading(text: text, path: path)
+                } else {
+                    ReadingView(note: PlinthCore.parse(text), folder: Vault.url(Vault.folder(of: path)), target: $target) { _ in }
+                }
             } else if failed {
                 EmptyMessage("無法讀取這個版本", symbol: "doc")
             } else {

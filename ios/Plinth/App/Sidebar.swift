@@ -72,7 +72,7 @@ struct Sidebar: View {
     }
 
     private func noteRow(_ note: Note) -> some View {
-        SidebarRow(title: note.name, symbol: note.isPage ? "doc.richtext" : "doc.text", isOn: library.document?.path == note.id) {
+        SidebarRow(title: note.name, symbol: note.symbol, isOn: library.document?.path == note.id) {
             jump { library.open(note.id) }
         }
         .contextMenu {

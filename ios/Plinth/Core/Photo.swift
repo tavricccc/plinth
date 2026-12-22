@@ -10,6 +10,12 @@ enum Photo {
     /// Saves `image` and returns the link to it in the note.
     @MainActor
     static func store(_ image: UIImage, for note: String) throws -> String {
+        Links.picture(try save(image), from: Vault.folder(of: note))
+    }
+
+    /// Saves `image` and returns its path.
+    @MainActor
+    static func save(_ image: UIImage) throws -> String {
         let scale = min(1, longestSide / max(image.size.width, image.size.height) / image.scale)
         let size = CGSize(
             width: image.size.width * image.scale * scale, height: image.size.height * image.scale * scale)
@@ -31,7 +37,7 @@ enum Photo {
         return try Vault.locked {
             let path = Vault.freePath(formatter.string(from: .now), extension: "jpg", in: folder)
             try Vault.write(data, to: path)
-            return Links.picture(path, from: Vault.folder(of: note))
+            return path
         }
     }
 
