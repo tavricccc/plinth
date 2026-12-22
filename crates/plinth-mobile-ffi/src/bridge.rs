@@ -8,10 +8,10 @@ use std::path::Path;
 use serde::Serialize;
 
 use crate::sync::{Reply, Request};
-use crate::{blocks, edit, markdown, spans, sync, theme};
+use crate::{blocks, edit, markdown, properties, spans, sync, theme};
 
 /// Version of the interface in `plinth_mobile.h`.
-pub const ABI_VERSION: u32 = 6;
+pub const ABI_VERSION: u32 = 7;
 
 /// Bytes borrowed for the duration of a call. A null `ptr` means "absent".
 #[repr(C)]
@@ -290,6 +290,37 @@ pub unsafe extern "C" fn plinth_link_at(text: PlinthBytes, at: usize) -> PlinthB
     edit::link_at(&text, at).map_or_else(PlinthBuffer::none, |url| {
         PlinthBuffer::new(url.into_bytes())
     })
+}
+
+/// Note properties of `text` as JSON.
+///
+/// # Safety
+///
+/// `text` is valid for the duration of the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plinth_properties(text: PlinthBytes) -> PlinthBuffer {
+    // SAFETY: guaranteed by the caller.
+    let text = unsafe { text.text() };
+    PlinthBuffer::json(&properties::panel(&text))
+}
+
+/// Plans a change of the note properties, given as JSON, as a JSON edit; no result when it is not
+/// possible without touching anything else.
+///
+/// # Safety
+///
+/// `text` and `change` are valid for the duration of the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plinth_change_properties(
+    text: PlinthBytes,
+    change: PlinthBytes,
+) -> PlinthBuffer {
+    // SAFETY: guaranteed by the caller.
+    let (text, change) = unsafe { (text.text(), change.text()) };
+    serde_json::from_str(&change)
+        .ok()
+        .and_then(|change| properties::change(&text, &change))
+        .map_or_else(PlinthBuffer::none, |edit| PlinthBuffer::json(&edit))
 }
 
 /// Built-in themes as JSON.

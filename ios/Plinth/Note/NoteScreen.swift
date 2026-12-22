@@ -25,6 +25,7 @@ struct NoteScreen: View {
     /// The versions of this note to choose from.
     @State private var versions: Vault.Versions?
     @State private var showsHistory = false
+    @State private var showsProperties = false
     /// The text view does not know about what SwiftUI puts above it.
     @State private var bannerHeight: CGFloat = 0
     /// Picture on the whole screen.
@@ -55,6 +56,17 @@ struct NoteScreen: View {
         day.map { AnyView(DayHeader(day: $0).environment(library).environment(capture).environment(\.theme, theme)) }
     }
 
+    /// The note as it is read leaves its YAML out.
+    private var readingHeader: AnyView? {
+        let fields = PlinthCore.properties(editor.text).fields
+        guard !fields.isEmpty else { return header }
+        return AnyView(
+            VStack(spacing: 0) {
+                header
+                PropertySummary(fields: fields) { showsProperties = true }
+            })
+    }
+
     var body: some View {
         ZStack {
             EditorView(
@@ -69,7 +81,7 @@ struct NoteScreen: View {
             } else if let reading {
                 ReadingView(
                     note: reading, folder: Vault.url(Vault.folder(of: document.path)),
-                    target: $target, header: header, toggle: toggleTask
+                    target: $target, header: readingHeader, toggle: toggleTask
                 )
                 .environment(\.removePicture, { span in
                     editor.removeImage(span)
@@ -114,6 +126,11 @@ struct NoteScreen: View {
             NotePicker(title: "移到哪則筆記", excluded: document.path, pick: send)
         }
         .sheet(item: $versions) { VersionsView(versions: $0, shown: document.path) }
+        .sheet(isPresented: $showsProperties) {
+            if reading != nil { reading = readingNote }
+        } content: {
+            PropertiesView(document: document)
+        }
         .sheet(isPresented: $showsHistory) { HistoryView(document: document, restore: restore) }
         .sheet(isPresented: $isMoving) { MoveSheet(items: [document.path]) }
         .alert("重新命名", isPresented: $isRenaming) {
@@ -340,6 +357,7 @@ struct NoteScreen: View {
                 Button("選取區塊", systemImage: "checkmark.circle") { editor.blocks.beginSelection() }
             }
             Button("大綱", systemImage: "list.bullet.indent") { outline = PlinthCore.parse(editor.text) }
+            Button("屬性", systemImage: "list.bullet.rectangle") { showsProperties = true }
             if reading == nil {
                 Button("尋找與取代", systemImage: "magnifyingglass") {
                     editor.textView.findInteraction?.presentFindNavigator(showingReplace: true)
@@ -387,7 +405,12 @@ struct NoteScreen: View {
     }
 
     private var readingNote: ParsedNote {
-        PlinthCore.parse(editor.text, images: editor.spans.filter { $0.kind == .image })
+        var note = PlinthCore.parse(editor.text, images: editor.spans.filter { $0.kind == .image })
+        // The YAML is the first block; its properties are shown instead.
+        if !PlinthCore.properties(editor.text).fields.isEmpty, case .code = note.blocks.first {
+            note.blocks.removeFirst()
+        }
+        return note
     }
 
     private func toggleReading() {

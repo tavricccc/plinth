@@ -240,12 +240,16 @@ final class NoteEditor: NSObject {
 
     func relinkImage(_ span: Span, to link: String) {
         guard imageLink(span) != nil else { return }
+        replaceElsewhere(span.extra, with: link)
+    }
+
+    /// Replaces text that is not being written at, so the caret stays with what is around it.
+    func replaceElsewhere(_ range: NSRange, with new: String) {
         var caret = selection
-        replace(span.extra, with: link)
-        if caret.location >= NSMaxRange(span.extra) {
-            caret.location += link.utf16.count - span.extra.length
-            textView.selectedRange = caret
-        }
+        replace(range, with: new)
+        guard caret.location >= NSMaxRange(range) else { return }
+        caret.location += new.utf16.count - range.length
+        textView.selectedRange = caret
     }
 
     func replace(_ range: NSRange, with new: String) {

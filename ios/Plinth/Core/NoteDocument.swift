@@ -190,6 +190,16 @@ final class NoteDocument {
         return save()
     }
 
+    /// Returns `false`, and leaves the text alone, when `change` is not possible.
+    func change(_ change: PropertyChange) -> Bool {
+        guard isReadable, !isComposing, let edit = PlinthCore.edit(editor.text, properties: change) else { return false }
+        let range = NSRange(location: edit.start, length: edit.end - edit.start)
+        guard range.length > 0 || !edit.text.isEmpty else { return true }
+        editor.replaceElsewhere(range, with: edit.text)
+        revision += 1
+        return true
+    }
+
     /// Follows the file to a new place.
     func moved(to path: String) {
         self.path = path

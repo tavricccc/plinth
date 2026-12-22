@@ -30,6 +30,27 @@ enum DemoContent {
             let text = "# 格式總覽\n\n![月亮](assets/night.png)\n\n第一段\n\n第二段\n\n> [!TIP]\n> 按住一段就能拖曳。\n"
             try? Vault.write(Data(text.utf8), to: "格式總覽.md")
         }
+        if arguments.contains("--properties") {
+            let text = """
+                ---
+                # 來自桌面
+                title: 雨夜 # 暫定
+                tags:
+                  - 小說
+                  - 草稿
+                done: false
+                count: 3
+                day: 2026-12-22
+                source: {book: 甲, pages: [1, 2]}
+                ---
+
+                # 雨夜
+
+                正文。
+
+                """
+            try? Vault.write(Data(text.utf8), to: "雨夜.md")
+        }
         if arguments.contains("--versions") {
             try? Vault.write(Data("# 會議\n\n改到星期三下午。\n".utf8), to: "會議.md")
             try? Vault.write(Data("# 會議\n\n改到星期五上午。\n".utf8), to: "會議.sync-conflict-1700000000.md")

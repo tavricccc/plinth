@@ -84,6 +84,16 @@ enum PlinthCore {
         }
     }
 
+    static func properties(_ text: String) -> NoteProperties {
+        withBytes(text) { plinth_properties($0).decoded() } ?? NoteProperties()
+    }
+
+    /// Plans `change`, or returns `nil` when it is not possible without touching anything else.
+    static func edit(_ text: String, properties change: PropertyChange) -> TextEdit? {
+        guard let change = try? JSONEncoder().encode(change) else { return nil }
+        return withBytes(text) { text in withBytes(change) { plinth_change_properties(text, $0).decoded() } }
+    }
+
     static func link(in text: String, at location: Int) -> String? {
         withBytes(text) { plinth_link_at($0, location).string() }
     }

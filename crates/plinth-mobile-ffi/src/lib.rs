@@ -4,6 +4,7 @@ pub mod blocks;
 pub mod bridge;
 pub mod edit;
 pub mod markdown;
+pub mod properties;
 pub mod spans;
 pub mod sync;
 pub mod theme;

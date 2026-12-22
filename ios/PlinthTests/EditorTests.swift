@@ -350,6 +350,27 @@ final class EditorTests: XCTestCase {
         XCTAssertEqual(editor.text, "一 A\n\n二🐕")
     }
 
+    func testPropertiesAreChangedWithoutMovingTheCaret() throws {
+        let text = "---\na: 1 # one\nx: {y: !z 2}\n---\n\n貓🐈咪"
+        let properties = PlinthCore.properties(text)
+        XCTAssertEqual(properties.fields.map(\.kind), [.number, .text])
+        XCTAssertEqual(properties.fields.map(\.editable), [true, false])
+        try Vault.write(Data(text.utf8), to: "屬性.md")
+        let document = NoteDocument(path: "屬性.md")
+        document.editor.textView.selectedRange = NSRange(location: text.utf16.count - 1, length: 0)
+        XCTAssertTrue(document.change(.set(properties.fields[0], "250")))
+        XCTAssertFalse(document.change(.set(properties.fields[0], "x")))
+        XCTAssertFalse(document.change(.add("x", .text)))
+        XCTAssertEqual(document.editor.text, text.replacingOccurrences(of: "a: 1", with: "a: 250"))
+        XCTAssertEqual(document.editor.selection.location, document.editor.text.utf16.count - 1)
+        XCTAssertTrue(document.save())
+        for kind in NoteProperties.Kind.addable { XCTAssertTrue(document.change(.add("new \(kind)", kind)), "\(kind)") }
+        for field in PlinthCore.properties(document.editor.text).fields { XCTAssertTrue(document.change(.remove(field)), field.name) }
+        XCTAssertEqual(document.editor.text, "貓🐈咪")
+        document.editor.textView.undoManager?.undo()
+        XCTAssertNotEqual(document.editor.text, "貓🐈咪")
+    }
+
     func testLongNotesStayFast() {
         let chapter = "## 第一章\n\n" + String(repeating: "雨下了**整整**一個禮拜，街燈把水窪照成鏡子。", count: 12) + "\n\n"
         let editor = editor(String(repeating: chapter, count: 400), caret: 120_000)
