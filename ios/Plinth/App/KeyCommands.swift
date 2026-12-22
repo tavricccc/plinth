@@ -11,6 +11,11 @@ struct KeyCommands: Commands {
     let history: History
     let appearance: Appearance
 
+    /// Keys that go somewhere with ⌥, which would type a character like "∂" where there is a caret.
+    static let jumpKeys = placeKeys + [diaryKey]
+    private static let placeKeys = Library.Tab.allCases.indices.map { Character("\($0 + 1)") }
+    private static let diaryKey: Character = "d"
+
     private var writes: Bool { library.document?.isPage == false && desk.sheet == nil }
 
     var body: some Commands {
@@ -43,13 +48,21 @@ struct KeyCommands: Commands {
             Button("返回") { leave { history.back() } }.keyboardShortcut("[")
             Button("往前") { leave { history.forward() } }.keyboardShortcut("]")
             Divider()
-            ForEach(Array(Library.Tab.allCases.enumerated()), id: \.element) { index, tab in
-                Button(tab.title) { leave { library.go(to: tab) } }
-                    .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .option)
+            ForEach(Array(zip(Self.placeKeys, Library.Tab.allCases)), id: \.1) { key, tab in
+                Button(tab.title) { jump(key) }.keyboardShortcut(KeyEquivalent(key), modifiers: .option)
             }
-            Button("今天的日記") { leave { library.open(day: .now, .diary) } }.keyboardShortcut("d", modifiers: .option)
+            Button("今天的日記") { jump(Self.diaryKey) }
+                .keyboardShortcut(KeyEquivalent(Self.diaryKey), modifiers: .option)
             Button("前一天") { turn(by: -1) }.keyboardShortcut(.leftArrow, modifiers: [.command, .option])
             Button("後一天") { turn(by: 1) }.keyboardShortcut(.rightArrow, modifiers: [.command, .option])
+        }
+    }
+
+    func jump(_ key: Character) {
+        if key == Self.diaryKey {
+            leave { library.open(day: .now, .diary) }
+        } else if let index = Self.placeKeys.firstIndex(of: key) {
+            leave { library.go(to: Library.Tab.allCases[index]) }
         }
     }
 

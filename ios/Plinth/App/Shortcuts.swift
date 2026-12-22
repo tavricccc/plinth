@@ -7,6 +7,7 @@ import UIKit
 enum Entry {
     static var library: Library?
     static var capture: Capture?
+    static var commands: KeyCommands?
 
     /// Opens the panel of the "+" button, on top of whatever is on screen.
     static func open(_ mode: Capture.Mode) {

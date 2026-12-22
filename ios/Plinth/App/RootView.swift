@@ -40,6 +40,7 @@ struct RootView: View {
             .overlay(alignment: .bottom) { tabs }
         }
         .background { theme.frameBg.color.ignoresSafeArea() }
+        .background { JumpKeys(isOn: isWide) }
         .overlay { CapturePanel() }
         .overlay(alignment: .bottom) { NoticeView().padding(.leading, desk.sidebarWidth) }
         .onChange(of: isWide, initial: true) { (desk.isWide, library.stacksNotes) = (isWide, isWide) }

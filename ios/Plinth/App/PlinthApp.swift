@@ -24,18 +24,22 @@ struct PlinthApp: App {
                 PlinthCore.installStarter()
             }
         }
-        _desk = State(initialValue: Desk())
+        let desk = Desk()
+        _desk = State(initialValue: desk)
         let appearance = Appearance()
         Self.setTitles()
         let library = Library()
         library.restore()
         _library = State(initialValue: library)
-        _history = State(initialValue: History(library: library))
+        let history = History(library: library)
+        _history = State(initialValue: history)
         _sync = State(initialValue: SyncService(library: library))
         _appearance = State(initialValue: appearance)
         let capture = Capture(library: library)
         _capture = State(initialValue: capture)
         (Entry.library, Entry.capture) = (library, capture)
+        Entry.commands = KeyCommands(
+            library: library, capture: capture, desk: desk, history: history, appearance: appearance)
     }
 
     /// The titles of the system are too loud next to the notes.

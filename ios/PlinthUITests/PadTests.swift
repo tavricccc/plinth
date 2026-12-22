@@ -193,6 +193,10 @@ final class PadTests: FlowTestCase {
         app.typeText("bold")
         let text = "# Keys\n\nfirst **bold**"
         XCTAssertEqual(editor.value as? String, text)
+        // From inside the text it goes away as well, and types nothing.
+        press("3", .option) { self.app.buttons["交英文作業"].exists }
+        press("[", .command) { self.editor.exists }
+        XCTAssertEqual(editor.value as? String, text)
         press("l", [.command, .option]) { outline.exists }
         press("p", .command) { self.app.textFields["搜尋"].exists }
         settle()
