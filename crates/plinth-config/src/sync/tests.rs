@@ -13,6 +13,8 @@ use super::engine::{
 };
 use super::profiles::{FolderSyncProfile, SyncChannelKind, SyncProfiles};
 
+mod recovery;
+
 static TEST_SEQ: AtomicU64 = AtomicU64::new(1);
 
 fn temp_dir(name: &str) -> PathBuf {
@@ -416,7 +418,8 @@ fn files_deleted_elsewhere_are_handed_to_the_trash() {
         discard: &|_| Err(std::io::Error::other("no trash")),
         ..options(None)
     };
-    assert!(sync_workspace(&b, &b_state, &store, &refuse).is_err());
+    let summary = sync_workspace(&b, &b_state, &store, &refuse).unwrap();
+    assert_eq!(summary.blocked, ["gone.md"]);
     assert!(
         b.join("gone.md").exists(),
         "nothing is lost without a trash"

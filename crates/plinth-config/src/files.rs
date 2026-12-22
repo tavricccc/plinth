@@ -206,6 +206,18 @@ pub(crate) fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
 /// # Errors
 /// Returns an I/O error if the temporary file or replacement cannot be written.
 pub fn write_atomic_bytes(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    write_atomic_dated(path, bytes, None)
+}
+
+/// Like [`write_atomic_bytes`], with the time that the file shows as its last modification.
+///
+/// # Errors
+/// The same as those of [`write_atomic_bytes`].
+pub(crate) fn write_atomic_dated(
+    path: &Path,
+    bytes: &[u8],
+    modified: Option<std::time::SystemTime>,
+) -> std::io::Result<()> {
     use std::io::Write;
 
     let path = canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
@@ -227,6 +239,10 @@ pub fn write_atomic_bytes(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     let (temp, mut file) = create_temporary(dir, &name, existing.is_some())?;
     let result = (|| {
         file.write_all(bytes)?;
+        if let Some(time) = modified {
+            // The contents matter more than their date, which not every file system can store.
+            let _ = file.set_modified(time);
+        }
         sync_file(&file)?;
         if let Some(metadata) = &existing {
             file.set_permissions(metadata.permissions())?;

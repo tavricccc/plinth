@@ -8,6 +8,8 @@ pub mod credentials;
 pub mod e2ee;
 pub mod engine;
 pub mod profiles;
+mod round;
+mod scan;
 pub mod starter;
 pub mod trash;
 pub mod versions;
@@ -17,7 +19,7 @@ mod tests;
 
 pub use credentials::{CredentialStore, SyncCredentials, credentials_path};
 pub use engine::{
-    LOCAL_CHANGED, LocalDirStore, ManifestEntry, MemoryStore, RemoteStore, SyncOptions,
-    SyncSummary, TOO_LARGE, WorkspaceManifest, sync_with_baseline, sync_workspace,
+    LocalDirStore, ManifestEntry, MemoryStore, RemoteStore, SyncOptions, SyncSummary, TOO_LARGE,
+    WorkspaceManifest, baseline_path, is_busy, sync_with_retries, sync_workspace,
 };
 pub use profiles::{FolderSyncProfile, SyncChannelKind, SyncProfiles, sync_profiles_path};
