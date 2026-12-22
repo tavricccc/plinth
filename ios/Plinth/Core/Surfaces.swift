@@ -199,3 +199,15 @@ struct SelectionDot: View {
         .accessibilityHidden(true)
     }
 }
+
+extension View {
+    /// Content fades out softly under the bar at the top. Set on every view that scrolls up and
+    /// down, because `.automatic` may stand for the hard edge in a later iOS.
+    @ViewBuilder func softTopEdge() -> some View {
+        if #available(iOS 26.0, *) {
+            scrollEdgeEffectStyle(.soft, for: .top)
+        } else {
+            self
+        }
+    }
+}

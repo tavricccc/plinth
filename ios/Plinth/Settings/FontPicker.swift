@@ -36,6 +36,7 @@ struct FontPicker: View {
         }
         .foregroundStyle(theme.text.color)
         .listRowSeparatorTint(theme.border.color)
+        .softTopEdge()
         .scrollContentBackground(.hidden)
         .background(theme.frameBg.color.ignoresSafeArea())
         .navigationTitle("字體")

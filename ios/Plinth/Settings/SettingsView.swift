@@ -79,6 +79,7 @@ struct SettingsView: View {
             }
             .font(.subheadline)
             .foregroundStyle(theme.text.color)
+            .softTopEdge()
             .scrollContentBackground(.hidden)
             .background(theme.frameBg.color.ignoresSafeArea())
             .navigationTitle("設定")

@@ -29,6 +29,7 @@ struct TasksView: View {
             .padding(.bottom, 12)
             .animation(.glide, value: todos.map(\.id))
         }
+        .softTopEdge()
         .background { theme.frameBg.color.ignoresSafeArea() }
         .overlay {
             if todos.isEmpty, library.isLoaded {

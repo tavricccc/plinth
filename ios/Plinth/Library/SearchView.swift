@@ -17,6 +17,7 @@ struct SearchView: View {
                 .listRowBackground(theme.popupBg.color)
                 .listRowSeparatorTint(theme.border.color)
         }
+        .softTopEdge()
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.immediately)

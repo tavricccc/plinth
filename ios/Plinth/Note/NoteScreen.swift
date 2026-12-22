@@ -483,6 +483,7 @@ struct OutlineView: View {
                             .listRowSeparatorTint(theme.border.color)
                         }
                     }
+                    .softTopEdge()
                     .font(.subheadline)
                     .scrollContentBackground(.hidden)
                 }

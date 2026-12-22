@@ -71,6 +71,7 @@ struct PageScroll<Content: View>: View {
                 .padding(.top, 4)
                 .frame(maxWidth: .infinity)
         }
+        .softTopEdge()
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { viewport = $0 }
     }
 }

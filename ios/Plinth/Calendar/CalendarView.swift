@@ -61,6 +61,7 @@ struct CalendarView: View {
                 .padding(.top, 6)
                 .padding(.bottom, 12)
             }
+            .softTopEdge()
             .onAppear {
                 guard !isAtStart else { return }
                 isAtStart = true

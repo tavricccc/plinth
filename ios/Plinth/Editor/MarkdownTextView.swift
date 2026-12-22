@@ -29,6 +29,8 @@ final class MarkdownTextView: UITextView {
     override init(frame: CGRect, textContainer: NSTextContainer?) {
         super.init(frame: frame, textContainer: textContainer)
         alwaysBounceVertical = true
+        // The same as `softTopEdge` in SwiftUI.
+        if #available(iOS 26.0, *) { topEdgeEffect.style = .soft }
         keyboardDismissMode = .interactive
         isFindInteractionEnabled = true
         smartDashesType = .no

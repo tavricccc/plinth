@@ -74,6 +74,7 @@ struct MoveSheet: View {
                 }
                 .listRowBackground(theme.popupBg.color)
             }
+            .softTopEdge()
             .scrollContentBackground(.hidden)
             .background(theme.frameBg.color.ignoresSafeArea())
             .navigationTitle(items.count == 1 ? "移到" : "移動 \(items.count) 個項目")

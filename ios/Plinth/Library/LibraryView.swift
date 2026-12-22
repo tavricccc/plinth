@@ -134,6 +134,7 @@ struct LibraryView: View {
             .animation(.glide, value: library.pinned)
             .animation(.quick, value: isSelecting)
         }
+        .softTopEdge()
         .refreshes(isHome) { await refresh() }
     }
 
@@ -261,6 +262,7 @@ struct LibraryView: View {
                 .listRowBackground(theme.popupBg.color)
             }
         }
+        .softTopEdge()
         .listStyle(.insetGrouped)
         .listSectionSpacing(14)
         .refreshes(isHome) { await refresh() }

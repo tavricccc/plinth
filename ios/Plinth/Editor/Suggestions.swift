@@ -228,6 +228,7 @@ final class SuggestionList: UIView {
         layer.shadowOffset = CGSize(width: 0, height: 10)
         scroll.layer.cornerRadius = 18
         scroll.clipsToBounds = true
+        if #available(iOS 26.0, *) { scroll.topEdgeEffect.style = .soft }
         stack.axis = .vertical
         addSubview(scroll)
         scroll.addSubview(stack)

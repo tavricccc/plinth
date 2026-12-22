@@ -40,6 +40,7 @@ struct TrashView: View {
                 }
             }
             .font(.subheadline)
+            .softTopEdge()
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
             .background(theme.frameBg.color.ignoresSafeArea())
