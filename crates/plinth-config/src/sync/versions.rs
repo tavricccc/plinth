@@ -33,6 +33,11 @@ fn file_name(stem: &str, ext: &str) -> String {
     }
 }
 
+/// Whether the name of `path` is that of a second version.
+pub fn is_copy(path: &Path) -> bool {
+    parts(path).is_some_and(|(stem, _)| stem.contains(MARK))
+}
+
 /// Finds the pair that `path` belongs to, whichever of the two it is. With several copies the
 /// oldest comes first. Reads the folder of `path`.
 pub fn find(path: &Path) -> Option<Versions> {

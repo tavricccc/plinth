@@ -750,6 +750,33 @@ fn empty_folders_are_created_renamed_and_deleted_everywhere() {
 }
 
 #[test]
+fn own_templates_are_the_same_on_every_device() {
+    let pair = Pair::new("templates");
+    std::fs::write(pair.a.join("keep.md"), "keep").unwrap();
+    for (rel, text) in [("templates/週會.md", "one"), (".templates/old.md", "old")] {
+        std::fs::create_dir_all(pair.a.join(rel).parent().unwrap()).unwrap();
+        std::fs::write(pair.a.join(rel), text).unwrap();
+    }
+    let both = |expected: &[(&str, &str)]| {
+        pair.settle();
+        for root in [&pair.a, &pair.b] {
+            let found = crate::templates::custom(root);
+            let found: Vec<_> = (found.iter())
+                .map(|t| (t.name.as_str(), t.body.as_str()))
+                .collect();
+            assert_eq!(found, expected);
+        }
+    };
+    both(&[("週會", "one"), ("old", "old")]);
+    std::fs::write(pair.b.join("templates/週會.md"), "two").unwrap();
+    std::fs::write(pair.b.join("templates/新的.md"), "new").unwrap();
+    both(&[("新的", "new"), ("週會", "two"), ("old", "old")]);
+    std::fs::remove_file(pair.b.join("templates/週會.md")).unwrap();
+    std::fs::remove_file(pair.a.join(".templates/old.md")).unwrap();
+    both(&[("新的", "new")]);
+}
+
+#[test]
 fn a_folder_someone_still_writes_in_survives_its_deletion() {
     let pair = Pair::new("folder-race");
     // An empty server counts as a lost one, which deletes nothing.

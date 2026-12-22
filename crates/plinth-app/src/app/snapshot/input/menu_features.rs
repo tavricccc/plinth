@@ -166,6 +166,8 @@ fn new_from_template_picker_lists_filters_excludes_themes_and_creates_note() {
     assert!(created.starts_with("# sprint-retro · "));
     assert!(!created.contains("{{date}}"));
     assert!(!created.contains("{{title}}"));
+    // What was used last is offered first the next time.
+    assert_eq!(app.templates()[0].id, "templates/sprint-retro.md");
 
     let _ = std::fs::remove_dir_all(&dir);
 }
