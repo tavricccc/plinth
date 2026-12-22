@@ -102,6 +102,7 @@ private struct SourceView: UIViewRepresentable {
         let view = UITextView()
         view.isEditable = false
         view.alwaysBounceVertical = true
+        if #available(iOS 26.0, *) { view.topEdgeEffect.style = .soft }
         view.adjustsFontForContentSizeCategory = true
         view.font = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .monospacedSystemFont(ofSize: 13, weight: .regular))
         view.textContainerInset = UIEdgeInsets(top: 16, left: 14, bottom: 48, right: 14)
