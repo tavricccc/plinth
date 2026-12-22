@@ -302,13 +302,14 @@ impl Cx<'_, '_> {
                                 self.frame
                                     .measure(FontKind::Ui, st.size * 0.78, &card.detail),
                             );
+                        let pad = st.size * if card.found { 3.3 } else { 1.5 };
                         atoms.push(Atom {
                             kind: AtomKind::Note {
                                 h: st.size * if card.found { 3.05 } else { 1.9 },
                                 card: Box::new(card),
                             },
-                            width: (w + st.size * 4.5)
-                                .clamp(st.size * 9., st.size * 22.)
+                            width: (w + pad)
+                                .clamp(st.size * 8., st.size * 22.)
                                 .min(room.max(0.)),
                             trailing_gap: 0.,
                             lead_shift: 0.,

@@ -114,7 +114,7 @@ impl Cx<'_, '_> {
             if text.is_empty() {
                 continue;
             }
-            let text = self.fit_embed_text(font, size, text, r.right() - x - s * 2.1);
+            let text = self.fit_embed_text(font, size, text, r.right() - x - s * 0.7);
             let m = self.frame.metrics(font, size);
             out.push(Item::Text {
                 x,

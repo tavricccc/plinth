@@ -184,6 +184,13 @@ fn html_preview_renders_static_content_and_preserves_the_source() {
         app.editor.preview_default(plinth_editor::PreviewKind::Html),
         PreviewMode::Source
     );
+
+    let mut dark_app = blank_app(true);
+    App::apply_preview_state(&mut dark_app.editor, &dark_app.state);
+    dark_app.open_path(&path);
+    paint(&mut dark_app);
+    settle(&mut dark_app);
+    shoot(&mut dark_app, "html-preview-dark");
 }
 
 /// 按住 ⌘（其他平台为 Ctrl）在 `at` 处单击。
