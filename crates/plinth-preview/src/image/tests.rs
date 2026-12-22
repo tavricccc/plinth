@@ -225,3 +225,29 @@ fn big_pngs_shrink_row_by_row_like_the_whole_picture() {
     assert!(pixels == shrink(tall.clone(), KEEP_MAX));
     assert!(decode_png(&bytes[..bytes.len() / 2], KEEP_MAX).is_err());
 }
+
+/// 放大时相邻像素之间平滑过渡；透明像素的颜色不混进边缘。
+#[test]
+fn enlarged_pictures_are_smooth() {
+    let src = Pixels {
+        width: 2,
+        height: 1,
+        rgba: vec![0, 0, 0, 255, 200, 200, 200, 255],
+    };
+    let wide = resize(&src, 8, 2);
+    let row: Vec<u8> = wide.rgba.as_chunks::<4>().0[..8]
+        .iter()
+        .map(|px| px[0])
+        .collect();
+    assert!(row.is_sorted(), "{row:?}");
+    assert_eq!((row[0], row[7]), (0, 200));
+    assert!(row[3] > 0 && row[4] < 200, "{row:?}");
+
+    let clear = Pixels {
+        width: 2,
+        height: 1,
+        rgba: vec![255, 0, 0, 0, 0, 0, 200, 255],
+    };
+    let edge = resize(&clear, 4, 1);
+    assert_eq!(edge.rgba[4..7], [0, 0, 200]);
+}

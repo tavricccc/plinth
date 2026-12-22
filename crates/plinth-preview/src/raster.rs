@@ -856,7 +856,7 @@ fn kept_size(width: u32, height: u32, max: u32) -> (u32, u32) {
 /// 缩放到 `width` × `height` 像素；`width`、`height` 为 0 时按 1 处理。
 ///
 /// 缩小时，每个新像素取它覆盖的原像素的平均，按不透明度加权，因此透明边缘不会出现黑边；
-/// 放大时取最近的原像素，小图标放大后仍是清晰的方块。像素数较多时（达到 `PARALLEL_MIN`）按行分段，
+/// 放大时在相邻的四个原像素之间插值，边缘不会出现锯齿。像素数较多时（达到 `PARALLEL_MIN`）按行分段，
 /// 用多个线程并行处理（最多 8 个）。
 pub fn resize(src: &Pixels, width: u32, height: u32) -> Pixels {
     let (w, h) = (width.max(1) as usize, height.max(1) as usize);
@@ -894,11 +894,11 @@ pub fn resize(src: &Pixels, width: u32, height: u32) -> Pixels {
 pub(crate) fn resize_rows(src: &Pixels, w: usize, h: usize, first: usize, out: &mut [u8]) {
     let (sw, sh) = (src.width as usize, src.height as usize);
     if w >= sw && h >= sh {
+        let columns: Vec<_> = (0..w).map(|x| neighbours(x, w, sw)).collect();
         for (row, line) in out.chunks_exact_mut(w * 4).enumerate() {
-            let sy = (first + row) * sh / h;
-            for (x, px) in line.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-                let s = (sy * sw + x * sw / w) * 4;
-                px.copy_from_slice(&src.rgba[s..s + 4]);
+            let (y0, y1, fy) = neighbours(first + row, h, sh);
+            for (px, &(x0, x1, fx)) in line.as_chunks_mut::<4>().0.iter_mut().zip(&columns) {
+                *px = blend(src, [(x0, y0), (x1, y0), (x0, y1), (x1, y1)], fx, fy);
             }
         }
         return;
@@ -915,6 +915,42 @@ pub(crate) fn resize_rows(src: &Pixels, w: usize, h: usize, first: usize, out: &
             px.copy_from_slice(&average(sum, ((y1 - y0) * (x1 - x0)) as u64));
         }
     }
+}
+
+/// 放大后第 `i` 个新像素（共 `n` 个）的中心落在哪两个原像素（共 `total` 个）之间，以及离前一个
+/// 多远（0 到 256）。
+fn neighbours(i: usize, n: usize, total: usize) -> (usize, usize, u32) {
+    let at = ((i as f32 + 0.5) * total as f32 / n as f32 - 0.5).max(0.0);
+    let before = (at as usize).min(total - 1);
+    let share = ((at - before as f32) * 256.0).round() as u32;
+    (before, (before + 1).min(total - 1), share.min(256))
+}
+
+/// 按离左上角那个的距离 `fx`、`fy`（0 到 256）混合四个相邻的原像素，颜色按不透明度加权。
+fn blend(src: &Pixels, corners: [(usize, usize); 4], fx: u32, fy: u32) -> [u8; 4] {
+    let shares = [
+        (256 - fx) * (256 - fy),
+        fx * (256 - fy),
+        (256 - fx) * fy,
+        fx * fy,
+    ];
+    let mut sum = [0u64; 4];
+    for ((x, y), share) in corners.into_iter().zip(shares) {
+        let at = (y * src.width as usize + x) * 4;
+        let alpha = u64::from(share) * u64::from(src.rgba[at + 3]);
+        for (total, &channel) in sum.iter_mut().zip(&src.rgba[at..at + 3]) {
+            *total += alpha * u64::from(channel);
+        }
+        sum[3] += alpha;
+    }
+    let [r, g, b, a] = sum;
+    let channel = |total: u64| (total + a / 2).checked_div(a).unwrap_or(0) as u8;
+    [
+        channel(r),
+        channel(g),
+        channel(b),
+        ((a + 32768) >> 16) as u8,
+    ]
 }
 
 /// 把 `total` 个原像素均分给 `n` 个新像素，返回第 `i` 个新像素覆盖的原像素范围（左闭右开）。
