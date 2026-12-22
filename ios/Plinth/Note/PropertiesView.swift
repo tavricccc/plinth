@@ -49,6 +49,7 @@ struct PropertiesView: View {
             }
             .font(.subheadline)
             .foregroundStyle(theme.text.color)
+            .softTopEdge()
             .scrollContentBackground(.hidden)
             .scrollDismissesKeyboard(.interactively)
             .background(theme.frameBg.color.ignoresSafeArea())
@@ -215,6 +216,7 @@ private struct PropertyList: View {
         .font(.subheadline)
         .foregroundStyle(theme.text.color)
         .listRowSeparatorTint(theme.border.color)
+        .softTopEdge()
         .scrollContentBackground(.hidden)
         .background(theme.frameBg.color.ignoresSafeArea())
         .navigationTitle(name)
@@ -247,6 +249,7 @@ private struct PropertySource: View {
             .foregroundStyle(theme.text.color)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
+            .softTopEdge()
             .scrollContentBackground(.hidden)
             .padding(.horizontal, 12)
             .background(theme.popupBg.color.ignoresSafeArea())
