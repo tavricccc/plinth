@@ -112,7 +112,6 @@ impl App {
             Some(SettingsPart::SyncFolderRename(i)) => self.start_rename_workspace(i),
             Some(SettingsPart::SyncFolderPin(i)) => self.toggle_pin_sync_folder(i),
             Some(SettingsPart::SyncFolderRemove(i)) => self.remove_sync_folder(i),
-            Some(SettingsPart::ExtensionToggle(i)) => self.toggle_extension(i),
             Some(SettingsPart::Switch(setting)) => {
                 self.settings.selected = setting;
                 self.settings_toggle(setting);

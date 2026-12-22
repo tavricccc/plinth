@@ -418,12 +418,6 @@ pub enum Setting {
     Repository,
     /// 「关于」页的开源许可：许可证名称，链接到许可证全文。
     License,
-    /// 扩展与插件体系总开关（`experimental.extensions`）。
-    ExperimentalExtensions,
-    /// 「扩展」页：打开本地扩展目录。
-    ExtensionsDirectory,
-    /// 「扩展」页：重新扫描扩展目录并刷新能力。
-    ExtensionsReload,
     /// 「连接 Agent」页：复制 `npx skills add` 安装命令。
     AgentInstallSkill,
     /// 「连接 Agent」页：复制完整的 Agent 安装提示词。

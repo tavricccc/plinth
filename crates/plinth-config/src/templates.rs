@@ -24,8 +24,6 @@ pub enum Source {
     Builtin,
     /// A file in the library.
     Library,
-    /// An extension, by its id.
-    Extension(String),
 }
 
 /// The start of a new note.
@@ -42,16 +40,6 @@ pub struct Template {
 }
 
 impl Template {
-    /// A template of the extension `extension`.
-    pub fn from_extension(extension: &str, name: &str, body: &str) -> Self {
-        Self {
-            id: format!("extension:{extension}/{name}"),
-            name: name.to_owned(),
-            body: body.to_owned(),
-            source: Source::Extension(extension.to_owned()),
-        }
-    }
-
     /// Text of a note made from this template on `date` (`YYYY-MM-DD`).
     pub fn text(&self, date: &str) -> String {
         (self.body)
@@ -284,11 +272,13 @@ mod tests {
 
     #[test]
     fn recently_used_templates_come_first() {
+        // Extensions are gone, but an old state file may still name one of their templates.
+        let gone = "extension:letters/Formal";
         let mut used = Vec::new();
-        for id in ["builtin:weekly", "gone", "builtin:design", "builtin:weekly"] {
+        for id in ["builtin:weekly", gone, "builtin:design", "builtin:weekly"] {
             remember(&mut used, id);
         }
-        assert_eq!(used, ["builtin:weekly", "builtin:design", "gone"]);
+        assert_eq!(used, ["builtin:weekly", "builtin:design", gone]);
         let mut all = builtin();
         recent_first(&mut all, &used);
         assert_eq!(

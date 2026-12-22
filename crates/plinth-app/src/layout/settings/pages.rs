@@ -21,8 +21,6 @@ pub enum SettingsPage {
     ImportExport,
     /// 连接 Agent：Skill 安装、CLI 工具。
     Agent,
-    /// 扩展与插件（Beta）：管理本地 L0/L1 扩展包与目录。
-    Extensions,
     /// 快捷键：只列出键位，不含设置项，整页由 [`KeysLayout`] 单独布局。
     Keys,
     /// 关于：版本号、更新日志与产品资源链接。
@@ -105,7 +103,7 @@ pub struct Section {
 
 impl SettingsPage {
     /// 全部分类，顺序与分类栏从上到下的顺序一致。
-    pub const ALL: [SettingsPage; 12] = [
+    pub const ALL: [SettingsPage; 11] = [
         SettingsPage::General,
         SettingsPage::Appearance,
         SettingsPage::Editor,
@@ -116,7 +114,6 @@ impl SettingsPage {
         SettingsPage::ImportExport,
         SettingsPage::Keys,
         SettingsPage::Agent,
-        SettingsPage::Extensions,
         SettingsPage::About,
     ];
 
@@ -132,7 +129,6 @@ impl SettingsPage {
             SettingsPage::Editor => t!("settings-page-editor"),
             SettingsPage::Markdown => t!("settings-page-markdown"),
             SettingsPage::Agent => t!("settings-page-agent"),
-            SettingsPage::Extensions => t!("settings-page-extensions"),
             SettingsPage::Keys => t!("settings-page-keys"),
             SettingsPage::General => t!("settings-page-general"),
             SettingsPage::Workspace => t!("settings-page-workspace"),
@@ -533,15 +529,6 @@ impl SettingsPage {
                     items: vec![Setting::AgentInstallCli, Setting::AgentCliExamples],
                 },
             ],
-            SettingsPage::Extensions => vec![Section {
-                title: Some(t!("settings-section-extensions-manage")),
-                demo: None,
-                items: vec![
-                    Setting::ExperimentalExtensions,
-                    Setting::ExtensionsDirectory,
-                    Setting::ExtensionsReload,
-                ],
-            }],
             SettingsPage::Keys => Vec::new(),
             SettingsPage::About => {
                 #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]

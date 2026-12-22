@@ -528,16 +528,7 @@ thread_local! {
 
 /// 用默认写作键位和用户改过的键 `custom` 合成键位表；同一进程中的各窗口共用。
 pub fn install(custom: &Custom) {
-    install_with_layer(None, custom);
-}
-
-/// 在默认写作键位上先叠加可选的扩展键位层 `layer`，再应用用户改过的键 `custom`。
-pub fn install_with_layer(layer: Option<&Custom>, custom: &Custom) {
-    let base = match layer {
-        Some(layer) => layer.apply(Os::CURRENT),
-        None => default_bindings(Os::CURRENT),
-    };
-    let table: std::sync::Arc<[Binding]> = custom.apply_to(&base, Os::CURRENT).into();
+    let table: std::sync::Arc<[Binding]> = custom.apply(Os::CURRENT).into();
     let rows = rows(&table, Os::CURRENT).into();
     let active = std::sync::Arc::new(Active { table, rows });
     #[cfg(not(test))]

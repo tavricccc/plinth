@@ -86,8 +86,6 @@ pub enum SettingsPart {
     SyncFolderPin(usize),
     /// 「工作区」列表：从列表移除（不删文件）。
     SyncFolderRemove(usize),
-    /// 「扩展 (Beta)」页：切换第 `usize` 个 L0 扩展的启停状态。
-    ExtensionToggle(usize),
     /// 字体二级页面顶部标题栏中的「< 槽位名」返回按钮。
     SubpageBack,
     /// 字体二级页面：恢复默认。

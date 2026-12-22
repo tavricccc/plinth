@@ -184,18 +184,6 @@ fn badge_triggers_reclaim_overlay_ownership_and_reject_stale_keys() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-#[test]
-fn apply_snippet_handles_multibyte_utf8_caret_in_block_mode() {
-    let (mut app, dir) = live_doc("md-snippet-utf8", "前文\n\n/kw");
-    put_caret(&mut app, "/kw", true);
-    let start = doc_text(&app).chars().count() - 3;
-    assert!(app.apply_snippet("中文$0测试", false, start));
-    assert_eq!(doc_text(&app), "前文\n\n中文测试");
-    let caret = app.editor.active().unwrap().selection.head;
-    assert_eq!(caret, "前文\n\n中文".chars().count());
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
 fn select_span(app: &mut App, needle: &str) {
     let at = doc_text(app).find(needle).unwrap();
     let doc = app.editor.active_mut().unwrap();

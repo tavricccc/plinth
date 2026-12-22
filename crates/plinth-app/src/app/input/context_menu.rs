@@ -222,8 +222,6 @@ pub enum MenuCommand {
     /// Preset selected for editing in the Export Presets Manager subpage.
     ExportSubpagePreset(usize),
     SettingsLanguage(plinth_i18n::LocaleChoice),
-    /// 设置通用页中「界面语言」菜单的扩展语言包（下标指向 `ExtensionRegistry::localizations`）。
-    SettingsExternalLocale(usize),
     OpenFolderMode(Option<bool>),
     /// 设置通用页中「外部文件打开方式」菜单的一项。
     ExternalFileOpen(usize),
@@ -575,7 +573,6 @@ impl MenuCommand {
                     crate::layout::file_tree_sort_order_label(choice)
                 }),
             MenuCommand::SettingsLanguage(choice) => crate::layout::language_label(choice),
-            MenuCommand::SettingsExternalLocale(_) => "",
             MenuCommand::OpenFolderMode(choice) => crate::layout::open_folder_label(choice),
             MenuCommand::FontDefault => t!("settings-font-default"),
             MenuCommand::ExportPreset(_) | MenuCommand::ExportSubpagePreset(_) => "",

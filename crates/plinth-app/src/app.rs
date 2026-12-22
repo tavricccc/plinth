@@ -128,10 +128,6 @@ use crate::view;
 /// 后台线程和系统回调（面板、菜单、提示框）送回事件循环的事件。
 #[derive(Debug)]
 pub enum UserEvent {
-    /// 用户扩展目录有变化。
-    #[cfg(not(target_arch = "wasm32"))]
-    #[cfg_attr(not(feature = "experimental-modules"), allow(dead_code))]
-    ExtensionFilesChanged,
     /// 打开或另存为面板已关闭；取消时路径为 `None`。
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     Picked(Pick, Option<PathBuf>),
@@ -748,8 +744,6 @@ pub struct App {
     pub palette: Palette,
     /// 配色的修订号。
     pub(crate) theme_rev: u64,
-    /// 已安装的扩展与活跃 L0 贡献能力（由实验性开关控制）。
-    pub(crate) extensions: crate::extensions::ExtensionRegistry,
     /// 界面字体和等宽字体的字体、字号。
     pub fonts: ViewFonts,
     /// 字体重载版本号，切换正文或代码字体时递增以失效排版缓存。

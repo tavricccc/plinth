@@ -544,17 +544,6 @@ impl MarkdownPreview {
         self.images.forget();
     }
 
-    /// 失效公式解析与排版缓存（扩展宏表变化时调用）。
-    pub(crate) fn invalidate_math_caches(&mut self) {
-        self.memo = Default::default();
-        self.recent_memos.clear();
-        self.session.invalidate_parsed();
-        self.checked = self.session.checked_revision;
-        self.pending = None;
-        self.parse_serial = self.session.parse_serial;
-        self.base_embeds_cache = None;
-    }
-
     /// 按 `(doc, parse_serial)` 缓存当前已解析文档是否包含 Base 嵌入块，避免每帧遍历整棵 AST。
     pub(crate) fn has_base_embeds_cached(&mut self, parsed: &Markdown) -> bool {
         let doc = self.doc;

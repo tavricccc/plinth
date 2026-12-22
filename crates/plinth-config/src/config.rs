@@ -356,8 +356,6 @@ pub struct Config {
     pub fix_commands: BTreeMap<String, String>,
     /// 是否启用实验性功能（连接 Agent ）；默认开启，显式设为 `false` 时关闭。
     pub experimental_agent: Option<bool>,
-    /// 是否启用实验性扩展与插件体系（Beta），默认为否。
-    pub experimental_extensions: Option<bool>,
     /// 导入时是否自动将外链图片下载至工作区附件目录，默认为是。
     pub import_localize_images: Option<bool>,
     /// 导入完成后是否自动打开新目录，默认为是。

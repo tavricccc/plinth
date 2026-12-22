@@ -12,7 +12,6 @@ mod app;
 mod bench;
 mod cli;
 mod crash;
-mod extensions;
 mod field;
 mod frame_log;
 mod icons;

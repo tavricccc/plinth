@@ -28,10 +28,8 @@ plinth-cpui = { path = "crates/plinth-cpui" }
 plinth-richtext = { path = "crates/plinth-richtext" }
 plinth-typeset = { path = "crates/plinth-typeset" }
 plinth-theme = { path = "crates/plinth-theme" }
-plinth-ext = { path = "crates/plinth-ext" }
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
-toml = { version = "0.8", default-features = false, features = ["parse"] }
 
 # 只把 LF、CR、CRLF 当换行。默认的 `unicode_lines` 还认 VT、FF、U+0085、U+2028、U+2029，
 # 行号会和编译器、git、grep 报的对不上（C 和 Python 源码里常见分页符 FF）。
@@ -172,9 +170,6 @@ opt-level = "s"
 opt-level = "s"
 
 [profile.release.package.plinth-emoji]
-opt-level = "s"
-
-[profile.release.package.plinth-ext]
 opt-level = "s"
 
 [profile.release.package.plinth-i18n]

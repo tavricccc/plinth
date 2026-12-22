@@ -8,7 +8,6 @@ mod adopt;
 pub(crate) mod agent_probe;
 mod card;
 pub(crate) mod export_subpage;
-pub(crate) mod extensions;
 mod fields;
 pub(crate) use fields::ZOOM_STEPS;
 pub(crate) mod font_subpage;
@@ -276,12 +275,6 @@ impl App {
         }
         if layout.page == SettingsPage::Agent && !layout.searching && layout.body.contains(x, y) {
             return self.agent_layout(layout.body).part_at(x, y);
-        }
-        if layout.page == SettingsPage::Extensions
-            && !layout.searching
-            && layout.body.contains(x, y)
-        {
-            return self.extensions_layout(layout.body).part_at(x, y);
         }
         match layout.part_at(x, y)? {
             // 版本号和链接只有文字那一块可点，与悬停底色一致。

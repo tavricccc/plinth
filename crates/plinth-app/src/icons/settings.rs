@@ -24,11 +24,6 @@ pub fn appearance(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip:
     ui(frame, UiIcon::Contrast, center, 14.5, color, clip);
 }
 
-/// 绘制「扩展」拼图图标（MingCute `plugin_2`），用于设置的分类栏。
-pub fn puzzle(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
-    ui(frame, UiIcon::Puzzle, center, 14.5, color, clip);
-}
-
 /// 绘制「连接 Agent」图标（MingCute `code`），用于设置的分类栏。
 pub fn brackets(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
     ui(frame, UiIcon::Code, center, 14.5, color, clip);

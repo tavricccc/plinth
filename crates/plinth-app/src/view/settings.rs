@@ -5,7 +5,6 @@
 
 pub(crate) mod agent;
 pub(crate) mod demo;
-mod extensions;
 mod fonts;
 mod keys;
 mod status_bar;
@@ -155,10 +154,6 @@ fn draw_dialog(app: &mut App, frame: &mut Frame<'_>, layout: &SettingsLayout) {
         keys::draw(app, frame, layout)
     } else if layout.page == SettingsPage::Agent && !layout.searching {
         frame.within(layout.body, |frame| agent::draw(app, frame, layout.body))
-    } else if layout.page == SettingsPage::Extensions && !layout.searching {
-        frame.within(layout.body, |frame| {
-            extensions::draw(app, frame, layout.body)
-        })
     } else {
         frame.within(layout.body, |frame| draw_body(app, frame, layout))
     };
@@ -196,18 +191,6 @@ fn draw_nav(app: &App, frame: &mut Frame<'_>, layout: &SettingsLayout) {
     for &(page, row) in &layout.pages {
         draw_nav_row(app, frame, layout, page, row);
     }
-}
-
-fn draw_beta_badge(app: &App, frame: &mut Frame<'_>, x: f32, row: Rect, clip: Rect) {
-    let label = t!("settings-badge-beta");
-    let text_w = frame.measure(FontKind::Ui, app.fonts.ui_small, label);
-    let h = 18.0_f32.min((row.h - 4.0).max(14.0));
-    let w = text_w + 12.0;
-    let rect = Rect::new(x, row.y + (row.h - h) / 2.0, w, h);
-    if rect.right() > clip.right() {
-        return;
-    }
-    widgets::badge(app, frame, rect, label, widgets::BadgeTone::Neutral, clip);
 }
 
 /// 绘制分类栏中的一项。
@@ -252,7 +235,6 @@ fn draw_nav_row(
         SettingsPage::ImportExport => icons::import_export(frame, icon, icon_color, layout.nav),
         SettingsPage::Keys => icons::keyboard(frame, icon, icon_color, layout.nav),
         SettingsPage::Agent => icons::brackets(frame, icon, icon_color, layout.nav),
-        SettingsPage::Extensions => icons::puzzle(frame, icon, icon_color, layout.nav),
         SettingsPage::About => icons::info(frame, icon, icon_color, layout.nav),
     });
     let room = (row.w - 38.0).max(0.0);
@@ -478,16 +460,10 @@ fn draw_row(
     };
     let editing = matches!(&app.settings.editing, Some((s, _)) if *s == row.setting);
     let room = crate::layout::description_room(row.row, row.control).max(0.0);
-    let is_beta_setting = row.setting == Setting::ExperimentalExtensions;
-    let badge_reserve = if is_beta_setting {
-        frame.measure(FontKind::Ui, app.fonts.ui_small, t!("settings-badge-beta")) + 20.0
-    } else {
-        0.0
-    };
     let max_label_width = if row.setting == Setting::KeySearch {
         (row.row.w - SETTINGS_INSET * 2.0 - 20.0).max(0.0)
     } else {
-        (room - badge_reserve).max(0.0)
+        room
     };
     let label =
         widgets::truncate_medium_end(frame, row.setting.label(), app.fonts.ui, max_label_width);
@@ -501,9 +477,7 @@ fn draw_row(
         _ if tall => {
             let (top, bottom) = two_lines(row.row);
             let end = widgets::ui_text_medium(frame, app, x, top, &label, label_color, clip);
-            if is_beta_setting {
-                draw_beta_badge(app, frame, end + 8.0, top, clip);
-            } else if let Some(error) = error {
+            if let Some(error) = error {
                 let err_room = (row.control.x - 12.0 - end - 16.0).max(0.0);
                 let error = ellipsize(frame, &error, app.fonts.ui_small, err_room);
                 let w = frame.measure(FontKind::Ui, app.fonts.ui_small, &error);

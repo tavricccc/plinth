@@ -8,13 +8,11 @@ mod locale;
 #[cfg(test)]
 mod tests;
 
-use std::collections::HashMap;
-use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
-use std::sync::{Arc, OnceLock, RwLock};
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU8, Ordering};
 
 use fluent_bundle::FluentResource;
 use fluent_bundle::concurrent::FluentBundle;
-use unic_langid::LanguageIdentifier;
 
 #[doc(hidden)]
 pub use fluent_bundle::FluentArgs;
@@ -23,96 +21,12 @@ pub use locale::{Locale, LocaleChoice};
 /// 一种语言的全部消息。
 type Bundle = FluentBundle<FluentResource>;
 
-/// 外部语言包覆盖状态。
-struct ExternalOverlay {
-    tag: String,
-    bundle: Bundle,
-    cache: RwLock<HashMap<&'static str, &'static str>>,
-}
-
 /// 当前界面语言在 [`Locale::ALL`] 中的序号。
 static CURRENT: AtomicU8 = AtomicU8::new(0);
-
-/// 语言与外部覆盖层的单调修订号，切换语言或加载/卸载语言包时递增。
-static LOCALE_REV: AtomicU64 = AtomicU64::new(1);
-
-/// 当前外部覆盖层的修订号；为 `0` 时表示未启用外部语言包（走内置无锁快路径）。
-static OVERLAY_REV: AtomicU64 = AtomicU64::new(0);
-
-/// 当前激活的外部语言包。
-static OVERLAY: RwLock<Option<Arc<ExternalOverlay>>> = RwLock::new(None);
-
-/// 字符串驻留池，避免重复切换外部语言包时无限泄漏内存。
-static INTERNER: OnceLock<RwLock<HashMap<String, &'static str>>> = OnceLock::new();
-
-/// 返回当前界面语言与外部语言包状态的单调修订号。
-pub fn locale_rev() -> u64 {
-    LOCALE_REV.load(Ordering::Acquire)
-}
-
-/// 返回当前启用的外部语言包 BCP 47 标签；未启用时返回 `None`。
-pub fn external_locale() -> Option<String> {
-    if OVERLAY_REV.load(Ordering::Acquire) == 0 {
-        return None;
-    }
-    OVERLAY
-        .read()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .as_ref()
-        .map(|overlay| overlay.tag.clone())
-}
 
 /// 设定界面语言，之后的查找都使用这种语言。
 pub fn set_locale(locale: Locale) {
     CURRENT.store(locale.index() as u8, Ordering::Relaxed);
-    LOCALE_REV.fetch_add(1, Ordering::AcqRel);
-}
-
-/// 启用外部 Fluent 语言包覆盖；缺失的键仍自动回退至源语言 [`Locale::SOURCE`]。
-///
-/// # Errors
-///
-/// 当 `tag` 不是合法的 BCP 47 语言标签，或任意 `.ftl` 文件存在语法错误/重复键时返回错误，
-/// 并且不会破坏当前正在使用的语言状态。
-pub fn set_external_locale(tag: &str, sources: &[(&str, &str)]) -> Result<(), String> {
-    let langid: LanguageIdentifier = tag
-        .parse()
-        .map_err(|err| format!("invalid locale tag `{tag}`: {err}"))?;
-    let mut bundle = Bundle::new_concurrent(vec![langid]);
-    bundle.set_use_isolating(false);
-    for &(file, source) in sources {
-        let resource = FluentResource::try_new(source.to_owned())
-            .map_err(|(_, errors)| format!("{tag}/{file}: {errors:?}"))?;
-        bundle
-            .add_resource(resource)
-            .map_err(|errors| format!("{tag}/{file}: {errors:?}"))?;
-    }
-    let overlay = Arc::new(ExternalOverlay {
-        tag: tag.to_owned(),
-        bundle,
-        cache: RwLock::new(HashMap::new()),
-    });
-    *OVERLAY
-        .write()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(overlay);
-    let rev = LOCALE_REV.fetch_add(1, Ordering::AcqRel) + 1;
-    OVERLAY_REV.store(rev.max(1), Ordering::Release);
-    Ok(())
-}
-
-/// 清除外部语言包覆盖，恢复为内置无锁语言包路径。
-pub fn clear_external_locale() {
-    if OVERLAY_REV.swap(0, Ordering::AcqRel) != 0
-        || OVERLAY
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .is_some()
-    {
-        *OVERLAY
-            .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
-        LOCALE_REV.fetch_add(1, Ordering::AcqRel);
-    }
 }
 
 /// 返回当前的界面语言。
@@ -160,91 +74,16 @@ fn lookup(locale: Locale, id: &str, args: Option<&FluentArgs>) -> String {
     id.to_owned()
 }
 
-fn intern_static(text: String) -> &'static str {
-    let lock = INTERNER.get_or_init(|| RwLock::new(HashMap::new()));
-    if let Some(&existing) = lock
-        .read()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .get(text.as_str())
-    {
-        return existing;
-    }
-    let mut map = lock
-        .write()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if let Some(&existing) = map.get(text.as_str()) {
-        return existing;
-    }
-    let leaked: &'static str = Box::leak(text.into_boxed_str());
-    map.insert(leaked.to_owned(), leaked);
-    leaked
-}
-
-fn format_with_overlay(overlay: &ExternalOverlay, id: &str, args: Option<&FluentArgs>) -> String {
-    let mut all = FluentArgs::new();
-    // 外部语言包可以用 `$platform` 区分系统。
-    all.set("platform", "windows");
-    for (name, value) in args.into_iter().flat_map(FluentArgs::iter) {
-        all.set(name.to_owned(), value.clone());
-    }
-    if let Some(pattern) = overlay
-        .bundle
-        .get_message(id)
-        .and_then(|message| message.value())
-    {
-        let mut errors = Vec::new();
-        let text = overlay
-            .bundle
-            .format_pattern(pattern, Some(&all), &mut errors);
-        return text.into_owned();
-    }
-    lookup(Locale::SOURCE, id, args)
-}
-
-fn lookup_overlay_static(id: &'static str) -> &'static str {
-    let overlay = OVERLAY
-        .read()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .clone();
-    let Some(overlay) = overlay else {
-        return intern_static(lookup(locale(), id, None));
-    };
-    if let Some(&cached) = overlay
-        .cache
-        .read()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .get(id)
-    {
-        return cached;
-    }
-    let formatted = format_with_overlay(&overlay, id, None);
-    let interned = intern_static(formatted);
-    overlay
-        .cache
-        .write()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .insert(id, interned);
-    interned
-}
-
 /// 在当前语言中查找消息 `id` 并代入 `args`，供 [`t!`] 的带参数形式调用。
 #[doc(hidden)]
 pub fn format(id: &str, args: &FluentArgs) -> String {
-    if OVERLAY_REV.load(Ordering::Acquire) != 0
-        && let Some(overlay) = OVERLAY
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone()
-    {
-        return format_with_overlay(&overlay, id, Some(args));
-    }
     lookup(locale(), id, Some(args))
 }
 
 /// 不带参数的消息在一处调用点上的查找结果，每种语言各占一个槽位，供 [`t!`] 调用。
 ///
 /// 结果在首次查找时生成并在程序生命周期内保留。调用点数量和语言数量都是固定的，
-/// 占用内存有上限；内置语言下不加锁、不分配内存，可在每帧的绘制中调用。
+/// 占用内存有上限；不加锁、不分配内存，可在每帧的绘制中调用。
 #[doc(hidden)]
 pub struct Slot([OnceLock<&'static str>; Locale::COUNT]);
 
@@ -257,9 +96,6 @@ impl Slot {
 
     /// 返回消息 `id` 在当前语言中的文本。
     pub fn get(&self, id: &'static str) -> &'static str {
-        if OVERLAY_REV.load(Ordering::Acquire) != 0 {
-            return lookup_overlay_static(id);
-        }
         let locale = locale();
         self.0[locale.index()].get_or_init(|| lookup(locale, id, None).leak())
     }

@@ -533,7 +533,6 @@ impl App {
             UserEvent::Searched => self.poll_global(),
             UserEvent::FilesChanged => self.files_changed(),
             #[cfg(not(target_arch = "wasm32"))]
-            UserEvent::ExtensionFilesChanged => self.reload_extensions(),
             #[cfg(target_os = "macos")]
             UserEvent::CloudRows => self.finished(UserEvent::CloudRows),
             done @ (UserEvent::Reread

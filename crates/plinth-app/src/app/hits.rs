@@ -128,8 +128,6 @@ pub struct Hits {
     pub(crate) keys_parts: Vec<(Rect, crate::layout::SettingsPart)>,
     /// 当前帧「连接 Agent」卡片页中绘制出的按钮、开关、链接和复制卡片区；悬停和点击用这里的。
     pub(crate) agent_parts: Vec<(Rect, crate::layout::SettingsPart)>,
-    /// 当前帧「扩展 (Beta)」卡片页中绘制出的按钮与开关；悬停和点击用这里的。
-    pub(crate) extensions_parts: Vec<(Rect, crate::layout::SettingsPart)>,
 }
 
 impl Hits {
@@ -212,7 +210,6 @@ impl Hits {
             install_links,
             keys_parts,
             agent_parts,
-            extensions_parts,
         } = self;
         start.clear();
         library.clear();
@@ -260,7 +257,6 @@ impl Hits {
         install_links.clear();
         keys_parts.clear();
         agent_parts.clear();
-        extensions_parts.clear();
     }
 }
 

@@ -1144,12 +1144,7 @@ impl App {
                 plinth_config::FileTreeSortOrder::ALL.get(i) == Some(&self.file_tree_sort_order())
             }
             MenuCommand::SettingsLanguage(choice) => {
-                (!self.extensions_enabled()
-                    || self.extensions.active_localization_index().is_none())
-                    && self.config.language.unwrap_or_default() == choice
-            }
-            MenuCommand::SettingsExternalLocale(i) => {
-                self.extensions_enabled() && self.extensions.active_localization_index() == Some(i)
+                self.config.language.unwrap_or_default() == choice
             }
             MenuCommand::OpenFolderMode(choice) => self.config.open_folder_in_new_window == choice,
             MenuCommand::ExternalFileOpen(i) => {

@@ -6,7 +6,6 @@ mod about;
 pub(crate) mod agent;
 mod catalog;
 mod controls;
-pub(crate) mod extensions;
 pub(crate) mod fonts;
 mod geometry;
 mod keys;

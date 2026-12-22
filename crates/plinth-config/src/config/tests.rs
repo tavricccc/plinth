@@ -65,12 +65,13 @@ fn retired_sections_are_ignored_quietly() {
     assert!(problems.is_empty(), "{problems:?}");
 }
 
-/// 已移除的图片目录设置还在旧配置里时不提示。
+/// 已移除的图片目录、标签栏、扩展等设置还在旧配置里时不提示。
 #[test]
 fn retired_keys_are_ignored_quietly() {
     let text = r##"{"markdown": {"imageFolder": "media", "imagePathStyle": "absolute"},
         "ui": {"persistentTabs": true, "tabBarMode": "always", "tabStyle": "pill", "accentColor": "#285E50"},
-        "tree": {"previewOnClick": true}}"##;
+        "tree": {"previewOnClick": true},
+        "experimental": {"extensions": true}}"##;
     let (config, problems) = Config::parse(text);
     assert_eq!(config, Config::default());
     assert!(problems.is_empty(), "{problems:?}");
@@ -289,7 +290,6 @@ fn round_trips_through_json() {
         fix_on_save: Some(true),
         fix_commands: BTreeMap::from([("python".to_string(), "ruff check --fix -".to_string())]),
         experimental_agent: Some(true),
-        experimental_extensions: Some(true),
         import_localize_images: Some(false),
         import_open_after: Some(false),
         export_pdf_page_size: Some(PdfPageSize::A5),
@@ -318,6 +318,31 @@ fn round_trips_through_json() {
         "{}",
         odd.to_json()
     );
+}
+
+/// 用过扩展的人升级后：旧开关不提示，保存设置也不动扩展目录和它的状态文件。
+#[test]
+fn leftovers_of_extensions_are_quiet_and_stay_on_disk() {
+    let dir = std::env::temp_dir().join(format!("plinth-config-extensions-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let manifest = dir.join("extensions/letters/plinth-extension.toml");
+    let state = dir.join("extensions-state.json");
+    std::fs::create_dir_all(manifest.parent().unwrap()).unwrap();
+    std::fs::write(&manifest, "id = \"letters\"").unwrap();
+    std::fs::write(&state, r#"{"active_locale": "letters:fr"}"#).unwrap();
+    let path = dir.join("config.json");
+    std::fs::write(&path, r#"{"experimental": {"extensions": true}}"#).unwrap();
+
+    let (mut config, problems) = Config::load_from(&path);
+    assert!(problems.is_empty(), "{problems:?}");
+    let base = config.clone();
+    config.tab_width = Some(2);
+    assert_eq!(config.save_to(&path, &base).unwrap().backup, None);
+    let (saved, problems) = Config::load_from(&path);
+    assert_eq!(saved, config);
+    assert!(problems.is_empty(), "{problems:?}");
+    assert!(manifest.is_file() && state.is_file());
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

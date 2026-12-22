@@ -144,14 +144,6 @@ impl App {
                 matches!(*part, SettingsPart::Copy(s) | SettingsPart::Action(s) | SettingsPart::Link(s) | SettingsPart::Switch(s) if s == setting)
             }) else { return };
             (rect, agent.max_scroll())
-        } else if layout.page == SettingsPage::Extensions && !layout.searching {
-            let ext = self.extensions_layout(layout.body);
-            let Some(&(rect, _)) = ext.parts.iter().find(|(_, part)| {
-                matches!(*part, SettingsPart::Action(s) | SettingsPart::Switch(s) if s == setting)
-            }) else {
-                return;
-            };
-            (rect, ext.max_scroll())
         } else {
             let Some(row) = layout.row(setting) else {
                 return;
@@ -186,12 +178,6 @@ impl App {
             let layout = self.settings_layout();
             if layout.page == SettingsPage::Agent && !layout.searching {
                 return (layout.body, self.agent_layout(layout.body).max_scroll());
-            }
-            if layout.page == SettingsPage::Extensions && !layout.searching {
-                return (
-                    layout.body,
-                    self.extensions_layout(layout.body).max_scroll(),
-                );
             }
             if let Some(sub) = &layout.font_subpage_layout {
                 return (sub.scroll_body, sub.max_scroll());

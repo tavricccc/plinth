@@ -377,11 +377,11 @@ impl App {
                     self.set_file_tree_sort_order(choice);
                 }
             }
-            MenuTarget::SettingsLanguage => match command {
-                MenuCommand::SettingsLanguage(choice) => self.set_settings_language(choice),
-                MenuCommand::SettingsExternalLocale(i) => self.set_external_locale(i),
-                _ => {}
-            },
+            MenuTarget::SettingsLanguage => {
+                if let MenuCommand::SettingsLanguage(choice) = command {
+                    self.set_settings_language(choice);
+                }
+            }
             MenuTarget::OpenFolderMode => {
                 if let MenuCommand::OpenFolderMode(choice) = command {
                     self.config.open_folder_in_new_window = choice;

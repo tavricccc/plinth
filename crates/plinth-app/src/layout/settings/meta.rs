@@ -77,9 +77,6 @@ impl Setting {
             Setting::WordWrap => t!("settings-word-wrap"),
             Setting::LineNumbers => t!("settings-line-numbers"),
             Setting::DiffInline => t!("settings-diff-inline"),
-            Setting::ExperimentalExtensions => t!("settings-experimental-extensions"),
-            Setting::ExtensionsDirectory => t!("settings-extensions-directory"),
-            Setting::ExtensionsReload => t!("settings-extensions-reload"),
             Setting::AgentInstallSkill => t!("settings-agent-install-skill"),
             Setting::AgentSetupPrompt => t!("settings-agent-setup-prompt"),
             Setting::AgentInstallGuide => t!("settings-agent-install-guide"),
@@ -264,8 +261,6 @@ impl Setting {
             Setting::DefaultMarkdownApp => Some(t!("settings-default-markdown-app-desc")),
             Setting::LineNumbers => Some(t!("settings-line-numbers-desc")),
             Setting::DiffInline => Some(t!("settings-diff-inline-desc")),
-            Setting::ExtensionsDirectory => Some(t!("settings-extensions-directory-desc")),
-            Setting::ExtensionsReload => Some(t!("settings-extensions-reload-desc")),
             Setting::AgentInstallSkill => Some(t!("settings-agent-install-skill-desc")),
             Setting::AgentSetupPrompt => Some(t!("settings-agent-setup-prompt-desc")),
             Setting::AgentInstallCli => Some(t!("settings-agent-install-cli-desc")),
@@ -445,7 +440,6 @@ impl Setting {
             | Setting::LineNumbers
             | Setting::DiffInline
             | Setting::UiAnimations
-            | Setting::ExperimentalExtensions
             | Setting::QuitOnLastWindowClose
             | Setting::MarkdownLineNumbers
             | Setting::MarkdownCodeLineNumbers
@@ -548,8 +542,6 @@ impl Setting {
             | Setting::AgentRescan
             | Setting::CopyDiagnostics
             | Setting::OpenLogsDirectory
-            | Setting::ExtensionsDirectory
-            | Setting::ExtensionsReload
             | Setting::ExportPresetsManager
             | Setting::ExportSubpageApply
             | Setting::ExportSubpageDuplicate

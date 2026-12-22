@@ -270,7 +270,6 @@ impl App {
                     | SettingsPart::SyncFolderRename(_)
                     | SettingsPart::SyncFolderPin(_)
                     | SettingsPart::SyncFolderRemove(_)
-                    | SettingsPart::ExtensionToggle(_)
                     | SettingsPart::FontChainReset
                     | SettingsPart::FontChainUp(_)
                     | SettingsPart::FontChainDown(_)

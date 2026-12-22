@@ -74,16 +74,6 @@ pub fn fonts_dir() -> Option<PathBuf> {
     config_dir().map(|dir| dir.join("fonts"))
 }
 
-/// 返回用户可安装扩展的目录。
-pub fn extensions_dir() -> Option<PathBuf> {
-    config_dir().map(|dir| dir.join("extensions"))
-}
-
-/// 返回扩展启用状态、授权快照与配置的文件路径。
-pub fn extensions_state_path() -> Option<PathBuf> {
-    config_dir().map(|dir| dir.join("extensions-state.json"))
-}
-
 /// 返回单文档本地版本历史快照的存放目录。
 pub fn local_history_dir() -> Option<PathBuf> {
     state_dir().map(|dir| dir.join("local-history"))

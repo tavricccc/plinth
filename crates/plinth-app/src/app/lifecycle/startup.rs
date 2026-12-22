@@ -56,7 +56,7 @@ impl App {
         // 主题以配置为准；配置中没有时参考环境变量 `PLINTH_THEME`（见 `forced_theme`）。
         let theme_choice = config.theme.unwrap_or(ThemeChoice::Auto);
 
-        let mut app = Self {
+        Self {
             editor,
             writing: Default::default(),
             store: crate::app::settings::Store {
@@ -84,7 +84,6 @@ impl App {
             one_off: Default::default(),
             palette: Palette(*plinth_theme::Palette::for_dark(true)),
             theme_rev: 0,
-            extensions: crate::extensions::ExtensionRegistry::default(),
             fonts,
             font_rev: 0,
             metrics: crate::app::lifecycle::TextMetrics {
@@ -267,11 +266,7 @@ impl App {
                 activation: None,
             },
             tasks: Default::default(),
-        };
-        if app.extensions_enabled() {
-            app.sync_extensions();
         }
-        app
     }
 
     /// 注册 macOS 的系统回调：菜单栏的「设置…」「更新日志」、右键菜单和目录菜单的选中项、`⌘Q`

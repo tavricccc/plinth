@@ -1057,7 +1057,7 @@ impl<D: Copy + Eq> DocumentSession<D> {
         self.parse_serial = self.parse_serial.wrapping_add(1);
     }
 
-    /// 使当前解析版本号失效并推进代数（如扩展宏表变化时）。
+    /// 使当前解析版本号失效并推进代数。
     pub fn invalidate_parsed(&mut self) {
         self.checked_revision = None;
         self.parse_serial = self.parse_serial.wrapping_add(1);

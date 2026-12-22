@@ -43,8 +43,6 @@ impl App {
                 normal(label, !installed && bundled)
             }
             #[cfg(not(target_arch = "wasm32"))]
-            Setting::ExtensionsDirectory => normal(t!("settings-extensions-open-dir"), true),
-            Setting::ExtensionsReload => normal(t!("settings-extensions-reload"), true),
             Setting::WorkspaceConfig => normal(
                 t!("settings-workspace-config-open"),
                 self.settings_workspace_config().is_some(),
@@ -209,17 +207,6 @@ impl App {
                         self.flash(t!("settings-link-open-failed", error = error.to_string()));
                     }
                 }
-                return;
-            }
-            Setting::ExtensionsDirectory => {
-                self.settings.selected = setting;
-                #[cfg(not(target_arch = "wasm32"))]
-                self.open_extensions_dir();
-                return;
-            }
-            Setting::ExtensionsReload => {
-                self.settings.selected = setting;
-                self.reload_extensions();
                 return;
             }
             Setting::WorkspaceConfig => return self.open_settings_workspace_config(),
@@ -403,20 +390,15 @@ impl App {
 
     /// 生成用于问题排查的脱敏诊断摘要（不含本地路径、文档名或凭据）。
     pub(crate) fn diagnostics_summary(&self) -> String {
-        let locale = plinth_i18n::external_locale()
-            .unwrap_or_else(|| plinth_i18n::locale().tag().to_owned());
-        let on_off = |on: bool| if on { "on" } else { "off" };
         format!(
-            "- App: {} {}\n- OS: {} ({})\n- Locale: {}\n- Theme: {}\n- Modules: extensions={} ({})\n- UI: animations={}",
+            "- App: {} {}\n- OS: {} ({})\n- Locale: {}\n- Theme: {}\n- UI: animations={}",
             crate::layout::PRODUCT_NAME,
             crate::layout::version_label(),
             std::env::consts::OS,
             std::env::consts::ARCH,
-            locale,
+            plinth_i18n::locale().tag(),
             self.theme_choice.name(),
-            on_off(self.extensions_enabled()),
-            self.extensions.entries.len(),
-            on_off(self.animations_on()),
+            if self.animations_on() { "on" } else { "off" },
         )
     }
 }

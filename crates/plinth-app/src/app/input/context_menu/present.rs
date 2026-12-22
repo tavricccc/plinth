@@ -438,20 +438,10 @@ impl App {
             MenuTarget::FileTreeSortOrder => (0..plinth_config::FileTreeSortOrder::ALL.len())
                 .map(|i| MenuEntry::Item(MenuCommand::FileTreeSortOrder(i), true))
                 .collect(),
-            MenuTarget::SettingsLanguage => {
-                let mut entries: Vec<MenuEntry> = plinth_i18n::LocaleChoice::ALL
-                    .into_iter()
-                    .map(|choice| MenuEntry::Item(MenuCommand::SettingsLanguage(choice), true))
-                    .collect();
-                if self.extensions_enabled() && !self.extensions.localizations.is_empty() {
-                    entries.push(MenuEntry::Separator);
-                    entries
-                        .extend((0..self.extensions.localizations.len()).map(|i| {
-                            MenuEntry::Item(MenuCommand::SettingsExternalLocale(i), true)
-                        }));
-                }
-                entries
-            }
+            MenuTarget::SettingsLanguage => plinth_i18n::LocaleChoice::ALL
+                .into_iter()
+                .map(|choice| MenuEntry::Item(MenuCommand::SettingsLanguage(choice), true))
+                .collect(),
             MenuTarget::OpenFolderMode => crate::layout::OPEN_FOLDER_OPTIONS
                 .into_iter()
                 .map(|choice| MenuEntry::Item(MenuCommand::OpenFolderMode(choice), true))

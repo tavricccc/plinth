@@ -128,15 +128,6 @@ impl App {
                     MenuLabel::plain("")
                 }
             }
-            MenuCommand::SettingsExternalLocale(index) => {
-                let title = self
-                    .extensions
-                    .localizations
-                    .get(index)
-                    .map(|l| l.name.as_str())
-                    .unwrap_or_default();
-                MenuLabel::plain(title)
-            }
             MenuCommand::OpenRecent(i) => self.recent_label(i),
             MenuCommand::OpenFiles
                 if matches!(
