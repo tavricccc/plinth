@@ -673,13 +673,7 @@ extension NoteEditor: UITextViewDelegate {
             removeImage(picture)
             return false
         }
-        // A mark is all that Backspace treats in its own way, and none ends with a letter.
-        return !(isBackspace && !isLetter(before: selection.location) && perform(.delete))
-    }
-
-    private func isLetter(before location: Int) -> Bool {
-        guard location > 0, let letter = UnicodeScalar(storage.mutableString.character(at: location - 1)) else { return false }
-        return CharacterSet.letters.contains(letter)
+        return !(isBackspace && perform(.delete))
     }
 
     func textView(
