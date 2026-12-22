@@ -19,6 +19,22 @@ final class LibraryTests: XCTestCase {
         for path in library.pinned { library.togglePin(path) }
     }
 
+    /// Reading the files takes a moment, in which something may be deleted.
+    func testDeletedNotesDoNotComeBack() async throws {
+        for i in 0..<80 { try Vault.write(Data("# 筆記\(i)\n\n內容".utf8), to: "筆記\(i).md") }
+        await library.refresh()
+        for i in 0..<20 {
+            // The files changed, so that all of them are read again.
+            for j in 0..<80 where j >= i { try Vault.write(Data("# 筆記\(j)\n\n內容\(i)".utf8), to: "筆記\(j).md") }
+            let reading = Task { await library.refresh() }
+            try await Task.sleep(for: .milliseconds(i))
+            library.delete("筆記\(i).md")
+            await reading.value
+            XCTAssertFalse(library.notes.contains { $0.id == "筆記\(i).md" })
+        }
+        XCTAssertEqual(library.notes.count, 60)
+    }
+
     /// A font file becomes one of the fonts to choose from, and goes away again.
     func testOwnFonts() throws {
         defer { Typeface.current = .builtIn }

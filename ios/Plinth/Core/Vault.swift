@@ -103,7 +103,9 @@ enum Vault {
         if let note = original(path) {
             return paths.contains(note) ? Versions(note: note, copy: path) : nil
         }
-        return paths.filter { original($0) == path }.min().map { Versions(note: path, copy: $0) }
+        // Only what begins like the note is looked at closely: this is asked whenever the note is drawn.
+        let start = (path as NSString).deletingPathExtension
+        return paths.filter { $0.hasPrefix(start) && original($0) == path }.min().map { Versions(note: path, copy: $0) }
     }
 
     /// Makes `raw` a file name that every device accepts, or `nil` if nothing is left of it.

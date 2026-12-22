@@ -4,10 +4,25 @@ import Foundation
 @MainActor
 @Observable
 final class Library {
-    private(set) var notes: [Note] = []
+    private(set) var notes: [Note] = [] {
+        didSet {
+            let days = Set(notes.compactMap { Day.place(of: $0.id)?.date })
+            if days != writtenDays { writtenDays = days }
+        }
+    }
     private(set) var folders: [String] = []
     /// Tasks of all notes, done or not.
-    private(set) var todos: [Todo] = []
+    private(set) var todos: [Todo] = [] {
+        didSet {
+            let used = Dictionary(todos.flatMap(\.tags).map { ($0, 1) }, uniquingKeysWith: +)
+                .sorted { ($0.value, $1.key) > ($1.value, $0.key) }.map(\.key)
+            if used != tags { tags = used }
+        }
+    }
+    /// Days that something was written on, in either part.
+    private(set) var writtenDays: Set<Date> = []
+    /// Tags of all tasks, the most used first.
+    private(set) var tags: [String] = []
     /// What was jotted down, by the note it is in.
     private var thoughts: [String: [Thought]] = [:]
     private(set) var isLoaded = false
@@ -45,6 +60,8 @@ final class Library {
     /// Called after something in the vault changed here, so that it gets synced.
     @ObservationIgnored var onChange: () -> Void = {}
     @ObservationIgnored private let index = NoteIndex()
+    /// Counts what was changed here.
+    @ObservationIgnored private var changes = 0
 
     enum Tab: String, CaseIterable {
         case home, calendar, tasks
@@ -127,11 +144,18 @@ final class Library {
     func setIcon(_ icon: FolderIcon, of folder: String) { icons[folder] = icon.rawValue }
 
     func refresh() async {
-        let listing = await index.refresh()
-        notes = listing.notes
-        folders = listing.folders
-        todos = listing.todos
-        thoughts = listing.thoughts
+        var listing: NoteIndex.Listing
+        var known: Int
+        // What was read before a change shows notes that are gone, or tasks as they were.
+        repeat {
+            known = changes
+            listing = await index.refresh()
+        } while known != changes
+        // Assigning what is the same would draw every screen again.
+        if notes != listing.notes { notes = listing.notes }
+        if folders != listing.folders { folders = listing.folders }
+        if todos != listing.todos { todos = listing.todos }
+        if thoughts != listing.thoughts { thoughts = listing.thoughts }
         isLoaded = true
         leaveMissingFolder()
     }
@@ -480,9 +504,6 @@ final class Library {
 
     func thoughts(on day: Date) -> [Thought] { thoughts[Day.path(for: day, .thoughts)] ?? [] }
 
-    /// Days that something was written on, in either part.
-    var writtenDays: Set<Date> { Set(notes.compactMap { Day.place(of: $0.id)?.date }) }
-
     /// Jots a thought down for `day`, with the time it came.
     @discardableResult
     func jot(_ text: String, on day: Date? = nil, at time: Date = .now) -> (@MainActor () -> Void)? {
@@ -609,12 +630,6 @@ final class Library {
             else { throw CocoaError(.fileReadCorruptFile) }
             return new
         }
-    }
-
-    /// Tags of all tasks, the most used first.
-    var tags: [String] {
-        Dictionary(todos.flatMap(\.tags).map { ($0, 1) }, uniquingKeysWith: +)
-            .sorted { ($0.value, $1.key) > ($1.value, $0.key) }.map(\.key)
     }
 
     // MARK: Organizing
@@ -844,6 +859,7 @@ final class Library {
     }
 
     private func changed() {
+        changes += 1
         onChange()
         Task { await refresh() }
     }
