@@ -41,6 +41,7 @@ enum Links {
     /// that name, with the rules of the desktop app, so that moving notes never makes it show another.
     static func embed(_ target: String, in folder: String, of notes: [String]) -> NoteEmbed {
         let name = target.prefix { $0 != "#" }.trimmingCharacters(in: .whitespaces)
+            .precomposedStringWithCanonicalMapping
         guard !name.isEmpty else { return .missing }
         let files = ["", ".md", ".markdown"].map { name + $0 }
         guard name.contains("/") else {
@@ -54,7 +55,8 @@ enum Links {
             guard parts.popLast() != nil else { return .missing }
         }
         let path = parts.joined(separator: "/")
-        return notes.first { $0 == path || $0 == path + ".md" }.map(NoteEmbed.found) ?? .missing
+        return notes.first { $0 == path || $0 == path + ".md" || $0 == path + ".markdown" }
+            .map(NoteEmbed.found) ?? .missing
     }
 
     /// Name of the note that a link means, whether it exists or not.
