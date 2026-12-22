@@ -89,30 +89,18 @@
 
 ## 目前的工作區
 
-使用者因用量不足要求停下。兩個 iPhone 子代理已送出停止要求，沒有交完工報告。停止時兩個工作目錄都沒有未提交的改動。全部只在本機，沒有推送。
+所有分支都已合併進 `feat/cloud-library-home`，只在本機，沒有推送。上表「分支 A／B（未合併、未驗收）」的項目現在都已合併並審查。
 
-| 分支 | 內容 | 狀態 |
-| --- | --- | --- |
-| `feat/cloud-library-home` | 主線，含 Windows 改動與桌面子代理的分支 | 可用 |
-| A：`t3/ios-settings-search-history-export` | 第 11、14、15、23、44 題的 iPhone 部分，加 Worker 歷史讀取 | 未審查、未合併。工作目錄 `~/.t3/worktrees/plinth/t3-92c5077c-4bc9760273a9e0ce` |
-| B：`t3/ios-templates-embeds-html-preview` | 第 12、13 題的 iPhone 部分，第 36、45 題兩端 | 未審查、未合併。工作目錄 `~/.t3/worktrees/plinth/t3-645a87c0-44a477ec9a7d95e5` |
-| `t3/desktop-feature-removal-fonts-editor-fixes` | 第 6、14、19、23、26、42 題的 Windows 部分 | 已合併（c43eb02c），分支與工作目錄可清理 |
-
-- 桌面分支合併後，全工作區 Clippy 無警告、測試全數通過。之後的 96557c87 只改字體卡片外觀，Clippy 與字體測試通過。
-- 頂部邊緣的改動只通過 Swift 型別檢查，還沒建置或在模擬器執行。
-- 今天改動之前的 iPhone 介面測試：16 項通過、2 項失敗。`testPictureMenu` 找不到「關閉」，`testQuickThought` 找不到「放進日記」。當時 Mac 負載很高，原因未確認。
-- 尚未驗證：實際操作 Windows App、macOS 與 Linux 建置、wasm（本機未安裝目標）、已登入的正式雲端跨裝置流程。
-- 尚未部署 Worker。永久刪除清雲端歷史、空資料夾與衝突副本同步、iPhone 版本紀錄都要部署後才生效，部署前需使用者同意。
-- 遠端為 `personal/feat/post-oss-parity-zhtw`，備份到 cf08cea7。推送前先問使用者。
-- [上游](https://github.com/DEEIX-AI/plinth) 在 dbed7fdd 改為 GPL-3.0-or-later。個人版仍標 Apache-2.0，只移植改授權之前的提交。已查明不可移植：384660f8、04b70486、54732b9c、5d4fc0de、9381d149、3e29a07b、5cd73af4、f0aa0571。可移植：1084d693、1618b366、dc542b2f、3aa91bea。
+- 新增：兩端預設圓體（7b308d51）。Windows 用源泉圓體 TW，iPhone 用 SF Pro Rounded 加源泉圓體中文。引用、提示、分隔線、圖片與表格改圓角（7cffd30f）。
+- Rust 與 Worker 測試全過（在最後兩次 iPhone 合併之前）。iPhone 單元測試 73 項全過，介面測試 29 過、1 失敗（`testProperties`）、1 略過。這些 iPhone 測試都在圓體與圓角改動之前跑的，合併後只確認能建置和啟動。
+- `testProperties` 失敗的原因已修（a78a5be6），尚未重跑。YAML 原始碼編輯器移除了英文鍵盤限制，需確認直引號不會變成彎引號。
+- 尚未部署 Worker。上游授權限制：dbed7fdd 之後改 GPL。不可移植：384660f8、04b70486、54732b9c、5d4fc0de、9381d149、3e29a07b、5cd73af4、f0aa0571。可移植：1084d693、1618b366、dc542b2f、3aa91bea。
 
 ## 接手後的步驟
 
-1. 審查 A、B 並合併到主線。先前試算兩者各自與主線都沒有衝突，但之後又有新提交，A 與 B 彼此也沒試過。
-2. 在 iOS 找出合併後新增的上下捲動畫面（ScrollView、List、Form、UITextView、WKWebView），補上 `.soft`。
-3. 執行全工作區格式、Clippy、測試與 Worker 測試，再用 `scripts/ios-mac.sh` 建置，跑 iPhone 單元與介面測試，並單獨重跑上述兩項。
-4. 看過 Windows 的嵌入卡片與 HTML 預覽畫面。畫面匯出：`PLINTH_SNAPSHOT_DIR=<目錄> cargo test -p plinth-app --lib --locked -- --ignored capture_redesign`。
-5. 清理已合併的分支與工作目錄，更新本檔。
+1. 修正使用者試用後回報的問題。
+2. 重跑 iPhone 全部測試，先跑 `testProperties` 與 `testBundledFonts`。
+3. 清理已合併的 `t3/*` 分支與工作目錄。
 
 ## 待使用者決定
 
@@ -125,7 +113,7 @@
    - 摺疊：FoldRecursively、UnfoldRecursively、FoldLevel1 至 FoldLevel7。
    - 書籤：NextBookmark、PreviousBookmark、ClearBookmarks。
    - 其他：RecentFiles、HighlightWord、ClearWordHighlights、CopyAbsoluteReference、CopyKeyPath、FocusSidebar。
-5. iPhone 舊版本的復原方式。先看 A 的做法再決定。
+5. iPhone 舊版本的復原方式。現在是直接還原、不先詢問，原內容另存一版並可復原。建議維持。
 6. iPhone 是否也把暖灰改成冷灰。建議改，和 Windows 一致。
 7. 建立筆記前是否要能預覽範本。目前 Windows 沒做。
 
