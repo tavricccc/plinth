@@ -132,7 +132,8 @@ mod tests {
                 let channel = |at| u8::from_str_radix(&color[at..at + 2], 16).expect("hex");
                 let channels = [channel(1), channel(3), channel(5)];
                 let spread = channels.iter().max().zip(channels.iter().min());
-                assert!(spread.is_some_and(|(a, b)| a - b <= 5), "{color}");
+                assert!(spread.is_some_and(|(a, b)| a - b <= 15), "{color}");
+                assert!(channels[0] <= channels[2], "not cool or neutral: {color}");
                 assert!(color.ends_with("FF"), "opaque: {color}");
             }
         }
