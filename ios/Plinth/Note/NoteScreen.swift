@@ -429,6 +429,7 @@ struct NoteScreen: View {
 
     private func toggleReading() {
         if reading == nil {
+            editor.textView.findInteraction?.dismissFindNavigator()
             editor.textView.resignFirstResponder()
             let note = readingNote
             withAnimation(.easeInOut(duration: 0.22)) { reading = note }

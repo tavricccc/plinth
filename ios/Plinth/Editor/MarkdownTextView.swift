@@ -221,6 +221,13 @@ final class MarkdownTextView: UITextView {
 
     // MARK: Finding
 
+    /// Held strongly because `UITextSearchingFindSession` keeps a weak reference to its searcher.
+    private lazy var searcher = VisibleTextSearcher(textView: self)
+
+    override func findInteraction(_ interaction: UIFindInteraction, sessionFor view: UIView) -> UIFindSession? {
+        UITextSearchingFindSession(searchableObject: searcher)
+    }
+
     override func findInteraction(_ interaction: UIFindInteraction, didBegin session: UIFindSession) {
         super.findInteraction(interaction, didBegin: session)
         editor?.state.isFinding = true
@@ -229,6 +236,81 @@ final class MarkdownTextView: UITextView {
     override func findInteraction(_ interaction: UIFindInteraction, didEnd session: UIFindSession) {
         super.findInteraction(interaction, didEnd: session)
         editor?.state.isFinding = false
+    }
+
+    /// Ranges in `text` matching `query` that do not touch collapsed (hidden) syntax.
+    func visibleMatches(for query: String, options: UITextSearchOptions = UITextSearchOptions()) -> [NSRange] {
+        guard !query.isEmpty else { return [] }
+        let compare: NSString.CompareOptions = {
+            var flags: NSString.CompareOptions = []
+            if options.stringCompareOptions.contains(.caseInsensitive) { flags.insert(.caseInsensitive) }
+            if options.stringCompareOptions.contains(.diacriticInsensitive) { flags.insert(.diacriticInsensitive) }
+            return flags
+        }()
+        let source = textStorage.string as NSString
+        var matches: [NSRange] = []
+        var searchRange = NSRange(location: 0, length: source.length)
+        while searchRange.length > 0 {
+            let found = source.range(of: query, options: compare, range: searchRange)
+            guard found.location != NSNotFound, found.length > 0 else { break }
+            if options.wordMatchMethod == .startsWith || options.wordMatchMethod == .fullWord {
+                let beforeOK = found.location == 0
+                    || !CharacterSet.alphanumerics.contains(
+                        UnicodeScalar(source.character(at: found.location - 1)) ?? UnicodeScalar(0))
+                let afterOK = options.wordMatchMethod != .fullWord
+                    || NSMaxRange(found) == source.length
+                    || !CharacterSet.alphanumerics.contains(
+                        UnicodeScalar(source.character(at: NSMaxRange(found))) ?? UnicodeScalar(0))
+                if !beforeOK || !afterOK {
+                    let next = NSMaxRange(found)
+                    searchRange = NSRange(location: next, length: source.length - next)
+                    continue
+                }
+            }
+            if !touchesCollapsed(found) { matches.append(found) }
+            let next = NSMaxRange(found)
+            searchRange = NSRange(location: next, length: source.length - next)
+        }
+        return matches
+    }
+
+    private func touchesCollapsed(_ range: NSRange) -> Bool {
+        var found = false
+        textStorage.enumerateAttribute(.collapsed, in: range, options: []) { value, _, stop in
+            if value != nil {
+                found = true
+                stop.pointee = true
+            }
+        }
+        return found
+    }
+
+    func textRange(for range: NSRange) -> UITextRange? {
+        guard let start = position(from: beginningOfDocument, offset: range.location),
+            let end = position(from: start, offset: range.length)
+        else { return nil }
+        return textRange(from: start, to: end)
+    }
+
+    func nsRange(for range: UITextRange) -> NSRange {
+        let start = offset(from: beginningOfDocument, to: range.start)
+        let length = offset(from: range.start, to: range.end)
+        return NSRange(location: max(0, start), length: max(0, length))
+    }
+
+    func replaceVisibleMatches(
+        for queryString: String, with replacementText: String, options: UITextSearchOptions = UITextSearchOptions()
+    ) {
+        let matches = visibleMatches(for: queryString, options: options)
+        guard !matches.isEmpty else { return }
+        undoManager?.beginUndoGrouping()
+        defer { undoManager?.endUndoGrouping() }
+        for match in matches.reversed() {
+            if let range = textRange(for: match) {
+                replace(range, withText: replacementText)
+            }
+        }
+        editor?.textChanged()
     }
 
     // MARK: Pasting
@@ -337,4 +419,103 @@ private final class TargetTap: NSObject, UIGestureRecognizerDelegate {
     func gestureRecognizer(
         _: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
     ) -> Bool { !(other.delegate is BlockController) }
+}
+
+/// Searches and replaces only visible text, skipping collapsed Markdown syntax and comments.
+@MainActor
+private final class VisibleTextSearcher: NSObject, UITextSearching {
+    typealias DocumentIdentifier = AnyHashable
+
+    weak var textView: MarkdownTextView?
+    private var highlights: [NSRange: [UIView]] = [:]
+
+    init(textView: MarkdownTextView) {
+        self.textView = textView
+    }
+
+    var selectedTextRange: UITextRange? {
+        guard let textView, textView.isFirstResponder else { return nil }
+        return textView.selectedTextRange
+    }
+    var supportsTextReplacement: Bool { textView?.isEditable ?? false }
+
+    func compare(_ foundRange: UITextRange, toRange: UITextRange, document: AnyHashable?) -> ComparisonResult {
+        guard let textView else { return .orderedSame }
+        let start = textView.beginningOfDocument
+        let a = textView.offset(from: start, to: foundRange.start)
+        let b = textView.offset(from: start, to: toRange.start)
+        if a < b { return .orderedAscending }
+        if a > b { return .orderedDescending }
+        let ae = textView.offset(from: start, to: foundRange.end)
+        let be = textView.offset(from: start, to: toRange.end)
+        if ae < be { return .orderedAscending }
+        if ae > be { return .orderedDescending }
+        return .orderedSame
+    }
+
+    func performTextSearch(
+        queryString: String, options: UITextSearchOptions,
+        resultAggregator: UITextSearchAggregator<AnyHashable>
+    ) {
+        guard let textView else {
+            resultAggregator.finishedSearching()
+            return
+        }
+        for match in textView.visibleMatches(for: queryString, options: options) {
+            if let range = textView.textRange(for: match) {
+                resultAggregator.foundRange(range, searchString: queryString, document: 0)
+            }
+        }
+        resultAggregator.finishedSearching()
+    }
+
+    func decorate(
+        foundTextRange: UITextRange, document: AnyHashable?, usingStyle: UITextSearchFoundTextStyle
+    ) {
+        guard let textView else { return }
+        let nsRange = textView.nsRange(for: foundTextRange)
+        highlights.removeValue(forKey: nsRange)?.forEach { $0.removeFromSuperview() }
+        guard nsRange.length > 0, NSMaxRange(nsRange) <= textView.textStorage.length else { return }
+        let color: UIColor? = switch usingStyle {
+        case .normal: nil
+        case .found: (textView.editor?.theme.accent.fill ?? .systemYellow).withAlphaComponent(0.22)
+        case .highlighted: (textView.editor?.theme.accent.fill ?? .systemYellow).withAlphaComponent(0.45)
+        @unknown default: nil
+        }
+        guard let color else { return }
+        var views: [UIView] = []
+        for rect in textView.selectionRects(for: foundTextRange) where !rect.rect.isEmpty {
+            let view = UIView(frame: rect.rect)
+            view.backgroundColor = color
+            view.layer.cornerRadius = 3
+            view.isUserInteractionEnabled = false
+            textView.insertSubview(view, aboveSubview: textView.page)
+            views.append(view)
+        }
+        highlights[nsRange] = views
+    }
+
+    func clearAllDecoratedFoundText() {
+        for views in highlights.values { views.forEach { $0.removeFromSuperview() } }
+        highlights.removeAll()
+    }
+
+    func shouldReplace(foundTextRange: UITextRange, document: AnyHashable?, withText: String) -> Bool {
+        textView?.isEditable ?? false
+    }
+
+    func replace(foundTextRange: UITextRange, document: AnyHashable?, withText: String) {
+        guard let textView else { return }
+        textView.replace(foundTextRange, withText: withText)
+        textView.editor?.textChanged()
+    }
+
+    func replaceAll(queryString: String, options: UITextSearchOptions, withText: String) {
+        textView?.replaceVisibleMatches(for: queryString, with: withText, options: options)
+    }
+
+    func scrollRangeToVisible(_ range: UITextRange, inDocument: AnyHashable?) {
+        guard let textView else { return }
+        textView.scrollRangeToVisible(textView.nsRange(for: range))
+    }
 }
