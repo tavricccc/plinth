@@ -433,7 +433,10 @@ private final class VisibleTextSearcher: NSObject, UITextSearching {
         self.textView = textView
     }
 
-    var selectedTextRange: UITextRange? { textView?.selectedTextRange }
+    var selectedTextRange: UITextRange? {
+        guard let textView, textView.isFirstResponder else { return nil }
+        return textView.selectedTextRange
+    }
     var supportsTextReplacement: Bool { textView?.isEditable ?? false }
 
     func compare(_ foundRange: UITextRange, toRange: UITextRange, document: AnyHashable?) -> ComparisonResult {
