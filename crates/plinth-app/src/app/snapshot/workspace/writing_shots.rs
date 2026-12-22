@@ -39,8 +39,7 @@ fn new_demo_app(root: &Path, dark: bool) -> App {
         shared_default_glyphs(),
     );
     app.frame.renderer = Some(renderer);
-    app.apply_fonts()
-        .expect("bundled Swei Inter fonts should load");
+    app.apply_fonts().expect("bundled note fonts should load");
     app.measure_fonts();
 
     app.open_path(root);

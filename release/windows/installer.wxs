@@ -191,12 +191,17 @@
             <RegistryValue Root="HKLM" Key="Software\Classes\plinth\DefaultIcon" Value="[#PlinthExe],0" Type="string"/>
             <RegistryValue Root="HKLM" Key="Software\Classes\plinth\shell\open\command" Value="&quot;[#PlinthExe]&quot; &quot;%1&quot;" Type="string"/>
           </Component>
-          <!-- Swei Inter, the default font of notes; plinth looks for it in fonts\ beside plinth.exe. -->
+          <!-- The fonts of notes, GenSen Rounded being the default; plinth looks for them in fonts\ beside plinth.exe. -->
           <Directory Id="FONTSFOLDER" Name="fonts">
             <Component Id="NoteFont" Guid="*" Win64="yes">
               <File Id="SweiInterRegular" Source="$(var.Source)\fonts\SweiInter-Regular.ttf" KeyPath="yes"/>
               <File Id="SweiInterBold" Source="$(var.Source)\fonts\SweiInter-Bold.ttf"/>
               <File Id="SweiInterLicense" Source="$(var.Source)\fonts\OFL.txt"/>
+            </Component>
+            <Component Id="NoteFontRounded" Guid="*" Win64="yes">
+              <File Id="GenSenRegular" Source="$(var.Source)\fonts\GenSenRounded2TW-R.otf" KeyPath="yes"/>
+              <File Id="GenSenBold" Source="$(var.Source)\fonts\GenSenRounded2TW-B.otf"/>
+              <File Id="GenSenLicense" Source="$(var.Source)\fonts\OFL-GenSen.txt"/>
             </Component>
           </Directory>
           <Directory Id="BINFOLDER" Name="bin">

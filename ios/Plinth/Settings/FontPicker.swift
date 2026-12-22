@@ -16,6 +16,7 @@ struct FontPicker: View {
             if query.isEmpty {
                 Section {
                     row(.builtIn)
+                    row(.swei)
                     row(.system)
                 }
                 .listRowBackground(theme.popupBg.color)

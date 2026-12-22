@@ -180,7 +180,7 @@ pub struct Config {
     pub markdown_text_width: Option<TextWidth>,
     /// Markdown 正文字体；未设置时跟随主题默认字体。
     pub markdown_body_font: Option<String>,
-    /// Note typeface selector (`""` = bundled Swei Inter, `"system"` = system font, or family name).
+    /// Note typeface selector (`""` = bundled `GenSen Rounded`, `"Swei Inter"`, `"system"` = system font, or family name).
     pub markdown_note_font: Option<String>,
     /// Whether to fetch web link titles and icons when pasting standalone URLs (defaults to `true`).
     pub markdown_fetch_link_titles: Option<bool>,

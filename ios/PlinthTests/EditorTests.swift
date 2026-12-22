@@ -103,8 +103,6 @@ final class EditorTests: XCTestCase {
         let last = try XCTUnwrap(blocks.last)
         editor.apply(try XCTUnwrap(PlinthCore.move(editor.text, from: [last.start], to: 0, after: false)))
         XCTAssertEqual(editor.text, "乙\n\n甲🐈\n")
-        XCTAssertEqual(UIFont.document(17).fontName, "SweiInter-Regular")
-        XCTAssertEqual(UIFont.document(17, bold: true).fontName, "SweiInter-Bold")
     }
 
     func testBlockMovesToTheEdgeOfACallout() throws {

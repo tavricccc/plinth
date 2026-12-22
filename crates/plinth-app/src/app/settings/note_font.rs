@@ -1,4 +1,4 @@
-//! Note typeface resolution for bundled Swei Inter, platform system font, and per-device font
+//! Note typeface resolution for the bundled fonts, the platform system font, and per-device font
 //! files (mirroring `ios/Plinth/Core/Typeface.swift`).
 
 #![allow(
@@ -10,8 +10,10 @@ use std::path::{Path, PathBuf};
 
 use plinth_render::FontSpec;
 
-/// Stored id for the bundled Swei Inter note font.
+/// Stored id for the default note font, the bundled GenSen Rounded.
 pub(crate) const BUILTIN_NOTE_FONT_ID: &str = "";
+/// Stored id for the bundled Swei Inter.
+pub(crate) const SWEI_NOTE_FONT_ID: &str = "Swei Inter";
 /// Stored id for the platform system font.
 pub(crate) const SYSTEM_NOTE_FONT_ID: &str = "system";
 
@@ -21,9 +23,9 @@ pub(crate) fn imported_fonts_dir() -> Option<PathBuf> {
     plinth_config::files::fonts_dir()
 }
 
-/// Locate the bundled Swei Inter regular/bold font files beside the binary or in the repo.
+/// Locate the bundled font file `name` beside the binary or in the repo.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn bundled_swei_inter_paths() -> Vec<PathBuf> {
+fn bundled_font(name: &str) -> Option<PathBuf> {
     let mut dirs = Vec::new();
     if let Ok(exe) = std::env::current_exe()
         && let Some(dir) = exe.parent()
@@ -39,24 +41,15 @@ pub(crate) fn bundled_swei_inter_paths() -> Vec<PathBuf> {
     if let Some(root) = manifest.parent().and_then(Path::parent) {
         dirs.push(root.join("ios").join("Plinth").join("Resources"));
     }
-    for dir in dirs {
-        let regular = dir.join("SweiInter-Regular.ttf");
-        if regular.is_file() {
-            let mut out = vec![regular];
-            let bold = dir.join("SweiInter-Bold.ttf");
-            if bold.is_file() {
-                out.push(bold);
-            }
-            return out;
-        }
-    }
-    Vec::new()
+    dirs.into_iter()
+        .map(|dir| dir.join(name))
+        .find(|path| path.is_file())
 }
 
 /// Resolve `config.markdown_note_font` into renderer `FontSpec`s for body & heading text.
 ///
-/// Passing the Regular face (`SweiInter-Regular.ttf`) lets `plinth-render`'s `Face::open_bold`
-/// automatically resolve the sibling `SweiInter-Bold.ttf` with zero faux double-bolding.
+/// Passing the regular face lets `plinth-render`'s `Face::open_bold` find the bold face of the
+/// same family beside it, so that nothing is made bold twice.
 pub(crate) fn resolve_note_font_specs(configured: Option<&str>) -> Vec<FontSpec> {
     let id = configured.unwrap_or(BUILTIN_NOTE_FONT_ID).trim();
     if id == SYSTEM_NOTE_FONT_ID {
@@ -68,15 +61,21 @@ pub(crate) fn resolve_note_font_specs(configured: Option<&str>) -> Vec<FontSpec>
         #[cfg(not(target_os = "windows"))]
         return Vec::new();
     }
-    if id.is_empty() || id.eq_ignore_ascii_case("Swei Inter") {
+    let bundled = if id == BUILTIN_NOTE_FONT_ID {
+        Some(("GenSenRounded2TW-R.otf", "GenSenRounded2 TW"))
+    } else if id.eq_ignore_ascii_case(SWEI_NOTE_FONT_ID) {
+        Some(("SweiInter-Regular.ttf", SWEI_NOTE_FONT_ID))
+    } else {
+        None
+    };
+    if let Some((file, family)) = bundled {
         #[cfg(not(target_arch = "wasm32"))]
-        {
-            let bundled = bundled_swei_inter_paths();
-            if let Some(regular) = bundled.into_iter().next() {
-                return vec![FontSpec::Path(regular)];
-            }
+        if let Some(path) = bundled_font(file) {
+            return vec![FontSpec::Path(path)];
         }
-        return vec![FontSpec::Name("Swei Inter".to_owned())];
+        #[cfg(target_arch = "wasm32")]
+        let _ = file;
+        return vec![FontSpec::Name(family.to_owned())];
     }
     let path = Path::new(id);
     if path.is_file() {
@@ -100,7 +99,12 @@ mod tests {
         let named = resolve_note_font_specs(Some("Noto Serif TC"));
         assert_eq!(named, vec![FontSpec::Name("Noto Serif TC".to_owned())]);
 
-        let builtin = resolve_note_font_specs(Some(BUILTIN_NOTE_FONT_ID));
-        assert!(!builtin.is_empty());
+        for (id, file) in [
+            (BUILTIN_NOTE_FONT_ID, "GenSenRounded2TW-R.otf"),
+            (SWEI_NOTE_FONT_ID, "SweiInter-Regular.ttf"),
+        ] {
+            let specs = resolve_note_font_specs(Some(id));
+            assert!(matches!(&specs[..], [FontSpec::Path(path)] if path.ends_with(file)));
+        }
     }
 }

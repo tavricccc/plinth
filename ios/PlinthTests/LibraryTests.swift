@@ -51,6 +51,21 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(installed.first { $0.id == "PingFang TC" }?.isChinese, true)
         XCTAssertFalse(installed.contains { $0.id == "Apple Color Emoji" || $0.id == "Zapf Dingbats" })
         XCTAssertEqual(Typeface.system.font(17), UIFont.systemFont(ofSize: 17))
+        XCTAssertFalse(installed.contains { $0.id.contains("GenSen") || $0.id == "Swei Inter" })
+    }
+
+    /// The default writes letters in the round font of the system and Chinese in one that matches.
+    func testBundledFonts() {
+        func face(_ text: String, bold: Bool) -> String {
+            let font = Typeface.builtIn.font(17, bold: bold) as CTFont
+            let range = CFRange(location: 0, length: text.utf16.count)
+            return CTFontCopyPostScriptName(CTFontCreateForString(font, text as CFString, range)) as String
+        }
+        XCTAssertEqual(face("中", bold: false), "GenSenRounded2TW-R")
+        XCTAssertEqual(face("中", bold: true), "GenSenRounded2TW-B")
+        XCTAssertFalse(face("a", bold: false).contains("GenSen"))
+        XCTAssertNotEqual(Typeface.builtIn.font(17).fontName, Typeface.system.font(17).fontName)
+        XCTAssertEqual(Typeface.with(id: "Swei Inter")?.font(17, bold: true).fontName, "SweiInter-Bold")
     }
 
     func testFolderIcons() {

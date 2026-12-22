@@ -28,9 +28,9 @@ Copy-Item "$PSScriptRoot/path.ps1" $stage -Force
 # Document icons for the file types, one per group of types (see installer.nsi).
 New-Item -ItemType Directory -Force "$stage/icons" | Out-Null
 Copy-Item "$PSScriptRoot/icons/*.ico" "$stage/icons" -Force
-# Swei Inter, the default font of notes, shared with the iOS app; plinth reads it from fonts/.
+# The fonts of notes, shared with the iOS app; plinth reads them from fonts/.
 New-Item -ItemType Directory -Force "$stage/fonts" | Out-Null
-Copy-Item "$root/ios/Plinth/Resources/SweiInter-Regular.ttf", "$root/ios/Plinth/Resources/SweiInter-Bold.ttf", "$root/ios/Plinth/Resources/OFL.txt" "$stage/fonts" -Force
+Copy-Item "$root/ios/Plinth/Resources/GenSenRounded2TW-R.otf", "$root/ios/Plinth/Resources/GenSenRounded2TW-B.otf", "$root/ios/Plinth/Resources/OFL-GenSen.txt", "$root/ios/Plinth/Resources/SweiInter-Regular.ttf", "$root/ios/Plinth/Resources/SweiInter-Bold.ttf", "$root/ios/Plinth/Resources/OFL.txt" "$stage/fonts" -Force
 if ($Phase -eq 'portable') {
     $portable = "$bundle/portable"
     New-Item -ItemType Directory -Force $portable | Out-Null

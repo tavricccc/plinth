@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The font of notes, and of their names everywhere else.
 struct Typeface: Equatable, Identifiable {
-    /// The family, or one of the two that always exist.
+    /// The family, or one of the three that always exist.
     let id: String
     let name: String
     /// Names of the faces; the font of the system has none.
@@ -12,15 +12,18 @@ struct Typeface: Equatable, Identifiable {
     /// Can write Chinese; otherwise the font of the system steps in for it.
     let isChinese: Bool
 
-    static let builtIn = Typeface(
-        id: "", name: "Swei Inter", regular: "SweiInter-Regular", bold: "SweiInter-Bold", isChinese: true)
+    /// SF Pro Rounded, with GenSen Rounded for the Chinese that it lacks.
+    static let builtIn = Typeface(id: "", name: "圓體", regular: nil, bold: nil, isChinese: true)
+    static let swei = Typeface(
+        id: "Swei Inter", name: "Swei Inter", regular: "SweiInter-Regular", bold: "SweiInter-Bold", isChinese: true)
     static let system = Typeface(id: "system", name: "系統字體", regular: nil, bold: nil, isChinese: true)
+
 
     /// The one in use. `Appearance` sets it, and `Theme.fonts` tells the views that it changed.
     static var current = builtIn
 
     static func with(id: String) -> Typeface? {
-        id == builtIn.id ? builtIn : id == system.id ? system : Typeface(family: id)
+        [builtIn, swei, system].first { $0.id == id } ?? Typeface(family: id)
     }
 
     private init(id: String, name: String, regular: String?, bold: String?, isChinese: Bool) {
@@ -49,9 +52,14 @@ struct Typeface: Equatable, Identifiable {
     }
 
     func font(_ size: CGFloat, bold isBold: Bool = false) -> UIFont {
-        faceName(bold: isBold).flatMap { UIFont(name: $0, size: size) }
-            ?? .systemFont(ofSize: size, weight: isBold ? .bold : .regular)
+        if let font = faceName(bold: isBold).flatMap({ UIFont(name: $0, size: size) }) { return font }
+        let font = UIFont.systemFont(ofSize: size, weight: isBold ? .bold : .regular)
+        guard id == Self.builtIn.id, let round = font.fontDescriptor.withDesign(.rounded) else { return font }
+        let chinese = UIFontDescriptor(name: Self.roundChinese(bold: isBold), size: size)
+        return UIFont(descriptor: round.addingAttributes([.cascadeList: [chinese]]), size: size)
     }
+
+    private static func roundChinese(bold isBold: Bool) -> String { isBold ? "GenSenRounded2TW-B" : "GenSenRounded2TW-R" }
 
     func faceName(bold isBold: Bool) -> String? { isBold ? bold ?? regular : regular }
 
@@ -63,7 +71,8 @@ struct Typeface: Equatable, Identifiable {
 
     /// Every family on the device, apart from those that came with the app or from the user.
     static func installed() -> [Typeface] {
-        let own = Set(FontFiles.families + [builtIn.font(17).familyName])
+        let bundled = [swei.font(17), UIFont(name: roundChinese(bold: false), size: 17)].compactMap { $0?.familyName }
+        let own = Set(FontFiles.families + bundled)
         return UIFont.familyNames.filter { !$0.hasPrefix(".") && !own.contains($0) }
             .compactMap(Typeface.init(family:))
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
