@@ -40,7 +40,7 @@ struct PropertiesView: View {
                 }
                 if let source = properties.source {
                     Section {
-                        NavigationLink { PropertySource(text: source) { change(.source($0), "請修正 YAML") } } label: {
+                        NavigationLink { PropertySource(text: source) { change(.source($0), "請修正 YAML") }.onAppear { focus = nil } } label: {
                             Label("YAML 原始碼", systemImage: "curlybraces")
                         }
                     }
@@ -120,7 +120,8 @@ struct PropertiesView: View {
                 displayedComponents: .date)
         case .list, .multiselect:
             NavigationLink {
-                PropertyList(name: field.name, items: field.items) { change(.set(field, items: $0)) }
+                // Otherwise the keyboard comes back with this page and covers it.
+                PropertyList(name: field.name, items: field.items) { change(.set(field, items: $0)) }.onAppear { focus = nil }
             } label: {
                 LabeledContent(field.name) { Text(field.display).lineLimit(1) }
             }
