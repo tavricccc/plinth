@@ -174,7 +174,6 @@ preview-tool-link = Link
 
 preview-mermaid-unsupported = This Mermaid diagram could not be rendered
 
-
 ## Obsidian Bases (.base)
 
 base-new-note = + New

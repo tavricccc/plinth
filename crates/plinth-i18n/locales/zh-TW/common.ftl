@@ -2,23 +2,14 @@
 
 common-cancel = 取消
 common-dont-ask = 不再詢問
-common-open = 開啟
-common-save = 儲存
-common-save-as-label = 儲存為：
 common-list-separator = 、
 common-reveal-in-finder = 在 Finder 中顯示
-common-reveal-in-folder = { $platform ->
-    [windows] 在檔案總管中顯示
-   *[other] 在資料夾中顯示
-}
+common-reveal-in-folder = 在檔案總管中顯示
 common-close-dialog-first = 請先關閉目前的對話框
 
 ## 移到垃圾桶
 
-common-trash = { $platform ->
-    [macos] 垃圾桶
-   *[other] 資源回收筒
-}
+common-trash = 資源回收筒
 common-trash-confirm-folder = 要將資料夾「{ $name }」及其內容移到{ common-trash }嗎？
 common-trash-confirm-item = 要將「{ $name }」移到{ common-trash }嗎？
 common-trash-confirm-items = 要將這 { $count } 項移到{ common-trash }嗎？
@@ -42,9 +33,6 @@ common-delete-button = 永久刪除
 common-deleted-item = 已刪除：{ $name }
 common-deleted-items = 已刪除 { $count } 項
 common-trash-delete-failed = 無法刪除「{ $name }」：{ $error }
-common-trash-invalid-path = 路徑無效
-common-trash-no-file-manager = 系統檔案管理服務無法使用
-common-trash-failed = 無法移到{ common-trash }
 common-trash-failed-code = 無法移到{ common-trash }（錯誤代碼 { $code }）
 common-trash-cancelled = 已取消，未移到{ common-trash }
 common-trash-unsupported = 此平台不支援移到資源回收筒
@@ -63,11 +51,6 @@ app-move-detail-image = Plinth 目前從磁碟映像檔執行，無法自動更�
 app-move-button = 移到「應用程式」資料夾
 app-move-stay = 不移動
 app-move-failed = 無法移到「應用程式」資料夾：{ $error }
-app-move-target-running = 「應用程式」資料夾中的 Plinth 正在執行，請先結束它
-app-move-trash-failed = 無法將「{ $path }」移到垃圾桶
-app-move-copy-failed = 複製失敗（{ $status }）
-app-move-relaunch-failed = 無法重新啟動 Plinth：{ $error }
-app-move-unknown-location = 無法確定 Plinth 的位置
 close-confirm-quit = 要結束嗎？
 close-confirm-window = 要關閉此視窗嗎？
 net-proxy = 連不上代理伺服器

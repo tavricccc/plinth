@@ -19,21 +19,10 @@ menu-read-only = 只读
 menu-source-mode = 源码模式
 menu-splits = 拆分
 menu-close-pane = 关闭窗格
-menu-app-about = 关于
-menu-app-services = 服务
-menu-app-hide = 隐藏 { $app }
-menu-app-hide-others = 隐藏其他
-menu-app-show-all = 全部显示
-menu-app-quit = 退出 { $app }
-menu-app-quit-keep-windows = 退出并保留窗口
 menu-settings = 设置…
 menu-search-commands = 搜索命令…
 menu-quit = 退出
 menu-check-updates = 检查更新…
-menu-window = 窗口
-menu-window-minimize = 最小化
-menu-window-zoom = 缩放
-menu-window-bring-all-to-front = 前置全部窗口
 
 ## 状态栏菜单
 
@@ -237,7 +226,6 @@ tpl-meeting-notes-body =
 
     ## 讨论要点
 
-
     ## 待办事项
     - [ ] 
     
@@ -250,9 +238,7 @@ tpl-tech-design-body =
 
     ## 背景与问题
 
-
     ## 方案设计
-
 
     ## 验证计划
     
@@ -267,7 +253,6 @@ tpl-article-draft-body =
 
     ## 导语
 
-
     ## 正文提纲
     
 tpl-weekly-review = 每周复盘
@@ -276,9 +261,7 @@ tpl-weekly-review-body =
 
     ## 本周完成
 
-
     ## 问题与反思
-
 
     ## 下周计划
     - [ ] 

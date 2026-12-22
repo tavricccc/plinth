@@ -10,7 +10,7 @@ pub use rewrite::rewrite_cross_doc_markdown;
 
 use plinth_i18n::t;
 
-use crate::tools::copying::{Copying, copy_item, copy_symlink};
+use crate::copying::{Copying, copy_item, copy_symlink};
 
 /// 粘贴到 Markdown 时写成图片（`![…](…)`）的文件扩展名，小写；其他文件写成链接。
 ///

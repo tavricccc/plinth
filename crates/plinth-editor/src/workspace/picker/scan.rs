@@ -5,7 +5,6 @@ use super::*;
 /// 遍历时更换忽略规则匹配器的目录间隔（个）：每列出该数量的目录就换一个新的匹配器。
 ///
 /// 依据见 [`collect`] 的说明。
-#[cfg(not(target_arch = "wasm32"))]
 const MATCHER_DIRS: usize = 1024;
 
 /// 遍历 `root` 和各个附加的目录 `extra`（路径前缀、目录），合成一张文件表。
@@ -47,11 +46,9 @@ pub(super) fn collect_all(
 /// 按层（广度优先）遍历：文件超过 `limit` 个时只收录浅层，整层整层地收，收录结果只取决于目录
 /// 内容。不用深度优先：它要先走完一棵很深的子树，才知道浅层放不放得下。忽略规则与全局搜索相同
 /// （[`ignore::IncrementalIgnore`]），每列出 [`MATCHER_DIRS`] 个目录换一个匹配器以限制规则缓存
-/// （家目录能占一百多 MB）；只用一个线程，因为 macOS 的分配器不回收短命线程用过的内存。
+/// （家目录能占一百多 MB）；只用一个线程。
 pub(super) fn collect(root: &Path, limit: usize, cancel: &AtomicBool) -> Files {
-    #[cfg(not(target_arch = "wasm32"))]
     let fresh = || walker(root).build_matchers().into_iter().next();
-    #[cfg(not(target_arch = "wasm32"))]
     let mut matcher = fresh();
     let mut listed = 0;
     let mut frontier: Packed = [""].into_iter().collect();
@@ -72,16 +69,12 @@ pub(super) fn collect(root: &Path, limit: usize, cancel: &AtomicBool) -> Files {
                 return Files::default();
             }
             listed += 1;
-            #[cfg(not(target_arch = "wasm32"))]
             if listed % MATCHER_DIRS == 0 {
                 matcher = fresh();
             }
-            #[cfg(target_arch = "wasm32")]
-            let _ = listed;
             list(
                 root,
                 dir,
-                #[cfg(not(target_arch = "wasm32"))]
                 matcher.as_mut(),
                 &mut scratch,
                 &mut files,
@@ -116,7 +109,7 @@ pub(super) fn collect(root: &Path, limit: usize, cancel: &AtomicBool) -> Files {
 fn list(
     root: &Path,
     dir: &str,
-    #[cfg(not(target_arch = "wasm32"))] matcher: Option<&mut ignore::IncrementalIgnore>,
+    matcher: Option<&mut ignore::IncrementalIgnore>,
     scratch: &mut String,
     files: &mut Packed,
     dirs: &mut Packed,
@@ -124,7 +117,6 @@ fn list(
     let Ok(entries) = plinth_backend::fs::read_dir(root.join(dir)) else {
         return;
     };
-    #[cfg(not(target_arch = "wasm32"))]
     let mut matcher = matcher;
     for entry in entries.flatten() {
         let Some(name) = entry.name.to_str() else {
@@ -145,7 +137,6 @@ fn list(
             scratch.push('/');
         }
         scratch.push_str(name);
-        #[cfg(not(target_arch = "wasm32"))]
         if let Some(matcher) = matcher.as_deref_mut()
             && matcher.matched(scratch.as_str(), kind.is_dir()).is_ignore()
         {
@@ -161,28 +152,13 @@ fn list(
 
 /// 返回 `dir`（相对路径）下不被忽略的直接子项的名字。
 fn listing(root: &Path, dir: &str) -> HashSet<String> {
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        walker(&root.join(dir))
-            .max_depth(Some(1))
-            .build()
-            .flatten()
-            .filter(|entry| entry.depth() == 1)
-            .map(|entry| entry.file_name().to_string_lossy().into_owned())
-            .collect()
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        plinth_backend::fs::read_dir(root.join(dir))
-            .into_iter()
-            .flatten()
-            .flatten()
-            .filter_map(|entry| {
-                let name = entry.name.to_str()?;
-                (!HIDDEN.contains(&name)).then(|| name.to_owned())
-            })
-            .collect()
-    }
+    walker(&root.join(dir))
+        .max_depth(Some(1))
+        .build()
+        .flatten()
+        .filter(|entry| entry.depth() == 1)
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect()
 }
 
 /// 收录 `dir`（相对路径）下面的文件和遍历过的目录，最多到第 `layers` 层（为 `None` 时不限）；
@@ -203,7 +179,6 @@ fn gather(
         return;
     }
     dirs.push(dir.to_owned());
-    #[cfg(not(target_arch = "wasm32"))]
     {
         let walker = walker(&root.join(dir))
             .max_depth(layers.map(|layers| layers - depth))
@@ -227,45 +202,6 @@ fn gather(
                 dirs.push(path);
             }
         }
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        fn walk_vfs(
-            root: &Path,
-            rel_dir: &str,
-            cur_depth: usize,
-            layers: Option<usize>,
-            files: &mut Vec<String>,
-            dirs: &mut Vec<String>,
-            cancel: &AtomicBool,
-        ) {
-            let Ok(entries) = plinth_backend::fs::read_dir(root.join(rel_dir)) else {
-                return;
-            };
-            for entry in entries.flatten() {
-                if cancel.load(Ordering::Relaxed) {
-                    return;
-                }
-                let Some(name) = entry.name.to_str() else {
-                    continue;
-                };
-                if HIDDEN.contains(&name) {
-                    continue;
-                }
-                let rel = if rel_dir.is_empty() {
-                    name.to_owned()
-                } else {
-                    format!("{rel_dir}/{name}")
-                };
-                if entry.kind.is_file() {
-                    files.push(rel);
-                } else if entry.kind.is_dir() && layers.is_none_or(|limit| cur_depth + 1 < limit) {
-                    dirs.push(rel.clone());
-                    walk_vfs(root, &rel, cur_depth + 1, layers, files, dirs, cancel);
-                }
-            }
-        }
-        walk_vfs(root, dir, depth, layers, files, dirs, cancel);
     }
 }
 

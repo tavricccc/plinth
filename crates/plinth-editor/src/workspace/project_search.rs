@@ -24,28 +24,14 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize};
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Mutex, PoisonError, atomic::Ordering::Relaxed};
-#[cfg(not(target_arch = "wasm32"))]
 use std::thread;
-use web_time::{Duration, Instant};
+use std::time::{Duration, Instant};
 
-#[cfg(not(target_arch = "wasm32"))]
 use ignore::WalkState;
-#[cfg(not(target_arch = "wasm32"))]
 use ignore::overrides::{Override, OverrideBuilder};
 use memchr::{memchr_iter, memchr2_iter};
 use plinth_core::Lines;
 use ropey::Rope;
-
-#[cfg(target_arch = "wasm32")]
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum WalkState {
-    Continue,
-    Quit,
-}
-
-#[cfg(target_arch = "wasm32")]
-#[derive(Clone, Default)]
-pub(super) struct Override;
 
 use crate::document::editing::search::{
     Matcher, Options, Pattern, Search, count_chars, joined, unescape,
@@ -53,9 +39,6 @@ use crate::document::editing::search::{
 use crate::document::encoding::{UTF8_BOM, decode, utf16_text};
 use crate::document::large::{LINE_CAP, visible_len};
 use crate::document::{BINARY_SNIFF, Document, OPEN_LIMIT, looks_binary};
-#[cfg(target_arch = "wasm32")]
-use crate::workspace::tree::natural_cmp;
-#[cfg(not(target_arch = "wasm32"))]
 use crate::workspace::tree::{is_listed_file, natural_cmp, walker, walker_with_ignored};
 use crate::{DocumentId, LARGE_FILE};
 
@@ -250,18 +233,6 @@ impl ProjectSearch {
         wake: impl Fn() + Send + Sync + 'static,
     ) {
         self.begin(root, query, dirty, Arc::new(wake), false);
-    }
-
-    /// 和 [`Self::start`] 一样，但只在根目录和附加目录下的依赖目录（`node_modules`、`.venv`
-    /// 等）里找，其中被 `.gitignore` 忽略的文件也搜索；「包含」「排除」不生效。
-    pub fn start_in_dependencies(
-        &mut self,
-        root: &Path,
-        query: &Query,
-        dirty: Vec<(PathBuf, Rope)>,
-        wake: impl Fn() + Send + Sync + 'static,
-    ) {
-        self.begin(root, query, dirty, Arc::new(wake), true);
     }
 
     /// Search snapshots of open text tabs without traversing a workspace.
@@ -812,32 +783,24 @@ fn path_cmp(a: &str, b: &str) -> Ordering {
 ///
 /// 某个 glob 语法有误时，返回带「包含」或「排除」前缀的说明。
 fn globs(root: &Path, include: &str, exclude: &str) -> Result<Override, String> {
-    #[cfg(target_arch = "wasm32")]
-    {
-        let _ = (root, include, exclude);
-        Ok(Override)
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let mut builder = OverrideBuilder::new(root);
+    let mut builder = OverrideBuilder::new(root);
 
-        for (text, prefix, include) in [(include, "", true), (exclude, "!", false)] {
-            for pattern in text.split(',').map(str::trim).filter(|p| !p.is_empty()) {
-                for glob in super::excludes::relative_globs(pattern) {
-                    builder.add(&format!("{prefix}{glob}")).map_err(|e| {
-                        let error = e.to_string();
-                        if include {
-                            plinth_i18n::t!("workspace-search-include-error", error = error)
-                        } else {
-                            plinth_i18n::t!("workspace-search-exclude-error", error = error)
-                        }
-                    })?;
-                }
+    for (text, prefix, include) in [(include, "", true), (exclude, "!", false)] {
+        for pattern in text.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+            for glob in super::excludes::relative_globs(pattern) {
+                builder.add(&format!("{prefix}{glob}")).map_err(|e| {
+                    let error = e.to_string();
+                    if include {
+                        plinth_i18n::t!("workspace-search-include-error", error = error)
+                    } else {
+                        plinth_i18n::t!("workspace-search-exclude-error", error = error)
+                    }
+                })?;
             }
         }
-
-        builder.build().map_err(|e| e.to_string())
     }
+
+    builder.build().map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

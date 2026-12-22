@@ -1,14 +1,12 @@
 /target/
-/fixtures/quiet-md/
 samples/
 .DS_Store
+__pycache__/
 release/out/
 /docs/local/
 .idea/
 .vscode/
 .plinth/
-/references/
-/promo-video/
 ios/Plinth.xcodeproj/
 ios/build/
 ios/Payload/

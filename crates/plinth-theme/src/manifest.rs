@@ -193,15 +193,7 @@ pub(crate) struct Font {
     pub family: String,
     pub src: String,
     pub weight: Option<u16>,
-    #[cfg_attr(
-        target_arch = "wasm32",
-        allow(dead_code, reason = "native package loading uses font assets")
-    )]
     pub style: Option<FontStyle>,
-    #[cfg_attr(
-        target_arch = "wasm32",
-        allow(dead_code, reason = "native package loading uses fonts' licenses")
-    )]
     pub license: Option<String>,
 }
 

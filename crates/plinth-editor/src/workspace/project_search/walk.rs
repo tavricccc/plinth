@@ -49,7 +49,6 @@ impl ProjectSearch {
 }
 
 /// 后台搜索哪些文件。
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(super) enum Source {
     /// 遍历根目录下的全部文件，按「包含」「排除」规则过滤（整体搜索）；第二项为是否也搜索
     /// 被忽略的文件。
@@ -121,12 +120,9 @@ impl Walk {
     ///
     /// 文件读取和匹配是主要开销，因此由多个线程并行处理。
     pub(super) fn run(self: Arc<Self>, sender: Sender<Message>) {
-        #[cfg(not(target_arch = "wasm32"))]
         let threads = thread::available_parallelism()
             .map_or(2, |n| n.get())
             .min(MAX_THREADS);
-        #[cfg(target_arch = "wasm32")]
-        let threads = 1;
         let queue = Arc::new(super::queue::SearchQueue::default());
 
         let helpers = {
@@ -141,61 +137,12 @@ impl Walk {
             })
         };
 
-        #[cfg(target_arch = "wasm32")]
-        let paths: Vec<PathBuf> = {
-            fn collect_vfs(dir: &Path, out: &mut Vec<PathBuf>, incomplete: &AtomicBool) {
-                let Ok(entries) = plinth_backend::fs::read_dir(dir) else {
-                    incomplete.store(true, Relaxed);
-                    return;
-                };
-                for entry in entries {
-                    let Ok(entry) = entry else {
-                        incomplete.store(true, Relaxed);
-                        continue;
-                    };
-                    let Some(name) = entry.name.to_str() else {
-                        continue;
-                    };
-                    if crate::workspace::tree::HIDDEN.contains(&name) {
-                        continue;
-                    }
-                    let path = entry.path();
-                    if entry.kind.is_file() {
-                        out.push(path);
-                    } else if entry.kind.is_dir() {
-                        collect_vfs(&path, out, incomplete);
-                    }
-                }
-            }
-            let mut out = Vec::new();
-            match &self.source {
-                Source::Tree(_, _) => {
-                    for dir in
-                        std::iter::once(&self.root).chain(self.extra.iter().map(|(_, dir)| dir))
-                    {
-                        collect_vfs(dir, &mut out, &self.incomplete);
-                    }
-                }
-                Source::Files(files) => out.extend(files.iter().cloned()),
-                Source::Dependencies => {
-                    for root in std::iter::once(&self.root).chain(self.extra.iter().map(|(_, d)| d))
-                    {
-                        for folder in dependency_folders(root) {
-                            collect_vfs(&folder, &mut out, &self.incomplete);
-                        }
-                    }
-                }
-            }
-            out
-        };
-        #[cfg(not(target_arch = "wasm32"))]
         let checked = |entry: Result<ignore::DirEntry, ignore::Error>| {
             if !entry.as_ref().is_ok_and(|entry| entry.error().is_none()) {
                 self.incomplete.store(true, Relaxed);
             }
             entry.ok()
         };
-        #[cfg(not(target_arch = "wasm32"))]
         let paths: Box<dyn Iterator<Item = PathBuf> + '_> = match &self.source {
             // 各个目录依次遍历，各自按所在的仓库判断忽略规则。
             Source::Tree(overrides, ignored) => Box::new(

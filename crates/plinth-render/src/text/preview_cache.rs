@@ -8,7 +8,6 @@ use std::path::Path;
 #[cfg(test)]
 use std::sync::Arc;
 
-use super::antialias::Raster;
 use super::face::Face;
 use super::font_list::{FontSpec, find_family};
 #[cfg(test)]
@@ -39,7 +38,6 @@ struct PreviewGlyphKey {
     size: u32,
     subpixel: u8,
     dark: bool,
-    raster: Raster,
     hinted: bool,
 }
 
@@ -170,7 +168,6 @@ impl PreviewFontCache {
     pub(crate) fn rasterize(
         &mut self,
         hinting: bool,
-        raster: Raster,
         id: u32,
         spec: &str,
         glyph: u16,
@@ -189,7 +186,6 @@ impl PreviewFontCache {
             size: (size_px * 4.0) as u32,
             subpixel,
             dark,
-            raster,
             hinted: hinting,
         };
         let cost = |g: &Glyph| g.data.len() + std::mem::size_of::<(PreviewGlyphKey, Glyph)>();
@@ -202,7 +198,6 @@ impl PreviewFontCache {
             bold: false,
             dark,
             squeeze: 0,
-            raster,
             hinted: hinting,
         };
         let entry = glyphs.get_or_insert_with(key, cost, || {
@@ -238,7 +233,6 @@ mod tests {
                 size: 48,
                 subpixel: 0,
                 dark: false,
-                raster: Raster::Grayscale,
                 hinted: false,
             },
             |g| g.data.len() + 1,

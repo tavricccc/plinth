@@ -19,21 +19,10 @@ menu-read-only = 唯讀
 menu-source-mode = 原始碼模式
 menu-splits = 分割
 menu-close-pane = 關閉窗格
-menu-app-about = 關於
-menu-app-services = 服務
-menu-app-hide = 隱藏 { $app }
-menu-app-hide-others = 隱藏其他
-menu-app-show-all = 全部顯示
-menu-app-quit = 結束 { $app }
-menu-app-quit-keep-windows = 結束並保留視窗
 menu-settings = 設定…
 menu-search-commands = 搜尋指令…
 menu-quit = 結束
 menu-check-updates = 檢查更新…
-menu-window = 視窗
-menu-window-minimize = 最小化
-menu-window-zoom = 縮放
-menu-window-bring-all-to-front = 將所有視窗移至最前
 
 ## 狀態列選單
 
@@ -237,7 +226,6 @@ tpl-meeting-notes-body =
 
     ## 討論要點
 
-
     ## 待辦事項
     - [ ] 
     
@@ -250,9 +238,7 @@ tpl-tech-design-body =
 
     ## 背景與問題
 
-
     ## 方案設計
-
 
     ## 驗證計畫
     
@@ -267,7 +253,6 @@ tpl-article-draft-body =
 
     ## 導言
 
-
     ## 正文大綱
     
 tpl-weekly-review = 每週回顧
@@ -276,9 +261,7 @@ tpl-weekly-review-body =
 
     ## 本週完成
 
-
     ## 問題與反思
-
 
     ## 下週計畫
     - [ ] 

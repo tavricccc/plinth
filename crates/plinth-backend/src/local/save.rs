@@ -1,20 +1,16 @@
 //! 本机文件的原子保存：写同目录临时文件、同步落盘、恢复权限属性并改名替换。
 
-#[cfg(not(target_arch = "wasm32"))]
 use std::borrow::Cow;
 use std::fmt;
 use std::io::{self, Write};
 use std::path::Path;
 
-#[cfg(not(target_arch = "wasm32"))]
-use super::{create_temporary, replace_file, sync_dir, sync_file};
+use super::{create_temporary, replace_file, sync_file};
 use crate::meta::Metadata;
 
 /// UTF-8 的字节序标记。
-#[cfg(not(target_arch = "wasm32"))]
 const UTF8_BOM: [u8; 3] = [0xEF, 0xBB, 0xBF];
 /// 写入时的缓冲区大小（字节，1 MiB）：内容按片段写出，缓冲区合并小片段，减少系统调用次数。
-#[cfg(not(target_arch = "wasm32"))]
 const BUFFER: usize = 1 << 20;
 
 /// 替换已有文件之前的回调，参数依次为目标文件和写好的临时文件。
@@ -85,7 +81,6 @@ impl From<io::Error> for SaveError {
 /// # Errors
 ///
 /// 见 [`SaveError`]。
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn save_local(
     path: &Path,
     options: &SaveOptions<'_>,
@@ -143,7 +138,7 @@ pub(crate) fn save_local(
                 use std::os::unix::fs::MetadataExt;
                 let _ = std::os::unix::fs::fchown(&file, None, Some(metadata.gid()));
             }
-            #[cfg(target_vendor = "apple")]
+            #[cfg(unix)]
             copy_extended_attributes(path, &file);
             if let Some(before_replace) = options.before_replace {
                 before_replace(path, &tmp)?;
@@ -157,7 +152,6 @@ pub(crate) fn save_local(
             before_publish(path)?;
         }
         replace_file(&tmp, path)?;
-        sync_dir(dir);
         Ok(written)
     })();
     if result.is_err() {
@@ -166,17 +160,7 @@ pub(crate) fn save_local(
     result.map_err(SaveError::Io)
 }
 
-#[cfg(target_arch = "wasm32")]
-pub(crate) fn save_local(
-    path: &Path,
-    options: &SaveOptions<'_>,
-    write: impl FnOnce(&mut dyn Write) -> io::Result<()>,
-) -> Result<Metadata, SaveError> {
-    crate::vfs::save(path, options, write)
-}
-
 /// 向 `file` 写入字节序标记（`bom` 为真时）和 `write` 写出的内容，同步到磁盘后返回该文件。
-#[cfg(not(target_arch = "wasm32"))]
 fn write_content(
     file: std::fs::File,
     bom: bool,
@@ -196,7 +180,6 @@ fn write_content(
 ///
 /// 不经过临时文件：写入中途失败（磁盘已满、进程中止）时文件只剩部分内容，因此只在改名替换不可行
 /// 或会改变文件属性时使用，见 [`save_local`]。
-#[cfg(not(target_arch = "wasm32"))]
 fn write_in_place(
     path: &Path,
     bom: bool,
@@ -224,7 +207,7 @@ fn rename_changes_identity(metadata: &std::fs::Metadata) -> bool {
 }
 
 /// 改名替换是否会改变已有文件 `metadata` 的身份；非 Unix 平台不检查。
-#[cfg(all(not(unix), not(target_arch = "wasm32")))]
+#[cfg(windows)]
 fn rename_changes_identity(_metadata: &std::fs::Metadata) -> bool {
     false
 }
@@ -232,7 +215,7 @@ fn rename_changes_identity(_metadata: &std::fs::Metadata) -> bool {
 /// 把 `source` 的扩展属性（包括彩色标签）和 ACL 复制到 `target`。
 ///
 /// 尽力而为：读不到原文件或文件系统不支持时不复制，保存本身不受影响。
-#[cfg(target_vendor = "apple")]
+#[cfg(unix)]
 // 本函数只有对 `libc::fcopyfile` 的一次调用需要 `unsafe`，因此只在此处放开 `unsafe_code`。
 #[allow(unsafe_code)]
 fn copy_extended_attributes(source: &Path, target: &std::fs::File) {

@@ -10,6 +10,7 @@ use plinth_markdown::{Markdown, parse};
 use serde::Serialize;
 
 use crate::edit::Edit;
+use crate::last;
 use crate::utf16::Utf16Index;
 
 /// A block or list item in UTF-16 offsets, without its final line break.
@@ -32,7 +33,7 @@ fn is_item(unit: &BlockUnit) -> bool {
 /// All blocks and list items of `text` in document order.
 pub fn units(text: &str) -> Vec<Unit> {
     let index = Utf16Index::new(text);
-    scan_units(text, &parse(text))
+    last::with(text, |note| scan_units(text, &note.doc))
         .iter()
         .map(|unit| Unit {
             start: index.utf16(unit.range.start),

@@ -12,7 +12,6 @@ Before writing code for any feature, optimization, or bug fix:
 4. **Implement and link**: branch from latest `origin/dev`, verify locally, and link the issue in the PR body with `Closes #<N>` or `Fixes #<N>` so merging closes the issue automatically and release notes can reference it directly.
 
 - **Exemptions**: trivial documentation/typo fixes, CI workflow maintenance, and release preparation PRs (`chore: prepare vX.Y.Z`).
-- **macOS proxy note**: in non-login shells on macOS where a system HTTP/HTTPS proxy is active (`scutil --proxy`), pass `HTTPS_PROXY` and `HTTP_PROXY` explicitly to `git` and `gh` commands instead of bypassing network configuration.
 
 ## Branches and Pull Requests
 
@@ -41,19 +40,16 @@ bash scripts/check-commits.sh origin/dev HEAD 'chore: describe your PR title'
 
 ## Pre-PR Verification
 
-Run the local checks that correspond to your changes before opening or updating a pull request (CI enforces them with warnings denied across macOS, Linux, and Windows):
+Run the local checks that correspond to your changes before opening or updating a pull request (CI enforces them with warnings denied on Windows):
 
 ```bash
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
-cargo xtask test --all                                   # Windows: cargo test --workspace --locked --no-fail-fast
+cargo test --workspace --locked --no-fail-fast
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps
 node release/common/check-release.mjs
 node --test release/common/release.test.mjs
-cargo check -p plinth-web --target wasm32-unknown-unknown --locked   # optional locally if wasm32 target is installed
 ```
-
-The official website lives separately in `Loosand/plinth-site`. For releases that update the browser playground, run `bash scripts/build-web.sh <path-to-plinth-site>/public/wasm` and commit the updated bundle in `plinth-site`.
 
 ## iOS Development from Windows
 
@@ -88,5 +84,5 @@ It builds the Rust core for `x86_64-apple-ios` on Windows, sends the commit and 
 
 - **Bilingual UI strings**: user-facing Fluent strings live in `crates/plinth-i18n/locales/en-US/` and `crates/plinth-i18n/locales/zh-CN/` and must be added/updated in both languages together.
 - **Single version source of truth**: release versions live exclusively in root `VERSION`; do not add per-crate versions in `Cargo.toml`.
-- **Keep shipped platform identifiers stable**: do **not** change `io.github.loosand.plinth` (macOS bundle ID / Sparkle key account), `iCloud.io.github.loosand.plinth`, or the Windows MSI `UpgradeCode` without an explicit, coordinated migration plan.
+- **Keep shipped platform identifiers stable**: do **not** change `io.github.loosand.plinth`, the iOS bundle ID, or the Windows MSI `UpgradeCode` without an explicit, coordinated migration plan.
 - See `.github/CONTRIBUTING.md` for coding style and `release/README.md` for the full release runbook.

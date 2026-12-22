@@ -46,8 +46,5 @@
 ### 2.2 本机写锁（绝不放入 `.plinth/`）
 
 - 写锁用于同一台机器上 GUI 编辑器与独立 CLI 之间的并发写互斥，**严禁将 `.lock` 文件放在工作区 `.plinth/` 内**，否则会随 iCloud / Git 同步到其他设备造成跨机误锁。
-- 本机写锁统一存放在本机用户状态目录 `locks/<workspace-id>.lock`：
-  - **macOS**：`~/Library/Application Support/plinth/locks/<workspace-id>.lock`
-  - **Linux**：`$XDG_STATE_HOME/plinth/locks/<workspace-id>.lock`（默认 `~/.local/state/plinth/locks/<workspace-id>.lock`）
-  - **Windows**：`%LOCALAPPDATA%\plinth\locks\<workspace-id>.lock`（便携版为 `<exe_dir>/data/locks/<workspace-id>.lock`）
+- 本机写锁统一存放在本机用户状态目录：`%LOCALAPPDATA%\plinth\locks\<workspace-id>.lock`（便携版为 `<exe_dir>/data/locks/<workspace-id>.lock`）
 - `<workspace-id>` 为规范化工作区根路径的 64 位 FNV-1a 十六进制哈希（16 字符）。锁只在单次原子写入或事务提交期间短暂持有，释放后不影响其他进程读写。

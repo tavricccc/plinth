@@ -81,7 +81,7 @@ pub struct SyncProfiles {
 }
 
 impl SyncProfiles {
-    /// 返回空配置列表（供测试和 `wasm32` 使用）。
+    /// 返回空配置列表。
     pub fn defaults() -> Self {
         Self::default()
     }

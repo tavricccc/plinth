@@ -55,8 +55,6 @@ pub use preview::TabSurface;
 mod tests;
 
 use disk::load;
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) use plinth_config::files::sync_dir;
 
 /// 打开文件失败的原因。
 #[derive(Debug)]
@@ -1422,11 +1420,6 @@ impl Document {
             Some(view) => view.scroll_rows().max(1),
             None => self.folds.row_count(self.text.line_count()),
         }
-    }
-
-    /// 保存前按 `.editorconfig`（及全局默认项 `default_final_newline`）清理文本，返回是否有改动。
-    pub fn tidy_for_save(&mut self, to: Option<&Path>, keep_caret: bool) -> bool {
-        self.tidy_for_save_with_defaults(to, keep_caret, None)
     }
 
     /// 保存前按 `.editorconfig` 与默认末尾空行设置清理文本，返回是否有改动。

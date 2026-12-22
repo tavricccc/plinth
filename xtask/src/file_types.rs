@@ -139,17 +139,3 @@ fn types_windows_runs_on_double_click_are_never_registered() {
     }
     assert!(retired.iter().all(|t| !types.contains(t)));
 }
-
-#[test]
-fn the_linux_desktop_entry_declares_types_outside_plain_text() {
-    let entry = release_file("linux/plinth.desktop");
-    let mime = entry
-        .lines()
-        .find_map(|line| line.strip_prefix("MimeType="))
-        .unwrap();
-    assert!(mime.ends_with(';'));
-    // `application/json` 不是 `text/plain` 的子类型，要单独声明。
-    for common in ["text/plain", "inode/directory", "application/json"] {
-        assert!(mime.split(';').any(|t| t == common), "缺少 {common}");
-    }
-}

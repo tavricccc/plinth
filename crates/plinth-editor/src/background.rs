@@ -6,13 +6,9 @@
 //! 也来自本池，调用线程自己参与；阻塞在子进程管道上的工作不用本池，由 [`spawn_blocking`] 分别建
 //! 线程。
 
-#[cfg(not(target_arch = "wasm32"))]
 use std::collections::VecDeque;
-#[cfg(not(target_arch = "wasm32"))]
 use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError};
-#[cfg(not(target_arch = "wasm32"))]
 use std::thread;
-#[cfg(not(target_arch = "wasm32"))]
 use std::time::Duration;
 
 /// 线程池同时存在的最大线程数（个）。
@@ -20,57 +16,45 @@ use std::time::Duration;
 /// 不随 CPU 核心数调整，取自调参：线程池的任务以读取若干个小文件为主，单个任务并不占满一个核心，
 /// 取值超过常见的核心数（8 个）后，增加线程只会增加调度开销。该上限约束池中同时存在的全部线程，
 /// 经 [`spawn_blocking`] 单独创建的不受约束。
-#[cfg(not(target_arch = "wasm32"))]
 pub const MAX_THREADS: usize = 8;
 /// 线程空闲后保留的时长（10 秒）。
 ///
 /// 取自调参：成批提交的任务通常在数秒内到达，取值不小于批内的间隔时，同一批任务复用同一个线程；
 /// 取值过大时，线程空闲退出的时刻相应推迟，空闲线程占用的内存保留更久。
-#[cfg(not(target_arch = "wasm32"))]
 pub const KEEP_ALIVE: Duration = Duration::from_secs(10);
 
-#[cfg(not(target_arch = "wasm32"))]
 type Task = Box<dyn FnOnce() + Send>;
 
-#[cfg(not(target_arch = "wasm32"))]
 fn pool() -> &'static Pool {
     static POOL: OnceLock<Pool> = OnceLock::new();
     POOL.get_or_init(|| Pool::new(MAX_THREADS, KEEP_ALIVE))
 }
 
-/// 把 `task` 提交给后台线程池执行，不等待其完成；`wasm32` 单线程环境下直接在当前线程同步执行。
+/// 把 `task` 提交给后台线程池执行，不等待其完成。
 pub fn spawn(task: impl FnOnce() + Send + 'static) {
-    #[cfg(target_arch = "wasm32")]
-    task();
-    #[cfg(not(target_arch = "wasm32"))]
     pool().spawn(Box::new(task));
 }
 
-/// 在单独创建的线程上执行 `task`；`wasm32` 单线程环境下直接在当前线程同步执行。
+/// 在单独创建的线程上执行 `task`。
 pub fn spawn_blocking(task: impl FnOnce() + Send + 'static) {
-    #[cfg(target_arch = "wasm32")]
-    task();
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        fn take(slot: &Mutex<Option<Task>>) -> Option<Task> {
-            slot.lock().unwrap_or_else(PoisonError::into_inner).take()
-        }
+    fn take(slot: &Mutex<Option<Task>>) -> Option<Task> {
+        slot.lock().unwrap_or_else(PoisonError::into_inner).take()
+    }
 
-        // `Builder::spawn` 失败时会丢弃传入的闭包：任务放在共享的槽里，失败后取回交给线程池。
-        let slot = Arc::new(Mutex::new(Some(Box::new(task) as Task)));
-        let theirs = Arc::clone(&slot);
-        let spawned = thread::Builder::new()
-            .name("plinth-blocking".into())
-            .spawn(move || {
-                if let Some(task) = take(&theirs) {
-                    task();
-                }
-            });
-        if spawned.is_err()
-            && let Some(task) = take(&slot)
-        {
-            pool().spawn(task);
-        }
+    // `Builder::spawn` 失败时会丢弃传入的闭包：任务放在共享的槽里，失败后取回交给线程池。
+    let slot = Arc::new(Mutex::new(Some(Box::new(task) as Task)));
+    let theirs = Arc::clone(&slot);
+    let spawned = thread::Builder::new()
+        .name("plinth-blocking".into())
+        .spawn(move || {
+            if let Some(task) = take(&theirs) {
+                task();
+            }
+        });
+    if spawned.is_err()
+        && let Some(task) = take(&slot)
+    {
+        pool().spawn(task);
     }
 }
 
@@ -79,16 +63,9 @@ pub fn spawn_blocking(task: impl FnOnce() + Send + 'static) {
 /// 调用线程在此之后应自己也执行 `work`，完成后用 [`Crew::wait`] 等待帮手结束。`work` 必须自行
 /// 从共享的任务中逐份领取，领完即返回：帮手何时开始、是否开始都不确定。
 pub fn crew(helpers: usize, work: impl Fn() + Send + Sync + 'static) -> Crew {
-    #[cfg(target_arch = "wasm32")]
-    {
-        let _ = (helpers, work);
-        Crew {}
-    }
-    #[cfg(not(target_arch = "wasm32"))]
     crew_in(pool(), helpers, Arc::new(work))
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn crew_in(pool: &'static Pool, helpers: usize, work: Arc<dyn Fn() + Send + Sync>) -> Crew {
     let shared = Arc::new(CrewState::default());
     for _ in 0..helpers {
@@ -114,18 +91,15 @@ fn crew_in(pool: &'static Pool, helpers: usize, work: Arc<dyn Fn() + Send + Sync
 
 /// 由 [`crew`] 邀请的帮手线程的句柄，用于等待它们结束。
 pub struct Crew {
-    #[cfg(not(target_arch = "wasm32"))]
     shared: Arc<CrewState>,
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 #[derive(Default)]
 struct CrewState {
     count: Mutex<CrewCount>,
     done: Condvar,
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 #[derive(Default)]
 struct CrewCount {
     /// 是否不再需要帮手：为 `true` 时，尚未开始的帮手任务直接退出。
@@ -136,7 +110,6 @@ struct CrewCount {
     finished: usize,
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 impl CrewState {
     fn lock(&self) -> std::sync::MutexGuard<'_, CrewCount> {
         self.count.lock().unwrap_or_else(PoisonError::into_inner)
@@ -173,7 +146,6 @@ impl Crew {
     ///
     /// 在调用线程自己的那份工作做完之后调用。
     pub fn wait(self) {
-        #[cfg(not(target_arch = "wasm32"))]
         self.shared.wait();
     }
 }
@@ -192,16 +164,9 @@ pub fn split<R: Send + 'static>(
     threads: usize,
     work: impl Fn(usize) -> R + Send + Sync + 'static,
 ) -> Vec<R> {
-    #[cfg(target_arch = "wasm32")]
-    {
-        let _ = threads;
-        (0..parts).map(work).collect()
-    }
-    #[cfg(not(target_arch = "wasm32"))]
     split_in(pool(), parts, threads, work)
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn split_in<R: Send + 'static>(
     pool: &'static Pool,
     parts: usize,
@@ -238,7 +203,6 @@ fn split_in<R: Send + 'static>(
         .collect()
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 struct Pool {
     state: Mutex<State>,
     /// 有新任务时，通过该条件变量唤醒一个空闲线程。
@@ -249,7 +213,6 @@ struct Pool {
     keep_alive: Duration,
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 struct State {
     queue: VecDeque<Task>,
     /// 已创建且未退出的线程数（个），包含空闲线程。
@@ -258,7 +221,6 @@ struct State {
     idle: usize,
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 impl Pool {
     const fn new(max: usize, keep_alive: Duration) -> Pool {
         Pool {
@@ -350,24 +312,6 @@ impl Pool {
     }
 }
 
-/// 把分配器中已释放的空闲页还给系统，只在 Linux 的 glibc 上执行。
-///
-/// 线程池的最后一个线程空闲退出时调用。glibc 为后台线程建立独立的分配区（arena），其中已释放的
-/// 内存不随线程退出归还，`malloc_trim` 遍历全部分配区把空闲页交还系统，耗时与空闲内存的量成正比
-/// （毫秒级）。macOS 的 `malloc_zone_pressure_relief` 实测收回 0 字节，Windows 的堆自行解除提交
-/// 大块的空闲内存，因此不做。
-#[cfg(all(target_os = "linux", target_env = "gnu"))]
-// 本函数只有对 `libc::malloc_trim` 的一次调用需要 `unsafe`，因此只在此处放开 `unsafe_code`。
-#[allow(unsafe_code)]
-fn release_free_memory() {
-    // SAFETY: `malloc_trim` 没有前置条件，可在任何线程调用；参数 0 表示堆顶不保留余量。
-    unsafe { libc::malloc_trim(0) };
-}
-
-#[cfg(all(
-    not(target_arch = "wasm32"),
-    not(all(target_os = "linux", target_env = "gnu"))
-))]
 fn release_free_memory() {}
 
 #[cfg(test)]

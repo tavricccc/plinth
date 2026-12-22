@@ -543,16 +543,6 @@ impl<'a, A> LaidOut<'a, A> {
 }
 
 impl<'a, A: Clone> LaidOut<'a, A> {
-    /// 非破坏性地把已完成布局的树重新绘制到 `frame`，不消费 [`LaidOut`] 以便跨帧复用布局结果。
-    pub fn repaint_at(
-        &mut self,
-        frame: &mut Frame<'_>,
-        origin: (f32, f32),
-        clip: Rect,
-    ) -> HitMap<A> {
-        self.paint_at_with(frame, origin, clip, clip, &mut |slot| slot.clone())
-    }
-
     /// 非破坏性地结合 [`FrameInput`] 重新绘制整棵树；仅更新指针悬停、激活与焦点状态，跳过 `Taffy` 重排。
     pub fn repaint_with_input(
         &mut self,
@@ -565,19 +555,6 @@ impl<'a, A: Clone> LaidOut<'a, A> {
         A: PartialEq,
     {
         self.paint_with_input_with(frame, origin, clip, clip, input, &mut |slot| slot.clone())
-    }
-
-    /// 非破坏性地仅重绘与脏区 `dirty` 相交的节点，并仍返回完整 [`HitMap`]。
-    pub fn repaint_dirty(
-        &mut self,
-        frame: &mut Frame<'_>,
-        origin: (f32, f32),
-        clip: Rect,
-        dirty: Rect,
-    ) -> HitMap<A> {
-        self.paint_at_with(frame, origin, clip, clip.intersect(dirty), &mut |slot| {
-            slot.clone()
-        })
     }
 
     /// 非破坏性地结合 [`FrameInput`] 仅重绘与脏区 `dirty` 相交的节点，并仍返回完整 [`HitMap`]。

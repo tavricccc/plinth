@@ -10,14 +10,10 @@
 )]
 
 use std::ffi::{OsStr, OsString};
-use std::process::Command;
+use std::os::windows::process::CommandExt;
+use std::process::{Command, Stdio};
 use std::sync::{Mutex, PoisonError};
-use web_time::{Duration, Instant};
-
-use crate::tools::shell::process;
-
-/// 读取系统代理配置命令的超时时间（30 秒）。
-const PROXY_TIMEOUT: Duration = Duration::from_secs(30);
+use std::time::{Duration, Instant};
 
 /// 联网命令（检查更新、远程图片、Git）的代理策略。
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -42,15 +38,6 @@ pub fn set_proxy_mode(mode: ProxyMode) {
 /// 返回当前生效的代理策略。
 pub fn proxy_mode() -> ProxyMode {
     MODE.lock().unwrap_or_else(PoisonError::into_inner).clone()
-}
-
-/// 设定联网的命令是否跟随系统的代理设置（默认跟随）。
-pub fn follow_system_proxy(follow: bool) {
-    set_proxy_mode(if follow {
-        ProxyMode::System
-    } else {
-        ProxyMode::Direct
-    });
 }
 
 /// 按配置文件中的 `network.systemProxy` 与 `network.proxy` 推导出生效的代理模式。
@@ -219,33 +206,6 @@ fn network(entry: &str) -> Option<String> {
     Some(format!("{a}.{b}.{c}.{d}/{bits}"))
 }
 
-/// 解析 macOS `scutil --proxy` 的输出。
-fn parse_scutil(text: &str) -> SystemProxy {
-    let mut proxy = SystemProxy::default();
-    let mut values = std::collections::HashMap::new();
-    for line in text.lines() {
-        let Some((key, value)) = line.trim().split_once(" : ") else {
-            continue;
-        };
-        // 例外列表的各项以序号为键。
-        if key.parse::<u32>().is_ok() {
-            proxy.bypass.push(value.to_owned());
-        } else {
-            values.insert(key, value);
-        }
-    }
-    let read = |name: &str| {
-        let on = values.get(format!("{name}Enable").as_str()) == Some(&"1");
-        let host = values.get(format!("{name}Proxy").as_str()).filter(|_| on)?;
-        let port = values.get(format!("{name}Port").as_str())?;
-        Some(format!("{host}:{port}"))
-    };
-    proxy.http = read("HTTP");
-    proxy.https = read("HTTPS");
-    proxy.socks = read("SOCKS");
-    proxy
-}
-
 /// 解析 Windows 注册表「Internet Settings」一项的 `reg query` 输出。
 ///
 /// `ProxyServer` 写作 `主机:端口`（各种地址都用它），或者 `http=主机:端口;https=…;socks=…`。
@@ -279,32 +239,21 @@ fn parse_registry(text: &str) -> SystemProxy {
     proxy
 }
 
-/// 读出系统现在的代理设置；读不到时为 `None`。Linux 上没有统一的系统代理，约定用环境变量，
-/// 不另外读取。
-///
-/// 经由 [`process::run`] 运行：Windows 上不弹出控制台窗口，卡住时与读取状态同样按时限结束，
-/// 此时不设代理，命令照常运行。
+/// 读出系统现在的代理设置；读不到时为 `None`，此时不设代理，命令照常运行。
 fn system_proxy() -> Option<SystemProxy> {
-    let mut command = if cfg!(target_os = "macos") {
-        let mut command = Command::new("scutil");
-        command.arg("--proxy");
-        command
-    } else if cfg!(windows) {
-        let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings";
-        let mut command = Command::new("reg");
-        command.args(["query", key]);
-        command
-    } else {
-        return None;
-    };
-    let cancel = process::Cancel::default();
-    let output = process::run(&mut command, Vec::new(), PROXY_TIMEOUT, &cancel).ok()?;
-    let text = String::from_utf8_lossy(&output.stdout);
-    Some(if cfg!(windows) {
-        parse_registry(&text)
-    } else {
-        parse_scutil(&text)
-    })
+    /// `CREATE_NO_WINDOW`：图形程序启动命令行工具时不弹出控制台窗口。
+    const NO_WINDOW: u32 = 0x0800_0000;
+    let output = Command::new("reg")
+        .args([
+            "query",
+            r"HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings",
+        ])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(NO_WINDOW)
+        .output()
+        .ok()?;
+    Some(parse_registry(&String::from_utf8_lossy(&output.stdout)))
 }
 
 /// 读到的系统代理保留多久：几个仓库依次推送、获取时只读一次；改了系统设置以后很快就用上。

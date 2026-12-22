@@ -52,7 +52,7 @@ impl<'a, A> TabItem<'a, A> {
         self
     }
 
-    /// 设置标签右侧关闭或状态节点（可配合 `.visible_on_hover(group)` 实现悬停显现关闭叉号）。
+    /// 设置标签右侧关闭或状态节点。
     pub fn close(mut self, node: Node<'a, A>) -> Self {
         self.close = Some(node);
         self

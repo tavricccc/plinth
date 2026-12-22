@@ -13,9 +13,6 @@ use crate::text::shaper::Settings;
 use crate::text::unicode;
 use crate::{Faux, FontKind, GlyphCache, Resolved};
 
-#[cfg(target_os = "macos")]
-mod macos;
-
 /// 区别常规逐字渲染与需要 Unicode 字形整形的文字。
 pub fn needs_shaping(c: char) -> bool {
     !c.is_ascii()
@@ -57,27 +54,13 @@ fn is_invisible(c: char) -> bool {
 /// Unicode 允许的换行机会，与输入字符位置一一对应。
 pub fn line_breaks(text: &str) -> impl Iterator<Item = bool> + '_ {
     let mut lb = unicode_linebreak::linebreaks(text).peekable();
-    let breaks = text.char_indices().map(move |(byte, _)| {
+
+    text.char_indices().map(move |(byte, _)| {
         while lb.peek().is_some_and(|&(pos, _)| pos < byte) {
             lb.next();
         }
         lb.peek().is_some_and(|&(pos, _)| pos == byte)
-    });
-    #[cfg(target_os = "macos")]
-    let breaks = {
-        let native = text
-            .chars()
-            .any(has_complex_line_breaks)
-            .then(|| macos::line_breaks(text))
-            .flatten();
-        breaks.enumerate().map(move |(index, standard)| {
-            standard
-                || native
-                    .as_ref()
-                    .is_some_and(|offsets| offsets.binary_search(&index).is_ok())
-        })
-    };
-    breaks
+    })
 }
 
 /// 泰文、高棉文等无空格文字，用 Unicode 的复杂上下文类别识别。
@@ -283,11 +266,6 @@ impl GlyphCache {
         let Some(face) = self.fonts.face(run.slot) else {
             return;
         };
-        #[cfg(target_os = "macos")]
-        if let Some(clusters) = macos::shape(face, run, size, text, first, rtl) {
-            out.extend(clusters);
-            return;
-        }
         let mut char_at: Vec<usize> = text.char_indices().map(|(byte, _)| byte).collect();
         char_at.push(text.len());
         let settings = Settings {
@@ -330,7 +308,7 @@ impl GlyphCache {
                     width,
                 });
             });
-        // harfrust 按视觉从左到右输出簇，而本函数及 `macos::shape` 均返回逻辑顺序
+        // harfrust 按视觉从左到右输出簇，而本函数返回逻辑顺序
         // （外层 `compute_visual_clusters` 会在整段 RTL 上统一反序）。
         if rtl {
             out[run_start..].reverse();

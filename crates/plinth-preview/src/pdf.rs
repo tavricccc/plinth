@@ -1,5 +1,4 @@
-//! PDF 的逐页渲染：用系统的 PDF 渲染器（macOS 的 CoreGraphics、Windows 的
-//! `Windows.Data.Pdf`）把一页画成指定大小的位图，只做预览，不解析文字和链接；目录（书签）由
+//! PDF 的逐页渲染：用系统的 PDF 渲染器（Windows 的 `Windows.Data.Pdf`）把一页画成指定大小的位图，只做预览，不解析文字和链接；目录（书签）由
 //! [`outline`] 直接读文件得到。
 //!
 //! 打开文档时只读取页数和各页大小；渲染按页、按指定大小进行，调用方只渲染视口附近的页，内存只占
@@ -14,10 +13,6 @@ mod objects;
 mod outline;
 pub use outline::{OutlineItem, outline, read_outline};
 
-#[cfg(target_os = "macos")]
-mod mac;
-#[cfg(target_os = "macos")]
-use mac as platform;
 #[cfg(windows)]
 mod win;
 #[cfg(windows)]
@@ -38,9 +33,9 @@ pub struct PageSize {
 /// 远达不到该上限。
 pub const MAX_SIDE: u32 = 16384;
 
-/// 当前平台能否预览 PDF：macOS 与 Windows 能，其他平台不能。
+/// 当前平台能否预览 PDF：Windows 能，iOS 上由应用自己显示。
 pub fn supported() -> bool {
-    cfg!(any(target_os = "macos", windows))
+    cfg!(windows)
 }
 
 /// `path` 是否是 PDF 文件（按扩展名判断）。
@@ -52,7 +47,7 @@ pub fn is_pdf(path: &Path) -> bool {
 
 /// 打开的 PDF 文档；只能在打开它的线程上使用。
 pub struct Document {
-    #[cfg(any(target_os = "macos", windows))]
+    #[cfg(windows)]
     inner: platform::Document,
     /// 各页的大小，按页序排列。
     pages: Vec<PageSize>,
@@ -65,7 +60,7 @@ impl Document {
     ///
     /// 当前平台不支持、文件无法读取、不是有效的 PDF、加密或没有页时返回给用户看的原因。
     pub fn open(path: &Path) -> Result<Document, String> {
-        #[cfg(any(target_os = "macos", windows))]
+        #[cfg(windows)]
         {
             let (inner, pages) = platform::Document::open(path)?;
             if pages.is_empty() {
@@ -73,7 +68,7 @@ impl Document {
             }
             Ok(Document { inner, pages })
         }
-        #[cfg(not(any(target_os = "macos", windows)))]
+        #[cfg(unix)]
         {
             let _ = path;
             Err(plinth_i18n::t!("preview-pdf-unsupported").to_owned())
@@ -101,7 +96,7 @@ impl Document {
         if width == 0 || height == 0 || width > MAX_SIDE || height > MAX_SIDE {
             return Err(plinth_i18n::t!("preview-pdf-render-failed").to_owned());
         }
-        #[cfg(any(target_os = "macos", windows))]
+        #[cfg(windows)]
         {
             let pixels = self.inner.render(index, width, height)?;
             let size = (width as usize) * (height as usize) * 4;
@@ -110,12 +105,9 @@ impl Document {
             }
             Ok(pixels)
         }
-        #[cfg(not(any(target_os = "macos", windows)))]
+        #[cfg(unix)]
         {
             Err(plinth_i18n::t!("preview-pdf-unsupported").to_owned())
         }
     }
 }
-
-#[cfg(all(test, target_os = "macos"))]
-mod tests;

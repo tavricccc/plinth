@@ -1,44 +1,11 @@
 //! `Document` 的测试：状态栏上的缩进与换行风格、打开与保存的编码、磁盘冲突与同步、
 //! 末尾追加、大文件的后台保存、列对齐与粘滞滚动的缓存。
 
-#[cfg(unix)]
-use super::disk::write_atomic;
 use super::*;
 use crate::test_util::scratch;
 
 use std::fs;
-use web_time::SystemTime;
-
-#[cfg(unix)]
-#[test]
-fn atomic_writes_use_a_fresh_private_temporary_file() {
-    use std::os::unix::fs::PermissionsExt;
-
-    let dir = scratch("atomic");
-    let path = dir.join(".env");
-    fs::write(&path, "old").unwrap();
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o640)).unwrap();
-
-    // 临时文件新建时只有所有者可读写，写入完成后改为原文件的权限。
-    write_atomic(&path, false, true, |out| {
-        let tmp = fs::read_dir(&dir)
-            .unwrap()
-            .flatten()
-            .find(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
-            .unwrap();
-        assert_eq!(tmp.metadata().unwrap().permissions().mode() & 0o777, 0o600);
-        out.write_all(b"new")
-    })
-    .unwrap();
-    assert_eq!(fs::read_to_string(&path).unwrap(), "new");
-    assert_eq!(
-        fs::metadata(&path).unwrap().permissions().mode() & 0o777,
-        0o640
-    );
-    assert_eq!(fs::read_dir(&dir).unwrap().count(), 1, "没有留下临时文件");
-
-    let _ = fs::remove_dir_all(&dir);
-}
+use std::time::SystemTime;
 
 #[test]
 fn save_round_trip_preserves_bytes() {
@@ -179,50 +146,6 @@ fn a_file_deleted_on_disk_is_not_saved_quietly() {
     doc.save().unwrap();
     assert!(path.exists());
     assert!(!doc.deleted_on_disk() && !doc.is_deleted_on_disk() && doc.can_save_quietly());
-    fs::remove_dir_all(&dir).unwrap();
-}
-
-#[cfg(unix)]
-#[test]
-fn read_only_files_are_not_overwritten() {
-    use std::os::unix::fs::PermissionsExt;
-
-    let dir = scratch("readonly");
-    let path = dir.join("a.txt");
-    fs::write(&path, "one\n").unwrap();
-    let mut doc = Document::open(DocumentId(1), path.clone()).unwrap();
-
-    // 目录可写、文件只读：保存返回错误，自动保存跳过该文件。
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o444)).unwrap();
-    assert!(!doc.can_save_quietly());
-    let err = doc.save().unwrap_err();
-    assert_eq!(err.kind(), io::ErrorKind::PermissionDenied);
-    assert_eq!(fs::read_dir(&dir).unwrap().count(), 1, "没有留下临时文件");
-
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
-    assert!(doc.can_save_quietly());
-    doc.save().unwrap();
-    fs::remove_dir_all(&dir).unwrap();
-}
-
-#[cfg(unix)]
-#[test]
-fn saving_a_hard_linked_file_keeps_the_link() {
-    use std::os::unix::fs::MetadataExt;
-
-    let dir = scratch("hardlink");
-    let (path, link) = (dir.join("a.txt"), dir.join("b.txt"));
-    fs::write(&path, "one\n").unwrap();
-    fs::hard_link(&path, &link).unwrap();
-    let mut doc = Document::open(DocumentId(1), path.clone()).unwrap();
-    doc.execute(Command::SelectAll, 10, 4);
-    doc.execute(Command::Insert("two\n".into()), 10, 4);
-
-    // 改名替换只替换其中一个名字：有多个硬链接时原地写入，两个名字都读到新内容。
-    doc.save().unwrap();
-    assert_eq!(fs::read_to_string(&link).unwrap(), "two\n");
-    assert_eq!(fs::metadata(&path).unwrap().nlink(), 2);
-    assert_eq!(fs::read_dir(&dir).unwrap().count(), 2, "没有留下临时文件");
     fs::remove_dir_all(&dir).unwrap();
 }
 
@@ -654,7 +577,6 @@ fn large_files_save_in_the_background_while_editing() {
     let _ = fs::remove_dir_all(&dir);
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 #[test]
 fn background_save_preserves_external_changes_to_a_transcoded_large_file() {
     let dir = scratch("large-gb18030-save-conflict");

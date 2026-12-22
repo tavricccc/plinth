@@ -673,16 +673,3 @@ pub(crate) fn field_edit_action(base: &str, shift: bool, mac: bool) -> Option<Ac
             (char::from(key) == letter && (letter != 'z' || shift == shifted)).then_some(action)
         })
 }
-
-#[cfg(target_os = "macos")]
-pub(crate) fn field_edit_stroke(action: Action) -> Option<Stroke> {
-    let &(_, key, shift) = FIELD_EDIT_KEYS.iter().find(|entry| entry.0 == action)?;
-    Some(Stroke {
-        key: KeyCode::Char(key),
-        mods: if shift {
-            Mods::META | Mods::SHIFT
-        } else {
-            Mods::META
-        },
-    })
-}

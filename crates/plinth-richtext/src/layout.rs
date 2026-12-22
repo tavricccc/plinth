@@ -169,11 +169,6 @@ impl Laid {
         self.widgets.has_any()
     }
 
-    /// 本次排版预留出的块级虚拟挂件槽位数量。
-    pub fn widget_count(&self) -> usize {
-        self.widgets.len()
-    }
-
     /// 按装饰标识查找对应的已排版块级虚拟挂件槽位。
     pub fn widget_by_id(&self, id: DecorationId) -> Option<&LaidWidget> {
         self.widgets.find_by_id(id)
@@ -187,12 +182,6 @@ impl Laid {
         clip: Rect,
     ) -> impl Iterator<Item = (&LaidWidget, Rect)> {
         self.widgets.visible(left, origin_y, clip)
-    }
-
-    /// 返回窗口坐标 `(x, y)` 命中的块级虚拟挂件槽位（若存在）。
-    pub fn widget_at(&self, area_y: f32, scroll: f32, x: f32, y: f32) -> Option<&LaidWidget> {
-        self.widgets
-            .hit(x - self.left, y - (area_y + self.pad - scroll))
     }
 
     /// 若第 `block` 块下方存在 `after` 块级虚拟挂件，返回首个挂件的上边缘（相对内容顶部）。

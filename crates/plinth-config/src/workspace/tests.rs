@@ -36,7 +36,7 @@ fn normalize_relative_accepts_clean_paths_and_blocks_escapes() {
             .as_deref(),
         Some("notes/sub/a.md")
     );
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     assert_eq!(
         layout
             .normalize_relative(Path::new(r"notes\sub\a.md"))
@@ -64,7 +64,7 @@ fn normalize_relative_accepts_clean_paths_and_blocks_escapes() {
     }
     #[cfg(windows)]
     assert_eq!(layout.normalize_relative(Path::new(r"..\outside.md")), None);
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     assert_eq!(
         layout
             .normalize_relative(Path::new(r"..\outside.md"))

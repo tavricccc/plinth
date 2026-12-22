@@ -5,10 +5,6 @@
 use std::io::Cursor;
 use std::thread;
 
-#[cfg(target_os = "macos")]
-#[cfg_attr(test, allow(dead_code))]
-pub(crate) mod imageio;
-
 /// 解码后保留的图片最大边长（像素）。
 ///
 /// 经验值：长边超过该值的图在解码后缩小，以限制内存占用。
@@ -401,18 +397,8 @@ impl Scatter {
 
 /// 解码 JPEG：长边缩到不超过 [`KEEP_MAX`]，返回缩小后的图和原图的大小。
 ///
-/// macOS 上要缩小的交给 `ImageIO` 按目标大小解码（见 [`imageio`]），不先解出整张原图；`ImageIO`
-/// 解不出来时改用 zune-jpeg 解出整张再缩小。
+/// 先用 zune-jpeg 解出整张再缩小。
 pub(crate) fn decode_jpeg_fitted(bytes: &[u8], edge: u32) -> Result<(Pixels, (u32, u32)), String> {
-    #[cfg(target_os = "macos")]
-    {
-        let (width, height) = jpeg_size(bytes)?;
-        if width.max(height) > edge
-            && let Some(pixels) = imageio::decode_scaled(bytes, edge)
-        {
-            return Ok((pixels, (width, height)));
-        }
-    }
     let pixels = decode_jpeg(bytes)?;
     let size = (pixels.width, pixels.height);
     Ok((shrink(pixels, edge), size))

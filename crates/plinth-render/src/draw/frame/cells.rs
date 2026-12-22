@@ -67,12 +67,7 @@ impl CellPainter<'_, '_> {
             (snapped as i32, (quarters - snapped * 4.0) as u8)
         };
 
-        let (raster, hinted) = self.frame.glyphs.raster_for(
-            info.slot,
-            self.size_px,
-            self.frame.antialias,
-            self.frame.opaque,
-        );
+        let hinted = self.frame.glyphs.hinting;
         let key = GlyphKey {
             slot: info.slot,
             glyph: info.glyph,
@@ -82,7 +77,6 @@ impl CellPainter<'_, '_> {
             bold: false,
             dark: self.frame.dark,
             squeeze: 0,
-            raster,
             hinted,
         };
         let Some(glyph) = self.frame.glyphs.get(key, self.size_px, self.frame.gamma) else {
@@ -125,12 +119,7 @@ impl CellPainter<'_, '_> {
             return;
         }
         let orig_q = (self.size * 4.0).round().max(1.0) as u32;
-        let (raster, hinted) = self.frame.glyphs.raster_for(
-            info.slot,
-            self.size_px,
-            self.frame.antialias,
-            self.frame.opaque,
-        );
+        let hinted = self.frame.glyphs.hinting;
         let mut key = GlyphKey {
             slot: info.slot,
             glyph: info.glyph,
@@ -140,7 +129,6 @@ impl CellPainter<'_, '_> {
             bold: false,
             dark: self.frame.dark,
             squeeze: 0,
-            raster,
             hinted,
         };
         let mut draw_size_px = self.size_px;
@@ -192,13 +180,7 @@ impl CellPainter<'_, '_> {
                     let draw_size = q as f32 / 4.0;
                     draw_size_px = draw_size * s;
                     key.size = (draw_size_px * 4.0) as u32;
-                    let (raster, hinted) = self.frame.glyphs.raster_for(
-                        info.slot,
-                        draw_size_px,
-                        self.frame.antialias,
-                        self.frame.opaque,
-                    );
-                    key.raster = raster;
+                    let hinted = self.frame.glyphs.hinting;
                     key.hinted = hinted;
                     let Some(scaled) = self.frame.glyphs.get(key, draw_size_px, self.frame.gamma)
                     else {

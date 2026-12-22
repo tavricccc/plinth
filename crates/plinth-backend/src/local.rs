@@ -9,9 +9,7 @@ mod tests;
 
 pub(crate) use save::save_local;
 
-#[cfg(not(target_arch = "wasm32"))]
 use std::borrow::Cow;
-#[cfg(not(target_arch = "wasm32"))]
 use std::path::{Path, PathBuf};
 
 /// 把写好的临时文件 `temp` 改名为 `path`，替换原有的文件。
@@ -22,7 +20,6 @@ use std::path::{Path, PathBuf};
 /// # Errors
 ///
 /// 改名失败（Windows 上重试和移开都不行）时返回对应的 `std::io::Error`。
-#[cfg(not(target_arch = "wasm32"))]
 pub fn replace_file(temp: &Path, path: &Path) -> std::io::Result<()> {
     let mut tries = 0;
     loop {
@@ -44,7 +41,6 @@ pub fn replace_file(temp: &Path, path: &Path) -> std::io::Result<()> {
 /// 打开时允许删除的文件可以改名，但不能被替换。换上新文件失败时把旧文件移回原处。旧文件被别的
 /// 程序短暂打开着时删除会失败，稍等再试；仍删不掉时标为关闭后删除（[`delete_on_close`]），等
 /// 其他打开该文件的进程都关掉以后由系统删除。
-#[cfg(not(target_arch = "wasm32"))]
 fn replace_aside(temp: &Path, path: &Path) -> std::io::Result<()> {
     let dir = path
         .parent()
@@ -53,8 +49,8 @@ fn replace_aside(temp: &Path, path: &Path) -> std::io::Result<()> {
     let name = path
         .file_name()
         .map_or(Cow::Borrowed("file"), |n| n.to_string_lossy());
-    let stamp = web_time::SystemTime::now()
-        .duration_since(web_time::UNIX_EPOCH)
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_nanos());
     let aside = dir.join(format!(".{name}.{}-{stamp}.old", std::process::id()));
     std::fs::rename(path, &aside)?;
@@ -76,7 +72,6 @@ fn replace_aside(temp: &Path, path: &Path) -> std::io::Result<()> {
 /// 文件的句柄都关闭以后由系统删除。
 ///
 /// 只在 Windows 上有这种标记，其他平台上什么也不做。
-#[cfg(not(target_arch = "wasm32"))]
 fn delete_on_close(path: &Path) {
     #[cfg(windows)]
     {
@@ -93,7 +88,7 @@ fn delete_on_close(path: &Path) {
             .custom_flags(DELETE_ON_CLOSE)
             .open(path);
     }
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     let _ = path;
 }
 
@@ -105,7 +100,6 @@ fn delete_on_close(path: &Path) {
 /// # Errors
 ///
 /// 创建失败、或重试几次名字都已被占用时返回对应的 `std::io::Error`。
-#[cfg(not(target_arch = "wasm32"))]
 pub fn create_temporary(
     dir: &Path,
     name: &str,
@@ -118,7 +112,6 @@ pub fn create_temporary(
 ///
 /// # Errors
 /// Returns an I/O error if a private temporary file cannot be created.
-#[cfg(not(target_arch = "wasm32"))]
 pub fn scratch_file() -> std::io::Result<std::fs::File> {
     let mut options = std::fs::OpenOptions::new();
     options.read(true);
@@ -138,7 +131,6 @@ pub fn scratch_file() -> std::io::Result<std::fs::File> {
     Ok(file)
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn temporary_file(
     dir: &Path,
     name: &str,
@@ -158,7 +150,7 @@ fn temporary_file(
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600);
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
     let _ = private;
 
     let mut end = name.len().min(NAME_BYTES);
@@ -194,7 +186,7 @@ fn temporary_file(
 /// # Errors
 ///
 /// `sync_all` 失败时返回对应的 `io::Error`。
-#[cfg(target_vendor = "apple")]
+#[cfg(unix)]
 // 本函数只有对 `libc::fcntl` 的一次调用需要 `unsafe`，因此只在此处放开 `unsafe_code`。
 #[allow(unsafe_code)]
 pub fn sync_file(file: &std::fs::File) -> std::io::Result<()> {
@@ -212,26 +204,7 @@ pub fn sync_file(file: &std::fs::File) -> std::io::Result<()> {
 /// # Errors
 ///
 /// `sync_all` 失败时返回对应的 `io::Error`。
-#[cfg(all(
-    not(target_os = "macos"),
-    not(target_vendor = "apple"),
-    not(target_arch = "wasm32")
-))]
+#[cfg(windows)]
 pub fn sync_file(file: &std::fs::File) -> std::io::Result<()> {
     file.sync_all()
-}
-
-/// 把目录 `dir` 本身同步到磁盘：改名（`rename`）只改了目录项，文件内容 `sync_all` 过了，目录项
-/// 却可能还在缓存里，这时断电，重启后看到的仍是改名前的旧文件。
-///
-/// 尽力而为：部分平台和文件系统不支持同步目录，出错时忽略，写入本身已经成功。macOS 上不执行：
-/// 目录的 `sync_all` 同样使用 `F_FULLFSYNC`，而文件内容已由 [`sync_file`] 保证先于改名持久化。
-#[cfg(not(target_arch = "wasm32"))]
-pub fn sync_dir(dir: &Path) {
-    #[cfg(all(unix, not(target_vendor = "apple")))]
-    if let Ok(dir) = std::fs::File::open(dir) {
-        let _ = dir.sync_all();
-    }
-    #[cfg(any(not(unix), target_vendor = "apple"))]
-    let _ = dir;
 }

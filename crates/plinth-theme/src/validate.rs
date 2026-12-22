@@ -1,7 +1,6 @@
 //! 文件安全检查与对比度诊断。
 
 use std::path::{Component, PathBuf};
-#[cfg(not(target_arch = "wasm32"))]
 use std::{fs, io::Read, path::Path};
 
 use serde::Serialize;
@@ -171,7 +170,6 @@ pub fn installable_id(id: &str) -> bool {
 }
 
 /// 读取并检查主题目录，返回通过检查的主题及诊断报告。
-#[cfg(not(target_arch = "wasm32"))]
 pub fn load_dir(path: &Path) -> (Option<Theme>, Diagnostics) {
     match read_package(path) {
         Ok((theme, warnings)) => {
@@ -189,7 +187,6 @@ pub fn load_dir(path: &Path) -> (Option<Theme>, Diagnostics) {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 #[allow(
     clippy::disallowed_methods,
     reason = "compare canonical paths without adding a configuration dependency"

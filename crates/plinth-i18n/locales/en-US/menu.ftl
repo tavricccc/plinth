@@ -19,21 +19,10 @@ menu-read-only = Read-Only
 menu-source-mode = Source Mode
 menu-splits = Split
 menu-close-pane = Close Pane
-menu-app-about = About
-menu-app-services = Services
-menu-app-hide = Hide { $app }
-menu-app-hide-others = Hide Others
-menu-app-show-all = Show All
-menu-app-quit = Quit { $app }
-menu-app-quit-keep-windows = Quit and Keep Windows
 menu-settings = Settings…
 menu-search-commands = Search commands…
 menu-quit = Quit
 menu-check-updates = Check for Updates…
-menu-window = Window
-menu-window-minimize = Minimize
-menu-window-zoom = Zoom
-menu-window-bring-all-to-front = Bring All to Front
 
 ## Status bar menus
 
@@ -237,7 +226,6 @@ tpl-meeting-notes-body =
 
     ## Discussion
 
-
     ## Action Items
     - [ ] 
     
@@ -250,9 +238,7 @@ tpl-tech-design-body =
 
     ## Context & Problem
 
-
     ## Proposed Design
-
 
     ## Verification Plan
     
@@ -267,7 +253,6 @@ tpl-article-draft-body =
 
     ## Lead
 
-
     ## Outline
     
 tpl-weekly-review = Weekly Review
@@ -276,9 +261,7 @@ tpl-weekly-review-body =
 
     ## Highlights
 
-
     ## Challenges & Lessons
-
 
     ## Next Week
     - [ ] 

@@ -8,7 +8,6 @@ use std::cell::RefCell;
 use std::ops::Range;
 use std::rc::Rc;
 
-use crate::text::antialias::DesktopTextSettings;
 use crate::text::font::Fonts;
 use crate::text::glyphs::GlyphCache;
 use crate::{FONT_WEIGHT_NORMAL, Faux, FontKind, FontSet, Metrics};
@@ -75,18 +74,12 @@ impl FontSystem {
         self.0.borrow_mut().set_fonts(fonts);
         Ok(())
     }
-
-    /// 更新桌面环境文字渲染偏好；若配置实际改变则清空相关字形缓存、递增 [`Self::revision`] 并返回
-    /// `true`。
-    pub fn set_desktop_text_settings(&self, settings: DesktopTextSettings) -> bool {
-        self.0.borrow_mut().set_desktop_settings(settings)
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Color, DesktopAntialias, Renderer, SharedGlyphs, SubpixelOrder};
+    use crate::{Color, Renderer, SharedGlyphs};
 
     #[test]
     fn pre_window_font_system_measures_and_tracks_revision() {
@@ -113,7 +106,7 @@ mod tests {
         assert!(rev_a1 > rev_a0);
 
         let shared: SharedGlyphs = fonts_a.clone();
-        let mut renderer =
+        let renderer =
             Renderer::offscreen_with_font_system(80.0, 40.0, 1.0, Color::hex(0x000000), shared);
         assert_eq!(renderer.font_revision(), rev_a1);
 
@@ -121,19 +114,5 @@ mod tests {
         assert!(
             (metrics_via_renderer.ascent - fonts_a.metrics(FontKind::Ui, 14.0).ascent).abs() < 1e-4
         );
-
-        let settings = DesktopTextSettings {
-            antialias: Some(DesktopAntialias::Subpixel(SubpixelOrder::Rgb)),
-            hinting: Some(true),
-        };
-        let changed = fonts_a.set_desktop_text_settings(settings);
-        assert!(changed);
-        let rev_a2 = fonts_a.revision();
-        assert!(rev_a2 > rev_a1);
-        assert_eq!(renderer.font_revision(), rev_a2);
-
-        // 传入相同的桌面文字设置不会重复递增版本，也不会触发多余重绘。
-        assert!(!renderer.set_desktop_text_settings(settings));
-        assert_eq!(renderer.font_revision(), rev_a2);
     }
 }

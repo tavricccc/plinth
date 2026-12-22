@@ -236,16 +236,6 @@ fn mix(dst: u32, src: u32, sa: u32) -> u32 {
     mix_pre(dst, src & 0x00ff_00ff, (src >> 8) & 0xff, sa)
 }
 
-/// 按红、绿、蓝三通道各自的覆盖率 `[ar, ag, ab]`（0–255）把 `src` 叠加到不透明目标 `dst`。
-#[inline(always)]
-fn mix_channels(dst: u32, src: u32, [ar, ag, ab]: [u32; 3]) -> u32 {
-    let channel = |shift: u32, a: u32| {
-        let (s, d) = ((src >> shift) & 0xff, (dst >> shift) & 0xff);
-        div255(s * a + d * (255 - a)) << shift
-    };
-    0xff00_0000 | channel(16, ar) | channel(8, ag) | channel(0, ab)
-}
-
 /// 把同一位置分别绘制在黑底和白底上得到的两个像素，还原为透明底上的像素（已预乘透明度）。
 ///
 /// 白底像素比黑底像素多出的亮度等于透出的底色，因此用两者绿色通道的差得到透明度；黑底上的颜色
@@ -811,7 +801,7 @@ impl Canvas<'_> {
         }
     }
 
-    /// 按字形位图格式 `format` 将 `data` 绘制到 `area`：单色、三通道 LCD 亚像素按 `color` 着色，
+    /// 按字形位图格式 `format` 将 `data` 绘制到 `area`：单色按 `color` 着色，
     /// 彩色位图以 `color`（0–255）作为整体不透明度叠加。
     pub(crate) fn glyph(
         &mut self,
@@ -823,37 +813,7 @@ impl Canvas<'_> {
     ) {
         match format {
             GlyphFormat::Coverage => self.coverage(area, data, color, clip),
-            GlyphFormat::Subpixel => self.subpixel(area, data, color, clip),
             GlyphFormat::Color => self.rgba(area, data, color, clip),
-        }
-    }
-
-    /// 绘制每像素 3 字节（R、G、B 独立覆盖率）的 LCD 亚像素字形位图，按各自通道覆盖率混合 `color`。
-    ///
-    /// # Panics
-    ///
-    /// 当 `data` 长度小于 `area` 面积的 3 倍且可见部分超出范围时 panic。
-    pub(crate) fn subpixel(&mut self, area: IRect, data: &[u8], color: u32, clip: IRect) {
-        let alpha = (color >> 24) & 0xff;
-        let Some(v) = self.visible(area, clip).filter(|_| alpha > 0) else {
-            return;
-        };
-        let (w, cols) = (area.width(), v.width());
-
-        for y in v.y0..v.y1 {
-            let src = ((y - area.y0) as usize * w + (v.x0 - area.x0) as usize) * 3;
-            let coverage = data[src..src + cols * 3].as_chunks::<3>().0;
-            for (p, &rgb) in self.row(y, v).iter_mut().zip(coverage) {
-                let rgb = match alpha {
-                    255 => rgb.map(u32::from),
-                    _ => rgb.map(|m| div255(alpha * u32::from(m))),
-                };
-                match rgb {
-                    [0, 0, 0] => {}
-                    [r, g, b] if r == g && g == b => *p = mix(*p, color, r),
-                    rgb => *p = mix_channels(*p, color, rgb),
-                }
-            }
         }
     }
 

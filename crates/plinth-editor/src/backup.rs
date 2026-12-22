@@ -13,7 +13,7 @@
 use std::fs;
 use std::io::{self, BufRead, Read, Seek, Write};
 use std::path::{Path, PathBuf};
-use web_time::{SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use plinth_backend::fs::Stamp;
 
@@ -43,29 +43,12 @@ pub struct Backups {
 
 /// 对一个目录的备份的独占锁。
 ///
-/// 由 [`Backups::lock`] 或 [`Backups::lock_within`] 取得。`Lock` 被丢弃、进程退出或异常
-/// 中止时，系统自动释放该锁。
+/// 由 [`Backups::lock`] 取得。`Lock` 被丢弃、进程退出或异常中止时，系统自动释放该锁。
 #[derive(Debug)]
 pub struct Lock {
     /// 持有锁的文件句柄；关闭它即释放锁。
     _file: fs::File,
-    /// 锁文件的路径，记在 [`HELD`] 中。
-    path: PathBuf,
 }
-
-impl Drop for Lock {
-    fn drop(&mut self) {
-        if let Ok(mut held) = HELD.lock() {
-            held.retain(|path| *path != self.path);
-        }
-    }
-}
-
-/// 本进程当前持有的各把锁的锁文件路径。
-///
-/// 取不到锁时据此分辨占用者：锁文件中记着本进程的编号、而这里没有该路径时，占用者是本进程
-/// 启动的外部程序（见 [`Backups::lock_within`]）。
-static HELD: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
 
 /// 待写出的备份：记录取快照那一刻的内容（rope 以共享方式持有，不复制），可以交给其他线程写出。
 pub struct Snapshot {
@@ -150,14 +133,13 @@ impl Backups {
     /// 后启动的实例也读取、删除备份时，会把先启动的实例仍在使用的备份当作上次遗留的内容恢复、保存后
     /// 又删除，先启动的实例之后再异常中止时内容就无法找回，因此同一时刻只允许一个实例处理同一目录。
     /// 加锁对象是目录旁边的 `<目录>.lock` 文件，使用建议锁且不删除该文件：删除后再创建时，两个进程
-    /// 可能各锁一个文件。文件系统不支持建议锁时视为加锁成功。取到锁后把本进程的编号写入锁文件，
-    /// 供 [`Self::lock_within`] 分辨占用者；写入失败不影响加锁。
+    /// 可能各锁一个文件。文件系统不支持建议锁时视为加锁成功。
     pub fn lock(&self) -> Option<Lock> {
         let path = self.lock_path();
         if let Some(root) = path.parent() {
             fs::create_dir_all(root).ok()?;
         }
-        let mut file = fs::OpenOptions::new()
+        let file = fs::OpenOptions::new()
             .create(true)
             .truncate(false)
             .write(true)
@@ -165,51 +147,13 @@ impl Backups {
             .ok()?;
         match file.try_lock() {
             Err(fs::TryLockError::WouldBlock) => None,
-            Ok(()) | Err(fs::TryLockError::Error(_)) => {
-                let _ = file.set_len(0);
-                let _ = file.write_all(crate::process_id().to_string().as_bytes());
-                if let Ok(mut held) = HELD.lock() {
-                    held.push(path.clone());
-                }
-                Some(Lock { _file: file, path })
-            }
-        }
-    }
-
-    /// 同 [`Self::lock`]，占用者是本进程启动的外部程序时每隔 5 ms 重试，最多等待 `wait`。
-    ///
-    /// 本进程启动外部程序时，子进程在 fork 之后、exec 之前继承锁文件的描述符；本进程此时放开
-    /// 锁，建议锁仍由子进程占用到 exec 为止。这一占用很快结束，重试到取到锁；占用者是另一个
-    /// plinth 实例时不等待，立即返回 `None`。
-    pub fn lock_within(&self, wait: std::time::Duration) -> Option<Lock> {
-        let deadline = web_time::Instant::now() + wait;
-        loop {
-            if let Some(lock) = self.lock() {
-                return Some(lock);
-            }
-            if !self.held_by_own_child() || web_time::Instant::now() >= deadline {
-                return None;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(5));
+            Ok(()) | Err(fs::TryLockError::Error(_)) => Some(Lock { _file: file }),
         }
     }
 
     /// 返回锁文件的路径。
     fn lock_path(&self) -> PathBuf {
         self.dir.with_extension("lock")
-    }
-
-    /// 锁的占用者是否为本进程启动的外部程序：锁文件中记着本进程的编号，而本进程没有持有它。
-    ///
-    /// 只有 Unix 上子进程会继承建议锁，其他平台总是返回 `false`。
-    fn held_by_own_child(&self) -> bool {
-        if !cfg!(unix) {
-            return false;
-        }
-        let path = self.lock_path();
-        let ours = fs::read_to_string(&path)
-            .is_ok_and(|pid| pid.trim().parse() == Ok(crate::process_id()));
-        ours && HELD.lock().is_ok_and(|held| !held.contains(&path))
     }
 
     /// 返回 `doc` 的备份文件路径。
@@ -345,59 +289,41 @@ impl Snapshot {
     ///
     /// 创建目录、写临时文件、同步或改名失败时返回对应的 `std::io::Error`。
     pub fn write(&self) -> io::Result<()> {
-        #[cfg(target_arch = "wasm32")]
-        {
-            if let Some(dir) = self.file.parent() {
-                plinth_backend::fs::create_dir_all(dir)?;
-            }
-            let mut buf = Vec::new();
-            buf.extend_from_slice(MAGIC.as_bytes());
-            buf.extend_from_slice(self.header.as_bytes());
-            buf.push(b'\n');
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+
+        let dir = self.file.parent().unwrap_or(Path::new("."));
+        fs::create_dir_all(dir)?;
+        let n = NEXT.fetch_add(1, Ordering::Relaxed);
+        let tmp = self
+            .file
+            .with_extension(format!("{:x}-{n:x}.tmp", std::process::id()));
+
+        let result = (|| {
+            let file = fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&tmp)?;
+            let mut out = io::BufWriter::with_capacity(1 << 20, file);
+            out.write_all(MAGIC.as_bytes())?;
+            out.write_all(self.header.as_bytes())?;
+            out.write_all(b"\n")?;
             for chunk in self.rope.chunks() {
-                buf.extend_from_slice(chunk.as_bytes());
+                out.write_all(chunk.as_bytes())?;
             }
-            return plinth_backend::fs::write(&self.file, buf);
+            let file = out.into_inner().map_err(io::IntoInnerError::into_error)?;
+            // 只保证内容先于改名落盘（`plinth_config::files::sync_file`），不等磁盘清空写缓存：
+            // 备份在编辑的间隙反复写，断电时最多丢失最近这一次。
+            plinth_config::files::sync_file(&file)?;
+            drop(file);
+            plinth_config::files::replace_file(&tmp, &self.file)?;
+            Ok(())
+        })();
+
+        if result.is_err() {
+            let _ = fs::remove_file(&tmp);
         }
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            use std::sync::atomic::{AtomicU64, Ordering};
-            static NEXT: AtomicU64 = AtomicU64::new(0);
-
-            let dir = self.file.parent().unwrap_or(Path::new("."));
-            fs::create_dir_all(dir)?;
-            let n = NEXT.fetch_add(1, Ordering::Relaxed);
-            let tmp = self
-                .file
-                .with_extension(format!("{:x}-{n:x}.tmp", crate::process_id()));
-
-            let result = (|| {
-                let file = fs::OpenOptions::new()
-                    .write(true)
-                    .create_new(true)
-                    .open(&tmp)?;
-                let mut out = io::BufWriter::with_capacity(1 << 20, file);
-                out.write_all(MAGIC.as_bytes())?;
-                out.write_all(self.header.as_bytes())?;
-                out.write_all(b"\n")?;
-                for chunk in self.rope.chunks() {
-                    out.write_all(chunk.as_bytes())?;
-                }
-                let file = out.into_inner().map_err(io::IntoInnerError::into_error)?;
-                // 只保证内容先于改名落盘（`plinth_config::files::sync_file`），不等磁盘清空写缓存：
-                // 备份在编辑的间隙反复写，断电时最多丢失最近这一次。
-                plinth_config::files::sync_file(&file)?;
-                drop(file);
-                plinth_config::files::replace_file(&tmp, &self.file)?;
-                crate::document::sync_dir(dir);
-                Ok(())
-            })();
-
-            if result.is_err() {
-                let _ = fs::remove_file(&tmp);
-            }
-            result
-        }
+        result
     }
 }
 
@@ -432,7 +358,7 @@ pub fn untitled_name() -> String {
         .unwrap_or_default()
         .as_nanos();
     let n = NEXT.fetch_add(1, Ordering::Relaxed);
-    format!("untitled-{now:x}-{:x}-{n:x}", crate::process_id())
+    format!("untitled-{now:x}-{:x}-{n:x}", std::process::id())
 }
 
 impl Editor {

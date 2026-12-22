@@ -287,15 +287,11 @@ settings-updates-checking = Checking for updates…
 settings-updates-latest = Plinth is up to date
 settings-updates-found = A new version is available: { $version }
 settings-updates-found-download = Version { $version } is available. Click Update in the status bar to open the downloads page
-settings-updates-found-pacman = Version { $version } is available. Run sudo pacman -Syu to update
 settings-updates-found-scoop = Version { $version } is available. Run scoop update plinth to update
 settings-updates-failed = Couldn’t check for updates. Try again later.
 settings-updates-failed-because = Couldn’t check for updates: { $reason }
 settings-updates-downloading = Downloading { $version }: { $percent }%
-settings-updates-ready = { $platform ->
-    [windows] { $version } is downloaded. It installs when you restart or quit Plinth.
-   *[other] { $version } is installed. Restart Plinth to use it.
-}
+settings-updates-ready = { $version } is downloaded. It installs when you restart or quit Plinth.
 settings-updates-install-failed = Couldn’t install the update: { $error }
 settings-network-proxy-desc = Used for update checks, remote images, and sync
 
@@ -471,9 +467,6 @@ settings-templates-folder-btn = Open Templates…
 sync-double-sync-blocked = “{ $provider }” already manages this folder. To prevent double-sync conflicts, built-in sync cannot bind system cloud folders.
 sync-no-workspace = Open a folder before running workspace sync
 sync-profiles-unavailable = Could not locate configuration directory for sync profiles
-sync-git-pushed = Committed and pushed workspace changes to Git remote
-sync-git-committed-local = Committed workspace changes to local Git repository (no upstream push target)
-sync-git-clean = Workspace Git repository is already up to date
 sync-done = Sync finished ({ $up } uploaded, { $down } downloaded, { $merged } merged)
 sync-done-warnings = Sync finished with warnings ({ $up } up, { $down } down, { $merged } merged, { $conflicts } conflicts, { $collisions } case collisions)
 sync-failed = Workspace sync failed: { $error }
@@ -709,7 +702,6 @@ settings-heading-shortcuts-typora-desc = Allow Ctrl+1–6 to apply heading level
 settings-tribute = Acknowledgements
 settings-tribute-desc = Built with inspiration from Winc and CPUI open-source craftsmanship
 settings-tribute-value = Winc & CPUI
-
 
 settings-status-bar-demo-heading = Notes › Typography
 settings-status-bar-demo-saved = Saved

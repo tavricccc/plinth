@@ -36,7 +36,7 @@ struct NavMemory {
 struct LastClick<D> {
     document: D,
     revision: u64,
-    at: web_time::Instant,
+    at: std::time::Instant,
     x: f32,
     y: f32,
     source: ByteOffset,
@@ -255,7 +255,7 @@ impl<D: Copy + Eq> LiveState<D> {
             source,
             slop,
             max_bytes,
-            web_time::Instant::now(),
+            std::time::Instant::now(),
         )
     }
 
@@ -271,7 +271,7 @@ impl<D: Copy + Eq> LiveState<D> {
         source: usize,
         slop: f32,
         max_bytes: usize,
-        now: web_time::Instant,
+        now: std::time::Instant,
     ) -> usize {
         if count == 1 {
             self.last_click = Some(LastClick {

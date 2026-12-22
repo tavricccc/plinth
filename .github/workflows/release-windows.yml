@@ -83,7 +83,7 @@ jobs:
           PLINTH_UPDATE_PRIVATE_KEY: ${{ secrets.PLINTH_UPDATE_PRIVATE_KEY }}
         run: |
           node release/common/sign-updates.mjs --platform windows-x64 --bundle "target/$TARGET/release/bundle"
-          cargo run --locked --package xtask -- verify-updates --platform windows-x64 --bundle "target/$TARGET/release/bundle"
+          cargo run --locked --package xtask -- verify-updates --bundle "target/$TARGET/release/bundle"
       - name: Verify Windows signatures
         shell: pwsh
         run: |

@@ -1,19 +1,6 @@
-//! 基准输出的解析测试：`footprint` 的单位换算与 `PLINTH` 字段的提取。
+//! 基准输出的解析测试：`PLINTH` 字段的提取，以及历史记录。
 
 use super::*;
-
-#[test]
-fn parses_footprint_units() {
-    assert_eq!(
-        parse_footprint("plinth [1]: 64-bit    Footprint: 49 MB (16384 bytes per page)"),
-        Some(49.0)
-    );
-    assert_eq!(
-        parse_footprint("x Footprint: 512 KB (16384 bytes per page)"),
-        Some(0.5)
-    );
-    assert_eq!(parse_footprint("nothing here"), None);
-}
 
 #[test]
 fn parses_bench_fields() {

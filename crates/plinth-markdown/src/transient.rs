@@ -82,7 +82,9 @@ pub(super) fn is_closed_fence_block(slice: &str) -> bool {
     let Some((mark, open_len, _)) = parse_fence_open(lines[0].1) else {
         return false;
     };
-    is_fence_close(lines.last().unwrap().1, mark, open_len)
+    // 解析器不认后面跟着制表符的闭围栏。
+    let close = lines.last().unwrap().1;
+    is_fence_close(close, mark, open_len) && !close.contains('\t')
 }
 
 /// 扫描源码中的未闭合顶层代码围栏与跨空行未配对 `$$`，若无需隔离则返回 `None`。

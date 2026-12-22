@@ -46,7 +46,6 @@ unicode-properties = { version = "0.1.5", default-features = false, features = [
 harfrust = "0.16.2"
 skrifa = "0.50"
 winit = "0.30"
-memmap2 = "0.9"
 memchr = "2"
 # Windows API，各 crate 共用一个版本（与 `softbuffer` 相同）。
 windows-sys = "0.59"
@@ -58,17 +57,14 @@ fancy-regex = { version = "0.19.2", default-features = false, features = ["std",
 arboard = { version = "3", default-features = false }
 # 全局搜索遍历目录：遵守 .gitignore、.ignore 和全局忽略规则（`ripgrep` 使用的规则集）。
 ignore = "0.4"
-# 格式化超时时连同子进程一起杀掉整个进程组（`kill(-pgid)`）。
-# 本来就在依赖树里（winit、memmap2 都用它）。
+# 保存时判断属主、复制扩展属性和落盘（iOS）。
 libc = "0.2"
-notify = { version = "8", default-features = false, features = ["macos_fsevent"] }
+notify = { version = "8", default-features = false }
 # 不是 UTF-8 的文件（GBK、Big5、Shift JIS、UTF-16……）的编解码和按内容猜编码。
 encoding_rs = "0.8"
 chardetng = "0.1"
 # 图片预览：PNG、JPEG、GIF、WebP 的解码，纯 Rust，各平台一样
 # （BMP、ICO 自己解，SVG 用 zeno 画）。
-# macOS 上要缩小的 JPEG 例外，交给系统的 ImageIO 按目标大小解码
-# （plinth-preview 的 src/image/imageio.rs）。
 png = "0.18"
 zune-jpeg = { version = "0.5", default-features = false, features = ["std"] }
 gif = { version = "0.14", default-features = false, features = ["std"] }
@@ -86,10 +82,11 @@ unic-langid = "0.9"
 sys-locale = "0.3"
 # 声明式面板的 Flexbox 布局计算（仅启用 flexbox，不引入 CSS Grid 和解析器）。
 taffy = { version = "0.16", default-features = false, features = ["std", "taffy_tree", "flexbox"] }
-# 跨原生与 wasm32 的 Instant / SystemTime 实现（原生上直接重导出 std::time）。
+# `plinth-app` 中的计时，直接重导出 `std::time`；改用标准库后可以去掉。
 web-time = "1.1"
-wasm-bindgen = "=0.2.130"
 getrandom = "0.2"
+# 磁盘冲突检测、同步的内容哈希：有 SHA 指令的 CPU 上比手写实现快数倍。
+sha2 = { version = "0.10", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "deny"
@@ -232,6 +229,9 @@ opt-level = 2
 opt-level = 2
 
 [profile.release.package.image-webp]
+opt-level = 2
+
+[profile.release.package.sha2]
 opt-level = 2
 
 [profile.release.package.encoding_rs]

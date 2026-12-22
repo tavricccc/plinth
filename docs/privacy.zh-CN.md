@@ -8,9 +8,9 @@ Plinth 直接打开现有目录，笔记以普通 Markdown 文件保存在磁盘
 
 - 配置了更新源的安装版会检查新版本。可在设置里关闭自动检查，也可在用户配置中设置 `"update": {"autoCheck": false}`。
 - Markdown 预览默认加载外链图片。下载图片时会向图片所在站点发出请求。在用户配置中设置 `"markdown": {"remoteImages": false}` 可关闭外链图片下载。
-- 打开外部链接、导入文章、使用远程 Git 或 SSH 时，会联系相应服务。应用内更新日志随安装包提供，可以离线阅读。
+- 打开外部链接、导入文章、与云端库同步时，会联系相应服务。应用内更新日志随安装包提供，可以离线阅读。
 
-修改时请把这些键合并到已有的 `config.json`，保留其他设置。配置通常在 macOS 的 `~/Library/Application Support/plinth`、Windows 的 `%APPDATA%\plinth`、Linux 的 `~/.config/plinth`（若设置了 `XDG_CONFIG_HOME`，则在它的 `plinth` 子目录）。Windows 便携 ZIP 的配置在可执行文件旁的 `data` 文件夹。
+修改时请把这些键合并到已有的 `config.json`，保留其他设置。配置通常在 `%APPDATA%\plinth`。便携 ZIP 的配置在可执行文件旁的 `data` 文件夹。
 
 ## 怎样安全地反馈
 

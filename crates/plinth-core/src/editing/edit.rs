@@ -8,7 +8,7 @@ mod history;
 
 pub use history::*;
 
-use web_time::{Duration, Instant};
+use std::time::{Duration, Instant};
 
 use ropey::RopeSlice;
 
@@ -225,7 +225,7 @@ pub fn delete_pair(text: &impl Lines, selection: Selection) -> Option<Transactio
     delete_range(text, selection, from, selection.head + 1)
 }
 
-/// 返回删除到行首（`⌘⌫`，macOS）的事务。
+/// 返回删除到行首的事务。
 ///
 /// 有选区时删除选区；光标已在行首时等同于退格，即删除前一个字素，与上一行相接。
 pub fn delete_to_line_start(text: &impl Lines, selection: Selection) -> Option<Transaction> {
