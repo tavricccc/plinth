@@ -124,6 +124,10 @@ pub(super) fn control_rect(
     let (w, h) = match control {
         // 整行都可点击，或分段控件由 `compute_segments` 单独计算。
         SettingControl::Search | SettingControl::Segmented => return row,
+        // 各色块由 `themes` 模块单独计算。
+        SettingControl::Swatches => {
+            return Rect::new(row.right() - SETTINGS_INSET, row.y, 0.0, 0.0);
+        }
         SettingControl::Choice => {
             let value_w = measure(SettingsMeasure::Popup(setting));
             let label_w = measure(SettingsMeasure::UiText(setting.label()));
@@ -134,13 +138,8 @@ pub(super) fn control_rect(
                 (SETTINGS_FIELD_W, SETTINGS_CONTROL_H)
             } else {
                 let value_w = measure(SettingsMeasure::Popup(setting));
-                let extra = if setting == Setting::AccentColor {
-                    17.0
-                } else {
-                    0.0
-                };
                 let label_w = measure(SettingsMeasure::UiText(setting.label()));
-                return popup_rect(row, value_w + extra, label_w);
+                return popup_rect(row, value_w, label_w);
             }
         }
         SettingControl::Font

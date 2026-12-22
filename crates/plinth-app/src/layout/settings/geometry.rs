@@ -74,12 +74,10 @@ pub enum SettingsPart {
     Increase(Setting),
     /// 分段控件中的一段（按设置项和段序号标识）。
     Segment(Setting, usize),
-    /// 顶部主题操作条：一键随机主题。
-    ThemeMixShuffle,
-    /// 顶部主题操作条：保存当前随机主题为本地主题。
-    ThemeMixSave,
-    /// 顶部主题操作条：还原到已选主题。
-    ThemeMixReset,
+    /// 外观页的第 `usize` 张主题卡片（顺序见 `App::theme_cards`）。
+    ThemeCard(usize),
+    /// 外观页的第 `usize` 个强调色圆点：0 为跟随主题，其后是各色相。
+    AccentDot(usize),
     /// 「工作区」列表：点击行直接打开该工作区。
     SyncFolderOpen(usize),
     /// 「工作区」列表：重命名内置工作区。
@@ -112,8 +110,6 @@ pub enum SettingsPart {
     FontCatalogFilter(crate::app::settings::FontFilter),
     /// 字体二级页面：点击已安装字库中的第 `usize` 个字族。
     FontCatalogRow(usize),
-    /// 主题工作室二级页面内的交互控件。
-    ThemeStudio(crate::app::settings::ThemeStudioPart),
 }
 
 /// 计算设置浮层布局所需的界面状态。
@@ -133,19 +129,12 @@ pub struct SettingsView<'a> {
     pub scroll: f32,
     /// 卡片相对窗口中央的偏移（逻辑像素），见 [`settings_card`]。
     pub offset: (f32, f32),
-    /// 随机主题当前是否处于未保存的实时预览状态。
-    pub theme_mixer_active: bool,
+    /// 主题卡片的张数。
+    pub theme_cards: usize,
     /// 「同步」页要展示的常用文件夹列表。
     pub sync_folders: &'a [SyncFolderItem],
     /// 若已进入字体二级页面，则为对应的字体设置项。
     pub font_subpage: Option<Setting>,
-    /// 从主题工作室进入字体二级页时的自定义标题（例如具体槽位名）。
-    pub font_subpage_title: Option<&'a str>,
-    /// 若已进入主题工作室二级页面，则为当前状态与活动主题。
-    pub theme_studio: Option<(
-        &'a crate::app::settings::ThemeStudioState,
-        &'a std::sync::Arc<plinth_theme::Theme>,
-    )>,
     /// 若已进入表单或预设管理类二级详情页面，则为对应的入口设置项。
     pub detail_subpage: Option<Setting>,
     /// 当前字体槽位的降级链长度。
@@ -204,8 +193,10 @@ pub struct SettingsLayout {
     pub rows: Vec<SettingRow>,
     /// 各分段控件中每一段的矩形，顺序与 `Setting::segmented_labels` 一致。
     pub segments: Vec<(Setting, Vec<Rect>)>,
-    /// 外观页「主题」顶栏操作按钮的布局。
-    pub theme_bar: themes::ThemeBarLayout,
+    /// 外观页的主题卡片，每个矩形包含色块和下方的名称。
+    pub theme_cards: Vec<Rect>,
+    /// 外观页的强调色圆点。
+    pub accent_dots: Vec<Rect>,
     /// 外观页「排版」标题右侧的「恢复默认」按钮。
     pub typography_reset: Option<Rect>,
     /// 外观页「状态栏」标题右侧的「恢复默认」按钮。
@@ -216,18 +207,12 @@ pub struct SettingsLayout {
     pub sync_folders: SyncFoldersLayout,
     /// 若处于字体二级页面，则为对应的字体设置项。
     pub font_subpage: Option<Setting>,
-    /// 是否处于主题工作室二级页面。
-    pub theme_studio: bool,
     /// 若处于通用表单或预设管理类二级详情页面，则为对应的入口设置项。
     pub detail_subpage: Option<Setting>,
     /// 标题栏中可点击的「← 外观」返回按钮区域。
     pub subpage_back: Option<Rect>,
-    /// 二级详情页顶部标题覆盖文字。
-    pub subpage_title: Option<String>,
     /// 字体二级页面正文的完整几何。
     pub font_subpage_layout: Option<super::fonts::FontSubpageLayout>,
-    /// 主题工作室二级页面正文的完整几何。
-    pub theme_studio_layout: Option<super::theme_studio::ThemeStudioLayout>,
     /// 内容的总高度（像素），用于计算最大滚动量。
     pub content_h: f32,
 }
@@ -298,11 +283,9 @@ impl SettingsLayout {
             editing,
             scroll,
             offset: _,
-            theme_mixer_active,
+            theme_cards: theme_card_count,
             sync_folders: sync_items,
             font_subpage,
-            font_subpage_title,
-            theme_studio,
             detail_subpage,
             font_chain_len,
             font_catalog_indices,
@@ -378,7 +361,8 @@ impl SettingsLayout {
         let mut demos = Vec::new();
         let mut rows = Vec::new();
         let mut segments = Vec::new();
-        let mut theme_bar = themes::ThemeBarLayout::default();
+        let mut theme_cards = Vec::new();
+        let mut accent_dots = Vec::new();
         let mut typography_reset = None;
         let mut status_bar_reset = None;
         let mut status_bar_panel = super::status_bar::StatusBarPanelLayout::default();
@@ -389,33 +373,18 @@ impl SettingsLayout {
             .then_some(font_subpage)
             .flatten()
             .filter(|s| s.opens_font_subpage());
-        let active_theme_studio =
-            (!searching && page == SettingsPage::Appearance && active_font_subpage.is_none())
-                .then_some(theme_studio)
-                .flatten();
-        let active_detail_subpage = (!searching
-            && page != SettingsPage::Keys
-            && active_font_subpage.is_none()
-            && active_theme_studio.is_none())
-        .then_some(detail_subpage)
-        .flatten()
-        .filter(|s| {
-            (*s == Setting::ExportPresetsManager && page == SettingsPage::ImportExport)
-                || (*s == Setting::CloudServer && page == SettingsPage::Workspaces)
-        });
-        let subpage_title = if active_font_subpage.is_some() {
-            font_subpage_title.map(str::to_owned)
-        } else {
-            None
-        };
+        let active_detail_subpage =
+            (!searching && page != SettingsPage::Keys && active_font_subpage.is_none())
+                .then_some(detail_subpage)
+                .flatten()
+                .filter(|s| {
+                    (*s == Setting::ExportPresetsManager && page == SettingsPage::ImportExport)
+                        || (*s == Setting::CloudServer && page == SettingsPage::Workspaces)
+                });
         let subpage_back = active_font_subpage
-            .or(active_theme_studio.map(|_| Setting::ThemeStudio))
             .or(active_detail_subpage)
             .map(|sub_setting| {
-                let title = subpage_title
-                    .as_deref()
-                    .unwrap_or_else(|| sub_setting.label());
-                let back_w = measure(SettingsMeasure::UiText(title)) + 30.0;
+                let back_w = measure(SettingsMeasure::UiText(sub_setting.label())) + 30.0;
                 let back_h = 30.0_f32.min((header.h - 8.0).max(20.0));
                 Rect::new(
                     header.x + SETTINGS_PAD - 6.0,
@@ -442,17 +411,7 @@ impl SettingsLayout {
                 filter_widths,
             )
         });
-        let theme_studio_layout = active_theme_studio.map(|(studio, active_theme)| {
-            super::theme_studio::ThemeStudioLayout::compute(
-                body,
-                studio,
-                active_theme,
-                scroll,
-                measure,
-            )
-        });
-
-        let sections = if font_subpage_layout.is_some() || theme_studio_layout.is_some() {
+        let sections = if font_subpage_layout.is_some() {
             Vec::new()
         } else if let Some(sub) = active_detail_subpage {
             super::pages::subpage_sections(sub)
@@ -516,21 +475,10 @@ impl SettingsLayout {
                 .items
                 .into_iter()
                 .partition(|setting| !searching && setting.is_theme_action());
-            let has_theme_bar = !searching && items.contains(&Setting::Theme);
             #[cfg(not(target_arch = "wasm32"))]
             let has_sync_folders = !searching && items.contains(&Setting::SyncAddFolder);
             let in_group = items;
 
-            if has_theme_bar {
-                theme_bar = themes::compute(
-                    x,
-                    &mut y,
-                    group_w,
-                    theme_mixer_active,
-                    !cfg!(target_arch = "wasm32"),
-                    &mut |text| measure(SettingsMeasure::SmallText(text)),
-                );
-            }
             #[cfg(not(target_arch = "wasm32"))]
             if has_sync_folders {
                 sync_folders = sync::compute(x, &mut y, group_w, sync_items, &mut |text| {
@@ -584,6 +532,22 @@ impl SettingsLayout {
                 row.h = row_height(setting, row, control, &mut |text| {
                     measure(SettingsMeasure::SmallText(text))
                 });
+                if !searching {
+                    match setting {
+                        Setting::Theme => {
+                            theme_cards = themes::cards(&mut row, theme_card_count);
+                        }
+                        Setting::AccentColor => {
+                            let label_w = measure(SettingsMeasure::UiText(setting.label()));
+                            accent_dots = themes::accent_dots(row, label_w);
+                            // 名称可用的宽度到第一个圆点为止。
+                            if let Some(first) = accent_dots.first() {
+                                control.x = first.x;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
                 let dy = (row.h - SETTINGS_ROW) / 2.0;
                 control.y += dy;
                 if let Some(mut segs) = seg_rects.take() {
@@ -614,12 +578,20 @@ impl SettingsLayout {
             if y > top {
                 groups.push(Rect::new(x, top, group_w, y - top));
             }
+            #[cfg(not(target_arch = "wasm32"))]
+            let theme_bar = (!theme_actions.is_empty()).then(|| {
+                themes::bar(x, &mut y, group_w, &mut |text| {
+                    measure(SettingsMeasure::SmallText(text))
+                })
+            });
+            #[cfg(target_arch = "wasm32")]
+            let theme_bar: Option<themes::ThemeBarLayout> = None;
             for setting in theme_actions {
                 let button = match setting {
                     #[cfg(not(target_arch = "wasm32"))]
-                    Setting::InstallTheme => theme_bar.install,
+                    Setting::InstallTheme => theme_bar.map(|bar| bar.install),
                     #[cfg(not(target_arch = "wasm32"))]
-                    Setting::ThemesDirectory => theme_bar.open_dir,
+                    Setting::ThemesDirectory => theme_bar.map(|bar| bar.open_dir),
                     _ => None,
                 };
                 if let Some(button) = button {
@@ -651,18 +623,16 @@ impl SettingsLayout {
             demos,
             rows,
             segments,
-            theme_bar,
+            theme_cards,
+            accent_dots,
             typography_reset,
             status_bar_reset,
             status_bar_panel,
             sync_folders,
             font_subpage: active_font_subpage,
-            theme_studio: active_theme_studio.is_some(),
             detail_subpage: active_detail_subpage,
             subpage_back,
-            subpage_title,
             font_subpage_layout,
-            theme_studio_layout,
             content_h: y + drawn - body.y + SETTINGS_BOTTOM,
         }
     }
@@ -683,9 +653,6 @@ impl SettingsLayout {
     /// 返回正文的最大滚动量（像素）。
     pub fn max_scroll(&self) -> f32 {
         if let Some(sub) = &self.font_subpage_layout {
-            return sub.max_scroll();
-        }
-        if let Some(sub) = &self.theme_studio_layout {
             return sub.max_scroll();
         }
         (self.content_h - self.body.h).max(0.0)
@@ -721,23 +688,16 @@ impl SettingsLayout {
         if let Some(sub) = &self.font_subpage_layout {
             return sub.part_at(x, y);
         }
-        if let Some(sub) = &self.theme_studio_layout {
-            return sub.part_at(x, y);
-        }
 
         if self.typography_reset.is_some_and(|r| r.contains(x, y)) {
             return Some(SettingsPart::TypographyReset);
         }
 
-        let bar = &self.theme_bar;
-        if bar.shuffle.contains(x, y) {
-            return Some(SettingsPart::ThemeMixShuffle);
+        if let Some(i) = self.theme_cards.iter().position(|r| r.contains(x, y)) {
+            return Some(SettingsPart::ThemeCard(i));
         }
-        if bar.save.is_some_and(|r| r.contains(x, y)) {
-            return Some(SettingsPart::ThemeMixSave);
-        }
-        if bar.reset.is_some_and(|r| r.contains(x, y)) {
-            return Some(SettingsPart::ThemeMixReset);
+        if let Some(i) = self.accent_dots.iter().position(|r| r.contains(x, y)) {
+            return Some(SettingsPart::AccentDot(i));
         }
         for (i, row) in self.sync_folders.rows.iter().enumerate() {
             if row.rename.contains(x, y) {
@@ -800,7 +760,7 @@ impl SettingsLayout {
                 .map(|i| SettingsPart::Segment(row.setting, i)),
             SettingControl::CopyValue => Some(SettingsPart::Copy(row.setting)),
             SettingControl::Link => Some(SettingsPart::Link(row.setting)),
-            SettingControl::Search => None,
+            SettingControl::Search | SettingControl::Swatches => None,
         }
     }
 }

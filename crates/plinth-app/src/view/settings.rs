@@ -10,7 +10,6 @@ mod fonts;
 mod keys;
 mod status_bar;
 mod sync;
-mod theme_studio;
 mod themes;
 mod widgets;
 
@@ -25,7 +24,6 @@ use crate::icons::Direction;
 use crate::layout::{
     Setting, SettingControl, SettingRow, SettingsLayout, SettingsPage, settings_thumb,
 };
-use plinth_config::ThemeChoice;
 use plinth_i18n::t;
 
 /// 返回设置浮层的布局：绘制期间渲染器不在 `App` 中，文字改用 `frame` 量宽度。
@@ -296,13 +294,7 @@ fn draw_header(app: &App, frame: &mut Frame<'_>, layout: &SettingsLayout) {
     let header = layout.header;
     let x = header.x + SETTINGS_PAD;
     if let (Some(sub_setting), Some(back)) = (
-        layout
-            .font_subpage
-            .or(layout
-                .theme_studio_layout
-                .as_ref()
-                .map(|_| Setting::ThemeStudio))
-            .or(layout.detail_subpage),
+        layout.font_subpage.or(layout.detail_subpage),
         layout.subpage_back,
     ) && !layout.searching
     {
@@ -324,16 +316,12 @@ fn draw_header(app: &App, frame: &mut Frame<'_>, layout: &SettingsLayout) {
             header,
         );
         let sub_size = (app.fonts.ui + 2.0).round();
-        let sub_title = layout
-            .subpage_title
-            .as_deref()
-            .unwrap_or_else(|| sub_setting.label());
         widgets::label_bold(
             frame,
             app,
             sub_size,
             (back.x + 22.0, back),
-            sub_title,
+            sub_setting.label(),
             widgets::title_color(p),
             header,
         );
@@ -388,12 +376,6 @@ fn draw_body(app: &mut App, frame: &mut Frame<'_>, layout: &SettingsLayout) -> O
     {
         return fonts::draw(app, frame, layout, sub);
     }
-    if let Some(sub) = &layout.theme_studio_layout
-        && !layout.searching
-    {
-        return theme_studio::draw(app, frame, layout, sub);
-    }
-
     let p = &{ app.palette };
     let body = layout.body;
 
@@ -502,6 +484,10 @@ fn draw_row(
             selected,
             clip,
         );
+        return None;
+    }
+    // 主题卡片没有名称：上方的组标题已经写明，搜索结果中仍显示名称。
+    if row.setting == Setting::Theme && !layout.searching {
         return None;
     }
     if selected {
@@ -648,28 +634,11 @@ fn draw_row(
         SettingControl::Command if editing => draw_field(app, frame, row, clip),
         SettingControl::Command | SettingControl::Choice => {
             let text = app.settings_popup_label(row.setting);
-            let enabled = !matches!(
-                (row.setting, app.theme_choice),
-                (Setting::LightTheme, ThemeChoice::Dark) | (Setting::DarkTheme, ThemeChoice::Light)
-            );
             if row.setting.opens_font_subpage() {
-                widgets::subpage_trigger(app, frame, row.control, &text, enabled, clip);
+                widgets::subpage_trigger(app, frame, row.control, &text, true, clip);
             } else {
                 let open = app.settings_menu_open(row.setting);
-                if row.setting == Setting::AccentColor {
-                    widgets::select_with_swatch(
-                        app,
-                        frame,
-                        row.control,
-                        &text,
-                        p.accent,
-                        enabled,
-                        open,
-                        clip,
-                    );
-                } else {
-                    widgets::select(app, frame, row.control, &text, enabled, open, clip);
-                }
+                widgets::select(app, frame, row.control, &text, true, open, clip);
             }
             None
         }
@@ -710,6 +679,7 @@ fn draw_row(
             }
             None
         }
+        SettingControl::Swatches => None,
         SettingControl::Stepper => widgets::stepper(app, frame, row.control, row.setting, clip),
         SettingControl::Segmented => {
             widgets::segmented(app, frame, row.setting, row.control, layout, clip);
@@ -773,7 +743,6 @@ fn draw_field(app: &mut App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect
         | Setting::ContentWidth
         | Setting::ParagraphSpacing => (None, t!("settings-follow-theme")),
         Setting::NetworkProxy => (None, t!("settings-network-proxy-placeholder")),
-        Setting::AccentColor => (None, t!("settings-accent-color-placeholder")),
         Setting::WorkspaceImageFolder => (
             app.panels.project_image_folder.clone(),
             t!("settings-workspace-image-folder-placeholder"),

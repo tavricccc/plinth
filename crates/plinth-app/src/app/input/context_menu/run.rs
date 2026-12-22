@@ -443,29 +443,6 @@ impl App {
                 MenuCommand::RemoveTheme => self.remove_custom_theme(index),
                 _ => {}
             },
-            MenuTarget::LightTheme | MenuTarget::DarkTheme => {
-                let dark = matches!(menu.target, MenuTarget::DarkTheme);
-                match command {
-                    MenuCommand::ThemeBuiltin(i) => self.select_builtin_theme(dark, i),
-                    MenuCommand::ThemeCustom(index) => self.select_custom_theme(dark, index),
-                    _ => {}
-                }
-            }
-            MenuTarget::AccentColor => match command {
-                MenuCommand::AccentColorDefault => {
-                    self.config.ui_accent_hue = None;
-                    self.set_accent_color(None);
-                }
-                MenuCommand::AccentHue(id) => {
-                    if let Some(hue) = plinth_theme::Hue::from_id(id) {
-                        self.set_accent_hue(hue);
-                    }
-                }
-                MenuCommand::AccentColorCustom => {
-                    self.settings_start_editing(Setting::AccentColor);
-                }
-                _ => {}
-            },
             MenuTarget::WordCountUnit => {
                 if let MenuCommand::WordCountUnit(i) = command
                     && let Some(&unit) = plinth_config::WordCountUnit::ALL.get(i)

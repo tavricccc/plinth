@@ -14,14 +14,13 @@ mod meta;
 mod pages;
 pub(crate) mod status_bar;
 pub(crate) mod sync;
-pub(crate) mod theme_studio;
 pub(crate) mod themes;
 
 pub use about::*;
 #[allow(unused_imports)]
 pub use catalog::{
     CONTENT_WIDTH_OPTIONS, FIRST_LINE_INDENT_OPTIONS, FONT_SIZE_OPTIONS, LETTER_SPACING_OPTIONS,
-    LINE_HEIGHT_OPTIONS, Label, PARAGRAPH_SPACING_OPTIONS, Setting, SettingControl, THEME_CHOICES,
+    LINE_HEIGHT_OPTIONS, Label, PARAGRAPH_SPACING_OPTIONS, Setting, SettingControl,
     content_width_full_label, content_width_full_parts, content_width_label,
     content_width_option_parts, first_line_indent_label, font_size_label, font_size_option_parts,
     letter_spacing_label, letter_spacing_option_parts, line_height_label, line_height_option_parts,

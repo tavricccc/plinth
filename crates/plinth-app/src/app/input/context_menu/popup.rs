@@ -1200,65 +1200,6 @@ impl App {
                 .get(i)
                 .is_some_and(|p| p.id == self.export_presets.active_id),
             MenuCommand::ExportSubpagePreset(i) => i == self.export_subpage_selected_index(),
-            MenuCommand::ThemeBuiltin(i) => {
-                let dark = matches!(
-                    self.overlays.context_menu.as_ref().map(|m| &m.target),
-                    Some(MenuTarget::DarkTheme)
-                );
-                let previewing = self
-                    .theme_preview
-                    .as_ref()
-                    .is_some_and(|preview| preview.variant(dark).is_some());
-                let active_id = self
-                    .themes
-                    .select(self.configured_theme(dark), dark)
-                    .meta
-                    .id
-                    .clone();
-                !previewing
-                    && crate::theme::registry::ThemeRegistry::builtins(dark)
-                        .get(i)
-                        .is_some_and(|theme| theme.meta.id == active_id)
-            }
-            MenuCommand::ThemeCustom(index) => {
-                let dark = matches!(
-                    self.overlays.context_menu.as_ref().map(|m| &m.target),
-                    Some(MenuTarget::DarkTheme)
-                );
-                let previewing = self
-                    .theme_preview
-                    .as_ref()
-                    .is_some_and(|preview| preview.variant(dark).is_some());
-                let active_id = self
-                    .themes
-                    .select(self.configured_theme(dark), dark)
-                    .meta
-                    .id
-                    .clone();
-                !previewing
-                    && self
-                        .themes
-                        .custom_by_index(index)
-                        .is_some_and(|theme| theme.meta.id == active_id)
-            }
-            MenuCommand::AccentColorDefault => {
-                self.config.ui_accent_color.is_none() && self.config.ui_accent_hue.is_none()
-            }
-            MenuCommand::AccentHue(id) => {
-                self.config.ui_accent_color.is_none()
-                    && self.configured_accent_hue().id() == id
-                    && (self.config.ui_accent_hue.is_some() || self.is_sheet_theme())
-            }
-            MenuCommand::AccentColorCustom => self
-                .config
-                .ui_accent_color
-                .as_deref()
-                .and_then(plinth_theme::parse_hex_rgb)
-                .is_some_and(|current| {
-                    crate::app::settings::themes::ACCENT_PRESETS
-                        .iter()
-                        .all(|&(_, hex)| plinth_theme::parse_hex_rgb(hex) != Some(current))
-                }),
             MenuCommand::WordCountUnit(i) => {
                 plinth_config::WordCountUnit::ALL.get(i) == Some(&self.word_count_unit())
             }

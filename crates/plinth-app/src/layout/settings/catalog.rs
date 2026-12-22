@@ -319,16 +319,10 @@ pub enum Setting {
     /// 外部 Pandoc 可执行文件路径。
     #[cfg(not(target_arch = "wasm32"))]
     ExportPandocPath,
-    /// 外观（自动、浅色、深色）。
+    /// 主题卡片：自动，以及每一套主题。
     Theme,
-    /// 浅色外观使用的主题。
-    LightTheme,
-    /// 深色外观使用的主题。
-    DarkTheme,
-    /// 界面与文档强调色覆盖（自动跟随主题、预设色板或自定义 #RRGGBB）。
+    /// 强调色：跟随主题或十个色相之一。
     AccentColor,
-    /// 打开全细粒度主题工作室二级页面。
-    ThemeStudio,
     /// 打开用户主题目录。
     #[cfg(not(target_arch = "wasm32"))]
     ThemesDirectory,
@@ -712,6 +706,8 @@ pub enum SettingControl {
     Stepper,
     /// 分段控件（2–3 项短枚举选项）。
     Segmented,
+    /// 一组可以直接点选的色块：主题卡片和强调色圆点。
+    Swatches,
     /// 开关。
     Switch,
     /// 默认 shell、Git 程序：点击后弹出菜单或直接输入的值。
@@ -730,19 +726,6 @@ pub enum SettingControl {
 
 /// 返回一段界面文字的函数；文字随当前界面语言变化，常量表中以此代替字符串。
 pub type Label = fn() -> &'static str;
-
-/// 主题缩略图及返回其名称的函数，顺序为从左到右。
-pub const THEME_CHOICES: [(ThemeChoice, Label); 3] = [
-    (ThemeChoice::Auto, || t!("settings-theme-auto")),
-    (ThemeChoice::Light, || t!("settings-theme-light")),
-    (ThemeChoice::Dark, || t!("settings-theme-dark")),
-];
-
-const THEME_SEGMENT_LABELS: [Label; 3] = [
-    || t!("settings-theme-auto"),
-    || t!("settings-theme-light"),
-    || t!("settings-theme-dark"),
-];
 
 const LAYOUT_PRESET_LABELS: [Label; 3] = [
     || t!("settings-layout-preset-minimal"),
@@ -913,7 +896,6 @@ impl Setting {
     /// 返回分段控件各段从左到右的标签函数列表；非分段控件返回 `None`。
     pub fn segmented_labels(self) -> Option<&'static [Label]> {
         match self {
-            Setting::Theme => Some(&THEME_SEGMENT_LABELS),
             Setting::ContentWidth => Some(&CONTENT_WIDTH_LABELS),
             Setting::LayoutPreset => Some(&LAYOUT_PRESET_LABELS),
             Setting::TabBarMode => Some(&TAB_BAR_MODE_LABELS),

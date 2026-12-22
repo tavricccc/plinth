@@ -112,44 +112,6 @@ impl App {
                     tooltip: Some(full),
                 }
             }
-            MenuCommand::ThemeBuiltin(i) => {
-                let dark = matches!(
-                    self.overlays.context_menu.as_ref().map(|m| &m.target),
-                    Some(MenuTarget::DarkTheme)
-                );
-                let title = crate::theme::registry::ThemeRegistry::builtins(dark)
-                    .get(i)
-                    .map(|t| t.meta.name.as_str())
-                    .unwrap_or_default();
-                MenuLabel::plain(title)
-            }
-            MenuCommand::ThemeCustom(index) => {
-                let raw = self
-                    .themes
-                    .custom_by_index(index)
-                    .map(|t| t.meta.name.as_str())
-                    .unwrap_or_default();
-                let title: String = raw
-                    .chars()
-                    .filter_map(|c| match c {
-                        '\n' | '\r' | '\t' => Some(' '),
-                        c if c.is_control()
-                            || matches!(
-                                c,
-                                '\u{061C}'
-                                    | '\u{200E}'
-                                    | '\u{200F}'
-                                    | '\u{202A}'..='\u{202E}'
-                                    | '\u{2066}'..='\u{2069}'
-                            ) =>
-                        {
-                            None
-                        }
-                        c => Some(c),
-                    })
-                    .collect();
-                MenuLabel::plain(&title)
-            }
             MenuCommand::ExportPreset(index) | MenuCommand::ExportSubpagePreset(index) => {
                 let title = self.export_preset_label(index);
                 MenuLabel::plain(title.as_ref())
@@ -186,13 +148,6 @@ impl App {
             }
             MenuCommand::GroupFolder(i, j) => self.group_folder_label(i, j),
             MenuCommand::ShowTab(i) => self.tab_list_label(i),
-            MenuCommand::AccentHue(id) => match plinth_theme::Hue::from_id(id) {
-                Some(hue) => MenuLabel::with_detail(
-                    hue.name_zh_tw(),
-                    plinth_theme::format_hex_rgb(hue.color()),
-                ),
-                None => MenuLabel::plain(""),
-            },
             MenuCommand::FolderIconChoice(idx) => {
                 match crate::app::workspace::writing::FolderIcon::ALL.get(usize::from(idx)) {
                     Some(icon) => MenuLabel::plain(icon.name_zh_tw()),

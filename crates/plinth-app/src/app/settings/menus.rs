@@ -16,9 +16,6 @@ impl App {
         };
         let target = &menu.target;
         match setting {
-            Setting::LightTheme => *target == MenuTarget::LightTheme,
-            Setting::DarkTheme => *target == MenuTarget::DarkTheme,
-            Setting::AccentColor => *target == MenuTarget::AccentColor,
             Setting::Language => *target == MenuTarget::SettingsLanguage,
             Setting::OpenFolder => *target == MenuTarget::OpenFolderMode,
             Setting::ExternalFileOpen => *target == MenuTarget::ExternalFileOpen,
@@ -110,24 +107,6 @@ impl App {
         };
 
         let label = match setting {
-            Setting::LightTheme => return Cow::Owned(self.theme_dropdown_label(false)),
-            Setting::DarkTheme => return Cow::Owned(self.theme_dropdown_label(true)),
-            Setting::AccentColor => match self.configured_accent_color() {
-                Some(color) => {
-                    if let Some(&(id, _)) = crate::app::settings::themes::ACCENT_PRESETS
-                        .iter()
-                        .find(|&&(_, hex)| plinth_theme::parse_hex_rgb(hex) == Some(color))
-                    {
-                        crate::app::settings::themes::accent_preset_label(id)
-                    } else {
-                        return Cow::Owned(plinth_theme::format_hex_rgb(color));
-                    }
-                }
-                None if self.is_sheet_theme() || self.config.ui_accent_hue.is_some() => {
-                    self.configured_accent_hue().name_zh_tw()
-                }
-                None => t!("settings-follow-theme"),
-            },
             Setting::Language => {
                 if self.extensions_enabled()
                     && let Some((_, loc)) = self.extensions.active_localization()

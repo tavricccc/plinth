@@ -266,20 +266,8 @@ impl App {
                 Some(
                     SettingsPart::KeySearch
                     | SettingsPart::SearchField
-                    | SettingsPart::FontCatalogSearch
-                    | SettingsPart::ThemeStudio(
-                        crate::app::settings::theme_studio::ThemeStudioPart::FieldEdit(_)
-                        | crate::app::settings::theme_studio::ThemeStudioPart::SourceEditor,
-                    ),
+                    | SettingsPart::FontCatalogSearch,
                 ) => CursorIcon::Text,
-                Some(SettingsPart::ThemeStudio(
-                    crate::app::settings::theme_studio::ThemeStudioPart::PickerSv
-                    | crate::app::settings::theme_studio::ThemeStudioPart::PickerHue
-                    | crate::app::settings::theme_studio::ThemeStudioPart::PickerAlpha,
-                )) => CursorIcon::Crosshair,
-                Some(SettingsPart::ThemeStudio(
-                    crate::app::settings::theme_studio::ThemeStudioPart::PickerBody,
-                )) => CursorIcon::Default,
                 Some(SettingsPart::TypographyReset) => {
                     if self.typography_is_default() {
                         CursorIcon::Default
@@ -312,10 +300,8 @@ impl App {
                     | SettingsPart::KeyResetAll
                     | SettingsPart::KeySave
                     | SettingsPart::KeyCancel
-                    | SettingsPart::ThemeMixShuffle
-                    | SettingsPart::ThemeMixSave
-                    | SettingsPart::ThemeMixReset
-                    | SettingsPart::ThemeStudio(_)
+                    | SettingsPart::ThemeCard(_)
+                    | SettingsPart::AccentDot(_)
                     | SettingsPart::SyncFolderOpen(_)
                     | SettingsPart::SyncFolderRename(_)
                     | SettingsPart::SyncFolderPin(_)

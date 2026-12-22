@@ -1,93 +1,204 @@
-//! 外观页主题选择、随机主题预览与自定义主题管理。
-
-use std::sync::Arc;
+//! 外观页的主题卡片、强调色与自定义主题管理。
 
 use plinth_i18n::t;
 #[cfg(not(target_arch = "wasm32"))]
 use plinth_theme::Scheme;
-use plinth_theme::{ThemeLocks, ThemeRecipe};
+use plinth_theme::{Hue, Rgba};
 
 use super::*;
 use crate::theme::registry::ThemeRegistry;
 
-/// 外观设置页预置的高可读性强调色表。
-pub(crate) const ACCENT_PRESETS: &[(&str, &str)] = &[
-    ("steel", "#3975B1"),
-    ("cobalt", "#3B5B94"),
-    ("pine", "#285E50"),
-    ("amber", "#B45309"),
-    ("terracotta", "#B84A39"),
-    ("iris", "#6D4C9D"),
-    ("plum", "#9D3B72"),
-];
-
-/// 返回预置强调色的本地化显示名称。
-pub(crate) fn accent_preset_label(id: &str) -> &'static str {
-    match id {
-        "steel" => t!("settings-accent-color-steel"),
-        "cobalt" => t!("settings-accent-color-cobalt"),
-        "pine" => t!("settings-accent-color-pine"),
-        "amber" => t!("settings-accent-color-amber"),
-        "terracotta" => t!("settings-accent-color-terracotta"),
-        "iris" => t!("settings-accent-color-iris"),
-        "plum" => t!("settings-accent-color-plum"),
-        _ => "",
-    }
-}
-
-/// 外观设置页「随机主题」的临时预览状态。
-#[derive(Debug, Default)]
-pub(crate) struct ThemeMixerState {
-    pub recipe: Option<ThemeRecipe>,
-    pub seed: u64,
+/// 外观页的一张主题卡片。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ThemeCard {
+    /// 跟随系统，在浅色与深色主题之间切换。
+    Auto,
+    /// 内置主题，`index` 是同一明暗的内置列表中的下标。
+    Builtin { dark: bool, index: usize },
+    /// 自己安装或扩展带来的主题，`index` 指向 `ThemeRegistry::custom`。
+    Custom { dark: bool, index: usize },
 }
 
 impl App {
-    /// 返回用户显式覆盖的强调色；临时随机主题预览期间不覆盖主题自身的配色。
-    pub(crate) fn configured_accent_color(&self) -> Option<plinth_theme::Rgba> {
-        if self.theme_preview.is_some() {
-            return None;
-        }
+    /// 配置文件中写明的强调色；选过色相或跟随主题以后不再存在。
+    pub(crate) fn configured_accent_color(&self) -> Option<Rgba> {
         self.config
             .ui_accent_color
             .as_deref()
             .and_then(plinth_theme::parse_hex_rgb)
     }
 
-    /// 设置自定义强调色（`None` 表示自动跟随当前主题）并写回配置。
-    pub(in crate::app) fn set_accent_color(&mut self, hex: Option<String>) {
-        self.config.ui_accent_color = hex
-            .as_deref()
-            .and_then(plinth_theme::parse_hex_rgb)
-            .map(plinth_theme::format_hex_rgb);
-        self.select_theme(self.palette.dark);
-        self.save_config();
-        self.request_redraw();
-    }
-
-    /// Select one of the 10 Plinth Sheet accent hues (`0..=9`) and clear any legacy hex override.
-    pub(crate) fn set_accent_hue(&mut self, hue: plinth_theme::Hue) {
-        self.config.ui_accent_hue = Some(hue.id());
+    /// Select one of the ten accent hues, or follow the theme with `None`.
+    pub(crate) fn set_accent_hue(&mut self, hue: Option<Hue>) {
+        self.config.ui_accent_hue = hue.map(Hue::id);
         self.config.ui_accent_color = None;
         self.select_theme(self.palette.dark);
         self.save_config();
         self.request_redraw();
     }
 
-    /// 返回「浅色主题 / 深色主题」下拉框当前展示的名称。
-    pub(crate) fn theme_dropdown_label(&self, dark: bool) -> String {
-        if let Some(recipe) = &self.settings.theme_mixer.recipe
-            && recipe.dark == dark
-        {
-            let zh = plinth_i18n::locale().is_chinese();
-            let title = recipe.summary(zh).title;
-            return format!("{title} · {}", t!("settings-theme-mix-previewing"));
+    /// 当前主题自己的强调色，不受所选色相影响。
+    pub(crate) fn theme_accent(&self) -> Rgba {
+        let dark = self.palette.dark;
+        match self.active_theme.variant(dark) {
+            Some(variant) if !self.is_sheet_theme() => variant.palette.accent,
+            _ => plinth_theme::Accent::of(Hue::default(), dark).fill,
         }
-        self.themes
-            .select(self.configured_theme(dark), dark)
-            .meta
-            .name
-            .clone()
+    }
+
+    /// 强调色圆点中选中的一个：0 为跟随主题；配置文件中写了其他颜色时没有选中的圆点。
+    pub(crate) fn active_accent_dot(&self) -> Option<usize> {
+        if self.configured_accent_color().is_some() {
+            return None;
+        }
+        let hue = self.config.ui_accent_hue.and_then(Hue::from_id);
+        Some(hue.map_or(0, |hue| {
+            Hue::ALL.iter().position(|&h| h == hue).map_or(0, |i| i + 1)
+        }))
+    }
+
+    /// 选择第 `index` 个强调色圆点。
+    pub(in crate::app) fn choose_accent_dot(&mut self, index: usize) {
+        self.set_accent_hue(index.checked_sub(1).and_then(|i| Hue::ALL.get(i).copied()));
+    }
+
+    /// 外观页的主题卡片，依次是自动、浅色主题和深色主题。
+    pub(crate) fn theme_cards(&self) -> Vec<ThemeCard> {
+        let mut cards = vec![ThemeCard::Auto];
+        for dark in [false, true] {
+            cards.extend(
+                (0..ThemeRegistry::builtins(dark).len())
+                    .map(|index| ThemeCard::Builtin { dark, index }),
+            );
+            cards.extend(
+                self.themes
+                    .custom_entries(dark)
+                    .map(|(index, _)| ThemeCard::Custom { dark, index }),
+            );
+        }
+        cards
+    }
+
+    /// 主题卡片下方的名称；内置主题不重复写应用的名字。
+    pub(crate) fn theme_card_name(&self, card: ThemeCard) -> String {
+        let theme = match card {
+            ThemeCard::Auto => return t!("settings-theme-auto").to_owned(),
+            ThemeCard::Builtin { dark, index } => ThemeRegistry::builtins(dark).get(index),
+            ThemeCard::Custom { index, .. } => self.themes.custom_by_index(index),
+        };
+        let name = theme.map_or("", |theme| theme.meta.name.as_str());
+        // 自定义主题的名称来自外部文件：去掉控制字符和改变文字方向的字符。
+        name.strip_prefix("Plinth ")
+            .unwrap_or(name)
+            .chars()
+            .filter(|c| {
+                !c.is_control()
+                    && !matches!(
+                        c,
+                        '\u{061C}'
+                            | '\u{200E}'
+                            | '\u{200F}'
+                            | '\u{202A}'..='\u{202E}'
+                            | '\u{2066}'..='\u{2069}'
+                    )
+            })
+            .collect()
+    }
+
+    /// 主题卡片上的底色与文字颜色；「自动」依次是当前选用的浅色和深色主题。
+    pub(crate) fn theme_card_colors(&self, card: ThemeCard) -> Vec<(Rgba, Rgba)> {
+        let colors = |theme: &plinth_theme::Theme, dark: bool| {
+            theme
+                .variant(dark)
+                .map(|variant| (variant.palette.editor_bg, variant.palette.text))
+        };
+        match card {
+            ThemeCard::Auto => [false, true]
+                .into_iter()
+                .filter_map(|dark| colors(&self.chosen_theme(dark), dark))
+                .collect(),
+            ThemeCard::Builtin { dark, index } => ThemeRegistry::builtins(dark)
+                .get(index)
+                .and_then(|theme| colors(theme, dark))
+                .into_iter()
+                .collect(),
+            ThemeCard::Custom { dark, index } => self
+                .themes
+                .custom_by_index(index)
+                .and_then(|theme| colors(theme, dark))
+                .into_iter()
+                .collect(),
+        }
+    }
+
+    /// 是否为当前选中的主题卡片。
+    pub(crate) fn theme_card_active(&self, card: ThemeCard) -> bool {
+        let (dark, theme) = match card {
+            ThemeCard::Auto => return self.theme_choice == ThemeChoice::Auto,
+            ThemeCard::Builtin { dark, index } => (dark, ThemeRegistry::builtins(dark).get(index)),
+            ThemeCard::Custom { dark, index } => (dark, self.themes.custom_by_index(index)),
+        };
+        let choice = if dark {
+            ThemeChoice::Dark
+        } else {
+            ThemeChoice::Light
+        };
+        self.theme_choice == choice
+            && theme.is_some_and(|theme| theme.meta.id == self.chosen_theme(dark).meta.id)
+    }
+
+    /// 选择第 `index` 张主题卡片：一套主题同时决定明暗，「自动」沿用最近选过的浅色和深色主题。
+    pub(in crate::app) fn choose_theme_card(&mut self, index: usize) {
+        let Some(&card) = self.theme_cards().get(index) else {
+            return;
+        };
+        let (dark, theme) = match card {
+            ThemeCard::Auto => return self.set_theme_choice(ThemeChoice::Auto),
+            ThemeCard::Builtin { dark, index } => (dark, ThemeRegistry::builtins(dark).get(index)),
+            ThemeCard::Custom { dark, index } => (dark, self.themes.custom_by_index(index)),
+        };
+        let Some(id) = theme.map(|theme| theme.meta.id.clone()) else {
+            return;
+        };
+        self.set_theme_id(dark, id);
+        self.set_theme_choice(if dark {
+            ThemeChoice::Dark
+        } else {
+            ThemeChoice::Light
+        });
+    }
+
+    fn set_theme_id(&mut self, dark: bool, id: String) {
+        if dark {
+            self.config.dark_theme = Some(id);
+        } else {
+            self.config.light_theme = Some(id);
+        }
+    }
+
+    /// `←` `→` 在主题卡片或强调色圆点之间移动并立即生效，到两端后停止。
+    pub(in crate::app) fn settings_step_swatch(&mut self, setting: Setting, forward: bool) {
+        let theme = setting == Setting::Theme;
+        let (current, len) = if theme {
+            let cards = self.theme_cards();
+            let current = cards.iter().position(|&card| self.theme_card_active(card));
+            (current, cards.len())
+        } else {
+            (self.active_accent_dot(), Hue::ALL.len() + 1)
+        };
+        let next = match current {
+            Some(i) if forward => (i + 1).min(len - 1),
+            Some(i) => i.saturating_sub(1),
+            None => 0,
+        };
+        if current == Some(next) {
+            return;
+        }
+        if theme {
+            self.choose_theme_card(next);
+        } else {
+            self.choose_accent_dot(next);
+        }
     }
 
     /// 若当前槽位选用的是已安装的自定义主题，返回它在 `ThemeRegistry::custom` 中的索引。
@@ -121,12 +232,7 @@ impl App {
     }
 
     fn apply_selected_theme_id(&mut self, dark: bool, id: String, name: String) {
-        self.clear_theme_preview();
-        if dark {
-            self.config.dark_theme = Some(id);
-        } else {
-            self.config.light_theme = Some(id);
-        }
+        self.set_theme_id(dark, id);
         self.apply_theme(self.theme_choice);
         self.save_config();
         if self.theme_choice == ThemeChoice::Auto && self.palette.dark != dark {
@@ -138,148 +244,6 @@ impl App {
         }
         self.request_redraw();
     }
-
-    /// 从本机已安装字体构建随机主题生成器所需的候选列表。
-    #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn installed_font_candidates<'a>(
-        fonts: &'a [plinth_render::FontFamily],
-    ) -> Vec<plinth_theme::FontCandidate<'a>> {
-        fonts
-            .iter()
-            .map(|f| plinth_theme::FontCandidate {
-                name: f.name.as_str(),
-                localized_name: f.localized_name.as_deref(),
-                cjk: f.cjk,
-                monospace: f.monospace,
-                latin: f.latin,
-            })
-            .collect()
-    }
-
-    /// 生成一套纯随机主题并实时预览，允许连续重复点击直接切换到下一套。
-    pub(crate) fn shuffle_theme_mix(&mut self) {
-        let dark = self.palette.dark;
-        let next_seed = self.next_theme_mix_seed();
-        #[cfg(not(target_arch = "wasm32"))]
-        let installed_owned = plinth_render::installed_fonts();
-        let candidates: Vec<plinth_theme::FontCandidate<'_>> = {
-            #[cfg(not(target_arch = "wasm32"))]
-            {
-                Self::installed_font_candidates(&installed_owned)
-            }
-            #[cfg(target_arch = "wasm32")]
-            {
-                Vec::new()
-            }
-        };
-        let recipe = plinth_theme::generator::randomize_with_candidates(
-            next_seed,
-            dark,
-            &ThemeLocks::default(),
-            self.settings.theme_mixer.recipe.as_ref(),
-            &candidates,
-        );
-        let theme = Arc::new(recipe.build_theme());
-        self.settings.theme_mixer.recipe = Some(recipe);
-        self.theme_preview = Some(theme);
-        self.theme_preview_rev = self.theme_preview_rev.wrapping_add(1);
-        self.set_theme(if self.palette.dark {
-            winit::window::Theme::Dark
-        } else {
-            winit::window::Theme::Light
-        });
-        self.request_redraw();
-    }
-
-    /// 放弃随机主题草稿并还原到当前已保存的主题。
-    pub(crate) fn reset_theme_mix(&mut self) {
-        self.clear_theme_preview();
-        self.request_redraw();
-    }
-
-    /// 清除任何临时随机预览主题；若原本处于预览状态则恢复对应已选主题。
-    pub(crate) fn clear_theme_preview(&mut self) {
-        self.settings.theme_mixer.recipe = None;
-        if self.theme_preview.take().is_some() {
-            self.theme_preview_rev = self.theme_preview_rev.wrapping_add(1);
-            self.apply_theme(self.theme_choice);
-        }
-    }
-
-    pub(super) fn next_theme_mix_seed(&mut self) -> u64 {
-        let state = &mut self.settings.theme_mixer.seed;
-        if *state == 0 {
-            #[cfg(not(target_arch = "wasm32"))]
-            let entropy = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0x517C_C1B7_2722_0A95, |d| d.as_nanos() as u64);
-            #[cfg(target_arch = "wasm32")]
-            let entropy = 0x517C_C1B7_2722_0A95_u64;
-            *state = entropy ^ 0x9E37_79B9_7F4A_7C15;
-        } else {
-            *state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        }
-        *state
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    #[allow(
-        clippy::disallowed_methods,
-        reason = "themes live in the local application configuration directory"
-    )]
-    /// 将当前随机主题草稿导出为 `theme.toml` 并安装到本地主题目录。
-    pub(crate) fn save_theme_mix(&mut self) {
-        use crate::theme::install::InstallError;
-
-        let Some(recipe) = self.settings.theme_mixer.recipe.clone() else {
-            return;
-        };
-        let zh = plinth_i18n::locale() == plinth_i18n::Locale::ZhCn;
-        let summary = recipe.summary(zh);
-        let result = crate::theme::registry::ensure_directory()
-            .map_err(|e| InstallError::Io(e.to_string()))
-            .and_then(|root| {
-                let mut salt = (recipe.seed & 0xFFFF) as u32;
-                let id = loop {
-                    let candidate = format!("custom.mix-{salt:04x}");
-                    if !root.join(&candidate).exists() {
-                        break candidate;
-                    }
-                    salt = (salt + 1) & 0xFFFF;
-                };
-                let source = recipe.to_toml(&id, &summary.title);
-                crate::theme::install::from_toml(&id, &source, &root)
-            });
-        match result {
-            Ok(id) => {
-                self.settings.theme_mixer.recipe = None;
-                self.theme_preview = None;
-                self.theme_preview_rev = self.theme_preview_rev.wrapping_add(1);
-                self.reload_themes();
-                if recipe.dark {
-                    self.config.dark_theme = Some(id);
-                } else {
-                    self.config.light_theme = Some(id);
-                }
-                self.apply_theme(self.theme_choice);
-                self.save_config();
-                self.notify(
-                    NoticeKind::Done,
-                    t!("settings-theme-mix-saved", name = summary.title),
-                );
-            }
-            Err(error) => {
-                self.notify(
-                    NoticeKind::Error,
-                    t!("settings-theme-install-failed", error = error.message()),
-                );
-            }
-        }
-        self.request_redraw();
-    }
-
-    #[cfg(target_arch = "wasm32")]
-    pub(crate) fn save_theme_mix(&mut self) {}
 
     #[cfg(not(target_arch = "wasm32"))]
     pub(in crate::app) fn install_theme_file(&mut self, path: &std::path::Path) {

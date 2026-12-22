@@ -305,8 +305,6 @@ struct Slot {
     app: App,
     /// 上次看到的配置版本（[`App::config_rev`]）：变了就是这个窗口改了设置，发给其他窗口。
     config_rev: u64,
-    /// 上次看到的随机预览主题版本（[`App::theme_preview_rev`]）：变了则同步到其他窗口。
-    preview_theme_rev: u64,
 }
 
 /// ⌘Q 退出全部窗口的进度：正在问的窗口，和还没问的。
@@ -453,12 +451,10 @@ impl Plinth {
         app.ask_on_quit = Arc::clone(&self.shared.ask_on_quit);
         self.active.get_or_insert(key);
         let config_rev = app.store.config_rev;
-        let preview_theme_rev = app.theme_preview_rev;
         self.windows.push(Slot {
             key,
             app,
             config_rev,
-            preview_theme_rev,
         });
         self.refresh_shared();
     }
@@ -519,7 +515,6 @@ impl Plinth {
     /// 返回窗口要本层做的事，和是否该结束事件循环。
     fn settle(&mut self) -> (Vec<Request>, bool) {
         self.sync_config();
-        self.sync_preview_theme();
         if let Some(slot) = &self.settings
             && slot.app.window.hidden
         {
@@ -568,26 +563,6 @@ impl Plinth {
                 slot.app.adopt_config(config.clone());
             }
             slot.config_rev = slot.app.store.config_rev;
-        }
-    }
-
-    /// 某个窗口更新了随机主题实时预览：同步给其他窗口。
-    fn sync_preview_theme(&mut self) {
-        let Some(from) = self
-            .windows
-            .iter()
-            .chain(&self.settings)
-            .find(|s| s.app.theme_preview_rev != s.preview_theme_rev)
-        else {
-            return;
-        };
-        let key = from.key;
-        let preview = from.app.theme_preview.clone();
-        for slot in self.windows.iter_mut().chain(&mut self.settings) {
-            if slot.key != key {
-                slot.app.adopt_theme_preview(preview.clone());
-            }
-            slot.preview_theme_rev = slot.app.theme_preview_rev;
         }
     }
 
@@ -1393,7 +1368,6 @@ impl Plinth {
             self.settings = Some(Slot {
                 key,
                 config_rev: app.store.config_rev,
-                preview_theme_rev: app.theme_preview_rev,
                 app,
             });
         }

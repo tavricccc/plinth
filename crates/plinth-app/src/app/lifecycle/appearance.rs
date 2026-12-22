@@ -76,20 +76,12 @@ impl App {
         let themed = |names: &[String], emphasis: bool| {
             plinth_render::theme_font_specs(fonts, names, emphasis)
         };
-        let preview_active = self.theme_preview.is_some();
-        let (editor, mono_cjk) =
-            if preview_active && (!fonts.mono.is_empty() || !fonts.mono_cjk.is_empty()) {
-                (themed(&fonts.mono, false), themed(&fonts.mono_cjk, false))
-            } else if self.config.editor_font.is_some() {
-                (configured_fonts(&self.config.editor_font), Vec::new())
-            } else {
-                (themed(&fonts.mono, false), themed(&fonts.mono_cjk, false))
-            };
-        let ui = if preview_active && (!fonts.ui.is_empty() || !fonts.ui_cjk.is_empty()) {
-            let mut specs = themed(&fonts.ui, false);
-            specs.extend(themed(&fonts.ui_cjk, false));
-            specs
-        } else if self.config.ui_font.is_some() {
+        let (editor, mono_cjk) = if self.config.editor_font.is_some() {
+            (configured_fonts(&self.config.editor_font), Vec::new())
+        } else {
+            (themed(&fonts.mono, false), themed(&fonts.mono_cjk, false))
+        };
+        let ui = if self.config.ui_font.is_some() {
             configured_fonts(&self.config.ui_font)
         } else if plinth_theme::is_sheet_theme_id(&theme.meta.id) {
             // The writing workspace sets its names, dates and buttons in the note font, as iOS
@@ -105,48 +97,39 @@ impl App {
             specs.extend(themed(&fonts.ui_cjk, false));
             specs
         };
-        let (body, body_cjk) =
-            if preview_active && (!fonts.body.is_empty() || !fonts.body_cjk.is_empty()) {
-                (themed(&fonts.body, false), themed(&fonts.body_cjk, false))
-            } else if self.config.markdown_body_font.is_some() {
-                (
-                    configured_fonts(&self.config.markdown_body_font),
-                    Vec::new(),
-                )
-            } else if self.config.markdown_note_font.is_some()
-                || plinth_theme::is_sheet_theme_id(&theme.meta.id)
-            {
-                let specs = crate::app::settings::note_font::resolve_note_font_specs(
-                    self.config.markdown_note_font.as_deref(),
-                );
-                (specs.clone(), specs)
-            } else {
-                (themed(&fonts.body, false), themed(&fonts.body_cjk, false))
-            };
-        let (heading, heading_cjk) =
-            if preview_active && (!fonts.heading.is_empty() || !fonts.heading_cjk.is_empty()) {
-                (
-                    themed(&fonts.heading, false),
-                    themed(&fonts.heading_cjk, false),
-                )
-            } else if self.config.markdown_heading_font.is_some() {
-                (
-                    configured_fonts(&self.config.markdown_heading_font),
-                    Vec::new(),
-                )
-            } else if self.config.markdown_note_font.is_some()
-                || plinth_theme::is_sheet_theme_id(&theme.meta.id)
-            {
-                let specs = crate::app::settings::note_font::resolve_note_font_specs(
-                    self.config.markdown_note_font.as_deref(),
-                );
-                (specs.clone(), specs)
-            } else {
-                (
-                    themed(&fonts.heading, false),
-                    themed(&fonts.heading_cjk, false),
-                )
-            };
+        let (body, body_cjk) = if self.config.markdown_body_font.is_some() {
+            (
+                configured_fonts(&self.config.markdown_body_font),
+                Vec::new(),
+            )
+        } else if self.config.markdown_note_font.is_some()
+            || plinth_theme::is_sheet_theme_id(&theme.meta.id)
+        {
+            let specs = crate::app::settings::note_font::resolve_note_font_specs(
+                self.config.markdown_note_font.as_deref(),
+            );
+            (specs.clone(), specs)
+        } else {
+            (themed(&fonts.body, false), themed(&fonts.body_cjk, false))
+        };
+        let (heading, heading_cjk) = if self.config.markdown_heading_font.is_some() {
+            (
+                configured_fonts(&self.config.markdown_heading_font),
+                Vec::new(),
+            )
+        } else if self.config.markdown_note_font.is_some()
+            || plinth_theme::is_sheet_theme_id(&theme.meta.id)
+        {
+            let specs = crate::app::settings::note_font::resolve_note_font_specs(
+                self.config.markdown_note_font.as_deref(),
+            );
+            (specs.clone(), specs)
+        } else {
+            (
+                themed(&fonts.heading, false),
+                themed(&fonts.heading_cjk, false),
+            )
+        };
         [
             editor,
             ui,
@@ -439,8 +422,8 @@ impl App {
         plinth_theme::is_sheet_theme_id(&self.active_theme.meta.id)
     }
 
-    /// 选择对应外观的配色和排版数据；若存在匹配的临时随机预览主题则优先应用。
-    pub(in crate::app) fn select_theme(&mut self, dark: bool) {
+    /// The theme shown for the light (`dark` is `false`) or the dark appearance.
+    pub(crate) fn chosen_theme(&self, dark: bool) -> std::sync::Arc<plinth_theme::Theme> {
         let configured = self.configured_theme(dark).or_else(|| {
             self.writing_workspace().then_some(if dark {
                 "plinth-sheet-night"
@@ -448,12 +431,12 @@ impl App {
                 "plinth-sheet-day"
             })
         });
-        let chosen = self
-            .theme_preview
-            .as_ref()
-            .filter(|preview| preview.variant(dark).is_some())
-            .cloned()
-            .unwrap_or_else(|| self.themes.select(configured, dark));
+        self.themes.select(configured, dark)
+    }
+
+    /// 选择对应外观的配色和排版数据。
+    pub(in crate::app) fn select_theme(&mut self, dark: bool) {
+        let chosen = self.chosen_theme(dark);
         let Some(variant) = chosen.variant(dark) else {
             return;
         };
@@ -473,19 +456,6 @@ impl App {
             self.theme_rev = self.theme_rev.wrapping_add(1);
             self.preview.markdown.memo = plinth_typeset::Memo::default();
         }
-    }
-
-    /// 采用另一窗口传来的随机预览主题并刷新当前外观。
-    pub(crate) fn adopt_theme_preview(
-        &mut self,
-        preview: Option<std::sync::Arc<plinth_theme::Theme>>,
-    ) {
-        self.theme_preview = preview;
-        self.set_theme(if self.palette.dark {
-            Theme::Dark
-        } else {
-            Theme::Light
-        });
     }
 
     #[cfg(not(target_arch = "wasm32"))]

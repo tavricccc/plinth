@@ -19,8 +19,6 @@ pub(crate) enum InstallError {
     SelectPackage,
     /// `theme.toml` 缺少父目录。
     MissingPackageDir,
-    /// 非法或保留的主题 ID。
-    InvalidId(String),
     /// 不允许移除内置或非法的主题 ID。
     CannotRemove(String),
     /// 目标路径存在但不是常规主题包目录（例如文件或符号链接）。
@@ -41,7 +39,6 @@ impl InstallError {
         match self {
             Self::SelectPackage => t!("settings-theme-error-select-package").to_owned(),
             Self::MissingPackageDir => t!("settings-theme-error-missing-dir").to_owned(),
-            Self::InvalidId(id) => t!("settings-theme-error-invalid-id", id = id.as_str()),
             Self::CannotRemove(id) => t!("settings-theme-error-cannot-remove", id = id.as_str()),
             Self::NotPackageDir(id) => t!("settings-theme-error-not-package-dir", id = id.as_str()),
             Self::AlreadyExists(id) => t!("settings-theme-error-already-exists", id = id.as_str()),
@@ -79,59 +76,6 @@ fn local_with_mode(path: &Path, root: &Path, replace: bool) -> Result<String, In
         copy_package(source, destination, &mut budget, 0, &mut entries)
     })?;
     Ok(id)
-}
-
-/// 将内存生成的主题清单 TOML 安装到本地主题目录 `themes/<id>/theme.toml`。
-pub(crate) fn from_toml(id: &str, source: &str, root: &Path) -> Result<String, InstallError> {
-    if !plinth_theme::valid_id(id) || !plinth_theme::installable_id(id) {
-        return Err(InstallError::InvalidId(id.to_owned()));
-    }
-    install(root, id, false, |staged| {
-        fs::write(staged.join("theme.toml"), source)
-    })?;
-    Ok(id.to_owned())
-}
-
-/// 写入或原子更新本地自定义主题目录 `themes/<id>/theme.toml`。
-pub(crate) fn upsert_toml(id: &str, source: &str, root: &Path) -> Result<String, String> {
-    use std::io::ErrorKind;
-
-    if !plinth_theme::valid_id(id) || !plinth_theme::installable_id(id) {
-        return Err(format!("Invalid custom theme id {id}."));
-    }
-    fs::create_dir_all(root).map_err(|e| e.to_string())?;
-    let destination = root.join(id);
-    if !destination.exists() {
-        return from_toml(id, source, root).map_err(|e| e.message());
-    }
-    let meta = fs::symlink_metadata(&destination).map_err(|e| e.to_string())?;
-    if meta.file_type().is_symlink() || !meta.is_dir() {
-        return Err(format!("{id} is not a theme package directory."));
-    }
-    let staged_root = root.join(format!(".upsert-{}-{}", std::process::id(), id));
-    let _ = fs::remove_dir_all(&staged_root);
-    let staged = staged_root.join(id);
-    let result = (|| {
-        fs::create_dir_all(&staged).map_err(|e| e.to_string())?;
-        fs::write(staged.join("theme.toml"), source).map_err(|e| e.to_string())?;
-        let (_, diagnostics) = plinth_theme::load_dir(&staged);
-        if !diagnostics.passed() {
-            return Err(diagnostics.errors.join("\n"));
-        }
-        // 保留既有附带字体或封面文件，仅替换经过校验的 `theme.toml`。
-        let target_toml = destination.join("theme.toml");
-        match fs::symlink_metadata(&target_toml) {
-            Ok(info) if info.file_type().is_symlink() => {
-                return Err("theme.toml must not be a symbolic link".to_owned());
-            }
-            Ok(_) => {}
-            Err(e) if e.kind() == ErrorKind::NotFound => {}
-            Err(e) => return Err(e.to_string()),
-        }
-        fs::write(&target_toml, source).map_err(|e| e.to_string())
-    })();
-    let _ = fs::remove_dir_all(&staged_root);
-    result.map(|()| id.to_owned())
 }
 
 pub(crate) fn remove(id: &str, root: &Path) -> Result<(), InstallError> {
@@ -295,21 +239,6 @@ mod tests {
         assert_eq!(
             remove("plinth.day", &target),
             Err(InstallError::CannotRemove("plinth.day".to_owned()))
-        );
-
-        let generated =
-            plinth_theme::generator::randomize(7, false, &Default::default(), None, &[])
-                .to_toml("custom.mix-0007", "Day Pine");
-        let installed_id = from_toml("custom.mix-0007", &generated, &target).unwrap();
-        assert_eq!(installed_id, "custom.mix-0007");
-        assert!(
-            plinth_theme::load_dir(&target.join(&installed_id))
-                .1
-                .passed()
-        );
-        assert_eq!(
-            from_toml("plinth.reserved", &generated, &target),
-            Err(InstallError::InvalidId("plinth.reserved".to_owned()))
         );
 
         fs::remove_dir_all(root).unwrap();

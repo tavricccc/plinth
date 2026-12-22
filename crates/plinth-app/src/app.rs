@@ -124,8 +124,8 @@ use crate::bench::{Bench, Next};
 use crate::field::{TextField, Unit};
 use crate::layout::{
     Layout, PanelButton, RowAction, Scrollbar, SearchButton, Setting, SettingControl,
-    SettingsLayout, SettingsPage, SettingsPart, SidebarView, THEME_CHOICES, TreeTool,
-    editor_content_height, scroll_to_show,
+    SettingsLayout, SettingsPage, SettingsPart, SidebarView, TreeTool, editor_content_height,
+    scroll_to_show,
 };
 use crate::theme::*;
 use crate::view;
@@ -358,10 +358,6 @@ pub enum Focus {
     SettingsSearch,
     /// 外观 → 字体二级页的字体库搜索与自定义输入栏。
     FontSearch,
-    /// 外观 → 主题工作室二级页的内联属性输入框。
-    ThemeStudioField,
-    /// 外观 → 主题工作室二级页的 TOML 多行源码编辑器。
-    ThemeStudioSource,
     /// 文件视图底部大纲的符号列表。
     Outline,
     /// 表单对话框里的输入框。
@@ -693,11 +689,6 @@ enum Drag {
         unit: diff::SelectUnit,
         origin: (usize, usize),
     },
-    /// 在主题工作室的拾色器色域面或滑条内拖动选色。
-    StudioColorPicker {
-        channel: crate::app::settings::theme_studio::StudioColorChannel,
-        rect: Rect,
-    },
 }
 
 /// 一次鼠标按下的记录，用于识别连击。
@@ -782,10 +773,6 @@ pub struct App {
     pub palette: Palette,
     /// 当前已解析主题。
     pub(crate) active_theme: std::sync::Arc<plinth_theme::Theme>,
-    /// 随机主题混合器生成的临时实时预览主题（未保存前生效，关闭或改选主题后清空）。
-    pub(crate) theme_preview: Option<std::sync::Arc<plinth_theme::Theme>>,
-    /// 实时预览主题的修订号：用于同步到其他主窗口。
-    pub(crate) theme_preview_rev: u64,
     /// 排版主题的修订号。
     pub(crate) theme_rev: u64,
     /// 当前可选择的主题。

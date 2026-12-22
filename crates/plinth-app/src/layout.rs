@@ -7,8 +7,6 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use plinth_render::{Color, Frame, Rect};
 
-use plinth_config::ThemeChoice;
-
 use crate::app::{PICKER_PAD, PICKER_ROW, PLACES_FOOTER};
 use crate::icons;
 use crate::keymap;

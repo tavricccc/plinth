@@ -250,8 +250,4 @@ fn all_builtin_themes_pass_wcag_aaa_body_and_validation() {
             entry.id
         );
     }
-    assert_eq!(STYLE_PRESETS.len(), 6);
-    for id in StylePresetId::ALL {
-        assert_eq!(style_preset(id).id, id);
-    }
 }

@@ -196,9 +196,6 @@ impl App {
             if let Some(sub) = &layout.font_subpage_layout {
                 return (sub.scroll_body, sub.max_scroll());
             }
-            if let Some(sub) = &layout.theme_studio_layout {
-                return (sub.scroll_body, sub.max_scroll());
-            }
             (layout.body, layout.max_scroll())
         }
     }
@@ -223,6 +220,7 @@ impl App {
                 };
                 self.set_segmented_choice(setting, next);
             }
+            SettingControl::Swatches => self.settings_step_swatch(setting, forward),
             SettingControl::Switch => self.settings_set_switch(setting, forward),
             SettingControl::Font if forward => self.settings_open_menu(setting),
             SettingControl::Choice if forward && setting.opens_font_subpage() => {
@@ -254,7 +252,9 @@ impl App {
             }
             SettingControl::CopyValue => self.settings_copy_value(setting),
             SettingControl::Link => self.settings_open_link(setting),
-            SettingControl::Stepper | SettingControl::Segmented => self.settings_step(true),
+            SettingControl::Stepper | SettingControl::Segmented | SettingControl::Swatches => {
+                self.settings_step(true);
+            }
             SettingControl::Search => self.focus = Focus::KeySearch,
         }
     }

@@ -170,18 +170,7 @@ impl App {
                 self.pointer.mouse = mouse;
             }
             ScrollTarget::Settings(true) => {
-                let in_source_editor = self
-                    .settings_layout()
-                    .theme_studio_layout
-                    .as_ref()
-                    .and_then(|s| s.source_editor_rect())
-                    .is_some_and(|r| r.contains(x, y));
-                if in_source_editor && let Some(studio) = self.settings.theme_studio_mut() {
-                    let view = &mut studio.source_editor.view;
-                    view.scroll = (view.scroll - dy).max(0.0);
-                } else {
-                    self.settings_scroll_by(dy);
-                }
+                self.settings_scroll_by(dy);
             }
             ScrollTarget::Picker if self.overlays.picker.folder_dropdown_open => {
                 self.scroll_folder_dropdown(dy);

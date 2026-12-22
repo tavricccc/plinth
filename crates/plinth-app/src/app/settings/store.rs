@@ -8,7 +8,6 @@ use plinth_i18n::t;
 use super::Setting;
 use super::fields::{ZOOM_STEPS, step};
 use crate::app::{App, CODE_FONT, NoticeKind};
-use crate::layout::THEME_CHOICES;
 
 fn format_stepper_decimal(value: f32, max_decimals: usize) -> String {
     let text = format!("{value:.max_decimals$}");
@@ -159,16 +158,6 @@ impl App {
 
     /// 切换主题并记住选择。
     pub(in crate::app) fn set_theme_choice(&mut self, choice: ThemeChoice) {
-        self.clear_theme_preview();
-        if choice != self.theme_choice {
-            let prev = THEME_CHOICES
-                .iter()
-                .position(|(c, _)| *c == self.theme_choice)
-                .unwrap_or(0);
-            self.settings.segment_slide = self
-                .clock(crate::app::animation::VIEW_SLIDE)
-                .map(|clock| (Setting::Theme, prev, clock));
-        }
         self.config.theme = Some(choice);
         self.apply_theme(choice);
         self.save_config();

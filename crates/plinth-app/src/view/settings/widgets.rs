@@ -498,7 +498,7 @@ pub(super) fn segmented(
     );
 }
 
-/// 绘制通用的多段胶囊选择器（被 [`segmented`]、字体筛选项与主题工作室分页共用）。
+/// 绘制通用的多段胶囊选择器（被 [`segmented`]与字体筛选项共用）。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn segmented_pills(
     app: &App,
@@ -540,31 +540,6 @@ pub(super) fn select(
     clip: Rect,
 ) {
     picker_trigger(app, frame, rect, text, None, enabled, open, false, clip);
-}
-
-/// 绘制内嵌颜色圆点的下拉选择器触发器（例如强调色选择器）。
-#[allow(clippy::too_many_arguments)]
-pub(super) fn select_with_swatch(
-    app: &App,
-    frame: &mut Frame<'_>,
-    rect: Rect,
-    text: &str,
-    swatch: Color,
-    enabled: bool,
-    open: bool,
-    clip: Rect,
-) {
-    picker_trigger(
-        app,
-        frame,
-        rect,
-        text,
-        Some(swatch),
-        enabled,
-        open,
-        false,
-        clip,
-    );
 }
 
 /// 绘制打开二级设置页面的触发器（与 [`select`] 共用外观，右侧使用右向箭头）。

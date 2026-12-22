@@ -472,12 +472,8 @@ fn settings_point(app: &App, part: SettingsPart) -> (f32, f32) {
         SettingsPart::Decrease(s) => StepperParts::new(layout.row(s).unwrap().control).minus,
         SettingsPart::Increase(s) => StepperParts::new(layout.row(s).unwrap().control).plus,
         SettingsPart::Segment(s, i) => layout.segment_rects(s).unwrap()[i],
-        SettingsPart::ThemeMixShuffle => layout.theme_bar.shuffle,
-        SettingsPart::ThemeMixSave => layout.theme_bar.save.unwrap(),
-        SettingsPart::ThemeMixReset => layout.theme_bar.reset.unwrap(),
-        SettingsPart::ThemeStudio(_) => {
-            unreachable!("Theme Studio subpage uses ThemeStudioLayout directly")
-        }
+        SettingsPart::ThemeCard(i) => layout.theme_cards[i],
+        SettingsPart::AccentDot(i) => layout.accent_dots[i],
         SettingsPart::SyncFolderOpen(i) => layout.sync_folders.rows[i].row,
         SettingsPart::SyncFolderRename(i) => layout.sync_folders.rows[i].rename,
         SettingsPart::SyncFolderPin(i) => layout.sync_folders.rows[i].pin,

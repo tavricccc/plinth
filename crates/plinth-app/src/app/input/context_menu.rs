@@ -257,16 +257,6 @@ pub enum MenuCommand {
     /// 从本机主题目录移除自定义主题包。
     #[cfg(not(target_arch = "wasm32"))]
     RemoveTheme,
-    /// 设置外观页中「浅色/深色主题」菜单的一项内置主题。
-    ThemeBuiltin(usize),
-    /// 设置外观页中「浅色/深色主题」菜单的一项自定义主题。
-    ThemeCustom(usize),
-    /// 设置外观页中「强调色」菜单的「自动（跟随主题）」。
-    AccentColorDefault,
-    /// Select one of the 10 Plinth Sheet accent hues (`Hue::id()`).
-    AccentHue(u8),
-    /// 设置外观页中「强调色」菜单的「自定义…」，进入输入框。
-    AccentColorCustom,
     /// 设置外观页中「字数统计单位」菜单的一项，参数为
     /// [`WordCountUnit::ALL`](plinth_config::WordCountUnit::ALL) 中的序号。
     WordCountUnit(usize),
@@ -637,24 +627,18 @@ impl MenuCommand {
             MenuCommand::RevealTheme => t!("settings-theme-reveal"),
             #[cfg(not(target_arch = "wasm32"))]
             MenuCommand::RemoveTheme => t!("settings-theme-remove"),
-            MenuCommand::ThemeBuiltin(_)
-            | MenuCommand::ThemeCustom(_)
-            | MenuCommand::ExportPreset(_)
-            | MenuCommand::ExportSubpagePreset(_) => "",
-            MenuCommand::AccentColorDefault
-            | MenuCommand::MarkdownFontSize(None)
+            MenuCommand::ExportPreset(_) | MenuCommand::ExportSubpagePreset(_) => "",
+            MenuCommand::MarkdownFontSize(None)
             | MenuCommand::LineHeight(None)
             | MenuCommand::LetterSpacing(None)
             | MenuCommand::ContentWidth(None)
             | MenuCommand::ParagraphSpacing(None) => t!("settings-follow-theme"),
-            MenuCommand::AccentColorCustom
-            | MenuCommand::MarkdownFontSizeCustom
+            MenuCommand::MarkdownFontSizeCustom
             | MenuCommand::LineHeightCustom
             | MenuCommand::LetterSpacingCustom
             | MenuCommand::ContentWidthCustom
             | MenuCommand::ParagraphSpacingCustom => t!("settings-custom-value"),
-            MenuCommand::AccentHue(_)
-            | MenuCommand::WordCountUnit(_)
+            MenuCommand::WordCountUnit(_)
             | MenuCommand::StatusInfo(_)
             | MenuCommand::StatusJumpHeading(_)
             | MenuCommand::StatusOpenHistory
@@ -955,12 +939,6 @@ pub enum MenuTarget {
     /// 外观设置中右键自定义主题弹出操作菜单（索引指向 `ThemeRegistry::custom`）。
     #[cfg(not(target_arch = "wasm32"))]
     CustomTheme(usize),
-    /// 设置外观页中的「浅色主题」。
-    LightTheme,
-    /// 设置外观页中的「深色主题」。
-    DarkTheme,
-    /// 设置外观页中的「强调色」。
-    AccentColor,
     /// 设置外观页中的「字数统计单位」。
     WordCountUnit,
     /// 状态栏点击字数打开完整统计弹窗（含口径切换）。

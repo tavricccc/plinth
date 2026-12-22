@@ -6,10 +6,6 @@ impl App {
     /// 返回分段控件 `setting` 当前选中段的下标（从 0 起）。
     pub(crate) fn segmented_index(&self, setting: Setting) -> usize {
         match setting {
-            Setting::Theme => THEME_CHOICES
-                .iter()
-                .position(|(c, _)| *c == self.theme_choice)
-                .unwrap_or(0),
             Setting::ContentWidth => match self.config.markdown_text_width {
                 Some(plinth_config::TextWidth::Narrow) => 0,
                 Some(plinth_config::TextWidth::Standard) => 1,
@@ -178,12 +174,6 @@ impl App {
     /// 切换分段控件 `setting` 到第 `index` 段，并播放滑块过渡动画。
     pub(in crate::app) fn set_segmented_choice(&mut self, setting: Setting, index: usize) {
         let prev = self.segmented_index(setting);
-        if setting == Setting::Theme {
-            if let Some(&(choice, _)) = THEME_CHOICES.get(index) {
-                self.set_theme_choice(choice);
-            }
-            return;
-        }
         if index != prev {
             self.settings.segment_slide = self
                 .clock(crate::app::animation::VIEW_SLIDE)

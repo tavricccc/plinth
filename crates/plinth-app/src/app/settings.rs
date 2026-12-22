@@ -21,7 +21,6 @@ mod store;
 mod subpages;
 mod sync_folders;
 pub(crate) mod sync_subpage;
-pub(crate) mod theme_studio;
 pub(crate) mod themes;
 mod toggles;
 mod typography;
@@ -29,7 +28,6 @@ mod typography;
 pub use font_subpage::{FontFilter, FontSubpageState};
 pub(crate) use store::Store;
 pub use subpages::ActiveSubpage;
-pub use theme_studio::{ThemeStudioPart, ThemeStudioState};
 
 use plinth_i18n::t;
 
@@ -110,8 +108,6 @@ pub struct SettingsState {
     pub motion: Option<(bool, super::animation::Clock)>,
     /// 分段控件切换以后，凸起的那一段从上一个段下标（`usize`）滑过去。
     pub segment_slide: Option<(Setting, usize, super::animation::Clock)>,
-    /// 「随机主题」临时预览状态。
-    pub(crate) theme_mixer: themes::ThemeMixerState,
     /// 刚切换的开关（`Setting`）：圆钮滑到另一侧，底色渐变到新状态的颜色。
     pub switch_slide: Option<(Setting, super::animation::Clock)>,
     /// 出现、消失动画用的快照，动画开头画一次存下来，动画结束就释放。
@@ -222,7 +218,6 @@ impl App {
 
         self.settings_cancel_field();
         self.cancel_key_edit();
-        self.clear_theme_preview();
         if self.settings_dragging() {
             self.pointer.drag = Drag::None;
         }
@@ -255,8 +250,6 @@ impl App {
                 | Focus::KeySearch
                 | Focus::SettingsSearch
                 | Focus::FontSearch
-                | Focus::ThemeStudioField
-                | Focus::ThemeStudioSource
         ) {
             self.focus = Focus::Editor;
         }
@@ -333,12 +326,6 @@ impl App {
                 .settings_button_spec(setting)
                 .filter(|spec| spec.enabled)
                 .map(|_| SettingsPart::Action(setting)),
-            SettingsPart::Action(Setting::LightTheme) if self.theme_choice == ThemeChoice::Dark => {
-                None
-            }
-            SettingsPart::Action(Setting::DarkTheme) if self.theme_choice == ThemeChoice::Light => {
-                None
-            }
             SettingsPart::Decrease(setting) if self.setting_value(setting).1 => None,
             SettingsPart::Increase(setting) if self.setting_value(setting).2 => None,
             SettingsPart::StatusBarChip(_)
@@ -412,12 +399,8 @@ impl App {
     ) -> SettingsLayout {
         let sync_folders = self.sync_folder_items();
         let font_subpage = self.settings.font_subpage();
-        let theme_studio = self.settings.theme_studio();
         let font_catalog = self.filtered_catalog_indices();
         let font_chain_len = font_subpage.map_or(0, |_| self.active_font_chain().len());
-        let font_subpage_title = font_subpage
-            .and_then(|sub| sub.studio_slot)
-            .map(|slot| theme_studio::font_slot_labels()[slot]);
         let view = SettingsView {
             page: self.settings.selected.page().unwrap_or_default(),
             query: self.settings.search.text(),
@@ -426,11 +409,9 @@ impl App {
             editing: self.settings.editing.as_ref().map(|(s, _)| *s),
             scroll: self.settings.scroll,
             offset: self.settings.offset,
-            theme_mixer_active: self.settings.theme_mixer.recipe.is_some(),
+            theme_cards: self.theme_cards().len(),
             sync_folders: &sync_folders,
             font_subpage: font_subpage.map(|sub| sub.setting),
-            font_subpage_title,
-            theme_studio: theme_studio.map(|sub| (sub, &self.active_theme)),
             detail_subpage: self.detail_subpage_setting(),
             font_chain_len,
             font_catalog_indices: &font_catalog,

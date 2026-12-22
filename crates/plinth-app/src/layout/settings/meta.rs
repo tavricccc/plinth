@@ -55,10 +55,7 @@ impl Setting {
             #[cfg(not(target_arch = "wasm32"))]
             Setting::ExportPandocPath => t!("settings-export-pandoc-path"),
             Setting::Theme => t!("settings-theme"),
-            Setting::LightTheme => t!("settings-light-theme"),
-            Setting::DarkTheme => t!("settings-dark-theme"),
             Setting::AccentColor => t!("settings-accent-color"),
-            Setting::ThemeStudio => t!("settings-theme-studio"),
             #[cfg(not(target_arch = "wasm32"))]
             Setting::ThemesDirectory => t!("settings-themes-directory"),
             #[cfg(not(target_arch = "wasm32"))]
@@ -401,7 +398,6 @@ impl Setting {
             Setting::HeadingShortcutsTypora => Some(t!("settings-heading-shortcuts-typora-desc")),
             Setting::SidebarDensity => Some(t!("settings-sidebar-density-desc")),
             Setting::OutlineSide => Some(t!("settings-outline-side-desc")),
-            Setting::ThemeStudio => Some(t!("settings-theme-studio-desc")),
             _ => None,
         }
     }
@@ -461,8 +457,7 @@ impl Setting {
             | Setting::SyncFormToken => SettingControl::Text,
             #[cfg(not(target_arch = "wasm32"))]
             Setting::ExportPandocPath => SettingControl::Text,
-            Setting::Theme
-            | Setting::ContentWidth
+            Setting::ContentWidth
             | Setting::LayoutPreset
             | Setting::TabBarMode
             | Setting::TabStyle
@@ -494,7 +489,7 @@ impl Setting {
             | Setting::UpdateChannel
             | Setting::SidebarDensity
             | Setting::OutlineSide => SettingControl::Segmented,
-            Setting::LightTheme | Setting::DarkTheme => SettingControl::Choice,
+            Setting::Theme | Setting::AccentColor => SettingControl::Swatches,
             Setting::RestoreWindow
             | Setting::RemoteImages
             | Setting::StatusBarShowSelection
@@ -572,7 +567,7 @@ impl Setting {
             | Setting::ExportSubpagePdfHeaderFooter
             | Setting::ExportSubpageHtmlInlineAssets
             | Setting::ExportSubpageMarkdownWikilinks => SettingControl::Switch,
-            Setting::NetworkProxy | Setting::AccentColor => SettingControl::Command,
+            Setting::NetworkProxy => SettingControl::Command,
             Setting::UiFont
             | Setting::BodyFont
             | Setting::HeadingFont
@@ -630,8 +625,7 @@ impl Setting {
             | Setting::ExportSubpageDelete
             | Setting::CloudServer
             | Setting::SyncFormSave
-            | Setting::SyncFormRemove
-            | Setting::ThemeStudio => SettingControl::Button,
+            | Setting::SyncFormRemove => SettingControl::Button,
         }
     }
 }

@@ -15,12 +15,6 @@ use crate::{
 #[derive(Debug)]
 pub struct ManifestError(pub(crate) String);
 
-impl ManifestError {
-    pub(crate) fn from_msg(msg: impl Into<String>) -> Self {
-        Self(msg.into())
-    }
-}
-
 impl fmt::Display for ManifestError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.0)
