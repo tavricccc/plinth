@@ -2,6 +2,7 @@
 //! matching `ios/Plinth/Core/Todo.swift`.
 
 use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 
 use crate::daily::{DateKey, append_blocks, diary_date};
 
@@ -91,7 +92,19 @@ impl Todo {
         day: Option<DateKey>,
         note_day: Option<DateKey>,
     ) -> String {
-        let parts = parse_parts(body);
+        Self::format_instead_of("", body, extra_tags, day, note_day)
+    }
+
+    /// The same for a task that was written as `old`: the date keeps its sign, and only the date changes if
+    /// the rest is the same.
+    fn format_instead_of(
+        old: &str,
+        body: &str,
+        extra_tags: &[String],
+        day: Option<DateKey>,
+        note_day: Option<DateKey>,
+    ) -> String {
+        let (parts, last) = (parse_parts(body), parse_parts(old));
         let mut all_tags = parts.tags;
         for tag in extra_tags {
             if is_valid_tag(tag) && !all_tags.contains(tag) {
@@ -101,6 +114,14 @@ impl Todo {
         let effective_day = day.or(parts.day);
         let written_day = effective_day.filter(|&d| Some(d) != note_day);
 
+        if let (Some(day), Some((_, stamp))) = (written_day, &last.date)
+            && parts.body == last.body
+            && all_tags == last.tags
+        {
+            let (before, after) = (&old[..stamp.start], &old[stamp.end..]);
+            return format!("{before}{}{after}", day.stamp());
+        }
+
         let mut chunks = Vec::new();
         if !parts.body.is_empty() {
             chunks.push(parts.body);
@@ -109,7 +130,8 @@ impl Todo {
             chunks.push(format!("#{tag}"));
         }
         if let Some(d) = written_day {
-            chunks.push(format!("@{}", d.stamp()));
+            let sign = parts.date.or(last.date).map_or("@", |(sign, _)| sign);
+            chunks.push(format!("{sign}{}", d.stamp()));
         }
         chunks.join(" ")
     }
@@ -134,10 +156,12 @@ pub fn is_valid_tag(name: &str) -> bool {
             .all(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | '/'))
 }
 
-struct Parts {
+struct Parts<'a> {
     body: String,
     tags: Vec<String>,
     day: Option<DateKey>,
+    /// What stands before the date (`@`, or a calendar with or without a space), and where the date is.
+    date: Option<(&'a str, Range<usize>)>,
 }
 
 /// What follows the calendar sign that other note apps write before a due date.
@@ -147,40 +171,44 @@ fn after_calendar(word: &str) -> Option<&str> {
 }
 
 /// Split a task into its text, tags and due date, in whatever order they are written.
-fn parse_parts(source: &str) -> Parts {
+fn parse_parts(source: &str) -> Parts<'_> {
     let mut words = Vec::new();
     let mut tags = Vec::new();
+    let mut date = None;
     let mut day = None;
-    let mut rest = source.split(' ').filter(|w| !w.is_empty()).peekable();
-    while let Some(word) = rest.next() {
-        if let Some(rest) = word.strip_prefix('#')
-            && is_valid_tag(rest)
+    let mut at = 0;
+    let placed = source.split(' ').map(|word| {
+        let start = at;
+        at += word.len() + 1;
+        (start, word)
+    });
+    let mut rest = placed.filter(|(_, word)| !word.is_empty()).peekable();
+    while let Some((start, word)) = rest.next() {
+        if let Some(tag) = word.strip_prefix('#')
+            && is_valid_tag(tag)
         {
-            let tag = rest.to_owned();
-            if !tags.contains(&tag) {
-                tags.push(tag);
+            if !tags.iter().any(|known| known == tag) {
+                tags.push(tag.to_owned());
             }
             continue;
         }
-        if let Some(rest) = word.strip_prefix('@')
-            && let Some(parsed) = DateKey::parse(rest)
+        let joined = word.strip_prefix('@').or_else(|| after_calendar(word));
+        // The date may be the next word after a calendar, but not after an `@`.
+        let apart = joined == Some("") && !word.starts_with('@');
+        let stamp = if apart {
+            rest.peek().copied()
+        } else {
+            joined.map(|stamp| (start + word.len() - stamp.len(), stamp))
+        };
+        if let Some((from, stamp)) = stamp
+            && let Some(parsed) = DateKey::parse(stamp)
         {
             day = Some(parsed);
-            continue;
-        }
-        if let Some(joined) = after_calendar(word) {
-            let date = if joined.is_empty() {
-                rest.peek().copied().unwrap_or_default()
-            } else {
-                joined
-            };
-            if let Some(parsed) = DateKey::parse(date) {
-                day = Some(parsed);
-                if joined.is_empty() {
-                    rest.next();
-                }
-                continue;
+            date = Some((&source[start..from], from..from + stamp.len()));
+            if apart {
+                rest.next();
             }
+            continue;
         }
         words.push(word);
     }
@@ -188,6 +216,7 @@ fn parse_parts(source: &str) -> Parts {
         body: words.join(" "),
         tags,
         day,
+        date,
     }
 }
 
@@ -318,7 +347,8 @@ pub fn update_todo(
         .or_else(|| line.find("[X]"))?;
     let prefix = &line[..bracket_rel + 3];
     let note_day = diary_date(&todo.note);
-    let formatted = Todo::format_source(new_body.trim(), new_tags, new_day, note_day);
+    let new_body = new_body.trim();
+    let formatted = Todo::format_instead_of(&current.source, new_body, new_tags, new_day, note_day);
     let mut out = String::with_capacity(content.len() + formatted.len());
     out.push_str(&content[..current.line_start]);
     out.push_str(prefix);
@@ -367,6 +397,33 @@ fn leading_indent(line: &str) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_edit_keeps_how_the_date_is_written() {
+        let edit = |line: &str, body: Option<&str>, tags: Option<&[&str]>, day: Option<&str>| {
+            let content = format!("- [ ] {line}\n");
+            let todo = &Todo::parse_all(&content, "a.md")[0];
+            let tags = tags.map_or(todo.tags.clone(), |tags| {
+                tags.iter().map(ToString::to_string).collect()
+            });
+            let day = day.and_then(DateKey::parse);
+            let text = update_todo(&content, todo, body.unwrap_or(&todo.body), &tags, day).unwrap();
+            text.trim_end().strip_prefix("- [ ] ").unwrap().to_owned()
+        };
+        let next = Some("2026-12-31");
+        for (line, moved) in [
+            ("買 📅 2026-12-24 #家務", "買 📅 2026-12-31 #家務"),
+            ("📅2026-12-24 買  貓砂", "📅2026-12-31 買  貓砂"),
+            ("買 @2026-12-24 #家務", "買 @2026-12-31 #家務"),
+            ("買 #家務", "買 #家務 @2026-12-31"),
+        ] {
+            assert_eq!(edit(line, None, None, next), moved);
+        }
+        let line = "買 📅 2026-12-24 #家務";
+        assert_eq!(edit(line, Some("賣"), None, next), "賣 #家務 📅 2026-12-31");
+        assert_eq!(edit(line, None, Some(&[]), next), "買 📅 2026-12-31");
+        assert_eq!(edit(line, None, None, None), "買 #家務");
+    }
 
     #[test]
     fn tags_and_dates_are_read_in_any_order() {
