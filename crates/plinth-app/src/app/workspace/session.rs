@@ -779,8 +779,8 @@ impl App {
         if !self.settings.standalone {
             self.close_settings();
         }
-        let zh = plinth_config::locale_is_chinese();
-        let Ok(entry) = plinth_config::bootstrap_named_workspace(&dir, trimmed, zh) else {
+        let locale = plinth_i18n::locale();
+        let Ok(entry) = plinth_config::bootstrap_named_workspace(&dir, trimmed, locale) else {
             return;
         };
         self.activate_managed_workspace(entry);
@@ -788,8 +788,8 @@ impl App {
 
     /// 在指定目录 `dir` 创建并激活托管工作区（可供测试直接传入临时目录调用）。
     pub(crate) fn create_managed_workspace_in(&mut self, dir: &Path, name: &str) {
-        let zh = plinth_config::locale_is_chinese();
-        let Ok(entry) = plinth_config::bootstrap_managed_workspace(dir, name, zh) else {
+        let locale = plinth_i18n::locale();
+        let Ok(entry) = plinth_config::bootstrap_managed_workspace(dir, name, locale) else {
             return;
         };
         self.activate_managed_workspace(entry);

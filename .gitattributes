@@ -2,3 +2,5 @@
 scripts/ios-mac.sh text eol=lf
 
 crates/plinth-config/src/sync/starter/*.md text eol=lf
+crates/plinth-config/src/workspaces/*.md text eol=lf
+crates/plinth-app/src/app/release_notes/*.md text eol=lf

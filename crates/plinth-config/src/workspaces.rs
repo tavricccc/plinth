@@ -6,6 +6,8 @@
 
 use std::path::{Path, PathBuf};
 
+use plinth_i18n::Locale;
+
 use crate::files::{canonicalize, portable_dir, user_state_dir};
 use crate::json::Json;
 
@@ -88,59 +90,12 @@ pub fn managed_workspaces_root() -> Option<PathBuf> {
     Some(dir.join("workspaces"))
 }
 
-/// Returns whether the active locale starts with Chinese (`zh`).
-pub fn locale_is_chinese() -> bool {
-    plinth_i18n::locale().is_chinese()
-}
-
-/// Generates localized initial `Welcome.md` content for a newly seeded managed workspace.
-pub fn welcome_markdown(zh: bool) -> &'static str {
-    if zh {
-        "# 欢迎来到 Plinth\n\n\
-这是 Plinth 为你准备的默认**个人工作区**——所有笔记都是干净的本地 `.md` 纯文本文件，绝不锁定在专有数据库中。\n\n\
-## 快速上手\n\n\
-- `⌘P`：快速搜索笔记\n\
-- `⌘\\`：收起或展开侧边栏（收起时鼠标悬停窗口最左缘 `5px` 可自动滑出预览）\n\
-- `⌘,`：打开设置与**工作区管理**（可直接打开电脑上的任意文件夹，不复制、不创建隐藏目录）\n\n\
-## 即时预览与排版示例\n\n\
-- [x] 原生 Rust CPU 光栅化渲染引擎（macOS 基于 IOSurface），极速冷启动与低内存占用\n\
-- [ ] 点击这一行前的复选框，直接体验所见即所得实时编辑\n\
-- [ ] 在左上角工作区菜单中选择「打开文件夹…」直接接入你现有的笔记目录\n\n\
-> [!TIP] 纯文本单一真相源\n\
-> 你可以在 Plinth 中使用行内数学公式 $E = mc^2$、表格与代码块，所有语法都会忠实保存在标准 Markdown 原文中。\n\n\
-| 能力 | Plinth 原生体验 |\n\
-| --- | --- |\n\
-| 存储底座 | 100% 本地纯文本 Markdown，无专有格式污染 |\n\
-| 本地目录 | 直接打开原文件，不复制、不建软链接、不留隐藏配置 |\n\
-| 光标渲染 | 指数平滑滑行硬件光标，极低功耗 |\n\n\
-```rust\n\
-fn hello_plinth() {\n\
-    println!(\"Fast, calm, plain-text Markdown.\");\n\
-}\n\
-```\n"
-    } else {
-        "# Welcome to Plinth\n\n\
-This is your default **Personal Workspace** in Plinth. Every note lives as a clean local `.md` plain-text file with zero vendor lock-in.\n\n\
-## Quick Start\n\n\
-- `⌘P` / `Ctrl+P`: Quickly find a note\n\
-- `⌘\\` / `Ctrl+B`: Toggle the sidebar (when collapsed, hover the left `5px` window edge to auto-peek)\n\
-- `⌘,` / `Ctrl+,`: Open Settings › **Workspaces** to switch workspaces or open existing folders directly\n\n\
-## Live Markdown Tryout\n\n\
-- [x] Native Rust CPU rasterizer (`IOSurface` on macOS) with instant cold start and low memory\n\
-- [ ] Click this checkbox or edit any heading to experience seamless WYSIWYG Markdown\n\
-- [ ] Use the top workspace switcher to choose **Open Folder…** at any time\n\n\
-> [!TIP] Plain-Text Single Source of Truth\n\
-> Inline math like $E = mc^2$, callouts, tables, and code blocks are stored directly as clean, portable Markdown.\n\n\
-| Capability | Plinth Design |\n\
-| --- | --- |\n\
-| Storage | 100% local plain-text Markdown, zero proprietary database |\n\
-| Local Folders | Opened directly in place: no copying, no symlinks, no hidden clutter |\n\
-| Caret Motion | Smooth exponential gliding hardware caret with low idle power |\n\n\
-```rust\n\
-fn hello_plinth() {\n\
-    println!(\"Fast, calm, plain-text Markdown.\");\n\
-}\n\
-```\n"
+/// Returns the first note of a new managed workspace.
+fn welcome_markdown(locale: Locale) -> &'static str {
+    match locale {
+        Locale::ZhCn => include_str!("workspaces/welcome.zh-CN.md"),
+        Locale::ZhTw => include_str!("workspaces/welcome.zh-TW.md"),
+        Locale::EnUs => include_str!("workspaces/welcome.en-US.md"),
     }
 }
 
@@ -163,23 +118,14 @@ pub fn sanitize_workspace_dir_name(name: &str) -> String {
     }
 }
 
-/// Returns minimal localized starter Markdown for a user-created named workspace.
-pub fn starter_markdown(name: &str, zh: bool) -> String {
-    if zh {
-        format!(
-            "# {name}\n\n\
-这是一个纯文本 Markdown 工作区——所有笔记都直接保存为本地 `.md` 文件。\n\n\
-- 按 `⌘N` / `Ctrl+N` 新建文档，按 `⌘P` / `Ctrl+P` 快速搜索笔记\n\
-- 目录、双向链接与实时预览会随着你的笔记自动同步\n"
-        )
-    } else {
-        format!(
-            "# {name}\n\n\
-This is a plain-text Markdown workspace — every note is saved directly as a local `.md` file.\n\n\
-- Press `⌘N` / `Ctrl+N` to create a note, or `⌘P` / `Ctrl+P` to find a note\n\
-- Outline headings, backlinks, and live formatting update automatically as you write\n"
-        )
-    }
+/// Returns the first note of a workspace that the user named.
+fn starter_markdown(name: &str, locale: Locale) -> String {
+    let keys = match locale {
+        Locale::ZhCn => "- `Ctrl+N`：新建笔记\n- `Ctrl+P`：查找笔记\n",
+        Locale::ZhTw => "- `Ctrl+N`：新增筆記\n- `Ctrl+P`：找筆記\n",
+        Locale::EnUs => "- `Ctrl+N`: new note\n- `Ctrl+P`: find a note\n",
+    };
+    format!("# {name}\n\n{keys}")
 }
 
 /// Creates a managed workspace folder at `dir`, seeds a localized `Welcome.md` if empty, and returns its entry.
@@ -190,9 +136,9 @@ This is a plain-text Markdown workspace — every note is saved directly as a lo
 pub fn bootstrap_managed_workspace(
     dir: &Path,
     name: &str,
-    zh: bool,
+    locale: Locale,
 ) -> std::io::Result<WorkspaceEntry> {
-    bootstrap_with_note(dir, name, welcome_markdown(zh))
+    bootstrap_with_note(dir, name, welcome_markdown(locale))
 }
 
 /// Creates a named managed workspace folder at `dir`, seeds a minimal starter `Welcome.md` if empty, and returns its entry.
@@ -203,9 +149,9 @@ pub fn bootstrap_managed_workspace(
 pub fn bootstrap_named_workspace(
     dir: &Path,
     name: &str,
-    zh: bool,
+    locale: Locale,
 ) -> std::io::Result<WorkspaceEntry> {
-    bootstrap_with_note(dir, name, &starter_markdown(name, zh))
+    bootstrap_with_note(dir, name, &starter_markdown(name, locale))
 }
 
 fn bootstrap_with_note(
@@ -575,14 +521,14 @@ mod tests {
                 .as_nanos()
         ));
         let personal = root.join("personal");
-        let entry = bootstrap_managed_workspace(&personal, "个人工作区", true).unwrap();
+        let entry = bootstrap_managed_workspace(&personal, "个人工作区", Locale::ZhCn).unwrap();
         assert_eq!(entry.kind, WorkspaceKind::Managed);
         let welcome = std::fs::read_to_string(personal.join("Welcome.md")).unwrap();
-        assert!(welcome.contains("欢迎来到 Plinth"));
+        assert!(welcome.contains("欢迎使用 Plinth"));
         assert!(!personal.join(".plinth").exists());
 
         let en_dir = root.join("personal-en");
-        let _ = bootstrap_managed_workspace(&en_dir, "Personal", false).unwrap();
+        let _ = bootstrap_managed_workspace(&en_dir, "Personal", Locale::EnUs).unwrap();
         let welcome_en = std::fs::read_to_string(en_dir.join("Welcome.md")).unwrap();
         assert!(welcome_en.contains("Welcome to Plinth"));
 
@@ -590,7 +536,7 @@ mod tests {
         assert_eq!(slug, "读书笔记 - Reading-01");
         let named_dir = root.join(&slug);
         let named_entry =
-            bootstrap_named_workspace(&named_dir, "读书笔记 / Reading:01", true).unwrap();
+            bootstrap_named_workspace(&named_dir, "读书笔记 / Reading:01", Locale::ZhCn).unwrap();
         assert_eq!(named_entry.name, "读书笔记 / Reading:01");
         let starter = std::fs::read_to_string(named_dir.join("Welcome.md")).unwrap();
         assert!(starter.starts_with("# 读书笔记 / Reading:01"));
