@@ -139,17 +139,27 @@ struct BlockList: View {
     let blocks: [Block]
     /// Positions of the headings among `blocks`, as identifiers to scroll to.
     var anchors: [Int] = []
-    var spacing: CGFloat = 10
     var depth = 0
+    @Environment(Appearance.self) private var appearance
 
     var body: some View {
         let ids = identifiers
-        VStack(alignment: .leading, spacing: spacing) {
+        VStack(alignment: .leading, spacing: 0) {
             ForEach(blocks.indices, id: \.self) { i in
-                BlockView(block: blocks[i], isFirst: i == 0, depth: depth).id(ids[i])
+                BlockView(block: blocks[i], depth: depth).padding(.top, gap(above: i)).id(ids[i])
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func gap(above index: Int) -> CGFloat {
+        guard index > 0 else { return 0 }
+        let size = UIFontMetrics(forTextStyle: .body).scaledValue(for: appearance.textSize)
+        // The items of a list inside of another one go on line by line.
+        if depth > 0, case .list = blocks[index] { return 0 }
+        let below = if case .heading = blocks[index - 1] { Rhythm.belowHeading } else { Rhythm.gap }
+        let above = if case .heading = blocks[index] { Rhythm.aboveHeading } else { CGFloat(0) }
+        return (size * (below + above)).rounded()
     }
 
     private var identifiers: [Int] {
@@ -163,7 +173,6 @@ struct BlockList: View {
 
 private struct BlockView: View {
     let block: Block
-    let isFirst: Bool
     let depth: Int
     @Environment(\.theme) private var theme
     @Environment(\.toggleTask) private var toggleTask
@@ -178,8 +187,7 @@ private struct BlockView: View {
     var body: some View {
         switch block {
         case .heading(let level, let runs):
-            RunsView(runs: runs, size: size * TextScale.heading(level), weight: .bold)
-                .padding(.top, isFirst ? 0 : size * 0.6)
+            RunsView(runs: runs, size: size * TextScale.heading(level), weight: .bold, line: Rhythm.headingLine)
                 .accessibilityAddTraits(.isHeader)
         case .paragraph(let runs):
             if showsLinkCards, depth == 0, runs.count == 1, let link = runs[0].link,
@@ -204,27 +212,32 @@ private struct BlockView: View {
             .foregroundStyle(theme.text.color)
             .selectable(selectsText)
         case .quote(let tag, let blocks):
-            let kind = tag.flatMap { Theme.tags.firstIndex(of: $0) }
-            let bar = kind.map { theme.alerts[$0].color } ?? theme.quoteBar.color
-            VStack(alignment: .leading, spacing: 6) {
-                if let kind {
-                    Text(Theme.titles[kind]).font(Font(UIFont.document(size, bold: true))).foregroundStyle(bar)
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
+                if let kind = tag.flatMap({ Theme.tags.firstIndex(of: $0) }) {
+                    Image(systemName: Theme.alertSymbols[kind])
+                        .font(.system(size: size, weight: .medium))
+                        .foregroundStyle(theme.text.color)
+                        .frame(width: ListMetrics.alertIcon - 7)
+                        .padding(.trailing, 7)
+                        .accessibilityLabel(Theme.titles[kind])
                 }
                 BlockList(blocks: blocks)
             }
-            .padding(.leading, 14)
-            .overlay(alignment: .leading) { Capsule().fill(bar).frame(width: ListMetrics.quoteBar) }
+            .padding(.leading, ListMetrics.quoteWidth)
+            .overlay(alignment: .leading) { Capsule().fill(theme.quoteBar.color).frame(width: ListMetrics.quoteBar) }
         case .list(let start, let items):
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 0) {
                 ForEach(items.indices, id: \.self) { i in
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    HStack(alignment: .firstTextBaseline, spacing: 0) {
                         marker(of: items[i], number: start.map { $0 + i })
-                        BlockList(blocks: items[i].blocks, spacing: 8, depth: depth + 1)
+                        BlockList(blocks: items[i].blocks, depth: depth + 1)
                             .strikethrough(items[i].checked == true)
                             .opacity(items[i].checked == true ? 0.58 : 1)
                     }
                 }
             }
+            // A list inside of another one is two columns further in.
+            .padding(.leading, depth == 0 ? 0 : 2 * ListMetrics.column - ListMetrics.markerWidth)
         case .table(let table):
             TableView(table: table, size: size)
         case .math(let source):
@@ -233,7 +246,7 @@ private struct BlockView: View {
                     .foregroundStyle(theme.text.color)
             }
         case .rule:
-            Capsule().fill(theme.rule.color).frame(height: 2).padding(.vertical, 8)
+            Capsule().fill(theme.rule.color).frame(height: 2).padding(.vertical, size * 0.7)
         }
     }
 
@@ -243,24 +256,27 @@ private struct BlockView: View {
             Button {
                 if let at = item.taskUtf16 { toggleTask(at) }
             } label: {
-                Image(systemName: checked ? "checkmark.square.fill" : "square")
-                    .font(.system(size: size * 1.1))
-                    .foregroundStyle(checked ? theme.accent.fill.color : theme.textDim.color)
+                TodoBox(isDone: checked, side: 18)
+                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + size * 0.36 }
                     .contentShape(.rect.inset(by: -12))
             }
             .buttonStyle(.plain)
+            .frame(width: ListMetrics.markerWidth, alignment: .leading)
             .accessibilityLabel(checked ? "已完成" : "未完成")
         } else if let number {
             Text("\(number).")
-                .font(.system(size: size).monospacedDigit())
+                .font(.document(size))
                 .foregroundStyle(theme.textMuted.color)
-                .frame(minWidth: 18, alignment: .trailing)
+                .fixedSize()
+                .frame(width: ListMetrics.markerWidth - 7, alignment: .trailing)
+                .padding(.trailing, 7)
         } else {
             Circle()
                 .strokeBorder(theme.textMuted.color, lineWidth: depth.isMultiple(of: 2) ? 3 : 1)
                 .frame(width: 5.5, height: 5.5)
-                .alignmentGuide(.firstTextBaseline) { $0[.bottom] + size * 0.24 }
-                .frame(width: 18)
+                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + size * 0.36 }
+                .frame(width: 23)
+                .frame(width: ListMetrics.markerWidth, alignment: .leading)
                 .accessibilityHidden(true)
         }
     }
@@ -398,13 +414,13 @@ private struct TableView: View {
                     }
                     .background(row == 0 && table.hasHeader ? theme.tableHead.color : .clear)
                     if row < table.rows.count - 1 {
-                        Rectangle().fill(theme.tableLine.color).frame(height: 1)
+                        Rectangle().fill(theme.border.color).frame(height: 1)
                             .gridCellUnsizedAxes(.horizontal)
                     }
                 }
             }
             .clipShape(.rect(cornerRadius: 12))
-            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(theme.tableFrame.color) }
+            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(theme.border.color) }
         }
     }
 
@@ -423,6 +439,8 @@ private struct RunsView: View {
     let runs: [Run]
     let size: CGFloat
     var weight: Font.Weight = .regular
+    /// Height of a line, next to the size of its text.
+    var line = Rhythm.line
     @Environment(\.theme) private var theme
     @Environment(\.noteFolder) private var folder
     @Environment(\.selectsText) private var selectsText
@@ -435,26 +453,56 @@ private struct RunsView: View {
 
     var body: some View {
         let pieces = pieces
+        let gap = max(0, size * line - UIFont.document(size).lineHeight)
         VStack(alignment: .leading, spacing: 12) {
             ForEach(pieces.indices, id: \.self) { i in
                 switch pieces[i] {
                 case .text(let text):
-                    Text(text)
-                        .lineSpacing(size * 0.24)
+                    Text(isMarked(text) ? withoutMarks(text) : text)
+                        .lineSpacing(gap)
                         .selectable(selectsText)
+                        .background(alignment: .topLeading) { marks(of: text, spacing: gap) }
                         .overlay(alignment: .topLeading) {
                             if let bold = bold(of: text) {
-                                Text(bold).lineSpacing(size * 0.24).offset(x: size * 0.035)
+                                Text(bold).lineSpacing(gap).offset(x: size * 0.035)
                                     .allowsHitTesting(false).accessibilityHidden(true)
                             }
                         }
                         .tint(theme.ink)
+                        .padding(.vertical, gap / 2)
                 case .picture(let url, let label):
                     PictureView(reference: url, folder: folder, label: label)
                 case .note(let target, let label):
                     EmbedCard(title: label, target: target, size: size)
                 }
             }
+        }
+    }
+
+    /// Whether colors behind words are drawn with round corners, which older systems cannot do.
+    private func isMarked(_ text: AttributedString) -> Bool {
+        if #available(iOS 18, *) { text.runs.contains { $0.backgroundColor != nil } } else { false }
+    }
+
+    private func withoutMarks(_ text: AttributedString) -> AttributedString {
+        var text = text
+        text.backgroundColor = nil
+        return text
+    }
+
+    /// Only the colors behind the words. They are a view of their own because text that can be
+    /// selected ignores its renderer.
+    @ViewBuilder
+    private func marks(of text: AttributedString, spacing: CGFloat) -> some View {
+        if #available(iOS 18, *), isMarked(text) {
+            text.runs.reduce(Text("")) { all, run in
+                let piece = Text(withoutMarks(AttributedString(text[run.range])))
+                guard let color = run.backgroundColor else { return all + piece }
+                return all + piece.customAttribute(WordColor(color: color))
+            }
+            .lineSpacing(spacing)
+            .textRenderer(WordColorRenderer(size: size))
+            .accessibilityHidden(true)
         }
     }
 
@@ -513,9 +561,11 @@ private struct RunsView: View {
         if !isMono {
             let isBold = run.strong || weight != .regular
             font = Font(UIFont.document(size * (isSmall ? 0.75 : 1), bold: isBold))
+            if run.emphasis { font = Font(Typeface.current.font(size * (isSmall ? 0.75 : 1), bold: isBold, slanted: true)) }
             if isBold { text[BoldKey.self] = true }
+        } else if run.emphasis {
+            font = font.italic()
         }
-        if run.emphasis { font = font.italic() }
         text.font = font
         text.foregroundColor = theme.text.color
         if run.strike { text.strikethroughStyle = .single }
@@ -527,6 +577,42 @@ private struct RunsView: View {
             text.underlineStyle = .init(pattern: .solid, color: theme.textDim.color)
         }
         return text
+    }
+}
+
+/// Color behind some words.
+@available(iOS 18, *)
+private struct WordColor: TextAttribute {
+    let color: Color
+}
+
+/// Draws the colors behind words with round corners, as tall as the text instead of the line.
+@available(iOS 18, *)
+private struct WordColorRenderer: TextRenderer {
+    let size: CGFloat
+
+    func draw(layout: Text.Layout, in context: inout GraphicsContext) {
+        for line in layout {
+            var chips: [(rect: CGRect, color: Color)] = []
+            var isOpen = false
+            for run in line {
+                guard let chip = run[WordColor.self] else {
+                    isOpen = false
+                    continue
+                }
+                let bounds = run.typographicBounds
+                let middle = bounds.origin.y - size * 0.36
+                let rect = CGRect(
+                    x: bounds.rect.minX - 2, y: middle - size * 0.65, width: bounds.width + 4, height: size * 1.3)
+                if isOpen, let last = chips.last, last.color == chip.color {
+                    chips[chips.count - 1].rect = last.rect.union(rect)
+                } else {
+                    chips.append((rect, chip.color))
+                }
+                isOpen = true
+            }
+            for chip in chips { context.fill(Path(roundedRect: chip.rect, cornerRadius: 4), with: .color(chip.color)) }
+        }
     }
 }
 
@@ -558,7 +644,7 @@ private struct PictureView: View {
                     .onTapGesture { if let file { openPicture(file) } }
             } else if isMissing {
                 Text("\(isRemote ? "無法載入" : "找不到")圖片「\(link.removingPercentEncoding ?? link)」")
-                    .font(.subheadline)
+                    .font(.interface(15, style: .subheadline))
                     .foregroundStyle(theme.textMuted.color)
             } else {
                 RoundedRectangle(cornerRadius: 12).fill(theme.cardBg.color).frame(height: 160)

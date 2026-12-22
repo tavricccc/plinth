@@ -24,6 +24,8 @@ final class BlockController: NSObject {
     private let handleTap = UITapGestureRecognizer()
 
     private var drag: BlockDrag?
+    /// Where the finger came down. A quick one is elsewhere by the time the press is recognized.
+    private var touchDown = CGPoint.zero
     private var slide: Slide?
     /// While sweeping over the marks: whether blocks are added, and those already passed.
     private var sweep: (adds: Bool, passed: Set<Int>)?
@@ -116,12 +118,72 @@ final class BlockController: NSObject {
         selectionChanged()
     }
 
+    /// How far the caret was from the end of its block when formatting began.
+    private var caretFromEnd: Int?
+
+    /// Chooses the block of the caret and shows what it can be. Writing goes on when that is closed.
+    func beginFormatting() {
+        let caret = view.selectedRange.location
+        // The marks at the start of the block change, so its end is what the caret keeps its place to.
+        caretFromEnd = nil
+        if let block = all.last(where: { $0.start <= caret && caret <= $0.end }) { caretFromEnd = textEnd(of: block) - caret }
+        editor.state.isFormattingFromKeyboard = true
+        withAnimation(.glide) { editor.state.showsFormat = true }
+        beginSelection(at: caret)
+        makeRoom()
+    }
+
+    func toggleFormat() {
+        withAnimation(.glide) { editor.state.showsFormat.toggle() }
+        makeRoom()
+    }
+
+    /// Goes back to writing, at the end of what was changed, or to the chosen blocks.
+    func endFormatting() {
+        guard editor.state.isFormattingFromKeyboard else { return toggleFormat() }
+        let block = chosen.first
+        endSelection()
+        if let block {
+            let end = textEnd(of: block)
+            view.selectedRange = NSRange(location: max(block.start, end - max(0, caretFromEnd ?? 0)), length: 0)
+        }
+        view.becomeFirstResponder()
+    }
+
+    /// Where the text of `block` ends, without the lines after it.
+    private func textEnd(of block: DocumentBlock) -> Int {
+        let text = view.textStorage.mutableString
+        var end = min(block.end, text.length)
+        while end > block.start, text.character(at: end - 1) == 10 { end -= 1 }
+        return end
+    }
+
+    /// Room for what floats at the bottom, and the chosen block above it.
+    private func makeRoom() {
+        view.contentInset.bottom = editor.state.showsFormat ? 260 : 96
+        guard let block = chosen.first else { return }
+        // After the keyboard has gone.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [self] in
+            guard isSelecting else { return }
+            view.layoutIfNeeded()
+            let area = frame(of: block)
+            guard !area.isNull, area.maxY.isFinite else { return }
+            let bottom = view.contentOffset.y + view.bounds.height - view.adjustedContentInset.bottom - 24
+            guard area.maxY > bottom else { return }
+            let top = max(area.minY - 80, 0) - view.adjustedContentInset.top
+            let y = min(view.contentOffset.y + area.maxY - bottom, max(top, -view.adjustedContentInset.top))
+            view.setContentOffset(CGPoint(x: 0, y: y), animated: !UIAccessibility.isReduceMotionEnabled)
+        }
+    }
+
     func endSelection() {
         guard isSelecting else { return }
         isSelecting = false
         selected = []
         withAnimation(.glide) {
             editor.state.isSelecting = false
+            editor.state.showsFormat = false
+            editor.state.isFormattingFromKeyboard = false
             editor.state.selectedCount = 0
         }
         UIView.animate(withDuration: 0.25) { self.view.contentInset.bottom = 0 }
@@ -160,6 +222,10 @@ final class BlockController: NSObject {
 
     private func selectionChanged() {
         withAnimation(.quick) { editor.state.selectedCount = selected.count }
+        guard !selected.isEmpty || !editor.state.isFormattingFromKeyboard else {
+            editor.showFormattingAtCaret()
+            return view.setNeedsLayout()
+        }
         let ranges = chosen.map(\.range)
         let perBlock = ranges.map { range in
             editor.spans.filter { NSIntersectionRange($0.range, range).length > 0 }
@@ -174,6 +240,16 @@ final class BlockController: NSObject {
             })
         view.setNeedsLayout()
         UIView.animate(withDuration: 0.2) { self.view.layoutIfNeeded() }
+    }
+
+    /// The first line there is to see, which in a callout is the one below its tag.
+    private func firstLine(of block: DocumentBlock) -> CGRect {
+        let line = editor.area(of: NSRange(location: block.start, length: 1))
+        guard (view.textStorage.attribute(.line, at: block.start, effectiveRange: nil) as? LineStyle)?.isAlertTag == true
+        else { return line }
+        let paragraph = view.textStorage.mutableString.paragraphRange(for: NSRange(location: block.start, length: 0))
+        let next = NSMaxRange(paragraph)
+        return line.height < 4 && next < block.end ? editor.area(of: NSRange(location: next, length: 1)) : line
     }
 
     /// Puts marks and highlights where the blocks on screen are; called whenever the text scrolls.
@@ -195,8 +271,8 @@ final class BlockController: NSObject {
             rows[block.start] = row
             let place = {
                 row.highlight.frame = self.frame(of: block)
-                let line = self.editor.area(of: NSRange(location: block.start, length: 1))
-                row.mark.center = CGPoint(x: self.view.pageFrame.maxX - 26, y: line.midY)
+                let line = self.firstLine(of: block)
+                row.mark.center = CGPoint(x: self.view.pageFrame.maxX - PageMetrics.marks, y: line.midY)
             }
             if isNew {
                 UIView.performWithoutAnimation(place)
@@ -225,7 +301,7 @@ final class BlockController: NSObject {
             let isBlank = text.substring(with: paragraph).allSatisfy(\.isWhitespace)
             let line = editor.area(of: NSRange(location: paragraph.location, length: 1))
             if !isBlank, !line.isNull {
-                let center = CGPoint(x: view.pageFrame.maxX - 22, y: line.midY)
+                let center = CGPoint(x: view.pageFrame.maxX - PageMetrics.marks, y: line.midY)
                 if handle.isHidden {
                     handle.center = center
                     handle.isHidden = false
@@ -259,14 +335,17 @@ final class BlockController: NSObject {
         case .began:
             let target = recognizer === handlePress
                 ? all.last { $0.start <= view.selectedRange.location && view.selectedRange.location <= $0.end }
-                : block(at: point)
+                : block(at: touchDown)
             guard let target else { return }
             let outer = chosen.first { $0.contains(target) } ?? target
             let blocks = selected.contains(outer.start) ? chosen : [target]
-            lift(blocks, at: point)
+            lift(blocks, at: recognizer === handlePress ? point : touchDown)
+            drag?.move(to: point)
         case .changed:
             drag?.move(to: point)
         case .ended:
+            // A quick finger is further than where it was last heard of.
+            drag?.move(to: point)
             finishDrag()
         default:
             drag?.cancel()
@@ -453,6 +532,14 @@ final class BlockController: NSObject {
     /// Runs a formatting command on everything that is chosen. Neighbors are changed together, so
     /// that they become one list or one quote.
     func format(_ command: Command) {
+        if selected.isEmpty {
+            // An empty line is no block yet.
+            guard editor.state.isFormattingFromKeyboard else { return }
+            editor.perform(command)
+            let caret = view.selectedRange.location
+            selected = all.last { $0.start <= caret && caret <= $0.end }.map { [$0.start] } ?? []
+            return selectionChanged()
+        }
         let blocks = all
         var runs: [NSRange] = []
         var last: DocumentBlock?
@@ -490,7 +577,9 @@ extension BlockController: UIGestureRecognizerDelegate {
         if touch.view?.isDescendant(of: handle) == true || editor.suggestions.contains(touch.view) { return false }
         switch recognizer {
         case pick: return isSelecting
-        case press: return isSelecting || !view.isFirstResponder
+        case press:
+            touchDown = touch.location(in: view)
+            return isSelecting || !view.isFirstResponder
         default: return isSelecting || view.selectedRange.length == 0
         }
     }
@@ -499,7 +588,7 @@ extension BlockController: UIGestureRecognizerDelegate {
         guard drag == nil, view.markedTextRange == nil else { return false }
         let point = recognizer.location(in: view)
         if view.header?.frame.contains(point) == true { return false }
-        guard recognizer === swipe else { return recognizer === pick || block(at: point) != nil }
+        guard recognizer === swipe else { return recognizer === pick || block(at: touchDown) != nil }
         let way = swipe.translation(in: view)
         let start = CGPoint(x: point.x - way.x, y: point.y - way.y)
         if isSelecting, start.x > view.pageFrame.maxX - 60 { return block(at: start) != nil }

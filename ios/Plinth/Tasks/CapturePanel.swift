@@ -38,9 +38,7 @@ private struct Panel: View {
     /// Counts what was sent without closing the panel.
     @State private var sent = 0
 
-    @State private var isChoosingFolder = false
-    /// `nil` while the row of templates is folded up.
-    @State private var templates: [NoteTemplate]?
+    @State private var templates: [NoteTemplate] = []
 
     private enum Choice { case day, tags }
 
@@ -84,7 +82,7 @@ private struct Panel: View {
                 .opacity(capture.isEmpty ? 0.3 : 1)
                 .accessibilityLabel(capture.isChanging ? "完成" : "加入")
             }
-            if capture.mode == .note { note }
+            if capture.mode == .note, !templates.isEmpty { templateRow }
         }
         .padding(12)
         .padding(.top, 6)
@@ -95,11 +93,10 @@ private struct Panel: View {
         .animation(.quick, value: capture.mode)
         .animation(.quick, value: capture.isEmpty)
         .animation(.quick, value: choosing)
-        .animation(.quick, value: templates == nil)
         .sensoryFeedback(.selection, trigger: capture.mode)
         .sensoryFeedback(.success, trigger: sent)
         .accessibilityAddTraits(.isModal)
-        .onAppear { isWriting = true }
+        .onAppear { (isWriting, templates) = (true, Capture.templates) }
         .alert("新增標籤", isPresented: $isNamingTag) {
             TextField("名稱", text: $newTag)
             Button("新增") {
@@ -128,65 +125,29 @@ private struct Panel: View {
         capture.text += new[new.index(after: end)...]
     }
 
-    /// What a new note starts from, and where it goes.
-    private var note: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Divider().padding(.bottom, 4)
-            row("doc.on.doc", "範本", detail: templates == nil ? "chevron.down" : "chevron.up") {
-                templates = templates == nil ? Capture.templates : nil
-            }
-            .accessibilityValue(templates == nil ? "已收合" : "已展開")
-            if let templates {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        chip("空白筆記", isOn: false) { capture.start(from: nil) }
-                        ForEach(templates) { template in
-                            chip(template.name, isOn: false) { capture.start(from: template) }
-                        }
-                    }
-                    .padding(.horizontal, 2)
+    /// What a new note can start from. It ends at the edges of the panel.
+    private var templateRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(templates) { template in
+                    chip(template.name, isOn: false) { capture.start(from: template) }
                 }
-                .scrollClipDisabled()
-                .padding(.vertical, 6)
-                .transition(.opacity)
-                .accessibilityIdentifier("templates")
             }
-            row(
-                capture.folder.isEmpty ? "house" : library.icon(of: capture.folder).symbol,
-                capture.folder.isEmpty ? "主頁" : capture.folder, detail: "chevron.up.chevron.down"
-            ) { isChoosingFolder = true }
-            .accessibilityLabel("儲存位置")
-            .accessibilityValue(capture.folder.isEmpty ? "主頁" : capture.folder)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 4)
         }
-        .sheet(isPresented: $isChoosingFolder, onDismiss: { isWriting = true }) {
-            FolderSheet(title: "儲存位置", current: capture.folder) { capture.folder = $0 }
-        }
+        .padding(.horizontal, -12)
+        .fadesAtEdges()
         .transition(.opacity)
-    }
-
-    private func row(_ symbol: String, _ title: String, detail: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 10) {
-                Image(systemName: symbol)
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(theme.textMuted.color)
-                    .frame(width: 24)
-                Text(title).font(.interface(14, style: .subheadline)).foregroundStyle(theme.text.color)
-                    .lineLimit(1).truncationMode(.head)
-                Spacer(minLength: 0)
-                Image(systemName: detail).font(.caption.weight(.semibold)).foregroundStyle(theme.textDim.color)
-            }
-            .padding(.horizontal, 10)
-            .frame(minHeight: 44)
-            .contentShape(.rect)
-        }
-        .buttonStyle(PressStyle())
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("範本")
+        .accessibilityIdentifier("templates")
     }
 
     private var modes: some View {
         HStack(spacing: 0) {
             ForEach(Capture.Mode.allCases, id: \.self) { mode in
-                SegmentButton(title: capture.title(of: mode), symbol: capture.symbol(of: mode), isOn: capture.mode == mode) { capture.mode = mode }
+                SegmentButton(title: capture.title(of: mode), isOn: capture.mode == mode) { capture.mode = mode }
             }
         }
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
@@ -200,13 +161,15 @@ private struct Panel: View {
                 case .day: days
                 case .tags: tags
                 case nil:
-                    if let day = capture.day { chip(Day.label(of: day), "calendar", isOn: true) { choosing = .day } }
-                    ForEach(capture.tags, id: \.self) { tag in chip(tag, "tag", isOn: true) { choosing = .tags } }
+                    if let day = capture.day { chip(Day.label(of: day), isOn: true) { choosing = .day } }
+                    ForEach(capture.tags, id: \.self) { tag in chip(tag, isOn: true) { choosing = .tags } }
                 }
             }
-            .padding(.horizontal, 2)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 4)
         }
-        .scrollClipDisabled()
+        .padding(.horizontal, -12)
+        .fadesAtEdges()
         .id(choosing)
         .transition(.opacity)
         .animation(.quick, value: capture.day)

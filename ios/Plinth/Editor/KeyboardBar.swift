@@ -1,136 +1,263 @@
 import UIKit
+import UniformTypeIdentifiers
 
-/// Buttons above the keyboard: everything that is needed while writing, without scrolling.
-final class KeyboardBar: UIInputView {
+/// The tools above the keyboard: a strip of the paper that the keyboard stands on. It belongs to the
+/// editor instead of the keyboard, so that it is there whenever something is being written.
+///
+/// While words are selected it changes them; otherwise it changes the block and puts things in.
+final class KeyboardBar: UIView {
     enum Action {
         case format(Command)
         case insert(Insertion)
-        case photo, togglePanel, undo, redo, dismiss
+        /// Opens the panel with everything a block can be.
+        case styles
+        case dismiss
     }
+
+    static let height: CGFloat = 48
 
     var theme = Theme.all[0] {
         didSet { updateColors() }
     }
 
-    /// The panel with all the formatting is up instead of the keyboard.
-    var showsPanel = false {
-        didSet {
-            panel.accessibilityLabel = showsPanel ? "鍵盤" : "格式"
-            panel.setImage(Self.image(showsPanel ? "keyboard" : "paintbrush"), for: .normal)
-        }
-    }
+    /// Takes what is pasted.
+    var onPaste: ([NSItemProvider]) -> Void = { _ in }
 
-    private static let height: CGFloat = 58
+    private let run: (Action) -> Void
+    private let line = UIView()
+    private let row = UIStackView()
+    private let words = UIStackView()
     private let task: UIButton
-    private let panel: UIButton
-    private let undo: UIButton
-    /// Only there in a list, where they mean something.
+    private let rule: UIButton
+    /// In a list they take the place of the divider, which means nothing there.
     private let indents: [UIButton]
-    private let surface: UIVisualEffectView
+    private let styles: UIButton
+    /// Leads from the tools for words to the others, unless words are selected.
+    private let back: UIButton
+    private var isForWords = false
+    private var marks: [(command: Command, button: UIButton)] = []
+    private let target = PasteTarget()
+    private var paste: UIPasteControl?
 
     init(run: @escaping (Action) -> Void) {
+        self.run = run
         func button(_ symbol: String, _ label: String, _ action: Action) -> UIButton {
-            let button = UIButton(type: .system, primaryAction: UIAction { _ in run(action) })
-            button.setImage(Self.image(symbol), for: .normal)
-            button.accessibilityLabel = label
-            return button
+            Self.button(Self.image(symbol), label) { run(action) }
         }
-        panel = button("paintbrush", "格式", .togglePanel)
+        styles = Self.button(nil, "格式") { run(.styles) }
         task = button("checklist", "待辦", .format(.task))
-        undo = button("arrow.uturn.backward", "復原", .undo)
-        undo.menu = UIMenu(children: [
-            UIAction(title: "重做", image: UIImage(systemName: "arrow.uturn.forward")) { _ in run(.redo) }
-        ])
+        rule = button("minus", "分隔線", .insert(.rule))
         indents = [
             button("decrease.indent", "減少縮排", .format(.outdent)), button("increase.indent", "縮排", .format(.indent)),
         ]
-        let add = button("plus", "插入", .insert(.text))
+        back = Self.button(nil, "") {}
+        super.init(frame: CGRect(x: 0, y: 0, width: 320, height: Self.height))
+        accessibilityIdentifier = "keyboard-bar"
+
+        let inline = Self.button(Self.image("ellipsis")?.turned, "文字樣式") { [weak self] in self?.show(words: true) }
+        back.configuration?.image = Self.image("chevron.left")
+        back.accessibilityLabel = "返回"
+        back.addAction(UIAction { [weak self] _ in self?.show(words: false) }, for: .primaryActionTriggered)
+        words.addArrangedSubview(back)
+        let add = Self.button(Self.image("plus"), "插入") {}
         add.showsMenuAsPrimaryAction = true
+        add.preferredMenuElementOrder = .fixed
         add.menu = UIMenu(
             children: Insertion.groups.map { group in
                 UIMenu(
                     options: .displayInline,
-                    children: group.filter { $0 != .text && $0 != .photo }.map { block in
-                        UIAction(title: block.title, image: UIImage(systemName: block.symbol)) { _ in
-                            run(.insert(block))
-                        }
+                    // What a line can become is chosen under 格式, and the divider has a button.
+                    children: group.filter { ![.text, .heading, .task, .rule].contains($0) }.map { block in
+                        UIAction(title: block.title, image: UIImage(systemName: block.symbol)) { _ in run(.insert(block)) }
                     })
             })
-        if #available(iOS 26.0, *) {
-            surface = UIVisualEffectView(effect: UIGlassEffect(style: .regular))
-        } else {
-            surface = UIVisualEffectView(effect: UIBlurEffect(style: .systemThickMaterial))
+        for view in [styles, inline, task, rule] + indents + [add] { row.addArrangedSubview(view) }
+        row.addArrangedSubview(button("keyboard.chevron.compact.down", "收起鍵盤", .dismiss))
+        for command in Command.inline {
+            let button = button(command.symbol, command.title, .format(command))
+            marks.append((command, button))
+            words.addArrangedSubview(button)
         }
-        super.init(frame: CGRect(x: 0, y: 0, width: 320, height: Self.height), inputViewStyle: .keyboard)
-        allowsSelfSizing = true
-
-        surface.layer.cornerRadius = 23
-        surface.layer.cornerCurve = .continuous
-        surface.clipsToBounds = true
-        let row = UIStackView(arrangedSubviews: [add, task] + indents + [
-            button("photo", "照片", .photo),
-            panel,
-            undo,
-            button("keyboard.chevron.compact.down", "收起鍵盤", .dismiss),
-        ])
+        words.addArrangedSubview(button("keyboard.chevron.compact.down", "收起鍵盤", .dismiss))
         for button in indents { button.isHidden = true }
-        row.distribution = .fillEqually
-        addSubview(surface)
-        surface.contentView.addSubview(row)
-        for view in [surface, row] { view.translatesAutoresizingMaskIntoConstraints = false }
-        let width = surface.widthAnchor.constraint(equalTo: safeAreaLayoutGuide.widthAnchor, constant: -16)
-        width.priority = .defaultHigh
-        NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: Self.height),
-            width,
-            surface.widthAnchor.constraint(lessThanOrEqualToConstant: 620),
-            surface.centerXAnchor.constraint(equalTo: safeAreaLayoutGuide.centerXAnchor),
-            surface.topAnchor.constraint(equalTo: topAnchor, constant: 4),
-            surface.heightAnchor.constraint(equalToConstant: 46),
-            row.leadingAnchor.constraint(equalTo: surface.contentView.leadingAnchor, constant: 4),
-            row.trailingAnchor.constraint(equalTo: surface.contentView.trailingAnchor, constant: -4),
-            row.topAnchor.constraint(equalTo: surface.contentView.topAnchor),
-            row.bottomAnchor.constraint(equalTo: surface.contentView.bottomAnchor),
-        ])
+        words.isHidden = true
+        target.receive = { [weak self] in self?.onPaste($0) }
+        addSubview(target)
+        addSubview(line)
+        for stack in [row, words] {
+            stack.distribution = .fillEqually
+            stack.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(stack)
+            let wide = stack.widthAnchor.constraint(equalTo: safeAreaLayoutGuide.widthAnchor, constant: -20)
+            wide.priority = .defaultHigh
+            NSLayoutConstraint.activate([
+                wide, stack.widthAnchor.constraint(lessThanOrEqualToConstant: 700),
+                stack.centerXAnchor.constraint(equalTo: safeAreaLayoutGuide.centerXAnchor),
+                stack.topAnchor.constraint(equalTo: topAnchor), stack.heightAnchor.constraint(equalToConstant: Self.height),
+            ])
+        }
         updateColors()
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let width = 1 / max(traitCollection.displayScale, 1)
+        line.frame = CGRect(x: 0, y: 0, width: bounds.width, height: width)
+    }
+
     /// Shows what applies at the caret.
     func update(_ state: EditorState) {
         mark(task, isOn: state.isOn(.task))
-        // Held down, it also takes back what was undone.
-        undo.isEnabled = state.canUndo || state.canRedo
+        for (command, button) in marks { mark(button, isOn: state.isOn(command)) }
         let isInList = !state.kinds.isDisjoint(with: [.bullet, .ordered, .task])
-        guard indents[0].isHidden == isInList else { return }
-        let change = {
-            for button in self.indents {
-                button.isHidden = !isInList
-                button.alpha = isInList ? 1 : 0
-            }
-            self.layoutIfNeeded()
+        if indents[0].isHidden == isInList {
+            for button in indents { button.isHidden = !isInList }
+            rule.isHidden = isInList
         }
-        if window == nil || UIAccessibility.isReduceMotionEnabled {
-            change()
-        } else {
-            UIView.animate(springDuration: 0.28, bounce: 0.1, animations: change)
+        hasSelection = state.hasSelection
+    }
+
+    private var hasSelection = false {
+        didSet {
+            guard hasSelection != oldValue else { return }
+            isForWords = false
+            showRow()
         }
+    }
+
+    private func show(words isOn: Bool) {
+        isForWords = isOn
+        UIView.transition(with: self, duration: 0.18, options: [.transitionCrossDissolve, .allowUserInteraction]) {
+            self.showRow()
+        }
+    }
+
+    private func showRow() {
+        back.isHidden = hasSelection
+        words.isHidden = !(hasSelection || isForWords)
+        row.isHidden = !words.isHidden
+    }
+
+    /// Starts over with the tools for blocks.
+    func reset() {
+        isForWords = false
+        showRow()
     }
 
     private func mark(_ button: UIButton, isOn: Bool) {
-        button.backgroundColor = isOn ? theme.accent.soft : .clear
-        button.tintColor = isOn ? theme.accent.text : theme.text.ui
-        button.layer.cornerRadius = 12
+        guard button.isSelected != isOn else { return }
+        button.isSelected = isOn
         button.accessibilityTraits = isOn ? [.button, .selected] : .button
+        button.setNeedsUpdateConfiguration()
     }
 
     private func updateColors() {
+        backgroundColor = theme.editorBg.ui
+        line.backgroundColor = theme.border.ui
         tintColor = theme.text.ui
-        task.tintColor = task.accessibilityTraits.contains(.selected) ? theme.accent.text : theme.text.ui
+        styles.configuration?.attributedTitle = AttributedString(
+            "格式", attributes: AttributeContainer([.font: UIFont.document(17, bold: true)]))
+        for view in row.arrangedSubviews + words.arrangedSubviews {
+            guard let button = view as? UIButton else { continue }
+            button.configurationUpdateHandler = { [theme] button in
+                let isOn = button.isSelected
+                button.configuration?.baseForegroundColor = isOn ? theme.accent.text : theme.text.ui
+                button.configuration?.background.backgroundColor = isOn
+                    ? theme.accent.soft : button.isHighlighted ? theme.text.ui.withAlphaComponent(0.08) : .clear
+            }
+            button.setNeedsUpdateConfiguration()
+        }
+        makePaste()
+    }
+
+    /// The button of the system may read the clipboard without asking. Its colors are fixed once it
+    /// is made.
+    private func makePaste() {
+        paste?.removeFromSuperview()
+        let look = UIPasteControl.Configuration()
+        look.displayMode = .iconOnly
+        look.baseBackgroundColor = theme.editorBg.ui
+        look.baseForegroundColor = theme.text.ui
+        look.cornerRadius = 10
+        look.cornerStyle = .fixed
+        let control = UIPasteControl(configuration: look)
+        control.target = target
+        paste = control
+        row.insertArrangedSubview(control, at: row.arrangedSubviews.count - 1)
+    }
+
+    private static func button(_ image: UIImage?, _ label: String, _ action: @escaping () -> Void) -> UIButton {
+        var look = UIButton.Configuration.plain()
+        look.image = image
+        look.contentInsets = .zero
+        look.background.cornerRadius = 10
+        look.background.backgroundInsets = NSDirectionalEdgeInsets(top: 5, leading: 2, bottom: 5, trailing: 2)
+        look.titleLineBreakMode = .byClipping
+        let button = UIButton(configuration: look, primaryAction: UIAction { _ in action() })
+        button.accessibilityLabel = label
+        return button
     }
 
     private static func image(_ symbol: String) -> UIImage? {
-        UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .medium))
+        UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 18, weight: .medium))
+    }
+}
+
+/// Receives what the paste button hands over.
+private final class PasteTarget: UIView {
+    var receive: ([NSItemProvider]) -> Void = { _ in }
+
+    init() {
+        super.init(frame: .zero)
+        isHidden = true
+        pasteConfiguration = UIPasteConfiguration(
+            acceptableTypeIdentifiers: [UTType.image, .url, .plainText].map(\.identifier))
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override func paste(itemProviders: [NSItemProvider]) { receive(itemProviders) }
+}
+
+private extension UIImage {
+    /// Standing instead of lying.
+    var turned: UIImage {
+        let side = CGSize(width: size.height, height: size.width)
+        return UIGraphicsImageRenderer(size: side).image { context in
+            context.cgContext.translateBy(x: side.width / 2, y: side.height / 2)
+            context.cgContext.rotate(by: .pi / 2)
+            draw(in: CGRect(x: -size.width / 2, y: -size.height / 2, width: size.width, height: size.height))
+        }.withRenderingMode(.alwaysTemplate)
+    }
+}
+
+extension Command {
+    /// Formatting of single words.
+    static let inline: [Command] = [.bold, .italic, .strike, .highlight, .code, .link]
+
+    var title: String {
+        switch self {
+        case .bold: "粗體"
+        case .italic: "斜體"
+        case .strike: "刪除線"
+        case .highlight: "螢光標記"
+        case .code: "行內程式碼"
+        case .link: "連結"
+        default: ""
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .bold: "bold"
+        case .italic: "italic"
+        case .strike: "strikethrough"
+        case .highlight: "highlighter"
+        case .code: "curlybraces"
+        case .link: "link"
+        default: ""
+        }
     }
 }

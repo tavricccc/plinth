@@ -46,7 +46,7 @@ final class Library {
     @ObservationIgnored var onChange: () -> Void = {}
     @ObservationIgnored private let index = NoteIndex()
 
-    enum Tab: CaseIterable {
+    enum Tab: String, CaseIterable {
         case home, calendar, tasks
     }
 
@@ -158,6 +158,40 @@ final class Library {
         if document.isLocal { localFiles.removeAll { $0.id == document.path } }
         notice = Notice(text: document.isLocal ? "找不到這個檔案了" : "這則筆記已在另一台裝置刪除")
         self.document = nil
+    }
+
+    // MARK: Coming back
+
+    /// What was on screen, for when the system ended the app in the background.
+    private struct Place: Codable {
+        static let key = "place"
+        var tab: String
+        var note: String?
+        var dayPart: String
+        var caret: Int
+    }
+
+    func remember() {
+        let place = Place(
+            tab: tab.rawValue, note: document.flatMap { $0.isLocal ? nil : $0.path }, dayPart: dayPart.rawValue,
+            caret: document?.editor.textView.selectedRange.location ?? 0)
+        UserDefaults.standard.set(try? JSONEncoder().encode(place), forKey: Place.key)
+    }
+
+    /// Opens what was on screen when the app was last left.
+    func restore() {
+        guard let data = UserDefaults.standard.data(forKey: Place.key),
+            let place = try? JSONDecoder().decode(Place.self, from: data)
+        else { return }
+        // A note that keeps the app from starting is not opened again the next time.
+        UserDefaults.standard.removeObject(forKey: Place.key)
+        tab = Tab(rawValue: place.tab) ?? .home
+        dayPart = Day.Part(rawValue: place.dayPart) ?? .diary
+        guard let note = place.note, FileManager.default.fileExists(atPath: Vault.url(note).path) else { return }
+        show(NoteDocument(path: note))
+        guard let editor = document?.editor else { return }
+        editor.textView.selectedRange = NSRange(location: min(place.caret, editor.text.utf16.count), length: 0)
+        if place.caret > 0 { editor.reveal(editor.textView.selectedRange.location) }
     }
 
     // MARK: Opening

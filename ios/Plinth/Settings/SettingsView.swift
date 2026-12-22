@@ -18,28 +18,16 @@ struct SettingsView: View {
                     TextSample()
                     NavigationLink { FontPicker() } label: {
                         LabeledContent { Text(appearance.typeface.name) } label: {
-                            Label {
-                                Text("字體")
-                            } icon: {
-                                // Elsewhere it is a word instead of a symbol.
-                                Image(systemName: "textformat").environment(\.locale, Locale(identifier: "en"))
-                            }
+                            Label { Text("字體") } icon: { LetterSymbol() }
                         }
                     }
                     HStack(spacing: 12) {
-                        Text("字").font(.system(size: 13))
+                        Text("字").font(.document(13))
                         Slider(value: $appearance.textSize, in: Appearance.sizes, step: 1) { Text("文字大小") }
                             .tint(theme.accent.fill.color)
-                        Text("字").font(.system(size: 21))
+                        Text("字").font(.document(21))
                     }
                     .frame(minHeight: 44)
-                }
-                .listRowBackground(theme.popupBg.color)
-
-                Section {
-                    LabeledContent { Text(Photo.folder) } label: { Label("圖片資料夾", systemImage: "photo") }
-                } footer: {
-                    Text(verbatim: "筆記中的連結：![](\(Links.picture(Photo.folder + "/照片.jpg", from: "資料夾")))")
                 }
                 .listRowBackground(theme.popupBg.color)
 
@@ -74,9 +62,11 @@ struct SettingsView: View {
                 }
                 .listRowBackground(theme.popupBg.color)
             }
-            .font(.subheadline)
+            .font(.interface(15, style: .subheadline))
             .foregroundStyle(theme.text.color)
+            .listRowSeparatorTint(theme.border.color)
             .softTopEdge()
+            .contentMargins(.top, 8, for: .scrollContent)
             .scrollContentBackground(.hidden)
             .background(theme.frameBg.color.ignoresSafeArea())
             .navigationTitle("設定")
@@ -102,17 +92,17 @@ struct SettingsView: View {
             switch sync.state {
             case .idle(let date?):
                 Text("上次同步：\(date.formatted(date: .abbreviated, time: .shortened))")
-                    .font(.footnote)
+                    .font(.interface(13, style: .footnote))
                     .foregroundStyle(theme.textMuted.color)
                 if !sync.oversized.isEmpty {
                     Text("檔案太大，未同步：\(sync.oversized.joined(separator: "、"))")
-                        .font(.footnote)
+                        .font(.interface(13, style: .footnote))
                         .foregroundStyle(theme.error.color)
                         .multilineTextAlignment(.leading)
                 }
             case .failed(let reason):
                 Text(reason)
-                    .font(.footnote)
+                    .font(.interface(13, style: .footnote))
                     .foregroundStyle(theme.error.color)
                     .multilineTextAlignment(.leading)
             default:
@@ -209,7 +199,7 @@ private struct ThemePicker: View {
                             isChosen ? theme.accent.fill.color : theme.border.color, lineWidth: isChosen ? 2.5 : 1)
                 }
                 Text(name)
-                    .font(.caption.weight(isChosen ? .semibold : .regular))
+                    .font(.interface(12, bold: isChosen, style: .caption))
                     .foregroundStyle(isChosen ? theme.text.color : theme.textMuted.color)
             }
         }

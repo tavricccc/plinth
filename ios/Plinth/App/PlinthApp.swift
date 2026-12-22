@@ -21,11 +21,13 @@ struct PlinthApp: App {
                 PlinthCore.installStarter()
             }
         }
+        let appearance = Appearance()
         Self.setTitles()
         let library = Library()
+        library.restore()
         _library = State(initialValue: library)
         _sync = State(initialValue: SyncService(library: library))
-        _appearance = State(initialValue: Appearance())
+        _appearance = State(initialValue: appearance)
         let capture = Capture(library: library)
         _capture = State(initialValue: capture)
         (Entry.library, Entry.capture) = (library, capture)
@@ -33,11 +35,11 @@ struct PlinthApp: App {
 
     /// The titles of the system are too loud next to the notes.
     private static func setTitles() {
-        func font(_ size: CGFloat, _ weight: UIFont.Weight) -> [NSAttributedString.Key: Any] {
-            [.font: UIFontMetrics(forTextStyle: .title2).scaledFont(for: .systemFont(ofSize: size, weight: weight))]
+        func font(_ size: CGFloat) -> [NSAttributedString.Key: Any] {
+            [.font: UIFontMetrics(forTextStyle: .title2).scaledFont(for: .document(size, bold: true))]
         }
-        UINavigationBar.appearance().largeTitleTextAttributes = font(24, .bold)
-        UINavigationBar.appearance().titleTextAttributes = font(15, .semibold)
+        UINavigationBar.appearance().largeTitleTextAttributes = font(24)
+        UINavigationBar.appearance().titleTextAttributes = font(16)
     }
 
     var body: some Scene {
@@ -100,6 +102,7 @@ private struct RootView: View {
         .overlay { CapturePanel() }
         .overlay(alignment: .bottom) { NoticeView() }
         .environment(\.theme, theme)
+        .font(.interface(16))
         .tint(theme.ink)
         .onOpenURL { library.open(file: $0) }
         .task(id: phase) {
@@ -113,6 +116,7 @@ private struct RootView: View {
         .onChange(of: phase) {
             guard phase == .background else { return }
             library.document?.save()
+            library.remember()
             Task { await sync.sync() }
         }
     }
@@ -218,7 +222,7 @@ private struct NoticeView: View {
                         .frame(minHeight: 44)
                     }
                 }
-                .font(.footnote)
+                .font(.interface(13, style: .footnote))
                 .foregroundStyle(theme.onInk)
                 .tint(theme.onInk)
                 .padding(.horizontal, 20)

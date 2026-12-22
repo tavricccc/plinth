@@ -51,14 +51,19 @@ final class MarkdownLayoutManager: NSLayoutManager {
             let area = area.inset(by: UIEdgeInsets(top: style.before, left: 0, bottom: style.after, right: 0))
             draw(card, in: area, style: style)
         }
-        let bar = style.alert.map { theme.alerts[$0].ui } ?? theme.quoteBar.ui
-        if style.showsAlertTitle, let kind = style.alert {
-            (Theme.titles[kind] as NSString).draw(
-                at: CGPoint(x: line.minX + style.indent, y: line.minY),
-                withAttributes: [.font: UIFont.document(style.textSize, bold: true), .foregroundColor: bar])
+        if let kind = style.alert, style.isAlertEmpty || lineStyle(at: paragraph.location - 1)?.isAlertTag == true {
+            let symbol = UIImage(
+                systemName: Theme.alertSymbols[kind],
+                withConfiguration: UIImage.SymbolConfiguration(pointSize: style.textSize, weight: .medium))
+            if let icon = symbol?.withTintColor(theme.text.ui, renderingMode: .alwaysOriginal) {
+                let column = area.minX + CGFloat(style.quoteDepth) * ListMetrics.quoteWidth
+                icon.draw(at: CGPoint(
+                    x: column + (ListMetrics.alertIcon - 7 - icon.size.width) / 2,
+                    y: line.midY - icon.size.height / 2))
+            }
         }
         for depth in 0..<style.quoteDepth {
-            bar.setFill()
+            theme.quoteBar.ui.setFill()
             let x = area.minX + CGFloat(depth) * ListMetrics.quoteWidth
             // One bar over all paragraphs of the quote, round at its two ends.
             var corners: UIRectCorner = []
@@ -79,6 +84,9 @@ final class MarkdownLayoutManager: NSLayoutManager {
         if let marker = style.marker {
             draw(marker, in: line, textStart: line.minX + style.indent, style: style)
         }
+        if let table = style.table {
+            table.draw(at: CGPoint(x: area.minX, y: area.maxY - style.after + 6))
+        }
         if let picture = style.picture {
             let frame = CGRect(
                 origin: CGPoint(x: area.minX + style.indent, y: area.maxY - style.after + 6),
@@ -96,9 +104,11 @@ final class MarkdownLayoutManager: NSLayoutManager {
     }
 
     /// How many quotes the paragraph at `location` is in.
-    private func quoteDepth(at location: Int) -> Int {
-        guard let textStorage, textStorage.length > location, location >= 0 else { return 0 }
-        return (textStorage.attribute(.line, at: location, effectiveRange: nil) as? LineStyle)?.quoteDepth ?? 0
+    private func quoteDepth(at location: Int) -> Int { lineStyle(at: location)?.quoteDepth ?? 0 }
+
+    private func lineStyle(at location: Int) -> LineStyle? {
+        guard let textStorage, textStorage.length > location, location >= 0 else { return nil }
+        return textStorage.attribute(.line, at: location, effectiveRange: nil) as? LineStyle
     }
 
     private func draw(_ kind: LineStyle.Card, in area: CGRect, style: LineStyle) {
@@ -175,12 +185,12 @@ final class MarkdownLayoutManager: NSLayoutManager {
             let label = NSAttributedString(
                 string: text,
                 attributes: [
-                    .font: UIFont.monospacedDigitSystemFont(ofSize: style.textSize, weight: .regular),
+                    .font: UIFont.document(style.textSize),
                     .foregroundColor: theme.textMuted.ui,
                 ]
             )
             let size = label.size()
-            let font = UIFont.systemFont(ofSize: style.textSize)
+            let font = UIFont.document(style.textSize)
             label.draw(
                 at: CGPoint(
                     x: textStart - 7 - size.width, y: line.minY + style.baseline - font.ascender))

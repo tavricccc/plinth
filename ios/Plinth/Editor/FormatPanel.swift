@@ -1,116 +1,107 @@
 import SwiftUI
 
-/// All the formatting at a glance; what applies is filled.
+/// Everything a block can be, in front of the note: the kinds of text on top, lists and how deep they
+/// are, and what stands out. What applies is filled.
 struct FormatPanel: View {
     let state: EditorState
-    /// Formatting of single words, which needs a caret.
-    var showsInline = true
     let run: (Command) -> Void
+    let close: () -> Void
     @Environment(\.theme) private var theme
+    @State private var pull: CGFloat = 0
 
     var body: some View {
         VStack(spacing: 8) {
-            row {
-                tile(.heading1, "標題 1") { Text("標題").font(.document(20, bold: true)) }
-                tile(.heading2, "標題 2") { Text("標題").font(.document(17.5, bold: true)) }
-                tile(.heading3, "標題 3") { Text("標題").font(.document(15.5, bold: true)) }
-                tile(.body, "內文") { Text("內文").font(.document(14.5)) }
+            Capsule().fill(theme.ink.opacity(0.18)).frame(width: 36, height: 4)
+                .frame(maxWidth: .infinity, minHeight: 18)
+                .contentShape(.rect)
+                .onTapGesture(perform: close)
+                .accessibilityElement()
+                .accessibilityLabel("關閉格式")
+                .accessibilityAddTraits(.isButton)
+            HStack(spacing: 0) {
+                kind(.heading1, "標題 1", 19)
+                kind(.heading2, "標題 2", 17)
+                kind(.heading3, "標題 3", 15)
+                divider
+                kind(.body, "內文", 15.5, isBold: false)
             }
-            row {
-                tile(.task, "待辦", "checklist")
-                tile(.bullet, "項目清單", "list.bullet")
-                tile(.ordered, "編號清單", "list.number")
-                tile(.outdent, "減少縮排", "decrease.indent")
-                tile(.indent, "縮排", "increase.indent")
+            HStack(spacing: 6) {
+                tile(.task, "待辦") { symbol("checkmark.square") }
+                tile(.bullet, "項目清單") { symbol("list.bullet") }
+                tile(.ordered, "編號清單") { symbol("list.number") }
+                tile(.outdent, "減少縮排") { symbol("decrease.indent") }.padding(.leading, 6)
+                tile(.indent, "縮排") { symbol("increase.indent") }
             }
-            row {
-                labeled(.quote, "引用", "text.quote")
-                labeled(.callout, "提示框", "lightbulb")
-                labeled(.codeBlock, "程式碼", "chevron.left.forwardslash.chevron.right")
-            }
-            if showsInline {
-                row {
-                    tile(.bold, "粗體", "bold")
-                    tile(.italic, "斜體", "italic")
-                    tile(.strike, "刪除線", "strikethrough")
-                    tile(.highlight, "螢光標記", "highlighter")
-                    tile(.code, "行內程式碼", "curlybraces")
-                    tile(.link, "連結", "link")
+            HStack(spacing: 6) {
+                tile(.quote, "引用") {
+                    named("引用") { Capsule().frame(width: ListMetrics.quoteBar, height: 20) }
                 }
+                tile(.callout, "提示框") { named("提示框") { symbol("lightbulb") } }
+                tile(.codeBlock, "程式碼") { named("程式碼") { symbol("chevron.left.forwardslash.chevron.right", 14) } }
             }
         }
+        .padding([.horizontal, .bottom], 12)
+        .padding(.top, 2)
+        .floating(theme, radius: 26)
+        .offset(y: max(0, pull))
+        .gesture(
+            DragGesture().onChanged { pull = $0.translation.height }.onEnded { drag in
+                if drag.predictedEndTranslation.height > 90 { close() }
+                withAnimation(.glide) { pull = 0 }
+            })
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("format")
     }
 
-    private func row(@ViewBuilder _ content: () -> some View) -> some View {
-        HStack(spacing: 8) { content() }
+    private var divider: some View {
+        Rectangle().fill(theme.ink.opacity(0.14)).frame(width: 1, height: 26)
     }
 
-    private func tile(_ command: Command, _ title: String, _ symbol: String) -> some View {
-        tile(command, title) { Image(systemName: symbol).font(.system(size: 18, weight: .medium)) }
+    private func symbol(_ name: String, _ size: CGFloat = 18) -> some View {
+        Image(systemName: name).font(.system(size: size, weight: .medium))
     }
 
-    private func labeled(_ command: Command, _ title: String, _ symbol: String) -> some View {
-        tile(command, title) {
-            HStack(spacing: 7) {
-                Image(systemName: symbol).font(.system(size: 15, weight: .semibold))
-                Text(title).font(.subheadline.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
-            }
+    private func named(_ title: String, @ViewBuilder _ icon: () -> some View) -> some View {
+        HStack(spacing: 8) {
+            icon()
+            Text(title).font(.interface(15, style: .subheadline)).lineLimit(1).minimumScaleFactor(0.8)
+        }
+    }
+
+    /// A kind of text, written the way it looks.
+    private func kind(_ command: Command, _ title: String, _ size: CGFloat, isBold: Bool = true) -> some View {
+        button(command, title, radius: 14) { isOn in
+            Text(title).font(.document(size, bold: isBold))
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .background(isOn ? theme.accent.soft.color : .clear, in: .rect(cornerRadius: 14))
+                .overlay {
+                    if isOn { RoundedRectangle(cornerRadius: 14).strokeBorder(theme.accent.fill.color, lineWidth: 1.5) }
+                }
         }
     }
 
     private func tile(_ command: Command, _ title: String, @ViewBuilder _ label: () -> some View) -> some View {
+        let label = label()
+        return button(command, title, radius: 14) { isOn in
+            label.frame(maxWidth: .infinity, minHeight: 48)
+                .background(
+                    isOn ? theme.accent.soft.color : theme.ink.opacity(theme.dark ? 0.11 : 0.06), in: .rect(cornerRadius: 14))
+        }
+    }
+
+    private func button(
+        _ command: Command, _ title: String, radius: CGFloat, @ViewBuilder _ label: @escaping (Bool) -> some View
+    ) -> some View {
         let isOn = state.isOn(command)
         return Button { run(command) } label: {
-            label()
+            label(isOn)
                 .foregroundStyle(isOn ? theme.accent.text.color : theme.ink)
-                .frame(maxWidth: .infinity, minHeight: 50)
-                .background(isOn ? theme.accent.soft.color : theme.ink.opacity(theme.dark ? 0.11 : 0.06), in: .rect(cornerRadius: 13))
                 .contentShape(.rect)
         }
         .buttonStyle(PressStyle(scale: 0.94))
         .animation(.quick, value: isOn)
         .accessibilityLabel(title)
         .accessibilityAddTraits(isOn ? .isSelected : [])
-    }
-}
-
-/// The panel in the place of the keyboard.
-final class FormatInputView: UIInputView {
-    var theme = Theme.all[0] {
-        didSet { update() }
-    }
-
-    private let state: EditorState?
-    private let run: (Command) -> Void
-    private let host = UIHostingController(rootView: AnyView(EmptyView()))
-
-    init(state: EditorState?, run: @escaping (Command) -> Void) {
-        self.state = state
-        self.run = run
-        super.init(frame: CGRect(x: 0, y: 0, width: 320, height: 300), inputViewStyle: .keyboard)
-        allowsSelfSizing = true
-        host.view.backgroundColor = .clear
-        host.view.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(host.view)
-        NSLayoutConstraint.activate([
-            host.view.topAnchor.constraint(equalTo: topAnchor, constant: 12),
-            host.view.centerXAnchor.constraint(equalTo: safeAreaLayoutGuide.centerXAnchor),
-            host.view.widthAnchor.constraint(lessThanOrEqualTo: safeAreaLayoutGuide.widthAnchor, constant: -24),
-            host.view.widthAnchor.constraint(lessThanOrEqualToConstant: 620),
-            safeAreaLayoutGuide.bottomAnchor.constraint(greaterThanOrEqualTo: host.view.bottomAnchor, constant: 10),
-            heightAnchor.constraint(greaterThanOrEqualToConstant: 300),
-        ])
-        let wide = host.view.widthAnchor.constraint(equalToConstant: 620)
-        wide.priority = .defaultHigh
-        wide.isActive = true
-        update()
-    }
-
-    required init?(coder: NSCoder) { fatalError("not used") }
-
-    private func update() {
-        guard let state else { return }
-        host.rootView = AnyView(FormatPanel(state: state, run: run).environment(\.theme, theme))
     }
 }

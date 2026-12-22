@@ -105,6 +105,17 @@ final class EditorTests: XCTestCase {
         XCTAssertEqual(editor.text, "乙\n\n甲🐈\n")
     }
 
+    func testTheIconOfACalloutChangesItsKind() throws {
+        let editor = editor("甲\n\n> [!TIP]\n> 丙\n", caret: 0)
+        let line = editor.area(of: (editor.text as NSString).range(of: "丙"))
+        let tag = editor.area(of: (editor.text as NSString).range(of: "TIP"))
+        XCTAssertLessThan(tag.height, 4)
+        let icon = CGPoint(x: editor.textView.textContainerInset.left + ListMetrics.quoteWidth + 8, y: line.midY)
+        editor.activate(try XCTUnwrap(editor.target(at: icon)))
+        XCTAssertEqual(editor.text, "甲\n\n> [!IMPORTANT]\n> 丙\n")
+        XCTAssertNil(editor.target(at: CGPoint(x: line.minX + 40, y: line.midY)))
+    }
+
     func testBlockMovesToTheEdgeOfACallout() throws {
         let editor = editor("甲\n\n乙\n\n> [!TIP]\n> 丙\n")
         let blocks = PlinthCore.blocks(editor.text).filter { $0.depth == 0 }

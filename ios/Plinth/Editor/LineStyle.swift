@@ -43,15 +43,22 @@ final class LineStyle: NSObject {
     /// Start of the text, right of quote bars and list markers.
     var indent: CGFloat = 0
     var quoteDepth = 0
+    /// Kind of the callout that the paragraph is in.
     var alert: Int?
-    var showsAlertTitle = false
+    /// The paragraph is the tag of the callout, like `[!TIP]`. Its icon stands beside the next one.
+    var isAlertTag = false
+    /// There is nothing but the tag, so that the icon stands beside itself.
+    var isAlertEmpty = false
     var marker: Marker?
     /// Edges of the code block that this paragraph forms; `nil` outside code.
     var code: CodeEdge?
     var isRule = false
     var picture: Picture?
+    /// The first line of a table that is drawn instead of its Markdown.
+    var table: TableDrawing?
     /// The paragraph is a link and nothing else, which is drawn as a card.
     var card: Card?
+    var isHeading = false
     /// How much higher the text is than the middle of the line, for a second line below it.
     var lift: CGFloat = 0
 
@@ -78,6 +85,17 @@ enum TextScale {
     }
 }
 
+/// Heights and gaps next to the size of body text; the editor and the finished note share them.
+enum Rhythm {
+    static let line: CGFloat = 1.5
+    static let headingLine: CGFloat = 1.32
+    /// Between two blocks.
+    static let gap: CGFloat = 0.5
+    /// A heading belongs to what follows it: more space above, hardly any below.
+    static let aboveHeading: CGFloat = 0.6
+    static let belowHeading: CGFloat = 0.2
+}
+
 /// Space between the columns of a nested list item and its text.
 enum ListMetrics {
     static let markerWidth: CGFloat = 26
@@ -85,4 +103,6 @@ enum ListMetrics {
     static let quoteWidth: CGFloat = 14
     /// Width of the bar beside a quote.
     static let quoteBar: CGFloat = 3
+    /// Room for the icon of a callout, between the bar and the text.
+    static let alertIcon: CGFloat = 27
 }

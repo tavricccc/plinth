@@ -83,7 +83,7 @@ final class BlockDrag {
         view.addSubview(line)
         if blocks.count > 1 {
             badge.text = blocks.count.formatted()
-            badge.font = .systemFont(ofSize: 13, weight: .bold)
+            badge.font = .document(13, bold: true)
             badge.textColor = theme.accent.onFill
             badge.textAlignment = .center
             badge.backgroundColor = theme.accent.fill

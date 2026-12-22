@@ -95,21 +95,27 @@ struct ActionTile: View {
     }
 }
 
+/// Two letters for fonts and formats. In Chinese the same symbol is the word "格式", which would
+/// repeat the label beside it.
+struct LetterSymbol: View {
+    var body: some View {
+        Image(systemName: "textformat").environment(\.locale, Locale(identifier: "en"))
+    }
+}
+
 /// Looks of an `ActionTile`, also for menus.
-struct ActionLabel: View {
+struct ActionLabel<Icon: View>: View {
     var title: String
-    var symbol: String
     var isOn = false
     var isDestructive = false
+    @ViewBuilder let icon: Icon
     @Environment(\.theme) private var theme
     @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         VStack(spacing: 5) {
-            Image(systemName: symbol)
-                .font(.system(size: 18, weight: .medium))
-                .frame(height: 24)
-            Text(title).font(.caption2.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
+            icon.font(.system(size: 18, weight: .medium)).frame(height: 24)
+            Text(title).font(.interface(11, style: .caption2)).lineLimit(1).minimumScaleFactor(0.8)
         }
         .foregroundStyle(isOn ? theme.accent.text.color : isDestructive ? theme.error.color : theme.ink)
         .frame(maxWidth: .infinity, minHeight: 58)
@@ -119,10 +125,17 @@ struct ActionLabel: View {
     }
 }
 
-/// One of a few things next to each other. Only the chosen one says its name.
+extension ActionLabel where Icon == Image {
+    init(title: String, symbol: String, isOn: Bool = false, isDestructive: Bool = false) {
+        self.init(title: title, isOn: isOn, isDestructive: isDestructive) {
+            Image(systemName: symbol)
+        }
+    }
+}
+
+/// One of a few things next to each other, by its name: the symbols alone do not say what they are.
 struct SegmentButton: View {
     let title: String
-    let symbol: String
     /// How much there is to see; nothing is said about none.
     var count = 0
     let isOn: Bool
@@ -132,8 +145,7 @@ struct SegmentButton: View {
     var body: some View {
         Button(action: choose) {
             HStack(spacing: 6) {
-                Image(systemName: symbol).font(.system(size: 16, weight: .medium))
-                if isOn { Text(title).transition(.opacity) }
+                Text(title)
                 if count > 0 { Text(count.formatted()).opacity(0.62) }
             }
             .font(.interface(14, bold: isOn, style: .subheadline))
@@ -201,6 +213,17 @@ struct SelectionDot: View {
 }
 
 extension View {
+    /// A row that scrolls sideways inside of something fades out at its two ends.
+    func fadesAtEdges(_ width: CGFloat = 12) -> some View {
+        mask {
+            HStack(spacing: 0) {
+                LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing).frame(width: width)
+                Color.black
+                LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: width)
+            }
+        }
+    }
+
     /// Content fades out softly under the bar at the top. Set on every view that scrolls up and
     /// down, because `.automatic` may stand for the hard edge in a later iOS.
     @ViewBuilder func softTopEdge() -> some View {

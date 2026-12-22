@@ -9,26 +9,22 @@ struct DayHeader: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .center) {
-                Text(Day.name(of: day))
-                    .font(.interface(20, bold: true, style: .title))
-                    .foregroundStyle(theme.text.color)
-                    .accessibilityLabel(Day.title(of: day))
-                    .accessibilityAddTraits(.isHeader)
-                Spacer()
-                AddTaskButton(day: day, label: "新增待辦")
-            }
-            DayTodos(day: day)
+            Text(Day.name(of: day))
+                .font(.interface(22, bold: true, style: .title))
+                .foregroundStyle(theme.text.color)
+                .accessibilityLabel(Day.title(of: day))
+                .accessibilityAddTraits(.isHeader)
+            DayTodos(day: day, addsMore: true)
             HStack(spacing: 2) {
                 ForEach(Day.Part.allCases, id: \.self) { part in
                     let count = part == .thoughts ? library.thoughts(on: day).count : 0
-                    SegmentButton(title: part.title, symbol: part.symbol, count: count, isOn: library.dayPart == part) {
+                    SegmentButton(title: part.title, count: count, isOn: library.dayPart == part) {
                         withAnimation(.quick) { library.dayPart = part }
                     }
                 }
             }
-            .padding(.leading, -2)
-            .padding(.top, 4)
+            .padding(.leading, -12)
+            .padding(.top, 6)
             .sensoryFeedback(.selection, trigger: library.dayPart)
         }
         .padding(.bottom, 16)

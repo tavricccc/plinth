@@ -38,8 +38,6 @@ struct NoteScreen: View {
     @State private var bannerHeight: CGFloat = 0
     /// Picture on the whole screen.
     @State private var picture: URL?
-    /// The formatting panel above the bar of the chosen blocks.
-    @State private var showsFormat = false
     /// The name in the bar would only repeat the first line.
     @State private var repeatsName = true
 
@@ -160,7 +158,6 @@ struct NoteScreen: View {
             editor.blocks.endSelection()
         }
         .onChange(of: document.path) { updateTitle() }
-        .onChange(of: state.isSelecting) { if !state.isSelecting { showsFormat = false } }
         .onAppear {
             updateTitle()
             editor.onOpenLink = { follow($0) }
@@ -182,7 +179,9 @@ struct NoteScreen: View {
 
     private func updateTitle() {
         guard !state.isEditing else { return }
-        repeatsName = day != nil || (document.isBlank || document.suggestedName == Vault.stem(of: document.path))
+        // A note without a name of its own gets that of its first line when it is closed.
+        repeatsName = day != nil || document.isBlank || Vault.isUntitled(document.path)
+            || document.suggestedName == Vault.stem(of: document.path)
     }
 
     // MARK: Bars
@@ -190,19 +189,30 @@ struct NoteScreen: View {
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .principal) {
             Text(title)
-                .font(.subheadline.weight(.semibold))
+                .font(.interface(15, bold: true, style: .subheadline))
                 .foregroundStyle(theme.text.color)
                 .lineLimit(1)
                 .contentTransition(.numericText())
         }
         if state.isSelecting {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("全選") { editor.blocks.toggleAll() }
+            if !state.isFormattingFromKeyboard {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("全選") { editor.blocks.toggleAll() }
+                }
             }
             ToolbarItem(placement: .topBarTrailing) {
                 DoneButton { editor.blocks.endSelection() }
             }
         } else if state.isEditing {
+            if state.canUndo || state.canRedo {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button("復原", systemImage: "arrow.uturn.backward") { editor.textView.undoManager?.undo() }
+                        .disabled(!state.canUndo)
+                    if state.canRedo {
+                        Button("重做", systemImage: "arrow.uturn.forward") { editor.textView.undoManager?.redo() }
+                    }
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 DoneButton { editor.textView.resignFirstResponder() }
             }
@@ -213,10 +223,11 @@ struct NoteScreen: View {
                     if document.isLocal {
                         Button("匯入", systemImage: "square.and.arrow.down") { library.addOpenFile() }
                     }
-                    Button(reading == nil ? "閱讀" : "編輯", systemImage: reading == nil ? "book" : "pencil") {
-                        toggleReading()
+                    if reading == nil {
+                        ShareMenu(path: document.path) { editor.text }
+                    } else {
+                        Button("編輯", systemImage: "pencil") { toggleReading() }
                     }
-                    .contentTransition(.symbolEffect(.replace))
                     Menu("更多", systemImage: "ellipsis") { menu }
                 }
             }
@@ -228,7 +239,7 @@ struct NoteScreen: View {
         ZStack(alignment: .bottom) {
             if isIdle, !capture.isOpen, document.problem == nil, showsThoughts || reading == nil {
                 FloatingBar(maxWidth: 740) {
-                    if !showsThoughts { history.transition(.opacity) }
+                    if !showsThoughts, state.canUndo || state.canRedo { history.transition(.opacity) }
                 } trailing: {
                     if let day, showsThoughts {
                         Button { capture.openThought(for: day) } label: { InsertLabel() }
@@ -301,7 +312,7 @@ struct NoteScreen: View {
     @ViewBuilder private var banner: some View {
         if let problem = document.problem {
             Text(problem)
-                .font(.footnote.weight(.semibold))
+                .font(.interface(13, bold: true, style: .footnote))
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 10)
@@ -320,7 +331,7 @@ struct NoteScreen: View {
                 .foregroundStyle(theme.ink)
                 .frame(minWidth: 44, minHeight: 44)
             }
-            .font(.subheadline)
+            .font(.interface(15, style: .subheadline))
             .padding(.horizontal, 16)
             .background(theme.popupBg.color, in: .rect(cornerRadius: 14))
             .padding(.horizontal, 12)
@@ -330,60 +341,72 @@ struct NoteScreen: View {
 
     @ViewBuilder private var selectionBar: some View {
         if state.isSelecting {
-            VStack(spacing: 10) {
-                if showsFormat {
-                    FormatPanel(state: state, showsInline: false) { editor.blocks.format($0) }
-                        .transition(
-                            reduceMotion ? .opacity : .scale(scale: 0.92, anchor: .bottom).combined(with: .opacity))
-                }
-                HStack(spacing: 7) {
-                    ActionTile(title: "樣式", symbol: "paintbrush", isOn: showsFormat) {
-                        withAnimation(.glide) { showsFormat.toggle() }
-                    }
-                    // Links and pictures need a place in the library.
-                    if !document.isLocal {
-                        ActionTile(title: "變成筆記", symbol: "doc.badge.plus", action: extract)
-                        ActionTile(title: "移到", symbol: "arrow.up.right.square") { isSending = true }
-                    }
-                    Menu {
-                        Button("拷貝", systemImage: "doc.on.doc") { editor.blocks.copySelection() }
-                        Button("剪下", systemImage: "scissors") { editor.blocks.cutSelection() }
-                        Button("重複", systemImage: "plus.square.on.square") { editor.blocks.duplicateSelection() }
-                    } label: {
-                        ActionLabel(title: "操作", symbol: "ellipsis")
-                    }
-                    ActionTile(title: "刪除", symbol: "trash", isDestructive: true) { editor.blocks.deleteSelection() }
+            ZStack(alignment: .bottom) {
+                if state.showsFormat {
+                    FormatPanel(state: state) { editor.blocks.format($0) } close: { editor.blocks.endFormatting() }
+                        .transition(barTransition)
+                } else {
+                    blockActions.transition(barTransition)
                 }
             }
-            .disabled(state.selectedCount == 0)
-            .padding(9)
-            .floating(theme, radius: 24)
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 10)
             .padding(.bottom, 4)
             .frame(maxWidth: 520)
-            .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+            .transition(barTransition)
         }
+    }
+
+    private var barTransition: AnyTransition {
+        reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity)
+    }
+
+    /// What can be done with the chosen blocks.
+    private var blockActions: some View {
+        HStack(spacing: 7) {
+            Button { editor.blocks.toggleFormat() } label: { ActionLabel(title: "格式") { LetterSymbol() } }
+                .buttonStyle(PressStyle(scale: 0.94))
+            // Links and pictures need a place in the library.
+            if !document.isLocal {
+                ActionTile(title: "變成筆記", symbol: "doc.badge.plus", action: extract)
+                ActionTile(title: "移到筆記", symbol: "arrow.turn.up.right") { isSending = true }
+            }
+            Menu {
+                Button("拷貝", systemImage: "doc.on.doc") { editor.blocks.copySelection() }
+                Button("剪下", systemImage: "scissors") { editor.blocks.cutSelection() }
+                Button("製作副本", systemImage: "plus.square.on.square") { editor.blocks.duplicateSelection() }
+            } label: {
+                ActionLabel(title: "更多", symbol: "ellipsis")
+            }
+            ActionTile(title: "刪除", symbol: "trash", isDestructive: true) { editor.blocks.deleteSelection() }
+        }
+        .disabled(state.selectedCount == 0)
+        .padding(9)
+        .floating(theme, radius: 24)
     }
 
     @ViewBuilder private var menu: some View {
         Section {
             if reading == nil {
                 Button("選取區塊", systemImage: "checkmark.circle") { editor.blocks.beginSelection() }
-            }
-            Button("大綱", systemImage: "list.bullet.indent") { outline = PlinthCore.parse(editor.text) }
-            Button("屬性", systemImage: "list.bullet.rectangle") { showsProperties = true }
-            if reading == nil {
                 Button("尋找與取代", systemImage: "magnifyingglass") {
                     editor.textView.findInteraction?.presentFindNavigator(showingReplace: true)
                 }
+                Button("閱讀", systemImage: "book") { toggleReading() }
+            } else {
+                ShareMenu(path: document.path) { editor.text }
             }
-            ShareMenu(path: document.path) { editor.text }
         }
-        if !document.isLocal {
-            Section {
+        Section {
+            Button("大綱", systemImage: "list.bullet.indent") { outline = PlinthCore.parse(editor.text) }
+            Button("屬性", systemImage: "tag") { showsProperties = true }
+            if !document.isLocal {
                 Button("版本紀錄", systemImage: "clock.arrow.circlepath") {
                     if document.save() { showsHistory = true }
                 }
+            }
+        }
+        if !document.isLocal {
+            Section {
                 NoteActions(path: document.path, rename: { isRenaming = true }, move: { isMoving = true })
             }
         }
@@ -529,6 +552,8 @@ struct OutlineView: View {
                                         .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
                                 }
                             }
+                        } footer: {
+                            Text("\(note.wordCount.formatted()) 字").font(.interface(12, style: .footnote))
                         }
                         .listRowBackground(theme.popupBg.color)
                         .listRowSeparatorTint(theme.border.color)
@@ -543,14 +568,15 @@ struct OutlineView: View {
                             .listRowSeparatorTint(theme.border.color)
                         }
                     }
+                    .contentMargins(.top, 8, for: .scrollContent)
                     .softTopEdge()
-                    .font(.subheadline)
+                    .font(.interface(15, style: .subheadline))
                     .scrollContentBackground(.hidden)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(theme.frameBg.color)
-            .navigationTitle("\(note.wordCount.formatted()) 字")
+            .navigationTitle("大綱")
             .navigationBarTitleDisplayMode(.inline)
         }
         .presentationDetents([.medium, .large])

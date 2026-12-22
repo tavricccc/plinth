@@ -29,10 +29,10 @@ struct NoteCard: View {
                 if isPinned {
                     Image(systemName: "pin.fill")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(theme.onInk)
+                        .foregroundStyle(theme.textMuted.color)
                         .frame(width: 24, height: 24)
-                        .background(theme.ink, in: .circle)
-                        .padding(9)
+                        .background(theme.cardBg.color, in: .circle)
+                        .padding(7)
                         .transition(.scale.combined(with: .opacity))
                 }
             }

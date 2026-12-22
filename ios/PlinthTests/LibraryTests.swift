@@ -51,7 +51,7 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(installed.first { $0.id == "PingFang TC" }?.isChinese, true)
         XCTAssertFalse(installed.contains { $0.id == "Apple Color Emoji" || $0.id == "Zapf Dingbats" })
         XCTAssertEqual(Typeface.system.font(17), UIFont.systemFont(ofSize: 17))
-        XCTAssertFalse(installed.contains { $0.id.contains("GenSen") || $0.id == "Swei Inter" })
+        XCTAssertFalse(installed.contains { $0.id.contains("Han Rounded") || $0.id == "Swei Inter" })
     }
 
     /// The default writes letters in the round font of the system and Chinese in one that matches.
@@ -61,9 +61,12 @@ final class LibraryTests: XCTestCase {
             let range = CFRange(location: 0, length: text.utf16.count)
             return CTFontCopyPostScriptName(CTFontCreateForString(font, text as CFString, range)) as String
         }
-        XCTAssertEqual(face("中", bold: false), "GenSenRounded2TW-R")
-        XCTAssertEqual(face("中", bold: true), "GenSenRounded2TW-B")
-        XCTAssertFalse(face("a", bold: false).contains("GenSen"))
+        XCTAssertEqual(face("中", bold: false), "PlinthHanRounded-Regular")
+        XCTAssertEqual(face("中", bold: true), "PlinthHanRounded-Bold")
+        XCTAssertFalse(face("a", bold: false).contains("Plinth"))
+        // Punctuation is as wide as any other character.
+        let text = NSAttributedString(string: "項目，長到。", attributes: [.font: Typeface.builtIn.font(20)])
+        XCTAssertEqual(text.size().width, 120, accuracy: 0.5)
         XCTAssertNotEqual(Typeface.builtIn.font(17).fontName, Typeface.system.font(17).fontName)
         XCTAssertEqual(Typeface.with(id: "Swei Inter")?.font(17, bold: true).fontName, "SweiInter-Bold")
     }
@@ -312,7 +315,7 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(capture.title(of: .note), "新筆記")
     }
 
-    func testTemplatesKeepTheDraftAndTheChosenFolder() async throws {
+    func testTemplatesKeepTheDraftAndUseTheFolderOnScreen() async throws {
         UserDefaults.standard.removeObject(forKey: "recentTemplates")
         try write("# 週會 {{date}}\n\n- [ ] 準備\n", "templates/週會.md")
         try write("a", "工作/a.md")
@@ -323,7 +326,7 @@ final class LibraryTests: XCTestCase {
         let capture = Capture(library: library)
         capture.open(.note)
         capture.text = "寫到一半"
-        capture.folder = "工作"
+        library.folder = "工作"
         capture.start(from: try XCTUnwrap(Capture.templates.first { $0.name == "會議記錄" }))
         XCTAssertFalse(capture.isOpen)
         XCTAssertEqual(capture.text, "寫到一半")
@@ -333,10 +336,11 @@ final class LibraryTests: XCTestCase {
         library.close()
         XCTAssertNotNil(read("工作/會議記錄 · \(Day.stamp(of: .now)).md"))
 
-        // The next note goes into the folder on screen again, and what was chosen counts only once.
+        // The next note goes into the folder on screen, too.
+        library.folder = nil
         capture.open(.note)
         XCTAssertEqual(capture.folder, "")
-        capture.folder = "工作"
+        library.folder = "工作"
         capture.send()
         XCTAssertEqual(read("工作/寫到一半.md"), "# 寫到一半\n")
 
@@ -362,7 +366,7 @@ final class LibraryTests: XCTestCase {
 
         let capture = Capture(library: library)
         capture.open(.note)
-        capture.folder = "工作"
+        library.folder = "工作"
         capture.start(from: custom)
         library.close()
         XCTAssertEqual(read("工作/Q&A (2026) v1.2 \(today).md"), "# 舊內容\n")

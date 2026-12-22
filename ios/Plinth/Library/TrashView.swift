@@ -20,7 +20,7 @@ struct TrashView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(item.name).foregroundStyle(theme.text.color).lineLimit(1)
                         Text("還剩 \(daysLeft(item)) 天")
-                            .font(.footnote)
+                            .font(.interface(13, style: .footnote))
                             .foregroundStyle(theme.textMuted.color)
                     }
                     Spacer()
@@ -39,7 +39,7 @@ struct TrashView: View {
                         .tint(theme.error.color)
                 }
             }
-            .font(.subheadline)
+            .font(.interface(15, style: .subheadline))
             .softTopEdge()
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)

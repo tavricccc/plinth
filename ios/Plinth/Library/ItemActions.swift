@@ -13,7 +13,7 @@ struct NoteActions: View {
             library.togglePin(path)
         }
         Button("重新命名", systemImage: "character.cursor.ibeam", action: rename)
-        Button("移到⋯", systemImage: "folder", action: move)
+        Button("移到⋯", systemImage: "arrow.turn.up.right", action: move)
         Button("刪除", systemImage: "trash", role: .destructive) { library.delete(path) }
     }
 }
@@ -93,6 +93,7 @@ struct FolderSheet: View {
                 .listRowBackground(theme.popupBg.color)
             }
             .softTopEdge()
+            .contentMargins(.top, 8, for: .scrollContent)
             .scrollContentBackground(.hidden)
             .background(theme.frameBg.color.ignoresSafeArea())
             .navigationTitle(title)
@@ -127,7 +128,7 @@ struct FolderSheet: View {
                     Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(theme.accent.text.color)
                 }
             }
-            .font(.subheadline)
+            .font(.interface(15, style: .subheadline))
             .padding(.leading, CGFloat(max(0, depth - 1)) * 20)
             .frame(minHeight: 32)
         }

@@ -35,9 +35,11 @@ struct FontPicker: View {
             section("iPhone 裡的中文字體", installed.filter(\.isChinese))
             section("只有英文的字體", installed.filter { !$0.isChinese })
         }
+        .font(.interface(15, style: .subheadline))
         .foregroundStyle(theme.text.color)
         .listRowSeparatorTint(theme.border.color)
         .softTopEdge()
+        .contentMargins(.top, 8, for: .scrollContent)
         .scrollContentBackground(.hidden)
         .background(theme.frameBg.color.ignoresSafeArea())
         .navigationTitle("字體")

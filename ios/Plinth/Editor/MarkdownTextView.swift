@@ -3,13 +3,22 @@ import UIKit
 /// Text view of `NoteEditor`: caret, taps, pasted pictures and hardware keyboard shortcuts.
 final class MarkdownTextView: UITextView {
     weak var editor: NoteEditor?
-    private(set) lazy var bar = KeyboardBar { [weak self] action in self?.run(action) }
+    /// The tools above the keyboard; the view around this one shows them.
+    private(set) lazy var bar: KeyboardBar = {
+        let bar = KeyboardBar { [weak self] action in self?.run(action) }
+        bar.onPaste = { [weak self] in self?.insert(pasted: $0) }
+        return bar
+    }()
     /// Asks for a picture to insert.
     var onPickPhoto: () -> Void = {}
     /// Saves a picture on the web in the vault; `nil` where that is not possible.
     var onKeepPicture: ((Span) -> Void)?
     /// Shows a picture on the whole screen.
     var onOpenPicture: (URL) -> Void = { _ in }
+
+    /// Writing begins or ends.
+    var onWriting: (Bool) -> Void = { _ in }
+    var onTheme: (Theme) -> Void = { _ in }
 
     /// Sheet of paper behind the text.
     let page = UIView()
@@ -22,9 +31,6 @@ final class MarkdownTextView: UITextView {
     weak var header: UIView?
 
     private let tap = TargetTap()
-    private lazy var formatPanel = FormatInputView(state: editor?.state) { [weak self] in
-        self?.run(.format($0))
-    }
 
     override init(frame: CGRect, textContainer: NSTextContainer?) {
         super.init(frame: frame, textContainer: textContainer)
@@ -55,25 +61,6 @@ final class MarkdownTextView: UITextView {
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    override var inputAccessoryView: UIView? {
-        get { isEditable ? bar : nil }
-        set {}
-    }
-
-    override var inputView: UIView? {
-        get { showsFormatPanel ? formatPanel : nil }
-        set {}
-    }
-
-    /// The formatting panel takes the place of the keyboard.
-    var showsFormatPanel = false {
-        didSet {
-            guard showsFormatPanel != oldValue else { return }
-            bar.showsPanel = showsFormatPanel
-            if isFirstResponder { reloadInputViews() }
-        }
-    }
-
     override var canBecomeFirstResponder: Bool {
         super.canBecomeFirstResponder && editor?.state.isSelecting != true
     }
@@ -88,7 +75,7 @@ final class MarkdownTextView: UITextView {
 
     func applyTheme(_ theme: Theme) {
         bar.theme = theme
-        formatPanel.theme = theme
+        onTheme(theme)
         page.backgroundColor = theme.editorBg.ui
         page.layer.borderColor = theme.border.ui.cgColor
         page.layer.shadowOpacity = theme.dark ? 0.5 : 0.09
@@ -325,10 +312,31 @@ final class MarkdownTextView: UITextView {
         if pasteboard.hasImages, !pasteboard.hasStrings {
             editor?.onPasteImages(pasteboard.images ?? [])
         } else if let text = pasteboard.string {
-            let address = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard let editor, address.loneAddresses == [address] else { return insertText(text) }
-            insertText(address)
-            editor.addTitle(to: address)
+            insert(pasted: text)
+        }
+    }
+
+    private func insert(pasted text: String) {
+        let address = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let editor, address.loneAddresses == [address] else { return insertText(text) }
+        insertText(address)
+        editor.addTitle(to: address)
+    }
+
+    /// What the paste button of the bar hands over: text if there is some, or else pictures.
+    private func insert(pasted providers: [NSItemProvider]) {
+        if let provider = providers.first(where: { $0.canLoadObject(ofClass: NSString.self) }) {
+            _ = provider.loadObject(ofClass: NSString.self) { [weak self] text, _ in
+                guard let text = text as? String else { return }
+                Task { @MainActor in self?.insert(pasted: text) }
+            }
+            return
+        }
+        for provider in providers where provider.canLoadObject(ofClass: UIImage.self) {
+            _ = provider.loadObject(ofClass: UIImage.self) { [weak self] image, _ in
+                guard let image = image as? UIImage else { return }
+                Task { @MainActor in self?.editor?.onPasteImages([image]) }
+            }
         }
     }
 
@@ -340,10 +348,7 @@ final class MarkdownTextView: UITextView {
             if let editor, !editor.perform(command) { UISelectionFeedbackGenerator().selectionChanged() }
         case .insert(.photo): onPickPhoto()
         case .insert(let block): editor?.insertBlock(block.template)
-        case .togglePanel: showsFormatPanel.toggle()
-        case .photo: onPickPhoto()
-        case .undo: undoManager?.undo()
-        case .redo: undoManager?.redo()
+        case .styles: editor?.blocks.beginFormatting()
         case .dismiss: resignFirstResponder()
         }
     }

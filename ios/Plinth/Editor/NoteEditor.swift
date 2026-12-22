@@ -139,7 +139,7 @@ final class NoteEditor: NSObject {
     /// Pictures depend on the width.
     func widthChanged() {
         blocks.layoutChanged()
-        if spans.contains(where: { $0.kind == .image }) { restyle() }
+        if spans.contains(where: { $0.kind == .image || $0.kind == .table }) { restyle() }
     }
 
     /// Notes came, went or have another name.
@@ -278,6 +278,12 @@ final class NoteEditor: NSObject {
     /// Shows the formatting at the caret in the bars.
     private func publish() {
         guard !state.isSelecting else { return }
+        showFormattingAtCaret()
+        blocks.caretMoved()
+        suggestions.update()
+    }
+
+    func showFormattingAtCaret() {
         let caret = selection
         let line = storage.mutableString.paragraphRange(for: NSRange(location: caret.location, length: 0))
         showFormatting(
@@ -288,13 +294,12 @@ final class NoteEditor: NSObject {
                 default: span.start <= caret.location && span.end >= NSMaxRange(caret)
                 }
             })
-        blocks.caretMoved()
-        suggestions.update()
     }
 
     func showFormatting(_ spans: [Span]) {
         state.set(\.kinds, Set(spans.map(\.kind)))
         state.set(\.heading, spans.first { $0.kind == .heading }?.a)
+        state.set(\.hasSelection, isEditing && selection.length > 0)
         state.set(\.canUndo, textView.undoManager?.canUndo ?? false)
         state.set(\.canRedo, textView.undoManager?.canRedo ?? false)
         textView.bar.update(state)
@@ -497,7 +502,7 @@ final class NoteEditor: NSObject {
         for span in spans {
             let construct: NSRange? = switch span.kind {
             case .marker: span.extra
-            case .image, .rule: span.range
+            case .image, .rule, .table: span.range
             default: nil
             }
             if let construct, touches(construct), !found.contains(construct) { found.append(construct) }
@@ -521,6 +526,8 @@ final class NoteEditor: NSObject {
 
     enum Target: Equatable {
         case task(NSRange)
+        /// The kind of a callout, as it is written in its tag.
+        case alert(NSRange)
         case link(String)
     }
 
@@ -545,11 +552,31 @@ final class NoteEditor: NSObject {
                 return .task(NSRange(location: paragraph.location, length: 0))
             }
         }
+        if let tag = alertTag(at: character, line), point.x < line.indent {
+            return .alert(tag)
+        }
         // While writing, a tap in a link places the caret; the link then opens from the edit menu.
         let used = layout.lineFragmentUsedRect(forGlyphAt: glyph, effectiveRange: nil)
         guard !textView.isFirstResponder, point.x <= used.maxX || line.card != nil else { return nil }
         let start = storage.mutableString.paragraphRange(for: NSRange(location: character, length: 0)).location
         return link(at: line.card != nil ? start : character).map(Target.link)
+    }
+
+    /// The kind that the icon beside the paragraph at `character` stands for.
+    private func alertTag(at character: Int, _ line: LineStyle) -> NSRange? {
+        guard line.alert != nil else { return nil }
+        let text = storage.mutableString
+        var paragraph = text.paragraphRange(for: NSRange(location: character, length: 0))
+        if !line.isAlertEmpty {
+            guard paragraph.location > 0,
+                (storage.attribute(.line, at: paragraph.location - 1, effectiveRange: nil) as? LineStyle)?.isAlertTag == true
+            else { return nil }
+            paragraph = text.paragraphRange(for: NSRange(location: paragraph.location - 1, length: 0))
+        }
+        let start = text.range(of: "[!", range: paragraph)
+        let end = text.range(of: "]", range: paragraph)
+        guard start.length > 0, end.length > 0, end.location > NSMaxRange(start) else { return nil }
+        return NSRange(location: NSMaxRange(start), length: end.location - NSMaxRange(start))
     }
 
     func link(at location: Int) -> String? {
@@ -580,6 +607,11 @@ final class NoteEditor: NSObject {
         case .task(let line):
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             perform(.toggleTask, at: line)
+        case .alert(let tag):
+            // Every tap goes on to the next kind.
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            let kind = Theme.tags.firstIndex(of: storage.mutableString.substring(with: tag).uppercased()) ?? 0
+            replaceElsewhere(tag, with: Theme.tags[(kind + 1) % Theme.tags.count])
         case .link(let link):
             onOpenLink(link)
         }
@@ -607,6 +639,7 @@ extension NoteEditor: UITextViewDelegate {
     func textViewDidBeginEditing(_ textView: UITextView) {
         isEditing = true
         withAnimation(.glide) { state.isEditing = true }
+        self.textView.onWriting(true)
         updateRevealed()
         blocks.caretMoved()
         suggestions.update()
@@ -616,7 +649,7 @@ extension NoteEditor: UITextViewDelegate {
         isEditing = false
         suggestions.close()
         withAnimation(.glide) { state.isEditing = false }
-        self.textView.showsFormatPanel = false
+        self.textView.onWriting(false)
         textChanged()
         updateRevealed()
         blocks.caretMoved()

@@ -16,7 +16,7 @@ struct NoteRow: View {
                 Text(note.modified.listLabel).layoutPriority(1)
                 Text(note.excerpt.replacingOccurrences(of: "\n", with: " ")).lineLimit(1)
             }
-            .font(.footnote)
+            .font(.interface(13, style: .footnote))
             .foregroundStyle(theme.textMuted.color)
             if showsFolder, !note.folder.isEmpty {
                 HStack(spacing: 5) {
@@ -24,7 +24,7 @@ struct NoteRow: View {
                         .foregroundStyle(Hue.gray.symbol)
                     Text(note.folder).lineLimit(1)
                 }
-                .font(.caption)
+                .font(.interface(12, style: .caption))
                 .foregroundStyle(theme.textMuted.color)
             }
         }
@@ -46,7 +46,7 @@ struct FolderLabel: View {
             Image(systemName: symbol).font(.system(size: 17, weight: .medium)).foregroundStyle(color).frame(width: 24)
             Text(name).font(.interface(15, bold: true)).foregroundStyle(theme.text.color).lineLimit(1)
             Spacer()
-            Text(count.formatted()).font(.footnote).foregroundStyle(theme.textMuted.color)
+            Text(count.formatted()).font(.interface(13, style: .footnote)).foregroundStyle(theme.textMuted.color)
             Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(theme.textDim.color)
         }
         .frame(minHeight: 34)
@@ -60,7 +60,7 @@ struct LocalFileRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(file.name).font(.interface(15, bold: true)).foregroundStyle(theme.text.color)
-            Text(file.place).font(.footnote).foregroundStyle(theme.textMuted.color)
+            Text(file.place).font(.interface(13, style: .footnote)).foregroundStyle(theme.textMuted.color)
         }
         .lineLimit(1)
         .padding(.vertical, 8)

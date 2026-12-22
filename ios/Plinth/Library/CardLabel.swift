@@ -17,7 +17,7 @@ struct CardLabel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(name).font(.interface(14, bold: true, style: .subheadline)).foregroundStyle(theme.text.color)
-            Text(detail).font(.caption).foregroundStyle(theme.textMuted.color)
+            Text(detail).font(.interface(12, style: .caption)).foregroundStyle(theme.textMuted.color)
         }
         .lineLimit(1)
         .padding(.leading, 4)

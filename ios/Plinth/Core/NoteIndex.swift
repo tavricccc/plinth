@@ -209,7 +209,10 @@ actor NoteIndex {
             ?? line.lowerBound
         let end = text.index(match.upperBound, offsetBy: 80, limitedBy: line.upperBound)
             ?? line.upperBound
-        let excerpt = text[start..<end].trimmingCharacters(in: .whitespacesAndNewlines)
+        let excerpt = text[start..<end]
+            .replacing(/^\s*(#{1,6}\s+|>\s?|[-*+]\s+(\[[ xX]\]\s+)?|\d+[.)]\s+)+/, with: "")
+            .replacing(/\*\*|~~|==|`/, with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         return start > line.lowerBound ? "…\(excerpt)" : excerpt
     }
 

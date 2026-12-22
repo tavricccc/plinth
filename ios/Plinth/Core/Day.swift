@@ -3,7 +3,7 @@ import Foundation
 /// Notes of single days, named after their date: `日記/2026-12-20.md`.
 enum Day {
     /// What there is to a day. Each part has a file of its own.
-    enum Part: CaseIterable {
+    enum Part: String, CaseIterable {
         case diary, thoughts
 
         var title: String {

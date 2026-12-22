@@ -11,6 +11,12 @@ final class EditorState {
     /// Whole blocks are being chosen.
     var isSelecting = false
     var selectedCount = 0
+    /// The panel with what a block can be stands in front of the note.
+    var showsFormat = false
+    /// Writing goes on when that panel is closed.
+    var isFormattingFromKeyboard = false
+    /// Some of the text is selected while writing.
+    var hasSelection = false
     /// Formatting at the caret or of the chosen blocks.
     var kinds: Set<Span.Kind> = []
     var heading: Int?
@@ -94,7 +100,7 @@ enum Insertion: CaseIterable {
         case .task: "- [ ] ¦"
         case .bullet: "- ¦"
         case .quote: "> ¦"
-        case .callout: "> [!NOTE]\n> ¦"
+        case .callout: "> [!TIP]\n> ¦"
         case .code: "```\n¦\n```"
         case .table: "| ¦ |  |\n| --- | --- |\n|  |  |"
         case .rule: "---\n\n¦"

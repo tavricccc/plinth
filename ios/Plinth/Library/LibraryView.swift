@@ -221,7 +221,7 @@ struct LibraryView: View {
                                 .foregroundStyle(theme.accent.text.color).frame(width: 24)
                             Text("今天").font(.interface(15, bold: true)).foregroundStyle(theme.text.color)
                             Spacer()
-                            Text(Day.title(of: .now)).font(.footnote).foregroundStyle(theme.textMuted.color)
+                            Text(Day.title(of: .now)).font(.interface(13, style: .footnote)).foregroundStyle(theme.textMuted.color)
                         }
                         .frame(minHeight: 34)
                     }
@@ -307,7 +307,7 @@ struct LibraryView: View {
     }
 
     private func header(_ title: String) -> some View {
-        Text(title).font(.caption.weight(.semibold)).foregroundStyle(theme.textMuted.color).textCase(nil)
+        Text(title).font(.interface(12, bold: true, style: .caption)).foregroundStyle(theme.textMuted.color).textCase(nil)
     }
 
     // MARK: Actions
@@ -329,7 +329,7 @@ struct LibraryView: View {
 
     @ViewBuilder private func folderActions(_ path: String) -> some View {
         Section {
-            Menu("圖示", systemImage: library.icon(of: path).symbol) {
+            Menu("圖示", systemImage: "square.on.circle") {
                 Picker("圖示", selection: Binding {
                     library.icon(of: path)
                 } set: { icon in
@@ -347,7 +347,7 @@ struct LibraryView: View {
         }
         Button("新增子資料夾", systemImage: "folder.badge.plus") { naming = path }
         Button("重新命名", systemImage: "character.cursor.ibeam") { renaming = path }
-        Button("移到⋯", systemImage: "folder") { moving = [path] }
+        Button("移到⋯", systemImage: "arrow.turn.up.right") { moving = [path] }
         selectButton(path)
         Section {
             Button("刪除", systemImage: "trash", role: .destructive) { library.delete(notes: [], folders: [path]) }
@@ -389,7 +389,6 @@ struct LibraryView: View {
             }
         } else {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                if isDiary { DayPickerButton() }
                 Button("搜尋", systemImage: "magnifyingglass") { library.isSearching = true }
                 Menu("更多", systemImage: "ellipsis") { menu }
             }
@@ -426,7 +425,7 @@ struct LibraryView: View {
     @ViewBuilder private var selectionBar: some View {
         if let selection {
             HStack(spacing: 8) {
-                ActionTile(title: "移到", symbol: "folder") { moving = Array(selection) }
+                ActionTile(title: "移到", symbol: "arrow.turn.up.right") { moving = Array(selection) }
                 ActionTile(title: "釘選", symbol: "pin") {
                     let chosen = notesIn(selection)
                     let pins = !chosen.allSatisfy(library.pinned.contains)
@@ -456,7 +455,7 @@ struct LibraryView: View {
         if isHome, case .failed = sync.state {
             Button { sheet = .settings } label: {
                 Label("無法同步", systemImage: "exclamationmark.icloud.fill")
-                    .font(.footnote.weight(.semibold))
+                    .font(.interface(13, bold: true, style: .footnote))
                     .foregroundStyle(theme.error.color)
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .background(theme.error.color.opacity(0.12), in: .rect(cornerRadius: 14))
@@ -480,7 +479,7 @@ struct LibraryView: View {
                 EmptyMessage("還沒有筆記", symbol: "square.and.pencil")
                 Button { library.create(in: folder) } label: {
                     Text("新增筆記")
-                        .font(.subheadline.weight(.semibold))
+                        .font(.interface(15, bold: true, style: .subheadline))
                         .foregroundStyle(theme.onInk)
                         .padding(.horizontal, 24)
                         .frame(minHeight: 46)

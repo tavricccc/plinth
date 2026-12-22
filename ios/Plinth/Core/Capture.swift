@@ -15,14 +15,6 @@ final class Capture {
             case .note: "新筆記"
             }
         }
-
-        var symbol: String {
-            switch self {
-            case .day: Day.Part.thoughts.symbol
-            case .task: "checkmark.square"
-            case .note: "square.and.pencil"
-            }
-        }
     }
 
     private(set) var isOpen = false
@@ -39,9 +31,6 @@ final class Capture {
     private(set) var thought: Thought?
     /// The day that thoughts go to; `nil` is today.
     private var thoughtDay: Date?
-
-    /// Where a new note goes; `nil` is the folder on screen.
-    private var target: String?
 
     @ObservationIgnored private let library: Library
 
@@ -85,7 +74,7 @@ final class Capture {
 
     func close() {
         isOpen = false
-        (thoughtDay, target) = (nil, nil)
+        thoughtDay = nil
         guard isChanging else { return }
         (todo, thought) = (nil, nil)
         (text, day, tags) = (UserDefaults.standard.string(forKey: "draft") ?? "", nil, [])
@@ -166,18 +155,13 @@ final class Capture {
         Self.recentTemplates = Array(([template.id] + Self.recentTemplates.filter { $0 != template.id }).prefix(8))
     }
 
-    /// New notes go into the folder on screen, unless another one was chosen.
-    var folder: String {
-        get { target ?? (library.tab == .home ? library.folder ?? "" : "") }
-        set { target = newValue }
-    }
+    /// New notes go into the folder on screen.
+    var folder: String { library.tab == .home ? library.folder ?? "" : "" }
 
     /// A new note in the diary is written into the one of today.
     private var isInDiary: Bool { folder == Day.Part.diary.folder }
 
     func title(of mode: Mode) -> String { mode == .note && isInDiary ? Day.Part.diary.title : mode.title }
-
-    func symbol(of mode: Mode) -> String { mode == .note && isInDiary ? Day.Part.diary.symbol : mode.symbol }
 
     /// The first line of a new note is its title.
     private static func titled(_ text: String) -> String {

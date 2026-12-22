@@ -33,7 +33,9 @@ enum PageMetrics {
     /// How far the sheet goes on below the text: further than one can pull it up.
     static let overhang: CGFloat = 1200
     /// Room for the handle and the marks of the blocks.
-    static let trailing: CGFloat = 38
+    static let trailing: CGFloat = 30
+    /// Middle of the handle and the marks, from the edge of the sheet.
+    static let marks: CGFloat = 20
 }
 
 final class EditorContainer: UIView {
@@ -41,6 +43,10 @@ final class EditorContainer: UIView {
     private static let widestPage: CGFloat = 740
 
     private let editor: NoteEditor
+    /// Paper below the tools of the keyboard, which shows around its round corners.
+    private let dock = UIView()
+    private var writing: [NSLayoutConstraint] = []
+    private var reading: [NSLayoutConstraint] = []
     private var header: UIHostingController<AnyView>?
     private var headerHeight: CGFloat = 0 {
         didSet { if headerHeight != oldValue { setNeedsLayout() } }
@@ -51,14 +57,49 @@ final class EditorContainer: UIView {
         super.init(frame: .zero)
         let text = editor.textView
         addSubview(text)
-        text.translatesAutoresizingMaskIntoConstraints = false
+        let bar = text.bar
+        addSubview(dock)
+        addSubview(bar)
+        for view in [text, dock, bar] { view.translatesAutoresizingMaskIntoConstraints = false }
         keyboardLayoutGuide.usesBottomSafeArea = false
+        keyboardLayoutGuide.keyboardDismissPadding = KeyboardBar.height
+        // Without a keyboard on screen the tools stand above the home indicator.
+        let onKeyboard = bar.bottomAnchor.constraint(equalTo: keyboardLayoutGuide.topAnchor)
+        onKeyboard.priority = .defaultHigh
+        writing = [
+            onKeyboard, bar.bottomAnchor.constraint(lessThanOrEqualTo: safeAreaLayoutGuide.bottomAnchor),
+            text.bottomAnchor.constraint(equalTo: bar.topAnchor),
+        ]
+        reading = [
+            bar.topAnchor.constraint(equalTo: bottomAnchor),
+            text.bottomAnchor.constraint(equalTo: keyboardLayoutGuide.topAnchor),
+        ]
         NSLayoutConstraint.activate([
             text.topAnchor.constraint(equalTo: topAnchor),
             text.leadingAnchor.constraint(equalTo: leadingAnchor),
             text.trailingAnchor.constraint(equalTo: trailingAnchor),
-            text.bottomAnchor.constraint(equalTo: keyboardLayoutGuide.topAnchor),
+            bar.leadingAnchor.constraint(equalTo: leadingAnchor), bar.trailingAnchor.constraint(equalTo: trailingAnchor),
+            bar.heightAnchor.constraint(equalToConstant: KeyboardBar.height),
+            dock.leadingAnchor.constraint(equalTo: leadingAnchor), dock.trailingAnchor.constraint(equalTo: trailingAnchor),
+            dock.topAnchor.constraint(equalTo: bar.topAnchor), dock.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
+        let isWriting = text.isFirstResponder
+        NSLayoutConstraint.activate(isWriting ? writing : reading)
+        bar.accessibilityElementsHidden = !isWriting
+        text.onWriting = { [weak self] in self?.showTools($0) }
+        text.onTheme = { [weak self] in self?.dock.backgroundColor = $0.editorBg.ui }
+        dock.backgroundColor = editor.theme.editorBg.ui
+    }
+
+    /// The tools come and go together with the keyboard, which lays out this view as it moves.
+    private func showTools(_ isShown: Bool) {
+        editor.textView.bar.accessibilityElementsHidden = !isShown
+        if isShown { editor.textView.bar.reset() }
+        guard (writing.first?.isActive == true) != isShown else { return }
+        NSLayoutConstraint.deactivate(isShown ? reading : writing)
+        NSLayoutConstraint.activate(isShown ? writing : reading)
+        guard window != nil else { return }
+        UIView.animate(springDuration: 0.38, bounce: 0) { self.layoutIfNeeded() }
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }

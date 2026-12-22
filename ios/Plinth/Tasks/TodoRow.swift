@@ -98,20 +98,21 @@ private struct TagLabels: View {
 
 struct TodoBox: View {
     let isDone: Bool
+    var side: CGFloat = 21
     @Environment(\.theme) private var theme
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: side * 0.29, style: .continuous)
         ZStack {
             shape.fill(isDone ? theme.accent.fill.color : .clear)
             shape.strokeBorder(isDone ? theme.accent.fill.color : theme.textDim.color, lineWidth: 1.6)
             Image(systemName: "checkmark")
-                .font(.system(size: 11, weight: .bold))
+                .font(.system(size: side * 0.53, weight: .bold))
                 .foregroundStyle(theme.accent.onFill.color)
                 .scaleEffect(isDone ? 1 : 0.4)
                 .opacity(isDone ? 1 : 0)
         }
-        .frame(width: 21, height: 21)
+        .frame(width: side, height: side)
     }
 }
 
@@ -122,7 +123,7 @@ struct DayChoices: View {
     static var all: [(title: String, symbol: String, date: Date)] {
         [
             ("今天", "sun.max", Day.start(of: .now)), ("明天", "sunrise", Day.adding(1, to: .now)),
-            ("下週一", "arrow.right", Day.nextMonday(after: .now)),
+            ("下週一", "calendar", Day.nextMonday(after: .now)),
         ]
     }
 

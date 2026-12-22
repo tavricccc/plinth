@@ -277,7 +277,7 @@ final class SuggestionList: UIView {
         let image = UIImage(
             systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .medium))
         let letters = NSAttributedString(
-            string: symbol, attributes: [.font: UIFont.systemFont(ofSize: 15, weight: .bold)])
+            string: symbol, attributes: [.font: UIFont.document(15, bold: true)])
         let drawn = image?.size ?? letters.size()
         let place = CGPoint(x: (size.width - drawn.width) / 2, y: (size.height - drawn.height) / 2)
         return UIGraphicsImageRenderer(size: size).image { _ in

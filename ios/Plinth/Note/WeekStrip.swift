@@ -30,12 +30,19 @@ struct WeekStrip: View {
         }
         .scrollTargetBehavior(.paging)
         .scrollPosition(id: $week)
-        .clipShape(.rect(cornerRadius: 22))
         .frame(maxWidth: 740)
         .frame(height: Self.height)
-        .floating(theme, radius: 22)
         .padding(.horizontal, PageMetrics.margin)
         .padding(.bottom, Self.gap)
+        .frame(maxWidth: .infinity)
+        // The sheet goes away below it.
+        .background { theme.frameBg.color.ignoresSafeArea(edges: .top) }
+        .overlay(alignment: .bottom) {
+            LinearGradient(
+                colors: [theme.frameBg.color, theme.frameBg.color.opacity(0)], startPoint: .top, endPoint: .bottom
+            )
+            .frame(height: 10).offset(y: 10).allowsHitTesting(false)
+        }
     }
 
     private func cell(_ date: Date, isWritten: Bool) -> some View {
@@ -43,10 +50,10 @@ struct WeekStrip: View {
         let isToday = Day.isSame(date, .now)
         return Button { library.open(day: date) } label: {
             VStack(spacing: 3) {
-                Text(Day.weekday(of: date, .narrow)).font(.caption2.weight(.medium))
+                Text(Day.weekday(of: date, .narrow)).font(.interface(11, style: .caption2))
                     .foregroundStyle(theme.textMuted.color)
                 Text(Day.number(of: date).formatted())
-                    .font(.system(size: 16, weight: isToday || isOpen ? .bold : .medium).monospacedDigit())
+                    .font(.interface(16, bold: isToday || isOpen))
                     .foregroundStyle(isOpen || isToday ? theme.accent.text.color : theme.text.color)
                     .frame(width: 34, height: 34)
                     .background { if isOpen { Circle().fill(theme.accent.soft.color) } }

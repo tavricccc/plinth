@@ -28,6 +28,11 @@ final class FlowTests: XCTestCase {
         settle()
     }
 
+    private func read() {
+        app.buttons["更多"].firstMatch.tap()
+        app.buttons["閱讀"].tap()
+    }
+
     private func back() {
         app.navigationBars.buttons.element(boundBy: 0).tap()
         settle()
@@ -55,7 +60,7 @@ final class FlowTests: XCTestCase {
         app.swipeUp()
         settle()
         capture("03-editor-end")
-        app.buttons["閱讀"].tap()
+        read()
         settle()
         capture("04-reading")
         app.swipeUp()
@@ -77,12 +82,21 @@ final class FlowTests: XCTestCase {
         settle()
         capture("08-writing")
         app.buttons["格式"].tap()
-        XCTAssertTrue(app.buttons["粗體"].waitForExistence(timeout: 5))
-        app.buttons["粗體"].tap()
+        XCTAssertTrue(app.buttons["標題 2"].waitForExistence(timeout: 5))
         settle()
         capture("09-format-panel")
-        app.buttons["鍵盤"].tap()
+        app.buttons["標題 2"].tap()
         settle()
+        capture("09-heading")
+        app.buttons["關閉格式"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        settle()
+        XCTAssertEqual((app.textViews["editor"].value as? String)?.hasSuffix("## The end"), true)
+        app.typeText(" ")
+        app.buttons["文字樣式"].tap()
+        settle()
+        capture("09-styles")
+        app.buttons["粗體"].tap()
         app.typeText("bold")
         settle()
         capture("09-bold")
@@ -321,12 +335,12 @@ final class FlowTests: XCTestCase {
             .replacingOccurrences(of: "done: false", with: "done: true")
             .replacingOccurrences(of: "[1, 2]}\n", with: "[1, 2]}\n\"words\": 0\n")
         XCTAssertEqual(editor.value as? String, new)
-        app.buttons["閱讀"].tap()
+        read()
         settle()
         capture("69-properties-while-reading")
         launch("--properties", "--theme", "night")
         openNote("雨夜")
-        app.buttons["閱讀"].tap()
+        read()
         settle()
         capture("69-properties-while-reading-night")
         app.buttons.matching(NSPredicate(format: "label CONTAINS 'title'")).firstMatch.tap()
@@ -345,7 +359,6 @@ final class FlowTests: XCTestCase {
         launch("--properties", "--theme", "night")
         openNote("雨夜")
         for (format, file) in [("PDF", "雨夜.pdf"), ("圖片", "雨夜.png"), ("HTML", "雨夜.html"), ("Markdown", "雨夜.md")] {
-            app.buttons["更多"].firstMatch.tap()
             app.buttons["分享"].tap()
             XCTAssertTrue(app.buttons[format].waitForExistence(timeout: 5))
             if format == "PDF" {
@@ -430,12 +443,12 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["已選 2 項"].waitForExistence(timeout: 3))
         settle()
         capture("62-chosen")
-        app.buttons["樣式"].tap()
+        app.buttons["格式"].tap()
         settle()
         app.buttons["標題 2"].tap()
         settle()
         capture("63-formatted")
-        app.buttons["樣式"].tap()
+        app.buttons["關閉格式"].tap()
         settle()
 
         // Both travel together, to the top of the note.
@@ -492,7 +505,7 @@ final class FlowTests: XCTestCase {
 
         chooseBlocks()
         app.buttons["第二段"].tap()
-        app.buttons["移到"].tap()
+        app.buttons["移到筆記"].tap()
         settle()
         capture("82-note-picker")
         app.swipeUp()
@@ -746,7 +759,7 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["首頁"].firstMatch.waitForExistence(timeout: 20))
         openNote("首頁")
         capture("190-embeds" + suffix)
-        app.buttons["閱讀"].tap()
+        read()
         settle()
         capture("191-embeds-reading" + suffix)
 
@@ -776,33 +789,14 @@ final class FlowTests: XCTestCase {
         let suffix = theme.isEmpty ? "" : "-dark"
         app.launchArguments = ["--demo", "-AppleLanguages", "(zh-Hant)", "-AppleLocale", "zh_TW"] + theme
         app.launch()
+        app.buttons["小說"].firstMatch.tap()
+        settle()
         app.buttons["新增"].tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
         app.buttons["新筆記"].tap()
         app.typeText("half a thought")
         settle()
         capture("180-note-panel" + suffix)
-        app.buttons["範本"].tap()
-        XCTAssertTrue(app.buttons["空白筆記"].waitForExistence(timeout: 5))
-        // The keyboard stays.
-        XCTAssertTrue(app.keyboards.firstMatch.exists)
-        settle()
-        capture("181-templates" + suffix)
-
-        let place = app.buttons["儲存位置"]
-        XCTAssertEqual(place.value as? String, "主頁")
-        place.tap()
-        XCTAssertTrue(app.buttons["新增資料夾"].waitForExistence(timeout: 5))
-        settle()
-        capture("182-places" + suffix)
-        app.buttons["新增資料夾"].tap()
-        app.typeText("Work")
-        app.alerts.buttons["新增"].tap()
-        settle()
-        XCTAssertEqual(place.value as? String, "Work")
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
-        capture("183-new-place" + suffix)
-
         app.buttons["每週回顧"].tap()
         let editor = app.textViews["editor"]
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
@@ -810,7 +804,9 @@ final class FlowTests: XCTestCase {
         XCTAssertEqual((editor.value as? String)?.contains("每週回顧"), true)
         capture("184-from-a-template" + suffix)
         back()
-        XCTAssertTrue(app.buttons["Work"].firstMatch.waitForExistence(timeout: 5))
+        // It went into the folder on screen.
+        XCTAssertTrue(app.buttons["第三章 雨夜"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS '每週回顧'")).firstMatch.exists)
         app.buttons["新增"].tap()
         XCTAssertTrue(app.buttons["新筆記"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.textViews["隨手記"].exists || app.textFields["隨手記"].exists)
@@ -897,7 +893,7 @@ final class FlowTests: XCTestCase {
         // Pulling down scrolls, it does not close the note.
         at(0.3).press(forDuration: 0, thenDragTo: at(0.8))
         settle()
-        XCTAssertTrue(app.buttons["閱讀"].exists)
+        XCTAssertTrue(app.buttons["分享"].exists)
     }
 
     func testFolders() {
@@ -942,17 +938,84 @@ final class FlowTests: XCTestCase {
         capture("75-list")
     }
 
+    /// What is on screen is still there after the app was in the background.
+    func testComingBack() {
+        launch()
+        XCTAssertTrue(app.buttons["格式總覽"].waitForExistence(timeout: 20))
+        settle()
+        leaveAndReturn()
+        capture("160-list-again")
+        openNote("會議記錄")
+        leaveAndReturn()
+        capture("161-note-again")
+        XCTAssertTrue(app.buttons["分享"].isHittable)
+        app.textViews["editor"].coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.4)).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        settle()
+        capture("162-writing")
+        leaveAndReturn()
+        capture("163-writing-again")
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
+        XCTAssertTrue(app.buttons["收起鍵盤"].isHittable)
+        app.typeText("still here")
+        app.buttons["收起鍵盤"].tap()
+        settle()
+        XCTAssertTrue(app.buttons["復原"].isHittable)
+        back()
+
+        app.buttons["日曆"].tap()
+        app.buttons["寫今天的日記"].tap()
+        XCTAssertTrue(app.textViews["editor"].waitForExistence(timeout: 5))
+        settle()
+        app.textViews["editor"].coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.6)).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        settle()
+        leaveAndReturn()
+        capture("164-day-again")
+        XCTAssertTrue(app.buttons["還圖書館的書"].exists)
+        XCTAssertTrue(app.buttons["收起鍵盤"].isHittable)
+        app.buttons["格式"].tap()
+        settle()
+        leaveAndReturn()
+        capture("165-format-again")
+        XCTAssertTrue(app.buttons["關閉格式"].isHittable)
+        app.buttons["關閉格式"].tap()
+        app.typeText("a walk")
+
+        // The system may end the app while it is in the background.
+        XCUIDevice.shared.press(.home)
+        Thread.sleep(forTimeInterval: 2.5)
+        app.terminate()
+        app.launchArguments.removeAll { $0 == "--demo" }
+        app.launch()
+        XCTAssertTrue(app.textViews["editor"].waitForExistence(timeout: 10))
+        settle()
+        capture("166-started-again")
+        XCTAssertEqual((app.textViews["editor"].value as? String)?.contains("a walk"), true)
+        back()
+        XCTAssertTrue(app.buttons["寫今天的日記"].waitForExistence(timeout: 5))
+    }
+
+    private func leaveAndReturn() {
+        XCUIDevice.shared.press(.home)
+        Thread.sleep(forTimeInterval: 2.5)
+        app.activate()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
+        Thread.sleep(forTimeInterval: 1.5)
+    }
+
     /// The bars of a note leave together with it.
     func testBarsDoNotStayBehind() {
         launch()
         XCTAssertTrue(app.buttons["會議記錄"].firstMatch.waitForExistence(timeout: 20))
         for _ in 0..<4 {
-            app.buttons["格式總覽"].firstMatch.tap()
-            XCTAssertTrue(app.buttons["重做"].waitForExistence(timeout: 5))
-            app.navigationBars.buttons.element(boundBy: 0).tap()
+            openNote("格式總覽")
+            app.textViews["editor"].coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.4)).tap()
+            XCTAssertTrue(app.buttons["收起鍵盤"].waitForExistence(timeout: 5))
+            back()
             XCTAssertTrue(app.buttons["主頁"].waitForExistence(timeout: 5))
             settle()
-            XCTAssertFalse(app.buttons["重做"].exists)
+            XCTAssertFalse(app.buttons["收起鍵盤"].exists)
             XCTAssertEqual(app.buttons.matching(identifier: "新增").count, 1)
         }
         capture("140-no-bars-left")
@@ -983,7 +1046,7 @@ final class FlowTests: XCTestCase {
         launch("--typeface", "Chalkduster")
         openNote("格式總覽")
         capture("153-editor")
-        app.buttons["閱讀"].tap()
+        read()
         settle()
         capture("154-reading")
     }
@@ -1010,11 +1073,6 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["今天的日記"].waitForExistence(timeout: 5))
         settle()
         capture("170-diary-folder")
-        app.buttons["選日期"].tap()
-        settle()
-        capture("171-diary-folder-picker")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)).tap()
-        settle()
 
         // What is written there goes into today.
         app.buttons["新增"].firstMatch.tap()

@@ -31,6 +31,9 @@ struct Theme: Decodable, Identifiable, Equatable {
 
     static let tags = ["NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION"]
     static let titles = ["備註", "提示", "重要", "警告", "注意"]
+    static let alertSymbols = [
+        "info.circle", "lightbulb", "exclamationmark.circle", "exclamationmark.triangle", "exclamationmark.octagon",
+    ]
 
     static let all = PlinthCore.themes()
 }

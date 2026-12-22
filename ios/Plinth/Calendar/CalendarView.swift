@@ -76,8 +76,7 @@ struct CalendarView: View {
         .toolbar {
             // The dates say where one is.
             ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                DayPickerButton()
+            ToolbarItem(placement: .topBarTrailing) {
                 Button("搜尋", systemImage: "magnifyingglass") { library.isSearching = true }
             }
         }
@@ -176,7 +175,6 @@ private struct Today: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
                 Spacer()
-                AddTaskButton(day: .now)
             }
             .padding(.horizontal, margin)
             VStack(spacing: 10) {
@@ -206,7 +204,7 @@ private struct Today: View {
             }
             .buttonStyle(PressStyle(scale: 0.985))
             .padding(.horizontal, 14)
-            DayTodos(day: .now, showsLine: false).padding(.horizontal, margin)
+            DayTodos(day: .now, showsLine: false, addsMore: true).padding(.horizontal, margin)
         }
     }
 
@@ -271,21 +269,19 @@ private struct UpcomingDay: View {
 /// Plans something for a day.
 struct AddTaskButton: View {
     let day: Date
-    var label: String?
     @Environment(Capture.self) private var capture
     @Environment(\.theme) private var theme
 
     var body: some View {
         Button { capture.openTask(for: day) } label: {
             Image(systemName: "plus")
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(size: 14, weight: .medium))
                 .foregroundStyle(theme.textMuted.color)
                 .frame(width: 26, height: 26)
-                .background(theme.ink.opacity(theme.dark ? 0.1 : 0.055), in: .circle)
                 .contentShape(.rect.inset(by: -9))
         }
         .buttonStyle(PressStyle(scale: 0.9))
-        .accessibilityLabel(label ?? "新增\(Day.label(of: day))的待辦")
+        .accessibilityLabel("新增\(Day.label(of: day))的待辦")
     }
 }
 
@@ -294,6 +290,9 @@ struct DayTodos: View {
     let day: Date
     /// A line below them, which divides them from what is written about the day.
     var showsLine = true
+    /// The last row makes another one.
+    var addsMore = false
+    @Environment(Capture.self) private var capture
     @Environment(Library.self) private var library
     @Environment(\.theme) private var theme
     /// Ticked off here; they stay until the screen is left.
@@ -311,7 +310,20 @@ struct DayTodos: View {
                 // The boxes are in line with the text around them.
                 .padding(.leading, -11)
             }
-            if showsLine, !todos.isEmpty {
+            if addsMore {
+                Button { capture.openTask(for: day) } label: {
+                    HStack(spacing: 0) {
+                        Image(systemName: "plus").font(.system(size: 15, weight: .medium)).frame(width: 44, height: 40)
+                        Text("新增待辦").font(.interface(15))
+                        Spacer(minLength: 0)
+                    }
+                    .foregroundStyle(theme.textMuted.color)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .padding(.leading, -11)
+            }
+            if showsLine, addsMore || !todos.isEmpty {
                 Rectangle().fill(theme.border.color).frame(height: 1).padding(.top, 8)
             }
         }

@@ -19,7 +19,7 @@ struct Styler {
     private static let h = UInt16(UnicodeScalar("h").value)
 
     var bodyLine: LineStyle {
-        LineStyle(textSize: size, height: (size * 1.52).rounded())
+        LineStyle(textSize: size, height: (size * Rhythm.line).rounded())
     }
 
     /// Attributes of plain text, also used for what is being typed.
@@ -38,7 +38,11 @@ struct Styler {
         to storage: NSTextStorage, range: NSRange, spans: [Span], isRevealed: (NSRange) -> Bool
     ) {
         let text = storage.mutableString
-        let range = text.paragraphRange(for: range)
+        var range = text.paragraphRange(for: range)
+        // The gap below depends on what is above it.
+        if NSMaxRange(range) < text.length {
+            range = range.union(text.paragraphRange(for: NSRange(location: NSMaxRange(range), length: 0)))
+        }
         guard range.length > 0 else { return }
         // Spans are sorted by start, so one pass over both lists is enough.
         var next = 0
@@ -81,8 +85,9 @@ struct Styler {
             switch span.kind {
             case .heading:
                 line.textSize = (size * TextScale.heading(span.a)).rounded()
-                line.height = (line.textSize * 1.4).rounded()
-                line.before = paragraph.location == 0 ? 0 : (size * 0.6).rounded()
+                line.height = (line.textSize * Rhythm.headingLine).rounded()
+                line.before = paragraph.location == 0 ? 0 : (size * Rhythm.aboveHeading).rounded()
+                line.isHeading = true
                 font = .document(line.textSize, bold: true)
                 isBold = true
             case .codeBlock:
@@ -116,7 +121,9 @@ struct Styler {
                     line.marker = .number(mark.trimmingCharacters(in: .whitespaces))
                 }
             case .separator:
-                line.height = (size * 0.9).rounded()
+                let above = paragraph.location > 0
+                    ? storage.attribute(.line, at: paragraph.location - 1, effectiveRange: nil) as? LineStyle : nil
+                line.height = (size * (above?.isHeading == true ? Rhythm.belowHeading : Rhythm.gap)).rounded()
             case .rule:
                 line.isRule = !isRevealed(span.range)
             default:
@@ -124,12 +131,23 @@ struct Styler {
             }
         }
 
+        var isTagHidden = false
         if let alert = spans.first(where: { $0.kind == .alert }) {
             line.alert = alert.a
-            line.showsAlertTitle = alert.b == 1 && !isRevealed(alert.range)
+            line.indent += ListMetrics.alertIcon
+            line.isAlertTag = alert.b == 1
+            isTagHidden = line.isAlertTag && !isRevealed(alert.range)
             color = theme.text.ui
         }
         var revealed = true
+        if isTagHidden {
+            let next = NSMaxRange(paragraph)
+            line.isAlertEmpty = next >= text.length || text.character(at: next) != UInt16(UnicodeScalar(">").value)
+            if !line.isAlertEmpty {
+                line.height = 1
+                revealed = false
+            }
+        }
         if let picture = spans.first(where: { $0.kind == .image && $0.range == content }),
             let url = NoteEditor.localImage(text.substring(with: picture.extra), in: folder)
                 ?? RemotePicture.file(text.substring(with: picture.extra)),
@@ -139,6 +157,21 @@ struct Styler {
             if !revealed { line.height = 2 }
             line.picture = .init(url: url, size: size)
             line.after = size.height + 12
+        }
+
+        if line.marker == nil, line.quoteDepth == 0, line.code == nil,
+            let table = spans.first(where: { $0.kind == .table }), !isRevealed(table.range)
+        {
+            // The first of its lines makes room for all of it.
+            let isFirst = table.start >= paragraph.location
+            let drawing = isFirst
+                ? TableDrawing(text.substring(with: table.range), theme: theme, textSize: size * 0.94, width: width) : nil
+            if !isFirst || drawing != nil {
+                line.height = 1
+                line.table = drawing
+                line.after = drawing.map { $0.size.height + 12 } ?? 0
+                revealed = false
+            }
         }
 
         if line.marker == nil, line.quoteDepth == 0, line.code == nil, content.length > 4,
