@@ -67,6 +67,7 @@ fn parse_html_preview(text: &str, path: Option<&Path>) -> Markdown {
                     && plinth_backend::fs::metadata(&target).is_ok_and(|meta| meta.is_file())
             })
     })
+    .1
 }
 
 /// 首次切换到 Markdown 文档时，在界面线程上直接同步解析的体积上限（字节）。

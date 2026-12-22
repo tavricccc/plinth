@@ -75,6 +75,11 @@ enum PlinthCore {
         return withBytes(text) { plinth_parse($0).decoded(using: decoder) } ?? ParsedNote()
     }
 
+    /// The HTML file `html` as a static page: nothing in it runs or loads from the web.
+    static func parse(page html: String) -> ParsedNote {
+        withBytes(html) { plinth_parse_page($0).decoded() } ?? ParsedNote()
+    }
+
     /// Plans `command`, or returns `nil` when the text view should do what it does by default.
     static func edit(_ text: String, selection: NSRange, command: Command) -> TextEdit? {
         withBytes(text) { text in

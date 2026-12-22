@@ -108,6 +108,30 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual("  - 一\n    - 二".dedented, "- 一\n  - 二")
     }
 
+    func testPagesAreListedButNeverWritten() async throws {
+        let html = "<title>報告</title>\r\n<style>p{}</style><p onclick='f()'>內容 <a href='b.html'>乙</a></p>\n- [ ] 不是待辦<script>秘密()</script>"
+        try write(html, "a/報告.html")
+        try write("[[報告]]", "甲.md")
+        await library.refresh()
+        let page = try XCTUnwrap(library.notes.first { $0.isPage })
+        XCTAssertEqual(page.name, "報告")
+        XCTAssertTrue(page.excerpt.hasPrefix("內容 乙"))
+        XCTAssertTrue(library.todos.isEmpty)
+        let hits = await library.search("秘密")
+        XCTAssertTrue(hits.isEmpty)
+        // Links by name mean notes.
+        XCTAssertNil(Links.resolve("報告", from: "甲.md", in: library.notes.map(\.id)))
+        XCTAssertEqual(Links.resolve("a/報告.html", from: "甲.md", in: library.notes.map(\.id)), "a/報告.html")
+
+        library.open("a/報告.html")
+        XCTAssertEqual(library.document?.isPage, true)
+        XCTAssertEqual(library.document?.editor.spans, [])
+        library.close()
+        XCTAssertEqual(read("a/報告.html"), html)
+        library.move("a/報告.html", to: "")
+        XCTAssertEqual(read("報告.html"), html)
+    }
+
     func testEmbedsTakeTheOnlyNoteOfThatName() {
         let notes = ["a/甲.md", "a/乙.md", "乙.md", "a/b/丙.md"]
         XCTAssertEqual(Links.embed("甲", in: "", of: notes), .found("a/甲.md"))

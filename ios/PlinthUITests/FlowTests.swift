@@ -520,6 +520,39 @@ final class FlowTests: XCTestCase {
         XCTAssertEqual((app.textViews["editor"].value as? String)?.hasSuffix("a good idea indeed\n"), true)
     }
 
+    func testPage() { page() }
+
+    func testPageInTheDark() { page("--theme", "night") }
+
+    private func page(_ theme: String...) {
+        let suffix = theme.isEmpty ? "" : "-dark"
+        app.launchArguments = ["--demo", "--page", "-AppleLanguages", "(zh-Hant)", "-AppleLocale", "zh_TW"] + theme
+        app.launch()
+        let card = app.buttons["旅行計畫"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 20))
+        for _ in 0..<4 where !card.isHittable { app.swipeUp() }
+        settle()
+        capture("200-page-card" + suffix)
+        card.tap()
+        XCTAssertTrue(app.staticTexts["旅行計畫"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["原始碼"].waitForExistence(timeout: 5))
+        settle()
+        capture("201-page" + suffix)
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.webViews.count, 0)
+        XCTAssertFalse(app.staticTexts["script ran"].exists)
+
+        app.buttons["原始碼"].tap()
+        let source = app.textViews["source"]
+        XCTAssertTrue(source.waitForExistence(timeout: 5))
+        XCTAssertEqual((source.value as? String)?.contains("document.write"), true)
+        settle()
+        capture("202-source" + suffix)
+        app.buttons["預覽"].tap()
+        XCTAssertTrue(app.buttons["原始碼"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.textViews["source"].exists)
+    }
+
     func testEmbeddedNotes() { embeddedNotes() }
 
     func testEmbeddedNotesInTheDark() { embeddedNotes("--theme", "night") }

@@ -31,6 +31,8 @@ final class NoteEditor: NSObject {
         didSet { if folder != oldValue { restyle() } }
     }
 
+    /// The text is no Markdown.
+    var isPlain = false
     private(set) var spans: [Span] = []
     private let storage: NSTextStorage
     private let layout: MarkdownLayoutManager
@@ -379,7 +381,7 @@ final class NoteEditor: NSObject {
         guard let (edited, delta) = pending, textView.markedTextRange == nil else { return }
         pending = nil
         let old = spans
-        spans = PlinthCore.spans(text)
+        spans = isPlain ? [] : PlinthCore.spans(text)
 
         // Spans before and after the change are the same; only those between need new styling.
         let limit = min(old.count, spans.count)
@@ -422,7 +424,7 @@ final class NoteEditor: NSObject {
 
     private func restyle() {
         pending = nil
-        spans = PlinthCore.spans(text)
+        spans = isPlain ? [] : PlinthCore.spans(text)
         restyle(NSRange(location: 0, length: storage.length), revealing: touched)
     }
 

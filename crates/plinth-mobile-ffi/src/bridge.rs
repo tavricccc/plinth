@@ -11,7 +11,7 @@ use crate::sync::{Reply, Request};
 use crate::{blocks, edit, markdown, spans, sync, templates, theme};
 
 /// Version of the interface in `plinth_mobile.h`.
-pub const ABI_VERSION: u32 = 8;
+pub const ABI_VERSION: u32 = 9;
 
 /// Bytes borrowed for the duration of a call. A null `ptr` means "absent".
 #[repr(C)]
@@ -130,6 +130,18 @@ pub unsafe extern "C" fn plinth_parse(text: PlinthBytes) -> PlinthBuffer {
     // SAFETY: guaranteed by the caller.
     let text = unsafe { text.text() };
     PlinthBuffer::json(&markdown::parse_for_mobile(&text))
+}
+
+/// The HTML file `html` as a static page, in the form of [`plinth_parse`].
+///
+/// # Safety
+///
+/// `html` is valid for the duration of the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plinth_parse_page(html: PlinthBytes) -> PlinthBuffer {
+    // SAFETY: guaranteed by the caller.
+    let html = unsafe { html.text() };
+    PlinthBuffer::json(&markdown::parse_page_for_mobile(&html))
 }
 
 /// Plans an editing command as JSON; no result when the default behaviour applies.

@@ -36,6 +36,8 @@ void plinth_buffer_free(PlinthBuffer buffer);
 PlinthBuffer plinth_spans(PlinthBytes text);
 /** JSON: title, wordCount, frontmatter, headings, blocks. */
 PlinthBuffer plinth_parse(PlinthBytes text);
+/** The same for an HTML file as a static page: nothing in it runs or loads from the web. */
+PlinthBuffer plinth_parse_page(PlinthBytes html);
 /** JSON edit, or no result when the text view's default applies. */
 PlinthBuffer plinth_edit(PlinthBytes text, size_t start, size_t end, PlinthBytes command);
 /** JSON: start, end, depth, list for every block and list item. */

@@ -64,7 +64,7 @@ fn pages_are_static_and_their_text_stays_text() {
         <a href=\"javascript:alert(3)\">script</a> <a href=\"data:text/html,x\">data</a> \
         <a href=\"https://a.dev\">web</a> <img src=\"https://a.dev/x.png\" onerror=\"alert(4)\" alt=\"picture\">\
         <script>document.write('<p>written</p>')</script><noscript>unscripted</noscript>";
-    let page = parse_page(html, |_| false);
+    let (_, page) = parse_page(html, |_| false);
     let texts: Vec<_> = page
         .blocks
         .iter()
@@ -95,7 +95,7 @@ fn pages_are_static_and_their_text_stays_text() {
 
 #[test]
 fn the_title_heads_a_page_without_a_heading() {
-    let first = |html: &str| match parse_page(html, |_| false).blocks.first() {
+    let first = |html: &str| match parse_page(html, |_| false).1.blocks.first() {
         Some(Block::Heading(1, title)) => title.text.clone(),
         other => panic!("unexpected {other:?}"),
     };
@@ -103,6 +103,6 @@ fn the_title_heads_a_page_without_a_heading() {
     assert_eq!(first("<TITLE lang=en>\n A \n</TITLE><h2>x</h2>"), "A");
     assert_eq!(first("<title>A</title><h1>B</h1>"), "B");
     // A script that never ends hides the rest instead of showing its source.
-    let page = parse_page("<p>seen</p><script>const secret = 1;", |_| false);
+    let (_, page) = parse_page("<p>seen</p><script>const secret = 1;", |_| false);
     assert_eq!(page.blocks.len(), 1);
 }

@@ -89,6 +89,7 @@ struct PageScroll<Content: View>: View {
 }
 
 private struct SelectsTextKey: EnvironmentKey { static let defaultValue = true }
+private struct ShowsLinkCardsKey: EnvironmentKey { static let defaultValue = true }
 private struct NoteFolderKey: EnvironmentKey { static let defaultValue = Vault.root }
 private struct ToggleTaskKey: EnvironmentKey { static let defaultValue: (Int) -> Void = { _ in } }
 
@@ -117,6 +118,11 @@ extension EnvironmentValues {
     var selectsText: Bool {
         get { self[SelectsTextKey.self] }
         set { self[SelectsTextKey.self] = newValue }
+    }
+    /// Links on a line of their own stand as cards, which ask the site for its icon.
+    var showsLinkCards: Bool {
+        get { self[ShowsLinkCardsKey.self] }
+        set { self[ShowsLinkCardsKey.self] = newValue }
     }
     var noteFolder: URL {
         get { self[NoteFolderKey.self] }
@@ -160,6 +166,7 @@ private struct BlockView: View {
     let depth: Int
     @Environment(\.theme) private var theme
     @Environment(\.toggleTask) private var toggleTask
+    @Environment(\.showsLinkCards) private var showsLinkCards
     @Environment(\.selectsText) private var selectsText
     @Environment(Appearance.self) private var appearance
 
@@ -174,11 +181,11 @@ private struct BlockView: View {
                 .padding(.top, isFirst ? 0 : size * 0.6)
                 .accessibilityAddTraits(.isHeader)
         case .paragraph(let runs):
-            if depth == 0, runs.count == 1, let link = runs[0].link,
+            if showsLinkCards, depth == 0, runs.count == 1, let link = runs[0].link,
                 let web = WebLink(runs[0].text == link ? link : WebLink.markdown(runs[0].text, link))
             {
                 WebCard(title: web.isTitled ? runs[0].text : web.host, link: web, size: size)
-            } else if depth == 0, runs.count == 1, let link = runs[0].link, let url = NoteLink.url(for: link),
+            } else if showsLinkCards, depth == 0, runs.count == 1, let link = runs[0].link, let url = NoteLink.url(for: link),
                 url.scheme == NoteLink.scheme, !link.hasPrefix("#")
             {
                 PageLink(title: runs[0].text, url: url, size: size)

@@ -1,7 +1,8 @@
 //! Document structure for reading mode, the outline and note metadata.
 
+use plinth_markdown::from_html::parse_page;
 use plinth_markdown::note_links::{WIKI_TARGET, embed_label, embedded_note};
-use plinth_markdown::{Alert, Block, IMAGE_MARK, Inline, Style, parse, words};
+use plinth_markdown::{Alert, Block, IMAGE_MARK, Inline, Markdown, Style, parse, words};
 use serde::Serialize;
 
 use crate::utf16::Utf16Index;
@@ -161,7 +162,27 @@ pub struct RenderedRun {
 
 /// Parses `text` into the structure shown outside the live editor.
 pub fn parse_for_mobile(text: &str) -> ParsedDocument {
-    let doc = parse(text);
+    document(text, &parse(text))
+}
+
+/// The HTML file `html` as a static page. Its positions are not those of the source.
+pub fn parse_page_for_mobile(html: &str) -> ParsedDocument {
+    let (text, page) = parse_page(html, is_beside_page);
+    document(&text, &page)
+}
+
+/// Whether `url` leads to a file next to the page or below it.
+fn is_beside_page(url: &str) -> bool {
+    let url = url.to_ascii_lowercase();
+    // `%2e`, `%2f` and `%5c` are `.`, `/` and `\`.
+    !url.starts_with('/')
+        && ![":", "\\", "%2e", "%2f", "%5c", "%3a"]
+            .iter()
+            .any(|part| url.contains(part))
+        && url.split('/').all(|part| part != "..")
+}
+
+fn document(text: &str, doc: &Markdown) -> ParsedDocument {
     let utf16 = Utf16Index::new(text);
 
     let frontmatter = doc
@@ -377,6 +398,21 @@ mod tests {
         };
         let at = items[0].task_utf16.expect("task position");
         assert_eq!(text.encode_utf16().nth(at), Some(u16::from(b'[')));
+    }
+
+    #[test]
+    fn pages_only_show_pictures_beside_them() {
+        let doc = parse_page_for_mobile(
+            "<title>報告</title><p><img src='a/b.png'><img src='../c.png'><img src='%2e%2e/c.png'>\
+             <img src='//a.dev/d.png'><img src='https://a.dev/e.png'></p><script>f()</script>",
+        );
+        assert_eq!(doc.title, "報告");
+        let RenderedBlock::Paragraph { runs } = &doc.blocks[1] else {
+            panic!("expected paragraph");
+        };
+        let images: Vec<_> = runs.iter().filter_map(|run| run.image.as_deref()).collect();
+        assert_eq!(images, ["a/b.png"]);
+        assert_eq!(doc.blocks.len(), 2);
     }
 
     #[test]

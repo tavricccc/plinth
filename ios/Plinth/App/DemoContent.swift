@@ -38,6 +38,23 @@ enum DemoContent {
                 "靈感.md": "一\n", "工作/靈感.md": "二\n",
             ] { try? Vault.write(Data(text.utf8), to: path) }
         }
+        if arguments.contains("--page") {
+            let html = """
+                <!doctype html><html><head><title>旅行計畫</title><style>body { color: red }</style>
+                <script>document.title = "script ran"</script></head>
+                <body onload="alert('ran')"><h1>旅行計畫</h1>
+                <p>下週出發，<strong>記得帶護照</strong>。看 <a href="行李.html">行李清單</a> 或
+                <a href="javascript:alert('ran')">危險連結</a>。</p>
+                <table><tr><th>日期</th><th>城市</th></tr><tr><td>5/1</td><td>京都</td></tr>
+                <tr><td>5/3</td><td>奈良</td></tr></table>
+                <ul><li>機票</li><li>住宿</li></ul><img src="assets/night.png" alt="月亮" onerror="alert('ran')">
+                <iframe src="https://example.com">frame</iframe>
+                <form action="https://example.com"><button onclick="alert('ran')">送出</button></form>
+                <script>document.write("<p>script ran</p>")</script></body></html>
+                """
+            try? Vault.write(Data(html.utf8), to: "旅行計畫.html")
+            try? Vault.write(Data("<title>行李</title><p>牙刷</p>".utf8), to: "行李.html")
+        }
         if arguments.contains("--versions") {
             try? Vault.write(Data("# 會議\n\n改到星期三下午。\n".utf8), to: "會議.md")
             try? Vault.write(Data("# 會議\n\n改到星期五上午。\n".utf8), to: "會議.sync-conflict-1700000000.md")

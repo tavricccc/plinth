@@ -149,7 +149,7 @@ struct NoteScreen: View {
             editor.embedsChanged()
             editor.onPasteImages = { images in if acceptsPhotos() { images.forEach(insert) } }
             editor.onNotice = { text, undo in library.notice = .init(text: text, undo: undo) }
-            editor.suggestions.notes = { library.notes.filter { $0.id != document.path } }
+            editor.suggestions.notes = { library.notes.filter { $0.id != document.path && !$0.isPage } }
             editor.suggestions.link = { Links.markdown(to: $0, in: library.notes.map(\.id)) }
             editor.suggestions.create = { name in
                 library.makeNote("# \(name)\n", named: name, in: folder)?.path

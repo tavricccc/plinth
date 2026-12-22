@@ -34,7 +34,7 @@ enum Links {
         for place in [parts.joined(separator: "/"), target] {
             if let match = notes.first(where: { $0 == place || $0 == place + ".md" }) { return match }
         }
-        return notes.first { Vault.stem(of: $0).caseInsensitiveCompare(name) == .orderedSame }
+        return notes.first { !Vault.isPage($0) && Vault.stem(of: $0).caseInsensitiveCompare(name) == .orderedSame }
     }
 
     /// The note that `![[target]]` in a note in `folder` shows. Unlike a link it takes the only note of
@@ -66,7 +66,7 @@ enum Links {
     /// Markdown of a link to the note at `path`, which names the folder only if it has to.
     static func markdown(to path: String, in notes: [String]) -> String {
         let name = Vault.stem(of: path)
-        let isOnly = !notes.contains { $0 != path && Vault.stem(of: $0).caseInsensitiveCompare(name) == .orderedSame }
+        let isOnly = !notes.contains { $0 != path && !Vault.isPage($0) && Vault.stem(of: $0).caseInsensitiveCompare(name) == .orderedSame }
         let target = isOnly ? name : (path as NSString).deletingPathExtension
         let label = Vault.displayName(of: path)
         return label == target ? "[[\(target)]]" : "[[\(target)|\(label)]]"
@@ -86,7 +86,7 @@ enum Links {
         in candidates: [String], of notes: [String], _ moved: (String) -> String
     ) -> [String: Data] {
         var changes: [String: Data] = [:]
-        for note in candidates {
+        for note in candidates where !Vault.isPage(note) {
             guard let data = try? Data(contentsOf: Vault.url(note)),
                 let (text, format) = try? TextFormat.decode(data)
             else { continue }

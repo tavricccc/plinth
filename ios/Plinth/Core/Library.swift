@@ -250,7 +250,7 @@ final class Library {
         }
         self.document = nil
         let isEmptyDay = Day.date(of: document.path) != nil && document.isBlank
-        guard document.problem == nil, !document.isLocal, isEmptyDay || Vault.isUntitled(document.path)
+        guard document.problem == nil, !document.isLocal, !document.isPage, isEmptyDay || Vault.isUntitled(document.path)
         else { return true }
         attempt("無法命名筆記") {
             if document.isBlank {
@@ -324,7 +324,7 @@ final class Library {
                 let path = try Vault.locked {
                     let path = Vault.freePath(
                         name ?? Vault.untitled,
-                        extension: Vault.isNote(url.path) ? url.pathExtension : "md",
+                        extension: Vault.isNote(url.path) || Vault.isPage(url.path) ? url.pathExtension : "md",
                         in: folder ?? "")
                     try Vault.write(data, to: path)
                     return path

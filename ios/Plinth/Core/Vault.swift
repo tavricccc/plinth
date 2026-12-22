@@ -13,6 +13,8 @@ enum Vault {
     static let lock = NSLock()
 
     static let noteExtensions: Set<String> = ["md", "markdown", "txt"]
+    /// Files that are shown as a page and not written here.
+    static let pageExtensions: Set<String> = ["html", "htm"]
     static let untitled = "未命名"
     private static let conflictMark = ".sync-conflict-"
 
@@ -32,6 +34,10 @@ enum Vault {
 
     static func isNote(_ path: String) -> Bool {
         noteExtensions.contains((path as NSString).pathExtension.lowercased())
+    }
+
+    static func isPage(_ path: String) -> Bool {
+        pageExtensions.contains((path as NSString).pathExtension.lowercased())
     }
 
     /// Whether `path` is one of the user's own templates; see `crates/plinth-config/src/templates.rs`.

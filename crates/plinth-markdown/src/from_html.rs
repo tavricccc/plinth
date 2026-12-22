@@ -20,8 +20,9 @@ pub fn from_html(html: &str) -> Converted {
 }
 
 /// Lays out an HTML page as a read-only document: scripts, styles and frames are dropped, controls
-/// do nothing, and only images accepted by `allow_image` are kept.
-pub fn parse_page(html: &str, allow_image: impl FnMut(&str) -> bool) -> crate::Markdown {
+/// do nothing, and only images accepted by `allow_image` are kept. Returns the page as Markdown,
+/// and that parsed.
+pub fn parse_page(html: &str, allow_image: impl FnMut(&str) -> bool) -> (String, crate::Markdown) {
     let writer = Writer {
         escapes_carets: true,
         ..Writer::default()
@@ -47,7 +48,8 @@ pub fn parse_page(html: &str, allow_image: impl FnMut(&str) -> bool) -> crate::M
         toc: false,
         ..Default::default()
     };
-    crate::parse_with_options(&text, options)
+    let page = crate::parse_with_options(&text, options);
+    (text, page)
 }
 
 /// Text of the first `<title>`.
