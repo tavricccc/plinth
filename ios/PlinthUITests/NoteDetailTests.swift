@@ -126,7 +126,9 @@ final class NoteDetailTests: FlowTestCase {
             settle()
             capture("70-share-\(format == "圖片" ? "image" : format.lowercased())")
             app.swipeDown(velocity: .fast)
-            if sheet.exists { app.buttons["header.closeButton"].firstMatch.tap() }
+            let close = app.buttons["header.closeButton"].firstMatch
+            // On an iPad it hangs from its button and goes away with a tap beside it.
+            if sheet.exists { close.exists ? close.tap() : at(0.9, x: 0.5).tap() }
             XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), file)
         }
     }

@@ -91,7 +91,10 @@ final class LookTests: XCTestCase {
             let isEmpty = row.allSatisfy { $0 == pixels[first * width + 90] }
             if !isEmpty, start == nil { start = y }
             if isEmpty, let begin = start {
-                bands.append(Double(begin) / 3 - top...Double(y) / 3 - top)
+                // Whether the gaps inside of a line of characters are seen depends on the pixels of the screen.
+                let isSameLine = bands.last.map { Double(begin) / 3 - top - $0.upperBound < 4 } ?? false
+                let from = isSameLine ? bands.removeLast().lowerBound : Double(begin) / 3 - top
+                bands.append(from...Double(y) / 3 - top)
                 start = nil
             }
         }

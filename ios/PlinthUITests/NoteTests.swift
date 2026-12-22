@@ -23,6 +23,8 @@ final class NoteTests: FlowTestCase {
         app.buttons["更多"].firstMatch.tap()
         settle()
         capture("06-menu")
+        // A wide window has a button of its own for it.
+        if app.navigationBars.buttons["大綱"].exists { at(0.9).tap() }
         app.buttons["大綱"].tap()
         settle()
         capture("07-outline")
@@ -167,7 +169,7 @@ final class NoteTests: FlowTestCase {
         // While writing, swiping an item does the same, in both directions.
         // The handle stands beside the item with the caret, wherever the screen has that.
         let item = editor.coordinate(withNormalizedOffset: .zero).withOffset(
-            CGVector(dx: 150, dy: app.buttons["區塊"].firstMatch.frame.midY - editor.frame.minY))
+            CGVector(dx: pageEdge - editor.frame.minX + 150, dy: app.buttons["區塊"].firstMatch.frame.midY - editor.frame.minY))
         item.press(forDuration: 0.05, thenDragTo: item.withOffset(CGVector(dx: -90, dy: 0)))
         settle()
         XCTAssertEqual(editor.value as? String, "# Trip\n\nhttps://example.com/\n\n- one\n- two")
