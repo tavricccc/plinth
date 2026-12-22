@@ -60,6 +60,15 @@ impl App {
         self.advance_fling(Instant::now());
         self.continue_drag_scroll();
         self.track_modules();
+        // A redraw may come before the wake event of the search threads. Take the first hits that
+        // already arrived instead of drawing an empty list; later ones are merged by the event
+        // and the poll timer, so a long list is not laid out again on every frame.
+        if self.panels.sidebar.view == SidebarView::Search
+            && self.panels.global.engine.is_running()
+            && self.panels.global.engine.results.is_empty()
+        {
+            self.poll_global();
+        }
         self.track_search_rows();
         self.track_words();
         self.track_suggest();
