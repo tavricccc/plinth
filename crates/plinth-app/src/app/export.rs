@@ -658,12 +658,12 @@ impl App {
     /// 将给定 Markdown 文本渲染为便携内联样式 HTML 写入系统剪贴板。
     pub(in crate::app) fn copy_markdown_source_as_rich_text(&mut self, source: &str) {
         let p = self.palette;
-        let fg = rgba_hex(p.text);
-        let muted = rgba_hex(p.text_muted);
-        let accent = rgba_hex(p.accent);
-        let border = rgba_hex(p.border);
-        let code_bg = rgba_hex(p.group_bg);
-        let quote_bg = rgba_hex(p.group_bg);
+        let fg = rgba_hex(p.text, p.editor_bg);
+        let muted = rgba_hex(p.text_muted, p.editor_bg);
+        let accent = rgba_hex(p.accent, p.editor_bg);
+        let border = rgba_hex(p.border, p.editor_bg);
+        let code_bg = rgba_hex(p.group_bg, p.editor_bg);
+        let quote_bg = rgba_hex(p.group_bg, p.editor_bg);
         let body_font = self.export_body_font_stack();
         let code_font = self.export_code_font_stack();
         let style = RichStyle {
@@ -762,13 +762,13 @@ impl App {
 #[cfg(not(target_arch = "wasm32"))]
 fn export_html(snapshot: &ExportSnapshot) -> Result<(), String> {
     let p = snapshot.palette;
-    let bg = rgba_hex(p.editor_bg);
-    let fg = rgba_hex(p.text);
-    let muted = rgba_hex(p.text_muted);
-    let accent = rgba_hex(p.accent);
-    let border = rgba_hex(p.border);
-    let code_bg = rgba_hex(p.group_bg);
-    let quote_bg = rgba_hex(p.group_bg);
+    let bg = rgba_hex(p.editor_bg, p.editor_bg);
+    let fg = rgba_hex(p.text, p.editor_bg);
+    let muted = rgba_hex(p.text_muted, p.editor_bg);
+    let accent = rgba_hex(p.accent, p.editor_bg);
+    let border = rgba_hex(p.border, p.editor_bg);
+    let code_bg = rgba_hex(p.group_bg, p.editor_bg);
+    let quote_bg = rgba_hex(p.group_bg, p.editor_bg);
     let page_size_css = match snapshot.options.pdf_page_size {
         PdfPageSize::A4 => "A4",
         PdfPageSize::Letter => "Letter",
@@ -843,7 +843,9 @@ fn export_markdown_file(
         .map_err(|e| e.to_string())
 }
 
-fn rgba_hex(color: Rgba) -> String {
+/// 导出用的不透明色值：半透明的颜色先叠到底色 `background` 上。
+fn rgba_hex(color: Rgba, background: Rgba) -> String {
+    let color = color.over(background);
     let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
     format!(
         "#{:02x}{:02x}{:02x}",

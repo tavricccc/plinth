@@ -106,6 +106,14 @@ fn export_snapshot_runs_html_png_and_pdf_on_a_background_thread() {
         assert!(out.exists(), "{name} not created");
     }
 
+    // 半透明的边线叠到底色上，不会变成纯黑。
+    let html = std::fs::read_to_string(dir.join("out.html")).unwrap();
+    let value = |key: &str| {
+        let rest = html.split_once(key).unwrap().1;
+        rest.split_once(';').unwrap().0.trim().to_owned()
+    };
+    assert_ne!(value("--border:"), value("--fg:"));
+
     // 在途导出不重复重入。
     app.tasks.exporting = true;
     let ignored = dir.join("ignored.html");
