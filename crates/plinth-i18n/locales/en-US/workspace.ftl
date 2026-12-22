@@ -706,5 +706,5 @@ workspace-search-dialog-footer-open = Open
 workspace-search-dialog-footer-new-tab = New tab
 
 # Quick capture panel
-capture-blank-note = Blank note
+todo-add = Add task
 capture-all-templates = All templates…

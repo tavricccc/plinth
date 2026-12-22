@@ -10,13 +10,17 @@ use plinth_render::{FontKind, Frame, Rect};
 use crate::app::App;
 use crate::app::workspace::writing::{CalendarHits, TODO_ROW_H, local_today, to_simple_date};
 use crate::icons::{self, UiIcon};
-use crate::theme::{PAPER_MAX_WIDTH, R_CARD, R_DAYCARD, R_PILL};
+use crate::theme::{PAPER_MAX_WIDTH, R_CARD, R_CHIP, R_DAYCARD, R_PILL};
 use crate::view::writing::bold_text;
 use crate::view::writing::day_picker::draw_day_picker;
 use crate::view::writing::paper::{draw_paper, draw_paper_with_blur};
 use crate::view::writing::tiles::{
-    draw_add_task_button, draw_divider, draw_time_label, draw_todo_box, truncate_to_width,
+    draw_add_task_button, draw_add_todo_row, draw_divider, draw_time_label, draw_todo_box,
+    truncate_to_width,
 };
+
+/// Space above the first line.
+const TOP: f32 = 20.0;
 
 /// Draw the full Calendar timeline inside `app.layout.editor`.
 pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
@@ -37,33 +41,7 @@ pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
     let inner_w = PAPER_MAX_WIDTH.min((area.w - 48.0).max(260.0));
     let inner_x = area.x + (area.w - inner_w) * 0.5;
 
-    // Header bar (height 48): right side DayPicker & Search buttons.
-    let header_h = 48.0;
-    let header = Rect::new(area.x, area.y, area.w, header_h);
-    let search_btn = Rect::new(inner_x + inner_w - 22.0, header.y + 10.0, 28.0, 28.0);
-    let picker_btn = Rect::new(search_btn.x - 6.0 - 28.0, header.y + 10.0, 28.0, 28.0);
-    for (btn, icon) in [(picker_btn, UiIcon::Calendar), (search_btn, UiIcon::Search)] {
-        if btn.contains(mouse.0, mouse.1) {
-            frame.rect_clipped(btn, p.ink_wash(), 8.0, header);
-        }
-        icons::ui(
-            frame,
-            icon,
-            (btn.x + 14.0, btn.y + 14.0),
-            15.0,
-            p.text_muted,
-            header,
-        );
-    }
-    hits.day_picker_btn = picker_btn;
-    hits.search_btn = search_btn;
-
-    let body = Rect::new(
-        area.x,
-        area.y + header_h,
-        area.w,
-        (area.h - header_h).max(0.0),
-    );
+    let body = area;
 
     // Collect past written days grouped by previous months vs this month so far.
     let month_start = today.start_of_month();
@@ -128,7 +106,7 @@ pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
     let today_thoughts = app.writing.index.thoughts_on(today).to_vec();
 
     // Paint inside `body`.
-    let mut y = body.y + 6.0 - scroll;
+    let mut y = body.y + TOP - scroll;
 
     frame.within(body, |frame| {
         // 1. Previous months.
@@ -209,17 +187,6 @@ pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
                 p.text_muted,
                 body,
             );
-            let plus_cx = inner_x + inner_w - 11.0;
-            let plus_cy = y + 22.0;
-            let plus_hit = Rect::new(plus_cx - 16.0, plus_cy - 16.0, 32.0, 32.0);
-            draw_add_task_button(
-                frame,
-                &p,
-                (plus_cx, plus_cy),
-                plus_hit.contains(mouse.0, mouse.1),
-                body,
-            );
-            hits.add_task_days.push((plus_hit, today));
         }
         y += today_header_h + 12.0;
 
@@ -241,7 +208,7 @@ pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
             draw_paper(frame, &p, diary_card, R_CARD, p.editor_bg);
             icons::ui(
                 frame,
-                UiIcon::Bookmark,
+                UiIcon::BookClosed,
                 (diary_card.x + 23.0, diary_card.y + 23.0),
                 14.0,
                 p.text_muted,
@@ -351,7 +318,12 @@ pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
             }
             y += TODO_ROW_H;
         }
-        y += 24.0;
+        let row = todo_row_rect(inner_x, y, inner_w);
+        if row.bottom() >= body.y && row.y <= body.bottom() {
+            draw_add_todo_row(frame, &p, row, row.contains(mouse.0, mouse.1), body);
+            hits.add_task_days.push((row, today));
+        }
+        y += TODO_ROW_H + 24.0;
 
         // 4. Upcoming days: each as tall as its content, only visible ones drawn.
         let mut todo_counts: BTreeMap<DateKey, usize> = BTreeMap::new();
@@ -454,7 +426,19 @@ pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
         app.writing.calendar.max_scroll = (total_content - body.h).max(0.0);
     });
 
-    // Optional DayPicker popover below the header button.
+    // The way to any other day stays in the corner, over what scrolls beneath it.
+    let picker_btn = Rect::new(inner_x + inner_w - 30.0, area.y + 18.0, 30.0, 30.0);
+    let hovered = picker_btn.contains(mouse.0, mouse.1);
+    frame.rect_clipped(picker_btn.inset(-6.0, -2.0), p.editor_bg, R_CHIP, area);
+    if hovered {
+        frame.rect_clipped(picker_btn, p.ink_wash(), R_CHIP, area);
+    }
+    let center = (picker_btn.x + 15.0, picker_btn.y + 15.0);
+    let color = if hovered { p.text } else { p.text_muted };
+    icons::ui(frame, UiIcon::Calendar, center, 16.0, color, area);
+    hits.day_picker_btn = picker_btn;
+
+    // Optional DayPicker popover below its button.
     app.writing.calendar.day_picker_hits = Default::default();
     if let Some((year, month)) = app.writing.calendar.day_picker {
         let ox = (picker_btn.right() - 320.0).max(area.x + 12.0);
@@ -632,7 +616,7 @@ pub(crate) fn draw_compact_todo_row(
     let text_max = (right_edge - text_x - 8.0).max(40.0);
     let fg = if todo.done { p.text_dim } else { p.text };
     let fit_text = truncate_to_width(frame, FontKind::Body, 14.0, &todo.text, text_max);
-    let baseline = rect.y + 22.0;
+    let baseline = rect.y + 23.0;
     let text_end = frame.text(FontKind::Body, 14.0, text_x, baseline, &fit_text, fg, clip);
     if todo.done {
         frame.rect_clipped(

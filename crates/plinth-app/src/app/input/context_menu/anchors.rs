@@ -14,7 +14,6 @@ pub(super) fn target_uses_anchor_icons(target: &MenuTarget) -> bool {
         MenuTarget::Tree(_)
             | MenuTarget::NotebookWorkspaces { .. }
             | MenuTarget::NotebookWorkspaceItem(_)
-            | MenuTarget::CaptureFolder
             | MenuTarget::DocumentMore
             | MenuTarget::Editor(_)
             | MenuTarget::Markdown

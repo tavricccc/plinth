@@ -1,25 +1,25 @@
-//! Daily page chrome: floating `WeekStrip`, `DayHeader` (date + cross-note todos + Diary/Thoughts
-//! segmented switcher), and `ThoughtsView` card stream.
+//! Daily page chrome: the week, the date with its todos and the switch between diary and quick
+//! thoughts, and the stream of those thoughts.
 
 mod thought;
 use plinth_render::{FontKind, Frame, Rect};
 
 use crate::app::App;
 use crate::app::workspace::writing::{
-    DayPartState, DayViewHits, TODO_ROW_H, active_diary_day, local_today, to_simple_date,
+    DAY_HEADER_TOP, DayPartState, DayViewHits, TODO_ROW_H, active_diary_day, local_today,
+    to_simple_date,
 };
 use crate::icons::{self, Direction, UiIcon};
 use crate::theme::{PAPER_MAX_WIDTH, R_CHIP};
 use crate::view::workspace::calendar::{draw_compact_todo_row, todo_row_rect};
-use crate::view::writing::bold_text;
 use crate::view::writing::day_picker::draw_day_picker;
-use crate::view::writing::paper::draw_paper_with_blur;
 use crate::view::writing::tiles::{
-    draw_add_task_button, draw_empty_message, draw_segment_button, draw_time_label,
+    draw_add_todo_row, draw_empty_message, draw_segment_button, draw_time_label,
     measure_segment_button,
 };
+use crate::view::writing::{BOLD, bold_text};
 
-/// Height of the floating `WeekStrip` above a daily page.
+/// Height of the week above a daily page.
 const WEEK_STRIP_H: f32 = 64.0;
 
 /// Draw `WeekStrip` and (when in `Thoughts` part) the full `DayHeader` + `ThoughtsView` overlay
@@ -47,7 +47,7 @@ pub(crate) fn draw_day_chrome(app: &mut App, frame: &mut Frame<'_>) {
 
     let strip_w = PAPER_MAX_WIDTH.min((area.w - 32.0).max(0.0));
     let strip_x = area.x + (area.w - strip_w) * 0.5;
-    let strip_rect = Rect::new(strip_x, area.y + 8.0, strip_w, WEEK_STRIP_H);
+    let strip_rect = Rect::new(strip_x, area.y + 6.0, strip_w, WEEK_STRIP_H);
 
     frame.rect(area, p.editor_bg);
     if app.writing.day.part == DayPartState::Thoughts {
@@ -56,23 +56,17 @@ pub(crate) fn draw_day_chrome(app: &mut App, frame: &mut Frame<'_>) {
 
     let mut hits = DayViewHits::default();
 
-    // 1. Floating WeekStrip (7 days starting Sunday + prev/next week + calendar picker).
-    draw_paper_with_blur(frame, &p, strip_rect, 22.0, p.popup_bg, 9.0);
-    let prev_btn = Rect::new(strip_x + 4.0, strip_rect.y + 18.0, 28.0, 28.0);
-    let next_btn = Rect::new(strip_rect.right() - 32.0, prev_btn.y, 28.0, 28.0);
+    // 1. The week, with the ones before and after it.
+    let prev_btn = Rect::new(strip_x - 8.0, strip_rect.y + 18.0, 28.0, 28.0);
+    let next_btn = Rect::new(strip_rect.right() - 20.0, prev_btn.y, 28.0, 28.0);
 
     for (btn, dir) in [(prev_btn, Direction::Left), (next_btn, Direction::Right)] {
-        if btn.contains(mouse.0, mouse.1) {
-            frame.rect_clipped(btn, p.ink_wash(), 8.0, strip_rect);
+        let hovered = btn.contains(mouse.0, mouse.1);
+        if hovered {
+            frame.rect_clipped(btn, p.ink_wash(), 8.0, area);
         }
-        icons::chevron(
-            frame,
-            (btn.x + 14.0, btn.y + 14.0),
-            8.0,
-            dir,
-            p.text_muted,
-            strip_rect,
-        );
+        let color = if hovered { p.text } else { p.text_muted };
+        icons::chevron(frame, (btn.x + 14.0, btn.y + 14.0), 8.0, dir, color, area);
     }
     hits.prev_week = prev_btn;
     hits.next_week = next_btn;
@@ -85,9 +79,9 @@ pub(crate) fn draw_day_chrome(app: &mut App, frame: &mut Frame<'_>) {
     for (i, d) in week.into_iter().enumerate() {
         let cell = Rect::new(
             days_x + i as f32 * cell_w,
-            strip_rect.y + 4.0,
+            strip_rect.y,
             cell_w,
-            WEEK_STRIP_H - 8.0,
+            WEEK_STRIP_H,
         );
         let cx = cell.x + cell.w * 0.5;
         let is_open = d == day;
@@ -142,122 +136,69 @@ pub(crate) fn draw_day_chrome(app: &mut App, frame: &mut Frame<'_>) {
         hits.week_days.push((cell, d));
     }
 
-    // 2. DayHeader bar (right beneath WeekStrip: Diary / Thoughts segmented toggle + `+` task).
-    let header_y = strip_rect.bottom() + 9.0;
+    // 2. The date, which opens the calendar, and what of the day is shown below.
+    let (col_x, col_inner_w) = (strip_x, strip_w.max(32.0));
+    let header_y = strip_rect.bottom() + 6.0;
     let thoughts = app.writing.index.thoughts_on(day).to_vec();
-    let clip = area;
-    let (x, w) = (strip_x, strip_w);
     let diary_on = app.writing.day.part == DayPartState::Diary;
-    let dw = measure_segment_button(frame, "日記", 0);
-    let diary_btn = Rect::new(x, header_y, dw, 32.0);
-    draw_segment_button(
-        frame,
-        &p,
-        accent,
-        diary_btn,
-        UiIcon::Bookmark,
-        "日記",
-        0,
-        diary_on,
-        diary_btn.contains(mouse.0, mouse.1),
-        clip,
-    );
-    let tw = measure_segment_button(frame, "隨手記", thoughts.len());
-    let thoughts_btn = Rect::new(diary_btn.right() + 4.0, header_y, tw, 32.0);
-    draw_segment_button(
-        frame,
-        &p,
-        accent,
-        thoughts_btn,
-        UiIcon::Pencil,
-        "隨手記",
-        thoughts.len(),
-        !diary_on,
-        thoughts_btn.contains(mouse.0, mouse.1),
-        clip,
-    );
-    hits.part_diary = diary_btn;
-    hits.part_thoughts = thoughts_btn;
-
-    // Desktop keeps "add a thought" inline with the switcher instead of a floating phone button.
-    if !diary_on && w > 370.0 {
-        let label = "新增隨手記";
-        let lw = frame.measure(FontKind::Ui, 13.0, label);
-        let btn = Rect::new(x + w - lw - 38.0, header_y, lw + 38.0, 32.0);
-        let cy = btn.y + btn.h * 0.5;
-        if btn.contains(mouse.0, mouse.1) {
-            frame.rect_clipped(btn, p.ink_wash(), R_CHIP, clip);
-        }
-        icons::plus(frame, (btn.x + 17.0, cy), 9.0, p.text_muted, clip);
-        frame.text(
-            FontKind::Ui,
-            13.0,
-            btn.x + 29.0,
-            cy + 4.5,
-            label,
-            p.text_muted,
-            clip,
+    let mut right = col_x + col_inner_w;
+    for (title, count, selected, hit) in [
+        ("隨手記", thoughts.len(), !diary_on, &mut hits.part_thoughts),
+        ("日記", 0, diary_on, &mut hits.part_diary),
+    ] {
+        let w = measure_segment_button(frame, title, count);
+        let button = Rect::new(right - w, header_y, w, 32.0);
+        let hovered = button.contains(mouse.0, mouse.1);
+        draw_segment_button(
+            frame, &p, accent, button, title, count, selected, hovered, area,
         );
-        hits.add_thought_btn = btn;
+        *hit = button;
+        right = button.x - 4.0;
     }
 
-    let right = if hits.add_thought_btn.w > 0.0 {
-        hits.add_thought_btn.x - 4.0
-    } else {
-        x + w
-    };
-    let plus = Rect::new(right - 32.0, header_y, 32.0, 32.0);
-    if plus.x >= thoughts_btn.right() + 32.0 {
-        draw_add_task_button(
-            frame,
-            &p,
-            (plus.x + 16.0, plus.y + 16.0),
-            plus.contains(mouse.0, mouse.1),
-            area,
-        );
-        hits.add_task_btn = plus;
-    }
-    let end = if hits.add_task_btn.w > 0.0 {
-        plus.x
-    } else {
-        right
-    };
-    let label = day.name_zh_tw(today);
-    let width = frame.measure(FontKind::Ui, 14.0, &label) + 40.0;
-    let picker_width = if end - thoughts_btn.right() > width {
-        width
-    } else {
-        32.0
-    };
-    let picker_btn = Rect::new(end - picker_width, header_y, picker_width, 32.0);
-    if picker_btn.contains(mouse.0, mouse.1) {
+    let name = day.name_zh_tw(today);
+    let weekday = day.weekday_zh_tw();
+    let name_w = frame.measure_faux(FontKind::Ui, BOLD, 20.0, &name);
+    let weekday_w = frame.measure(FontKind::Ui, 14.0, weekday) + 8.0;
+    let room = right - 12.0 - col_x;
+    let shows_weekday = name_w + weekday_w + 22.0 <= room;
+    let title_w = name_w + if shows_weekday { weekday_w } else { 0.0 } + 22.0;
+    let picker_btn = Rect::new(col_x - 8.0, header_y, title_w.min(room) + 12.0, 32.0);
+    let hovered = picker_btn.contains(mouse.0, mouse.1);
+    if hovered {
         frame.rect_clipped(picker_btn, p.ink_wash(), R_CHIP, area);
     }
-    icons::ui(
-        frame,
-        UiIcon::Calendar,
-        (picker_btn.x + 16.0, header_y + 16.0),
-        16.0,
-        p.text_muted,
-        area,
-    );
-    if picker_btn.w > 32.0 {
-        frame.text(
+    let baseline = header_y + 23.0;
+    let mut end = bold_text(frame, 20.0, col_x, baseline, &name, p.text, picker_btn);
+    if shows_weekday {
+        let color = if day == today {
+            accent.text
+        } else {
+            p.text_muted
+        };
+        end = frame.text(
             FontKind::Ui,
             14.0,
-            picker_btn.x + 30.0,
-            header_y + 21.0,
-            &label,
-            p.text,
+            end + 8.0,
+            baseline,
+            weekday,
+            color,
             area,
         );
     }
+    let color = if hovered { p.text } else { p.text_muted };
+    let at = (end + 11.0, header_y + 17.0);
+    icons::chevron(frame, at, 6.0, Direction::Down, color, picker_btn);
     hits.day_picker_btn = picker_btn;
-    let (col_x, col_inner_w) = (strip_x, strip_w.max(32.0));
+
+    // 3. What there is to do, and room for one more.
     let todos = app.day_header_todos(day, today);
-    let top = area.y + crate::app::workspace::writing::DAY_HEADER_H;
+    let top = area.y + DAY_HEADER_TOP;
+    let add = todo_row_rect(col_x, area.bottom() - 10.0 - TODO_ROW_H, col_inner_w);
+    draw_add_todo_row(frame, &p, add, add.contains(mouse.0, mouse.1), area);
+    hits.add_task_btn = add;
     let list = Rect {
-        h: (area.bottom() - top).max(0.0),
+        h: (add.y - top).max(0.0),
         ..todo_row_rect(col_x, top, col_inner_w)
     };
     hits.todo_clip = list;
@@ -374,9 +315,9 @@ pub(crate) fn draw_day_chrome(app: &mut App, frame: &mut Frame<'_>) {
         .day
         .thoughts_scroll
         .min(app.writing.day.thoughts_max_scroll);
-    // Optional DayPicker popover anchored below the WeekStrip calendar icon.
+    // Optional DayPicker popover below the date.
     if let Some((year, month)) = app.writing.day.day_picker {
-        let ox = (picker_btn.right() - 320.0).max(area.x + 12.0);
+        let ox = col_x.min(area.right() - 332.0).max(area.x + 12.0);
         let oy = picker_btn.bottom() + 8.0;
         app.writing.day.day_picker_hits = draw_day_picker(
             frame,

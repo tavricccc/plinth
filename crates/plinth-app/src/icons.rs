@@ -229,7 +229,7 @@ const RING: f32 = 5.5;
 
 /// 绘制「新建文件」图标（MingCute `file_new`）。
 pub fn add_file(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
-    ui(frame, UiIcon::FilePlus, center, 14.5, color, clip);
+    ui(frame, UiIcon::ComposeNew, center, 14.5, color, clip);
 }
 
 /// 绘制「新建目录」图标（MingCute `new_folder`）。

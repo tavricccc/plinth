@@ -843,7 +843,6 @@ impl App {
                 search_result_menu(m.is_none(), self.panels.global.replace_open)
             }
             MenuTarget::TreeTools => self.tree_tools_menu(),
-            MenuTarget::CaptureFolder => self.capture_folder_menu(),
             MenuTarget::CaptureTemplate => (0..self.writing.capture.templates.len())
                 .map(|i| MenuEntry::Item(MenuCommand::CaptureTemplate(i), true))
                 .collect(),
@@ -989,10 +988,10 @@ impl App {
 
         // 没有系统菜单（macOS 以外的平台，以及没有窗口的测试中）：在窗口里画出来，由应用自己
         // 处理悬停、点击和按键，打开期间菜单按钮保持按下的样子。
-        // The menus of the quick capture panel belong to a panel drawn in the window.
+        // The menu of the quick capture panel belongs to a panel drawn in the window.
         let in_capture = matches!(
             self.overlays.context_menu.as_ref().map(|m| &m.target),
-            Some(MenuTarget::CaptureFolder | MenuTarget::CaptureTemplate)
+            Some(MenuTarget::CaptureTemplate)
         );
         if app_menu
             || workspace_menu

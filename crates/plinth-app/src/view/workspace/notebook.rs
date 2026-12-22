@@ -550,7 +550,6 @@ pub(super) fn draw_footer(app: &App, frame: &mut Frame<'_>) {
     frame.with_opacity(opacity, |frame| {
         for (rect, icon) in [
             (nav.cloud_server, icons::UiIcon::Cloud),
-            (nav.local_folder, icons::UiIcon::FolderOpen),
             (nav.settings, icons::UiIcon::Settings),
         ] {
             let hovered = app.shell_hovered(rect, clip);

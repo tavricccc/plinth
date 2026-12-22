@@ -91,7 +91,7 @@ pub use base_embed::{
     BaseEmbedResolver, BaseEmbedResult, summary_short_label,
 };
 use block::is_fence;
-pub use block::{CALLOUT, LaidBlock, Scroller};
+pub use block::{CALLOUT, LaidBlock, Scroller, alert_icon};
 pub use colors::Colors;
 pub use math::{MathBox, layout_inline_math};
 pub use memo::Memo;

@@ -29,12 +29,11 @@ pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
 
     let mut hits = TasksHits::default();
 
-    // Header (height 56): "待辦" title + Search + optional "打開待辦筆記" button.
+    // Header: the title, and the note that holds the tasks.
     let header_h = 56.0;
     bold_text(frame, 20.0, inner_x, area.y + 34.0, "待辦", p.text, area);
-    let mut rx = inner_x + inner_w - 22.0;
     if app.writing.index.has_inbox {
-        let more_btn = Rect::new(rx, area.y + 14.0, 28.0, 28.0);
+        let more_btn = Rect::new(inner_x + inner_w - 28.0, area.y + 14.0, 28.0, 28.0);
         if more_btn.contains(mouse.0, mouse.1) {
             frame.rect_clipped(more_btn, p.ink_wash(), 8.0, area);
         }
@@ -47,22 +46,7 @@ pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
             area,
         );
         hits.open_inbox_btn = more_btn;
-        rx -= 34.0;
     }
-    let search_btn = Rect::new(rx, area.y + 14.0, 28.0, 28.0);
-    if search_btn.contains(mouse.0, mouse.1) {
-        frame.rect_clipped(search_btn, p.ink_wash(), 8.0, area);
-    }
-    icons::ui(
-        frame,
-        UiIcon::Search,
-        (search_btn.x + 14.0, search_btn.y + 14.0),
-        15.0,
-        p.text_muted,
-        area,
-    );
-    hits.search_btn = search_btn;
-
     let mut y = area.y + header_h;
 
     // Horizontal tag filter chip strip.

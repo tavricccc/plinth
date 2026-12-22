@@ -53,7 +53,6 @@ pub(crate) enum SidebarTarget {
     Area(super::writing::WritingArea),
     CloudServer,
     CloudRetry,
-    LocalFolder,
 }
 
 #[derive(Default)]
@@ -61,7 +60,6 @@ pub(crate) struct Navigation {
     pub(crate) areas: [(Rect, super::writing::WritingArea); 3],
     pub(crate) cloud_server: Rect,
     pub(crate) cloud_status: Rect,
-    pub(crate) local_folder: Rect,
     pub(crate) files_tab: Rect,
     pub(crate) search: Rect,
     pub(crate) outline: Rect,
@@ -208,8 +206,7 @@ impl App {
 
                 let row = nav.settings;
                 nav.settings = Rect::new(row.right() - 30.0, row.y, 30.0, row.h);
-                nav.local_folder = Rect::new(row.right() - 62.0, row.y, 30.0, row.h);
-                nav.cloud_server = Rect::new(row.x, row.y, (row.w - 64.0).max(0.0), row.h);
+                nav.cloud_server = Rect::new(row.x, row.y, (row.w - 34.0).max(0.0), row.h);
                 nav.cloud_status =
                     Rect::new(row.x, footer.bottom() - 20.0, nav.cloud_server.w, 19.0);
                 nav.sections.clear();
@@ -533,9 +530,6 @@ impl App {
             if nav.cloud_server.contains(x, y) {
                 return Some(SidebarTarget::CloudServer);
             }
-            if nav.local_folder.contains(x, y) {
-                return Some(SidebarTarget::LocalFolder);
-            }
             if nav.settings.contains(x, y) {
                 return Some(SidebarTarget::Settings);
             }
@@ -663,9 +657,6 @@ impl App {
             }
             SidebarTarget::CloudServer => self.open_cloud_library(),
             SidebarTarget::CloudRetry => self.sync_active_workspace(),
-            SidebarTarget::LocalFolder => {
-                let _ = self.run_action(crate::keymap::Action::OpenFolder);
-            }
             SidebarTarget::FooterBg => {}
             SidebarTarget::FlatRow(index) => {
                 let Some(path) = self

@@ -568,6 +568,11 @@ fn draw_card_content<'a>(
     match &card.content {
         CardContent::Note(lines) => {
             brush.sheet(frame, rect, brush.edge(), R_CARD);
+            // The name stands below the card already.
+            let lines = match lines.split_first() {
+                Some((PreviewLine::Heading(title), rest)) if *title == card.name => rest,
+                _ => lines,
+            };
             brush.page(frame, rect, lines, true);
         }
         CardContent::PendingNote => {
@@ -1182,7 +1187,7 @@ impl CardBrush<'_> {
         let (back_top, back_bottom, front_top, front_bottom) = if self.p.dark {
             (0x34363A, 0x2E3034, 0x46494E, 0x3E4146)
         } else {
-            (0xD5DEEC, 0xDFE6F1, 0xF7F9FD, 0xECF1F8)
+            (0xDDE0E5, 0xE4E7EB, 0xFAFBFC, 0xF1F3F5)
         };
         // 背板和前袋轮廓来自 Quiet MD home_folder.rs；MIT 署名见 NOTICE。
         let base = Rect::new(rect.x, rect.y + pose.lift(), rect.w, rect.h);

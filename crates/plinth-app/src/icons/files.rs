@@ -159,6 +159,11 @@ pub fn folder_small(frame: &mut Frame<'_>, center: (f32, f32), color: Color, cli
     ui(frame, UiIcon::Folder, center, 14.0, color, clip);
 }
 
+/// 绘制设置导航里「工作区」的图标：几个叠在一起的文件夹，与单个文件夹的「文件与存储」区分开。
+pub fn folders_small(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
+    ui(frame, UiIcon::Folders, center, 14.0, color, clip);
+}
+
 /// 绘制「新建文件」图标，占 12×15 的位置（左上角 `(x, y)`）：和文件树工具栏的 [`add_file`] 是
 /// 同一个图标，居中放在这块位置。
 ///

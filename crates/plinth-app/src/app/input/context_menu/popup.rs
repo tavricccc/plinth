@@ -1014,10 +1014,6 @@ impl App {
         if let MenuCommand::ShowTab(i) = command {
             return self.editor.active == Some(i);
         }
-        if let MenuCommand::CaptureFolder(i) = command {
-            let folder = self.writing.capture.folders.get(i);
-            return folder.is_some_and(|f| *f == self.capture_target_folder());
-        }
         if let MenuCommand::SwitchNotebookWorkspace(i) = command {
             return matches!(
                 &self.overlays.context_menu,

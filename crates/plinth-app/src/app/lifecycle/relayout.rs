@@ -204,7 +204,7 @@ impl App {
             && !self.calendar_shown()
             && !self.tasks_shown()
             && let Some(day) = crate::app::workspace::writing::active_diary_day(self)
-            && self.layout.editor.h > 176.0
+            && self.layout.editor.h > 220.0
         {
             use crate::app::workspace::writing::{DAY_HEADER_H, TODO_ROW_H, local_today};
             let rows = self.day_header_todos(day, local_today()).len().min(3);

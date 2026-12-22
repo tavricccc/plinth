@@ -67,44 +67,19 @@ fn draw_doc_actions_for_pane(app: &App, frame: &mut Frame<'_>, front: bool) {
     });
 }
 
-/// 绘制编辑区上方的 Obsidian 风格二级导航条（`←` `→` · 相对路径面包屑 · `⋯`）。
+/// 绘制编辑区上方的 Obsidian 风格二级导航条（`←` `→` · `⋯`）；笔记名已经在标签上。
 pub(in crate::view) fn draw_view_header(app: &mut App, frame: &mut Frame<'_>, front: bool) {
     let vh = app.layout.view_header;
     if vh.w <= 0.0 || vh.h <= 0.0 {
         return;
     }
-    let p = &{ app.palette };
     let dim = if app.focus_chrome_dimmed() { 0.18 } else { 1.0 };
 
-    let mut crumb_hits = Vec::new();
     frame.with_opacity(dim, |frame| {
         super::top_bar::draw_history_buttons(app, frame, vh, vh.x + 12.0, front);
-
-        let actions_left = if app.layout.doc_actions.w > 0.0 {
-            app.layout.doc_actions.x - 10.0
-        } else {
-            vh.right() - 12.0
-        };
-        let crumb_x = vh.x + 70.0;
-        let row = Rect::new(crumb_x, vh.y, (actions_left - crumb_x).max(0.0), vh.h);
-        if row.w > 24.0 {
-            let segments = super::top_bar::writing_breadcrumb_items(app);
-            let last_color = if front { p.text_muted } else { p.text_dim };
-            super::top_bar::draw_nav_breadcrumbs(
-                app,
-                frame,
-                row,
-                &segments,
-                16.0,
-                last_color,
-                p.text_dim,
-                front,
-                &mut crumb_hits,
-            );
-        }
     });
     if front {
-        app.hits.crumbs = crumb_hits;
+        app.hits.crumbs.clear();
     }
 
     if app.layout.view_header.h > 0.0 && app.layout.doc_actions.y >= app.layout.view_header.y {

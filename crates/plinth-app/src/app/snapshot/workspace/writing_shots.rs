@@ -24,11 +24,20 @@ fn build_demo_notebook(name: &str) -> PathBuf {
     root
 }
 
+/// Another accent for the screenshots, to see that nothing keeps a color of its own.
+fn shot_hue() -> Hue {
+    std::env::var("PLINTH_SNAPSHOT_HUE")
+        .ok()
+        .and_then(|id| id.parse().ok())
+        .and_then(Hue::from_id)
+        .unwrap_or(Hue::Blue)
+}
+
 fn new_demo_app(root: &Path, dark: bool) -> App {
     let mut app = blank_app(dark);
     app.panels.sidebar.legacy_chrome = false;
     app.config.ui_animations = Some(false);
-    app.config.ui_accent_hue = Some(Hue::Blue.id());
+    app.config.ui_accent_hue = Some(shot_hue().id());
     app.select_theme(dark);
 
     let renderer = Renderer::offscreen_with_glyphs(
@@ -57,14 +66,18 @@ fn new_demo_app(root: &Path, dark: bool) -> App {
     app.relayout();
 
     // Wait briefly for the background library scan so note previews & folder covers populate.
+    wait_for_library(&mut app);
+    paint(&mut app);
+    app
+}
+
+fn wait_for_library(app: &mut App) {
     let start = std::time::Instant::now();
     while app.library.loading() && start.elapsed() < std::time::Duration::from_secs(3) {
         app.poll_library();
         std::thread::sleep(std::time::Duration::from_millis(15));
     }
     app.poll_library();
-    paint(&mut app);
-    app
 }
 
 #[test]
@@ -125,10 +138,6 @@ fn capture_redesign_screenshots() {
     app.writing.capture.input = TextField::with_text("旅行清單", false);
     paint(&mut app);
     shoot(&mut app, "05-quick-capture-note");
-    app.open_capture_folder_menu();
-    paint(&mut app);
-    shoot(&mut app, "05-quick-capture-folder");
-    app.dismiss_popup();
     app.close_capture();
 
     // 5. Note on floating paper sheet + Link Cards + Block Selection Floating Bar
@@ -140,6 +149,26 @@ fn capture_redesign_screenshots() {
     app.parse_markdown_inline();
     paint(&mut app);
     shoot(&mut app, "06-note-paper-links");
+
+    // Every kind of callout, one without a text of its own, and a quote beside them.
+    let mut callouts = "# 提示\n\n> 引用和提示用同一條線。\n".to_owned();
+    for kind in plinth_preview::markdown::Alert::ALL {
+        callouts += &format!(
+            "\n> [!{}]\n> 按住一段就能拖曳。\n> 第二行對齊第一行。\n",
+            kind.tag()
+        );
+    }
+    callouts += "\n> [!TIP]\n> - 清單裡的一項\n\n> [!TIP]\n> ";
+    std::fs::write(root.join("提示.md"), callouts).unwrap();
+    let mut other = new_demo_app(&root, false);
+    let idx = other.editor.open(&root.join("提示.md"));
+    other.editor.active = Some(idx);
+    other.writing.area_active = false;
+    other.set_preview_mode(plinth_editor::PreviewMode::Preview);
+    other.parse_markdown_inline();
+    paint(&mut other);
+    shoot(&mut other, "06-callouts");
+    std::fs::remove_file(root.join("提示.md")).unwrap();
 
     let mut grid = new_demo_app(&root, false);
     use crate::app::workspace::library::LibraryTarget;
@@ -290,7 +319,7 @@ fn capture_panel_starts_notes_of_their_own() {
     use crate::app::workspace::writing::capture::NoteStart;
     let root = build_demo_notebook("capture-notes");
     let mut app = new_demo_app(&root, false);
-    let diary = root.join("日記");
+    let novel = root.join("小說");
     let count = |dir: &std::path::Path| std::fs::read_dir(dir).unwrap().count();
     let press = |app: &mut App, start: NoteStart| {
         let hits = &app.writing.capture.hits;
@@ -302,42 +331,50 @@ fn capture_panel_starts_notes_of_their_own() {
         ));
     };
 
-    // A blank note in the diary is a file of its own, and the draft stays.
-    app.open_capture(None);
-    app.writing.capture.input = TextField::with_text("還沒寫完", false);
-    app.writing.capture.folder = Some("日記".to_owned());
+    // Notes go to the folder on screen, or to that of the open note, and the draft stays.
+    app.browse_library_folder(novel.clone(), crate::app::Focus::Editor);
+    wait_for_library(&mut app);
     paint(&mut app);
-    let before = count(&diary);
-    press(&mut app, NoteStart::Blank);
-    assert_eq!(count(&diary), before + 1);
+    app.open_capture(Some(CaptureMode::Note));
+    app.writing.capture.input = TextField::with_text("還沒寫完", false);
+    paint(&mut app);
+    assert_eq!(app.capture_target_folder(), "小說");
+    let before = count(&novel);
+    let used = app.writing.capture.templates[1].clone();
+    press(&mut app, NoteStart::Template(1));
     assert!(!app.writing.capture.open);
+    assert_eq!(count(&novel), before + 1);
     assert_eq!(app.state.capture_draft, "還沒寫完");
-    let opened = app.editor.active().and_then(|d| d.path.clone()).unwrap();
-    assert_eq!(opened.parent().unwrap().file_name().unwrap(), "日記");
+    let path = app.editor.active().and_then(|d| d.path.clone()).unwrap();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), used.content);
+    assert_eq!(app.templates()[0].id, used.id);
+    assert_eq!(app.capture_target_folder(), "小說");
 
-    // The button is there while a note is open, and a new folder can hold a template.
+    // Only new notes have something to start from.
     paint(&mut app);
     assert!(app.writing.area_bar_hits.plus.w > 0.0);
     app.open_capture(None);
-    assert_eq!(app.writing.capture.input.text(), "還沒寫完");
-    app.create_capture_folder("旅行").unwrap();
-    assert!(app.create_capture_folder("../外面").is_err());
-    let folder = app.capture_target_folder();
-    assert!(folder.ends_with("旅行"));
     paint(&mut app);
-    let used = app.writing.capture.templates[1].clone();
-    press(&mut app, NoteStart::Template(1));
-    let path = app.editor.active().and_then(|d| d.path.clone()).unwrap();
-    assert_eq!(std::fs::read_to_string(&path).unwrap(), used.content);
-    assert_eq!(path.parent().unwrap().file_name().unwrap(), "旅行");
-    assert_eq!(app.templates()[0].id, used.id);
+    assert!(app.writing.capture.hits.note_starts.is_empty());
+    app.close_capture();
 
-    // Both are offered in a narrow window as well.
+    // A page of the calendar belongs to no folder, and neither does a day.
+    app.go_writing_area(WritingArea::Calendar);
+    assert_eq!(app.capture_target_folder(), "");
+    app.open_day(local_today(), DayPart::Diary, false);
+    assert_eq!(app.capture_target_folder(), "");
+
+    // They are offered in a narrow window as well.
     app.open_capture(Some(CaptureMode::Note));
     crate::app::snapshot::tiny::resize(&mut app, (460.0, 720.0));
     paint(&mut app);
     let hits = &app.writing.capture.hits;
-    assert!(hits.note_starts.len() >= 2 && hits.folder_btn.w > 0.0);
+    assert!(hits.note_starts.len() >= 2);
+    assert!(
+        hits.note_starts
+            .iter()
+            .all(|(r, _)| r.right() <= hits.panel.right())
+    );
     assert!(hits.note_starts.iter().any(|(_, s)| *s == NoteStart::More));
     shoot(&mut app, "05-quick-capture-narrow");
 }

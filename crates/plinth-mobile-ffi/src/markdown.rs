@@ -2,7 +2,9 @@
 
 use plinth_markdown::from_html::parse_page;
 use plinth_markdown::note_links::{WIKI_TARGET, embed_label, embedded_note};
-use plinth_markdown::{Alert, Block, IMAGE_MARK, Inline, Markdown, Style, parse, words};
+use plinth_markdown::{
+    Alert, Block, IMAGE_MARK, Inline, Markdown, Style, parse_with_line_breaks, words,
+};
 use serde::Serialize;
 
 use crate::utf16::Utf16Index;
@@ -160,9 +162,9 @@ pub struct RenderedRun {
     pub embed: Option<String>,
 }
 
-/// Parses `text` into the structure shown outside the live editor.
+/// Parses `text` into the structure shown outside the live editor, with its lines as they were typed.
 pub fn parse_for_mobile(text: &str) -> ParsedDocument {
-    document(text, &parse(text))
+    document(text, &parse_with_line_breaks(text, true))
 }
 
 /// The HTML file `html` as a static page. Its positions are not those of the source.

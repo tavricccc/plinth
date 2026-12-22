@@ -326,7 +326,7 @@ impl TypesetStyle {
     /// Built-in cool-gray "Plinth 紙" typography.
     pub const SHEET: Self = Self {
         font_size: Some(16.0),
-        line_height: 1.52,
+        line_height: 1.5,
         letter_spacing: 0.0,
         paragraph_gap: 0.5,
         content_width: Some(760),
@@ -353,7 +353,7 @@ impl TypesetStyle {
         table_radius: 10.0,
         list_bullet: ListBullet::Disc,
         list_indent: None,
-        list_gap: None,
+        list_gap: Some(0.0),
         hr_height: 2.0,
         hr_margin: None,
         link_underline: LinkUnderline::Always,
@@ -366,9 +366,10 @@ const fn sheet_heading(scale: f32) -> HeadingStyle {
     HeadingStyle {
         scale,
         weight: Some(700),
-        line_height: 1.4,
-        margin_top: Some(0.6),
-        margin_bottom: None,
+        line_height: 1.32,
+        // A heading belongs to what follows it.
+        margin_top: Some(1.1),
+        margin_bottom: Some(0.2),
         rule: HeadingRule::None,
         align: HeadingAlign::Left,
     }
@@ -434,7 +435,6 @@ impl Theme {
                 hr: Some(t.rule),
                 link: Some(t.text),
                 mark_bg: Some(t.highlight),
-                alerts: t.alerts.map(Some),
                 ..DocColors::default()
             }
         } else {

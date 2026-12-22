@@ -10,6 +10,7 @@ use crate::app::preview::markdown::suggest::Hit;
 use crate::app::preview::markdown::suggest::SUGGEST_VISIBLE;
 use crate::app::{MenuIcon, POPUP_PAD, ScrollArea};
 use crate::ui::{self, Node, PopoverOptions, ScrollMetrics, TextBasis};
+use plinth_preview::markdown::Alert;
 
 /// 构造补全卡片所需的不可变视图参数。
 struct SuggestCardArgs {
@@ -74,8 +75,8 @@ pub(super) fn draw_suggest(app: &mut App, frame: &mut Frame<'_>) {
             } => (title.clone(), extension.clone()),
             Hit::Language { id, name, .. } => (name.clone(), id.clone()),
             Hit::WikiNote { title, dir, .. } => (title.clone(), dir.clone()),
-            Hit::Callout(Some(alert)) => (alert.title().to_owned(), format!("[!{}]", alert.tag())),
-            Hit::Callout(None) => (t!("preview-callout-plain").to_owned(), ">".to_owned()),
+            Hit::Callout(Some(alert)) => (alert_title(*alert).to_owned(), String::new()),
+            Hit::Callout(None) => (t!("preview-callout-plain").to_owned(), String::new()),
         })
         .collect();
     let commands = matches!(
@@ -247,15 +248,9 @@ fn build_card(args: SuggestCardArgs, rows: Vec<SuggestRow>) -> Node<'static, usi
                     );
                 }
                 Some(Hit::Callout(Some(alert))) => {
-                    let colors = plinth_typeset::Colors::new(p.text, p.text_muted, p.accent, night);
-                    let badge = colors.alert(night, *alert);
-                    let r = 3.5;
-                    frame.rect_clipped(
-                        Rect::new(rect.x + ICON / 2.0 - r, cy - r, r * 2.0, r * 2.0),
-                        badge,
-                        r,
-                        clip,
-                    );
+                    let side = 15.0;
+                    let rect = Rect::new(rect.x + (ICON - side) / 2.0, cy - side / 2.0, side, side);
+                    frame.stroke(&plinth_typeset::alert_icon(*alert, rect), 1.25, dim, clip);
                 }
                 Some(Hit::Callout(None)) => {
                     let center = (rect.x + ICON / 2.0, cy);
@@ -378,4 +373,15 @@ fn group_of(app: &App, i: usize) -> Option<u8> {
 /// 返回补全列表的第 `i` 项。
 fn suggest_hit(app: &App, i: usize) -> Option<Hit> {
     app.preview.markdown.suggest.hits.get(i).cloned()
+}
+
+/// The name of a kind of callout, in the language of the interface.
+fn alert_title(alert: Alert) -> &'static str {
+    match alert {
+        Alert::Note => t!("menu-callout-note"),
+        Alert::Tip => t!("menu-callout-tip"),
+        Alert::Important => t!("menu-callout-important"),
+        Alert::Warning => t!("menu-callout-warning"),
+        Alert::Caution => t!("menu-callout-caution"),
+    }
 }

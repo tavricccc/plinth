@@ -185,7 +185,6 @@ impl App {
                 &h.part_diary,
                 &h.part_thoughts,
                 &h.add_task_btn,
-                &h.add_thought_btn,
             ]
             .into_iter()
             .any(hit)

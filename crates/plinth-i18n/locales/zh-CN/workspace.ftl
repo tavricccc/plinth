@@ -576,5 +576,5 @@ workspace-search-dialog-footer-open = 打开
 workspace-search-dialog-footer-new-tab = 新标签页打开
 
 # Quick capture panel
-capture-blank-note = 空白笔记
+todo-add = 新增待办
 capture-all-templates = 所有模板…

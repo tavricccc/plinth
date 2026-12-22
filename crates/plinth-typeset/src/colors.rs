@@ -71,15 +71,11 @@ impl Colors {
         colors
     }
 
-    /// 提示块（`[!NOTE]` 这类）的竖条和标题颜色，按种类区分。
-    pub fn alert(&self, dark: bool, alert: Alert) -> Color {
-        let (index, light, night) = match alert {
-            Alert::Note => (0, 0x0969da, 0x4493f8),
-            Alert::Tip => (1, 0x1a7f37, 0x3fb950),
-            Alert::Important => (2, 0x8250df, 0xab7df8),
-            Alert::Warning => (3, 0x9a6700, 0xd29922),
-            Alert::Caution => (4, 0xd1242f, 0xf85149),
-        };
-        self.elements.alerts[index].unwrap_or_else(|| Color::hex(if dark { night } else { light }))
+    /// 提示块（`[!NOTE]` 这类）的图标颜色：与文字相同，除非主题按种类另外指定。
+    pub fn alert(&self, alert: Alert) -> Color {
+        let index = Alert::ALL.iter().position(|&kind| kind == alert);
+        index
+            .and_then(|index| self.elements.alerts[index])
+            .unwrap_or(self.text)
     }
 }

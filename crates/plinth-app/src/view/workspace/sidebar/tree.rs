@@ -379,10 +379,8 @@ fn draw_tree_entry(
         .cloud_status(&entry.path)
         .map(|_| cloud_badge_rect(tree, row));
     let action_reserve = if show_actions { 44.0 } else { 0.0 };
-    let show_pin_right = entry.pinned
-        && (entry.kind == EntryKind::Dir || !notebook)
-        && !show_actions
-        && badge.is_none();
+    // The writing sidebar lists what is pinned in a section of its own.
+    let show_pin_right = entry.pinned && !notebook && !show_actions && badge.is_none();
     let pin_reserve = if show_pin_right { 16.0 } else { 0.0 };
     let base_right = if let Some(badge) = badge {
         badge.x - 6.0
@@ -543,17 +541,6 @@ fn draw_tree_entry(
             };
             let angle = open * FRAC_PI_2;
             icons::chevron_turned(frame, (x + 5.0, cy), 4.8, angle, chevron_color, clip);
-        } else if entry.pinned {
-            icons::with_emphasized(true, || {
-                icons::ui(
-                    frame,
-                    icons::UiIcon::Pin,
-                    (x + 5.0, cy),
-                    10.5,
-                    p.accent.alpha(0.85),
-                    clip,
-                );
-            });
         }
     } else {
         if entry.kind == EntryKind::Dir {

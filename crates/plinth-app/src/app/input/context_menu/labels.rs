@@ -148,10 +148,6 @@ impl App {
             }
             MenuCommand::GroupFolder(i, j) => self.group_folder_label(i, j),
             MenuCommand::ShowTab(i) => self.tab_list_label(i),
-            MenuCommand::CaptureFolder(i) => {
-                let folder = self.writing.capture.folders.get(i);
-                MenuLabel::plain(&Self::capture_folder_label(folder.map_or("", |f| f)))
-            }
             MenuCommand::CaptureTemplate(i) => {
                 let template = self.writing.capture.templates.get(i);
                 MenuLabel::plain(template.map_or("", |t| &t.title))

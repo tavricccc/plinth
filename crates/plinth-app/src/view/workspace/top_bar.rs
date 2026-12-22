@@ -1239,7 +1239,8 @@ fn draw_breadcrumb_bar(app: &mut App, frame: &mut Frame<'_>) {
         app.hits.crumbs = crumb_hits;
     }
 
-    let plus_x = (x + 8.0).min(area.right() - BUTTON).max(area.x);
+    let after = if segments.is_empty() { x } else { x + 8.0 };
+    let plus_x = after.min(area.right() - BUTTON).max(area.x);
     let new_tab = Rect::new(plus_x, button_y, BUTTON, BUTTON);
     app.tabs.new_tab = new_tab;
     let basis = crate::ui::text_basis(app.fonts.ui, app.metrics.ui);
@@ -1266,6 +1267,13 @@ pub(in crate::view) fn writing_breadcrumb_items(app: &App) -> Vec<NavCrumb> {
     };
     let label = match doc.reading {
         Some(plinth_editor::Reading::NewTab) => doc.name().into_owned(),
+        // These pages begin with the same words.
+        _ if app.library_shown()
+            || app.tasks_shown()
+            || crate::app::workspace::writing::active_diary_day(app).is_some() =>
+        {
+            return Vec::new();
+        }
         _ => app.tab_title(index).into_owned(),
     };
     vec![NavCrumb {

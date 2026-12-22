@@ -1,5 +1,5 @@
 //! Reusable interactive writing controls (`ActionTile`, `SegmentButton`, `Chip`, `TodoBox`,
-//! `SelectionDot`, `PlusButton`, `AddTaskButton`, `DoneButton`, `CardLabel`, `EmptyMessage`,
+//! `SelectionDot`, `PlusButton`, `AddTaskButton`, the row that adds a todo, `DoneButton`, `CardLabel`, `EmptyMessage`,
 //! `TimeLabel`).
 
 use plinth_render::{Color, FontKind, Frame, Rect, Stroke};
@@ -55,27 +55,23 @@ pub(crate) fn draw_action_tile(
     });
 }
 
-/// Measure the width of a `SegmentButton` (min 36px, shows label only when selected).
+/// Width of a `SegmentButton`.
 pub(crate) fn measure_segment_button(frame: &mut Frame<'_>, title: &str, count: usize) -> f32 {
-    let mut w = 10.0 + 15.0 + 10.0;
-    if !title.is_empty() {
-        w += 6.0 + frame.measure(FontKind::Ui, 13.0, title);
-    }
+    let mut w = 24.0 + frame.measure(FontKind::Ui, 13.0, title);
     if count > 0 {
         let s = count.to_string();
         w += 5.0 + frame.measure(FontKind::Ui, 12.0, &s);
     }
-    w.max(36.0)
+    w.max(44.0)
 }
 
-/// Draw a `SegmentButton` (height 32, min width 36, `R_CHIP`).
+/// Draw one of a few words to choose from (height 32, `R_CHIP`).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_segment_button(
     frame: &mut Frame<'_>,
     p: &Palette,
     accent: Accent,
     rect: Rect,
-    icon: UiIcon,
     title: &str,
     count: usize,
     selected: bool,
@@ -89,18 +85,13 @@ pub(crate) fn draw_segment_button(
     }
     let fg = if selected { accent.text } else { p.text_muted };
     let cy = rect.y + rect.h * 0.5;
-    let mut x = rect.x + 10.0;
+    let mut x = rect.x + 12.0;
     let total_w = measure_segment_button(frame, title, count);
     if total_w < rect.w {
-        x = rect.x + (rect.w - (total_w - 20.0)) * 0.5;
+        x = rect.x + (rect.w - (total_w - 24.0)) * 0.5;
     }
-    icons::ui(frame, icon, (x + 7.5, cy), 15.0, fg, clip);
-    x += 15.0;
-    if !title.is_empty() {
-        x += 6.0;
-        frame.text(FontKind::Ui, 13.0, x, cy + 4.5, title, fg, clip);
-        x += frame.measure(FontKind::Ui, 13.0, title);
-    }
+    frame.text(FontKind::Ui, 13.0, x, cy + 4.5, title, fg, clip);
+    x += frame.measure(FontKind::Ui, 13.0, title);
     if count > 0 {
         x += 5.0;
         let s = count.to_string();
@@ -172,25 +163,17 @@ pub(crate) fn draw_todo_box(
     }
 }
 
-/// Draw a `SelectionDot` (24px circle on cards and rows during multi-selection).
+/// Draw the mark beside a chosen block, as small as the checkboxes of the text.
 pub(crate) fn draw_selection_dot(
     frame: &mut Frame<'_>,
-    p: &Palette,
     accent: Accent,
     center: (f32, f32),
-    selected: bool,
     clip: Rect,
 ) {
-    let d = 24.0;
+    let d = 16.0;
     let rect = Rect::new(center.0 - d * 0.5, center.1 - d * 0.5, d, d);
-    if selected {
-        frame.rect_clipped(rect, accent.fill, d * 0.5, clip);
-        draw_checkmark(frame, center, 10.0, 1.8, accent.on_fill, clip);
-    } else {
-        frame.rect_clipped(rect, p.text_dim, d * 0.5, clip);
-        let inner = rect.inset(1.5, 1.5);
-        frame.rect_clipped(inner, p.popup_bg.alpha(0.85), inner.w * 0.5, clip);
-    }
+    frame.rect_clipped(rect, accent.fill, d * 0.5, clip);
+    draw_checkmark(frame, center, 7.5, 1.4, accent.on_fill, clip);
 }
 
 /// Draw the large monochrome ink `+` circular button (48px, `ink_button` shadow).
@@ -231,6 +214,33 @@ pub(crate) fn draw_add_task_button(
     frame.rect_clipped(rect, bg, d * 0.5, clip);
     let fg = if hovered { p.text } else { p.text_muted };
     draw_plus_glyph(frame, center, 9.0, 1.5, fg, clip);
+}
+
+/// Draw the row after the last todo that adds one more. Its plus stands where the others have
+/// their checkbox, and its words where they have theirs.
+pub(crate) fn draw_add_todo_row(
+    frame: &mut Frame<'_>,
+    p: &Palette,
+    row: Rect,
+    hovered: bool,
+    clip: Rect,
+) {
+    if hovered {
+        frame.rect_clipped(row, p.ink_wash(), 8.0, clip);
+    }
+    let fg = if hovered { p.text } else { p.text_muted };
+    let cy = row.y + row.h * 0.5;
+    draw_plus_glyph(frame, (row.x + 18.0, cy), 12.0, 1.5, fg, clip);
+    let label = plinth_i18n::t!("todo-add");
+    frame.text(
+        FontKind::Body,
+        14.0,
+        row.x + 38.0,
+        cy + 5.0,
+        label,
+        fg,
+        clip,
+    );
 }
 
 /// Draw the round monochrome `DoneButton` (28px circle with checkmark).

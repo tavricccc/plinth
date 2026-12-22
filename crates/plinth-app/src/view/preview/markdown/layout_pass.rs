@@ -121,7 +121,13 @@ pub(super) fn resolve_layout(
     block_selected: bool,
 ) -> LayoutOutcome {
     let p = &{ app.palette };
-    let pad = if area.w >= 600.0 { PAD } else { PAD_NARROW };
+    // The header of a day keeps its distance to the text already.
+    let below_header = app.layout.day_header.h > 0.0;
+    let pad = if area.w >= 600.0 && !below_header {
+        PAD
+    } else {
+        PAD_NARROW
+    };
     let widest = app.markdown_content_width();
     let width = (area.w - pad * 2.0).clamp(1.0, widest).floor();
     let left = (area.x + (area.w - width) / 2.0).round();

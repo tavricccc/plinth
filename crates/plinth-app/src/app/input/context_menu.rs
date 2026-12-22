@@ -190,8 +190,6 @@ pub enum MenuCommand {
     RevealInTree,
     /// 标签列表：切换到指定标签，参数为 `documents` 的下标。
     ShowTab(usize),
-    /// Location menu of the quick capture panel: a folder of the library, by its index.
-    CaptureFolder(usize),
     /// Template menu of the quick capture panel: a template, by its index.
     CaptureTemplate(usize),
     /// 项目名菜单：最近列表中的目录，参数为列表下标（从 0 起）。
@@ -549,7 +547,6 @@ impl MenuCommand {
             MenuCommand::RevealInTree => t!("menu-reveal-in-tree"),
             MenuCommand::OpenRecent(_)
             | MenuCommand::ShowTab(_)
-            | MenuCommand::CaptureFolder(_)
             | MenuCommand::CaptureTemplate(_)
             | MenuCommand::OpenRecentInNewWindow(_) => "",
             MenuCommand::ExternalFileOpen(i) => plinth_config::ExternalFileOpen::ALL
@@ -979,8 +976,6 @@ pub enum MenuTarget {
     Language(DocumentId),
     /// 文件树工具栏的「⋯」：收起的各个工具。
     TreeTools,
-    /// Where a new note goes, in the quick capture panel.
-    CaptureFolder,
     /// Every template, in the quick capture panel.
     CaptureTemplate,
     /// 标签栏最右端「⌄」弹出的标签列表。

@@ -1,7 +1,7 @@
 //! Floating bottom block-selection action bar.
 //!
 //! Appears at the bottom center of the paper sheet whenever 1 or more Markdown blocks are selected:
-//! - 5 action tiles: 樣式 (Style), 變成筆記 (Turn into note), 移到 (Move to), 操作 (Copy/Cut/Duplicate), 刪除 (Delete)
+//! - 5 action tiles: 格式 (Style), 變成筆記 (Turn into note), 移到筆記 (Move to), 更多 (Copy/Cut/Duplicate), 刪除 (Delete)
 //! - A circular monochrome `DoneButton` to exit block selection
 //! - Inline floating popovers for Style, Move To, and More actions
 
@@ -49,28 +49,22 @@ pub(super) fn draw_block_bar(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
     let has_workspace = app.library_root().is_some();
 
     let actions = [
-        (
-            BlockBarAction::Style,
-            UiIcon::Highlighter,
-            "樣式",
-            false,
-            false,
-        ),
+        (BlockBarAction::Style, UiIcon::Font, "格式", false, false),
         (
             BlockBarAction::TurnIntoNote,
-            UiIcon::FileText,
+            UiIcon::FilePlus,
             "變成筆記",
             false,
             !has_workspace,
         ),
         (
             BlockBarAction::MoveTo,
-            UiIcon::Folder,
-            "移到",
+            UiIcon::ArrowRight,
+            "移到筆記",
             false,
             !has_workspace,
         ),
-        (BlockBarAction::More, UiIcon::Ellipsis, "操作", false, false),
+        (BlockBarAction::More, UiIcon::Ellipsis, "更多", false, false),
         (BlockBarAction::Delete, UiIcon::Trash2, "刪除", true, false),
     ];
 

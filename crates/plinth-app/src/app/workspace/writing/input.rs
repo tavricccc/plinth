@@ -182,8 +182,7 @@ impl App {
         for (rect, start) in hits.note_starts {
             if rect.contains(x, y) {
                 match start {
-                    NoteStart::Blank => self.start_note(None),
-                    NoteStart::Template(i) => self.start_note(Some(i)),
+                    NoteStart::Template(i) => self.start_note(i),
                     NoteStart::More => self.open_context_menu(
                         crate::app::input::context_menu::MenuTarget::CaptureTemplate,
                         crate::app::input::context_menu::menu_below(rect),
@@ -191,10 +190,6 @@ impl App {
                 }
                 return;
             }
-        }
-        if hits.folder_btn.w > 0.0 && hits.folder_btn.contains(x, y) {
-            self.open_capture_folder_menu();
-            return;
         }
         if hits.expand_btn.w > 0.0 && hits.expand_btn.contains(x, y) {
             self.expand_capture_to_note();
@@ -319,10 +314,6 @@ impl App {
             self.request_redraw();
             return true;
         }
-        if hits.search_btn.contains(x, y) {
-            self.open_picker();
-            return true;
-        }
         for (r, day) in hits.add_task_days {
             if r.contains(x, y) {
                 self.open_capture_task_for(day);
@@ -352,10 +343,6 @@ impl App {
 
     fn click_tasks(&mut self, x: f32, y: f32) -> bool {
         let hits = self.writing.tasks.hits.clone();
-        if hits.search_btn.contains(x, y) {
-            self.open_picker();
-            return true;
-        }
         if hits.open_inbox_btn.w > 0.0 && hits.open_inbox_btn.contains(x, y) {
             if let Some(root) = self.library_root().map(|p| p.to_path_buf()) {
                 self.writing.area_active = false;
@@ -471,10 +458,6 @@ impl App {
         }
         if hits.add_task_btn.contains(x, y) {
             self.open_capture_task_for(day);
-            return true;
-        }
-        if hits.add_thought_btn.w > 0.0 && hits.add_thought_btn.contains(x, y) {
-            self.open_capture_thought_for(day);
             return true;
         }
         for (r, todo) in hits.todo_boxes {

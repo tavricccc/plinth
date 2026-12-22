@@ -86,18 +86,6 @@ impl QuestionView {
             }],
         }
     }
-
-    /// One field for the name of a new folder.
-    pub(super) fn new_folder() -> Self {
-        Self {
-            title: t!("workspace-tip-new-folder").to_owned(),
-            values: Vec::new(),
-            inputs: vec![QuestionInput {
-                label: t!("settings-workspace-rename-field"),
-                placeholder: "",
-            }],
-        }
-    }
 }
 
 /// 表单对话框是哪一种。
@@ -114,8 +102,6 @@ pub(crate) enum FormKind {
     },
     /// 新建内置工作区并为其命名。
     NewWorkspace,
-    /// New folder for the note in the quick capture panel.
-    NewFolder,
     /// 重命名内置工作区。
     RenameWorkspace {
         /// 工作区目录路径。
@@ -132,7 +118,6 @@ impl FormKind {
             FormKind::RenameGroup => QuestionView::rename_group(),
             FormKind::RenameEntry { kind, .. } => QuestionView::rename_entry(*kind),
             FormKind::NewWorkspace => QuestionView::new_workspace(),
-            FormKind::NewFolder => QuestionView::new_folder(),
             FormKind::RenameWorkspace { .. } => QuestionView::rename_workspace(),
             FormKind::Property(edit) => edit.view(),
         }
@@ -238,7 +223,7 @@ impl App {
                 confirm: t!("workspace-tree-rename-button"),
                 enabled: !dialog.name.text().trim().is_empty(),
             },
-            FormKind::NewWorkspace | FormKind::NewFolder => FormPlan {
+            FormKind::NewWorkspace => FormPlan {
                 confirm: t!("settings-workspace-create-label"),
                 enabled: !dialog.name.text().trim().is_empty(),
             },
@@ -274,17 +259,6 @@ impl App {
                 let name = dialog.name.text().to_owned();
                 self.close_form_dialog();
                 self.create_named_managed_workspace(&name);
-            }
-            FormKind::NewFolder => {
-                let name = dialog.name.text().to_owned();
-                match self.create_capture_folder(&name) {
-                    Ok(()) => self.close_form_dialog(),
-                    Err(error) => {
-                        if let Some(dialog) = &mut self.overlays.form_dialog {
-                            dialog.error = Some(error.to_string());
-                        }
-                    }
-                }
             }
             FormKind::RenameWorkspace { path } => {
                 let name = dialog.name.text().to_owned();

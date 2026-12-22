@@ -997,6 +997,16 @@ impl App {
     }
 }
 
+/// Entries of a page of Home. The pictures of the notes are no notes, so their folder stays out.
+fn home_entries(root: &Path, folder: &Path, options: &ListingOptions) -> io::Result<Vec<DirEntry>> {
+    let mut entries = sorted_entries(folder, options)?;
+    if !options.show_hidden {
+        let pictures = plinth_editor::paste::assets_folder(Some(root), &root.join("_.md"));
+        entries.retain(|entry| entry.kind != EntryKind::Dir || entry.path != pictures);
+    }
+    Ok(entries)
+}
+
 fn sorted_entries(folder: &Path, options: &ListingOptions) -> io::Result<Vec<DirEntry>> {
     let mut entries = visible_entries(folder, options.show_hidden)?;
     if let Some(order) = options.manual.as_deref() {
@@ -1114,7 +1124,7 @@ fn scan_library_progressive(
     canceled: impl Fn() -> bool,
     emit: &impl Fn(ScanUpdate),
 ) -> io::Result<bool> {
-    let entries = sorted_entries(folder, options)?;
+    let entries = home_entries(root, folder, options)?;
     let today_card = today_diary_card_if_needed(root, folder, &entries);
     if entries.is_empty() && today_card.is_none() {
         return Ok(false);
@@ -1170,7 +1180,7 @@ fn scan_library(
     options: &ListingOptions,
     canceled: impl Fn() -> bool,
 ) -> io::Result<Snapshot> {
-    let entries = sorted_entries(folder, options)?;
+    let entries = home_entries(root, folder, options)?;
     let today_card = today_diary_card_if_needed(root, folder, &entries);
     let mut snapshot = Snapshot {
         cards: Vec::with_capacity(entries.len() + usize::from(today_card.is_some())),

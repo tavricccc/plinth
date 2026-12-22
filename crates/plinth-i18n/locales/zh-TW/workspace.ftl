@@ -147,8 +147,8 @@ workspace-new-managed = 新增工作區…
 workspace-manage-workspaces = 管理工作區…
 workspace-personal-name = 個人工作區
 workspace-show-in-finder = 在 Finder 中顯示
-workspace-pin = 置頂工作區
-workspace-unpin = 取消置頂
+workspace-pin = 釘選工作區
+workspace-unpin = 取消釘選
 workspace-hide-from-list = 從清單中移除
 workspace-hidden-toast = 已從工作區清單移除「{ $name }」（本機檔案未受影響）
 workspace-icloud-online-only = 僅存於 iCloud，開啟時下載
@@ -561,7 +561,7 @@ workspace-sidebar-search-placeholder = 搜尋…
 workspace-sidebar-documents = 文件
 workspace-doc-outline-toggle = 文件目錄
 workspace-doc-outline-close = 收合目錄
-workspace-sidebar-pinned = 置頂
+workspace-sidebar-pinned = 釘選
 workspace-search-dialog-placeholder = 搜尋 { $workspace }…
 workspace-search-dialog-placeholder-empty = 搜尋筆記…
 workspace-search-dialog-title-only = 僅搜尋標題
@@ -576,5 +576,5 @@ workspace-search-dialog-footer-open = 開啟
 workspace-search-dialog-footer-new-tab = 新分頁開啟
 
 # Quick capture panel
-capture-blank-note = 空白筆記
+todo-add = 新增待辦
 capture-all-templates = 所有範本…

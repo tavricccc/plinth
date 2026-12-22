@@ -364,14 +364,12 @@ pub(super) fn prepare(
             if sel.contains(&hit.unit.range) && !hidden_by_drag {
                 let r = hit.rect.inset(-6.0, -sel_pad_y);
                 frame.rect_clipped(r, tint, 6.0, area);
-                let dot_x = (hit.rect.x - 20.0).max(area.x + 14.0);
+                let dot_x = (hit.rect.x - 18.0).max(area.x + 10.0);
                 let dot_y = hit.rect.y + hit.rect.h.min(28.0) * 0.5;
                 crate::view::writing::tiles::draw_selection_dot(
                     frame,
-                    &palette,
                     accent,
                     (dot_x, dot_y),
-                    true,
                     area,
                 );
             }

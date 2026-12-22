@@ -233,7 +233,6 @@ pub(crate) struct CalendarState {
 #[derive(Debug, Clone, Default)]
 pub(crate) struct CalendarHits {
     pub day_picker_btn: Rect,
-    pub search_btn: Rect,
     pub open_days: Vec<(Rect, DateKey, DayPart)>,
     pub add_task_days: Vec<(Rect, DateKey)>,
     pub todo_boxes: Vec<(Rect, Todo)>,
@@ -256,14 +255,17 @@ pub(crate) struct TasksState {
 
 #[derive(Debug, Clone, Default)]
 pub(crate) struct TasksHits {
-    pub search_btn: Rect,
     pub open_inbox_btn: Rect,
     pub tag_chips: Vec<(Rect, Option<String>)>,
     pub todo_boxes: Vec<(Rect, Todo)>,
     pub todo_rows: Vec<(Rect, Todo)>,
 }
 
-pub(crate) const DAY_HEADER_H: f32 = 124.0;
+/// Height of the week and the date above the todos of a day.
+pub(crate) const DAY_HEADER_TOP: f32 = 112.0;
+
+/// Height of a day header without any todos: the row that adds one, and the space below it.
+pub(crate) const DAY_HEADER_H: f32 = DAY_HEADER_TOP + TODO_ROW_H + 10.0;
 
 /// Height of one compact todo row in the calendar, the task list and a day header.
 pub(crate) const TODO_ROW_H: f32 = 36.0;
@@ -318,7 +320,6 @@ pub(crate) struct DayViewHits {
     pub add_task_btn: Rect,
     pub part_diary: Rect,
     pub part_thoughts: Rect,
-    pub add_thought_btn: Rect,
     pub todo_boxes: Vec<(Rect, Todo)>,
     pub todo_rows: Vec<(Rect, Todo)>,
     pub thoughts: Vec<(Rect, Thought)>,

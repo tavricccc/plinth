@@ -379,7 +379,7 @@ fn callout(text: &str, selection: &Range<usize>) -> Plan {
     let mut out = if remove {
         Vec::new()
     } else {
-        vec!["> [!NOTE]".to_owned()]
+        vec!["> [!TIP]".to_owned()]
     };
     let lines = text[span.clone()].split('\n');
     out.extend(lines.skip(usize::from(remove)).map(|line| {
@@ -586,14 +586,14 @@ mod tests {
 
     #[test]
     fn callouts_and_code_wrap_whole_blocks() {
-        assert_eq!(run("引|", "callout"), "> [!NOTE]\n> 引|");
-        assert_eq!(run("> 一|\n> 二", "callout"), "> [!NOTE]\n> 一\n> 二|");
+        assert_eq!(run("引|", "callout"), "> [!TIP]\n> 引|");
+        assert_eq!(run("> 一|\n> 二", "callout"), "> [!TIP]\n> 一\n> 二|");
         assert_eq!(
             run("> [!TIP]\n> 一|\n> 二\n\n尾", "callout"),
             "一\n二|\n\n尾"
         );
         assert_eq!(run("> [!TIP]\n> 一|", "quote"), "> 一|");
-        assert_eq!(run("首\n\n|一|", "callout"), "首\n\n|> [!NOTE]\n> 一|");
+        assert_eq!(run("首\n\n|一|", "callout"), "首\n\n|> [!TIP]\n> 一|");
         assert_eq!(run("|", "codeBlock"), "```\n|\n```");
         assert_eq!(run("let| a", "codeBlock"), "```\nlet| a\n```");
         assert_eq!(run("|a\n\nb|", "heading2"), "|## a\n\n## b|");

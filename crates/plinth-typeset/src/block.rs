@@ -132,7 +132,8 @@ impl Cx<'_, '_> {
         flow
     }
 
-    /// 排一段引用：左侧一道竖线，内容缩进；`alert` 不为 `None` 时是提示块，竖线与标题用提示的颜色，样式与 iOS 一致。
+    /// 排一段引用：左侧一道竖线，内容缩进；`alert` 不为 `None` 时是提示块，第一行前面多一个
+    /// 与文字同色的图标，点击可更换种类，样式与 iOS 一致。
     #[allow(clippy::too_many_arguments)]
     pub(super) fn quote(
         &mut self,
@@ -145,35 +146,32 @@ impl Cx<'_, '_> {
         out: &mut Out,
     ) -> Flow {
         let base = self.base;
-        let para = self.body_para(env);
         let bar = self
             .style
             .quote_bar_width
             .unwrap_or_else(|| (base * 0.25).round());
         let has_bar = alert.is_some() || self.style.quote != plinth_theme::QuoteStyle::Plain;
-        let (bar_color, env) = match alert {
-            Some(alert) => (
-                self.colors.alert(self.dark, alert),
-                Env {
-                    allow_first_line_indent: false,
-                    ..env
-                },
-            ),
-            None => (
-                self.colors.elements.quote_bar.unwrap_or(self.colors.border),
-                Env {
-                    color: self.colors.elements.quote_text.unwrap_or(self.colors.muted),
-                    strike: false,
-                    allow_first_line_indent: false,
-                    ..env
-                },
-            ),
+        let bar_color = self.colors.elements.quote_bar.unwrap_or(self.colors.border);
+        let env = match alert {
+            Some(_) => Env {
+                allow_first_line_indent: false,
+                ..env
+            },
+            None => Env {
+                color: self.colors.elements.quote_text.unwrap_or(self.colors.muted),
+                strike: false,
+                allow_first_line_indent: false,
+                ..env
+            },
         };
         let rtl = self.text_direction == TextDirection::Rtl;
         let inset = self
             .style
             .quote_indent
             .unwrap_or((if has_bar { bar } else { 0.0 }) + base * 0.75);
+        // The icon of a callout stands in a column of its own.
+        let icon_side = (base * 1.2).round();
+        let inset = inset + alert.map_or(0.0, |_| icon_side + (base * 0.5).round());
         let inner = if rtl { x } else { x + inset };
         let room = (width - inset).max(1.0);
         let background = self
@@ -192,41 +190,6 @@ impl Cx<'_, '_> {
             });
             idx
         });
-        let mut top = y;
-        let mut title_baseline = None;
-        if let Some(alert) = alert {
-            let title = alert_title(alert);
-            let inline = Inline {
-                text: title.to_owned(),
-                runs: vec![plinth_markdown::Run {
-                    end: title.len(),
-                    style: Style::default(),
-                }],
-                ..Inline::default()
-            };
-            let para = Para {
-                bold: true,
-                strike: false,
-                color: bar_color,
-                ..para
-            };
-            let flow = self.flow(&inline, inner, top, room, para, &mut out.items);
-            title_baseline = flow.first_baseline;
-            let title_w = self.frame.measure(FontKind::Body, base, title) + 10.0;
-            let rel_hint = first_block_source(blocks).unwrap_or(0);
-            let link_w = title_w.min(room + 3.0);
-            let link_x = if rtl {
-                inner + room - link_w
-            } else {
-                inner - 3.0
-            };
-            out.items.push(Item::Link {
-                rect: Rect::new(link_x, top - 2.0, link_w, flow.height + 4.0),
-                url: format!("{CALLOUT}{rel_hint}").into(),
-                underline: None,
-            });
-            top += flow.height + if blocks.is_empty() { 0.0 } else { base * 0.35 };
-        }
         let previous_blank_origin = self.raw.as_mut().map(|raw| {
             let previous = raw.blank_quote_x;
             raw.quote_depth += 1;
@@ -238,12 +201,37 @@ impl Cx<'_, '_> {
             }
             previous
         });
-        let flow = self.blocks(blocks, inner, top, room, env, out);
+        let mut flow = self.blocks(blocks, inner, y, room, env, out);
         if let (Some(previous), Some(raw)) = (previous_blank_origin, self.raw.as_mut()) {
             raw.quote_depth -= 1;
             raw.blank_quote_x = previous;
         }
-        let height = top + flow.height - y;
+        if let Some(alert) = alert {
+            let line = base * self.style.line_height;
+            flow.height = flow.height.max(line);
+            let middle = flow
+                .first_baseline
+                .map_or(y + line / 2.0, |baseline| baseline - base * 0.36);
+            let icon_x = if rtl {
+                inner + room + (base * 0.5).round()
+            } else {
+                inner - (base * 0.5).round() - icon_side
+            };
+            let rect = Rect::new(icon_x, middle - icon_side / 2.0, icon_side, icon_side);
+            out.items.push(Item::Path {
+                rect,
+                strokes: alert_icon(alert, rect),
+                width: (base * 0.1).max(1.25),
+                color: self.colors.alert(alert),
+            });
+            let source = first_block_source(blocks).unwrap_or(0);
+            out.items.push(Item::Link {
+                rect: rect.inset(-3.0, -3.0),
+                url: format!("{CALLOUT}{source}").into(),
+                underline: None,
+            });
+        }
+        let height = flow.height;
         let bar_x = if rtl { x + width - bar } else { x };
         if let Some(idx) = bg_index {
             out.items[idx] = Item::Fill {
@@ -273,12 +261,8 @@ impl Cx<'_, '_> {
         }
         Flow {
             height,
-            first_baseline: flow.first_baseline.or(title_baseline),
-            first_marker_baseline: if flow.first_baseline.is_some() {
-                flow.first_marker_baseline
-            } else {
-                None
-            },
+            first_baseline: flow.first_baseline,
+            first_marker_baseline: flow.first_marker_baseline,
         }
     }
 
@@ -1388,13 +1372,60 @@ impl LaidBlock {
 /// 提示块标题控件链接前缀，后接提示块内容在当前顶层块中的参考字节偏移。
 pub const CALLOUT: &str = "\u{1}callout:";
 
-/// The heading of a callout, in the language of the interface.
-fn alert_title(alert: Alert) -> &'static str {
-    match alert {
-        Alert::Note => plinth_i18n::t!("menu-callout-note"),
-        Alert::Tip => plinth_i18n::t!("menu-callout-tip"),
-        Alert::Important => plinth_i18n::t!("menu-callout-important"),
-        Alert::Warning => plinth_i18n::t!("menu-callout-warning"),
-        Alert::Caution => plinth_i18n::t!("menu-callout-caution"),
+/// The icon that tells what kind of callout it is, drawn on a grid of 24 inside `rect`.
+pub fn alert_icon(alert: Alert, rect: Rect) -> std::sync::Arc<[Stroke]> {
+    /// The mark in the middle: a stem from `top` to `bottom`, and a dot at `dot`.
+    fn mark(top: f32, bottom: f32, dot: f32) -> [Stroke; 2] {
+        [
+            Stroke::Line(12.0, top, 12.0, bottom),
+            Stroke::Line(12.0, dot, 12.0, dot),
+        ]
     }
+    /// The closed outline through `points`.
+    fn outline(points: &[(f32, f32)]) -> Vec<Stroke> {
+        let next = points.iter().cycle().skip(1);
+        let sides = points.iter().zip(next);
+        sides
+            .map(|(a, b)| Stroke::Line(a.0, a.1, b.0, b.1))
+            .collect()
+    }
+    let mut strokes = match alert {
+        Alert::Note | Alert::Important => vec![Stroke::Circle(12.0, 12.0, 9.5)],
+        Alert::Tip => vec![
+            Stroke::Arc(12.0, 9.5, 7.0, -3.99, 0.85),
+            Stroke::Line(7.3, 14.75, 9.2, 17.6),
+            Stroke::Line(16.7, 14.75, 14.8, 17.6),
+            Stroke::Line(9.2, 17.6, 14.8, 17.6),
+            Stroke::Line(10.2, 21.5, 13.8, 21.5),
+        ],
+        Alert::Warning => outline(&[(12.0, 3.0), (22.0, 20.5), (2.0, 20.5)]),
+        Alert::Caution => outline(&[
+            (8.0, 2.5),
+            (16.0, 2.5),
+            (21.5, 8.0),
+            (21.5, 16.0),
+            (16.0, 21.5),
+            (8.0, 21.5),
+            (2.5, 16.0),
+            (2.5, 8.0),
+        ]),
+    };
+    match alert {
+        Alert::Note => strokes.extend(mark(11.5, 16.5, 7.7)),
+        Alert::Important | Alert::Caution => strokes.extend(mark(7.2, 12.6, 16.4)),
+        Alert::Warning => strokes.extend(mark(9.5, 13.6, 17.0)),
+        Alert::Tip => {}
+    }
+    let scale = rect.w / 24.0;
+    strokes
+        .into_iter()
+        .map(|stroke| {
+            let (x, y) = (|v: f32| rect.x + v * scale, |v: f32| rect.y + v * scale);
+            match stroke {
+                Stroke::Line(x0, y0, x1, y1) => Stroke::Line(x(x0), y(y0), x(x1), y(y1)),
+                Stroke::Circle(cx, cy, r) => Stroke::Circle(x(cx), y(cy), r * scale),
+                Stroke::Arc(cx, cy, r, from, to) => Stroke::Arc(x(cx), y(cy), r * scale, from, to),
+            }
+        })
+        .collect()
 }

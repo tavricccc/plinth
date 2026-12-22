@@ -26,15 +26,37 @@ li:has(> input), li:has(> p > input) { list-style: none; }
 li > input, li > p > input { margin: 0 0.5em 0 -1.4em; }
 blockquote > :first-child { margin-top: 0; }
 blockquote > :last-child { margin-bottom: 0; }
-.alert { font-weight: 600; margin-bottom: 0.3em; }
+blockquote[class^=markdown-alert] { position: relative; padding-left: 2.7em; color: inherit; }
+.alert { position: absolute; left: 0.8em; top: 0.25em; width: 1.2em; height: 1.2em; fill: none;
+  stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 ";
-/// Names of the callouts in the app.
-const ALERTS: [(&str, &str); 5] = [
-    ("note", "備註"),
-    ("tip", "提示"),
-    ("important", "重要"),
-    ("warning", "警告"),
-    ("caution", "注意"),
+/// Names of the callouts in the app, and their icons.
+const ALERTS: [(&str, &str, &str); 5] = [
+    (
+        "note",
+        "備註",
+        "<circle cx=\"12\" cy=\"12\" r=\"9.5\"/><path d=\"M12 11.5v5M12 7.7v0\"/>",
+    ),
+    (
+        "tip",
+        "提示",
+        "<path d=\"M9.2 17.6 7.3 14.7a7 7 0 1 1 9.4 0l-1.9 2.9zM10.2 21.5h3.6\"/>",
+    ),
+    (
+        "important",
+        "重要",
+        "<circle cx=\"12\" cy=\"12\" r=\"9.5\"/><path d=\"M12 7.2v5.4M12 16.4v0\"/>",
+    ),
+    (
+        "warning",
+        "警告",
+        "<path d=\"M12 3l10 17.5H2zM12 9.5v4.1M12 17v0\"/>",
+    ),
+    (
+        "caution",
+        "注意",
+        "<path d=\"M8 2.5h8l5.5 5.5v8L16 21.5H8L2.5 16V8zM12 7.2v5.4M12 16.4v0\"/>",
+    ),
 ];
 
 /// Writes `text` to `target`: a page with its pictures inside for the extension `html`, otherwise
@@ -92,14 +114,13 @@ fn write_html(text: &str, title: &str, folder: &Path, target: &Path) -> io::Resu
     };
     let source = plain_marks(&titled(text, title));
     let mut html = render_html(&source, title, &options).html;
-    let mut style = format!("{STYLE}mark {{ background: {}; }}\n", hex(colors.highlight));
-    for ((id, name), color) in ALERTS.iter().zip(colors.alerts.map(hex)) {
+    let style = format!("{STYLE}mark {{ background: {}; }}\n", hex(colors.highlight));
+    for (id, name, icon) in ALERTS {
         let quote = format!("<blockquote class=\"markdown-alert-{id}\">");
-        html = html.replace(&quote, &format!("{quote}\n<p class=\"alert\">{name}</p>"));
-        style += &format!(
-            ".markdown-alert-{id} {{ border-color: {color}; color: inherit; }}\n\
-             .markdown-alert-{id} > .alert {{ color: {color}; }}\n"
+        let icon = format!(
+            "<svg class=\"alert\" role=\"img\" aria-label=\"{name}\" viewBox=\"0 0 24 24\">{icon}</svg>"
         );
+        html = html.replace(&quote, &format!("{quote}\n{icon}"));
     }
     html = html.replacen("</style>", &format!("{style}</style>"), 1);
     if let Some(folder) = target.parent() {
@@ -225,11 +246,8 @@ mod tests {
         write("> [!TIP]\n> x", "t", Path::new("."), &target).unwrap();
         let html = std::fs::read_to_string(&target).unwrap();
         std::fs::remove_file(&target).unwrap();
-        assert!(
-            html.contains("<p class=\"alert\">提示</p>\n<p>x</p>"),
-            "{html}"
-        );
-        assert!(html.contains(".markdown-alert-tip > .alert"));
+        assert!(html.contains("aria-label=\"提示\""), "{html}");
+        assert!(html.contains("</svg>\n<p>x</p>"), "{html}");
     }
 
     #[test]
