@@ -223,12 +223,12 @@ impl App {
     }
 
     pub(crate) fn cloud_retry_available(&self) -> bool {
-        return !self.tasks.syncing
+        !self.tasks.syncing
             && self.tasks.auto_sync.failure.is_some()
             && self
                 .editor
                 .root()
-                .is_some_and(|root| self.configured_cloud().as_deref() == Some(root));
+                .is_some_and(|root| self.configured_cloud().as_deref() == Some(root))
     }
 
     /// 自动同步失败时只在第一次提示；传输期间本地又有保存属于正常情况，下一轮会重试。

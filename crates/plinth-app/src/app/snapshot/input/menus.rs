@@ -417,7 +417,7 @@ fn delete_from_the_tree_closes_clean_tabs_and_keeps_dirty_ones() {
         app.status
             .message
             .as_deref()
-            .is_some_and(|m| m.contains(&"已移到回收站"))
+            .is_some_and(|m| m.contains("已移到回收站"))
     );
     // 选中原位置上的行（即原先排在 `src` 之后的那一行）。
     let ws = app.editor.workspace.as_ref().unwrap();

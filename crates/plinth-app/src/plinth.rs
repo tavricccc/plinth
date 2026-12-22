@@ -704,10 +704,10 @@ impl Plinth {
                         self.open_standalone_file(event_loop, target.path.clone(), true)
                     {
                         self.active = Some(key);
-                        if let Some(app) = self.by_key(key) {
-                            if let Some(line) = target.line {
-                                app.jump_to(line, target.col.unwrap_or(0), 0);
-                            }
+                        if let Some(app) = self.by_key(key)
+                            && let Some(line) = target.line
+                        {
+                            app.jump_to(line, target.col.unwrap_or(0), 0);
                         }
                     }
                 }
