@@ -27,7 +27,6 @@ impl App {
     /// 搜索框下方是否显示「仅搜索标题 / 范围目录」两枚筛选胶囊（在 `>` / `@` / `#` 模式下自动隐藏）。
     pub(crate) fn product_search_shows_filters(&self) -> bool {
         self.product_search_dialog()
-            && !self.picker_lists_commands()
             && !self.picker_lists_symbols()
             && !self.picker_lists_headings()
     }

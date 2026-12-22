@@ -50,8 +50,6 @@ impl WebApp {
             ThemeChoice::Light
         });
         config.language = Some(LocaleChoice::Fixed(locale));
-        config.attribution_enabled = Some(true);
-        config.attribution_show_highlights = Some(true);
         config.ui_animations = Some(true);
 
         let editor = Editor::default();

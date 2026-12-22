@@ -29,8 +29,6 @@ pub enum DecorationLayer {
     Annotation,
     /// AI 原位补全与修订预览。
     AiPreview,
-    /// AI 内容归属与来源淡化高亮。
-    Attribution,
 }
 
 /// 区间装饰的视觉样式。
@@ -46,7 +44,7 @@ pub enum MarkStyle {
     WavyUnderline(Color),
     /// 中部删除线（如 AI 修订建议中的待删片段）。
     Strikethrough(Color),
-    /// 降低文字不透明度以弱化前景对比度（如 iA Writer 风格的 AI 归属文字淡化）。
+    /// 降低文字不透明度以弱化前景对比度。
     Dimmed(f32),
 }
 

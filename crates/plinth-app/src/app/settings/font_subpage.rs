@@ -446,6 +446,7 @@ impl App {
             let mut result = Vec::new();
             for &target in candidates {
                 if let Some(idx) = find_installed_family(target)
+                    && !fonts[idx].is_imported()
                     && !result.contains(&idx)
                     && fonts[idx].matches_query(query)
                 {
@@ -465,7 +466,7 @@ impl App {
                     FontFilter::Serif => family.serif,
                     FontFilter::Monospace => family.monospace,
                 };
-                kind_ok && family.matches_query(query)
+                kind_ok && !family.is_imported() && family.matches_query(query)
             })
             .map(|(i, _)| i)
             .collect()

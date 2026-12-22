@@ -396,6 +396,18 @@ fn settings_point(app: &App, part: SettingsPart) -> (f32, f32) {
             .unwrap()
             .search_clear
             .unwrap(),
+        SettingsPart::FontImport => layout.font_subpage_layout.as_ref().unwrap().import,
+        SettingsPart::FontDelete(idx) => {
+            layout
+                .font_subpage_layout
+                .as_ref()
+                .unwrap()
+                .own_rows
+                .iter()
+                .find(|(i, _, _)| *i == idx)
+                .unwrap()
+                .2
+        }
         SettingsPart::FontCatalogRefresh => layout.font_subpage_layout.as_ref().unwrap().refresh,
         SettingsPart::FontCatalogFilter(f) => {
             layout
@@ -409,6 +421,16 @@ fn settings_point(app: &App, part: SettingsPart) -> (f32, f32) {
                 .1
         }
         SettingsPart::FontCatalogRow(idx) => {
+            if let Some((_, row, _)) = layout
+                .font_subpage_layout
+                .as_ref()
+                .unwrap()
+                .own_rows
+                .iter()
+                .find(|(i, _, _)| *i == idx)
+            {
+                return (row.x + row.w / 2.0, row.y + row.h / 2.0);
+            }
             layout
                 .font_subpage_layout
                 .as_ref()

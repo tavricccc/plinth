@@ -312,6 +312,8 @@ impl App {
                     | SettingsPart::FontChainDown(_)
                     | SettingsPart::FontChainRemove(_)
                     | SettingsPart::FontCatalogSearchClear
+                    | SettingsPart::FontImport
+                    | SettingsPart::FontDelete(_)
                     | SettingsPart::FontCatalogRefresh
                     | SettingsPart::FontCatalogFilter(_)
                     | SettingsPart::FontCatalogRow(_),

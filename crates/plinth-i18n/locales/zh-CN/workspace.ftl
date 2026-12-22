@@ -249,28 +249,20 @@ workspace-release-notes-updated = Plinth 已更新到 { $version }
 ## 快速打开
 
 workspace-picker-languages = { $count } 种语言
-workspace-picker-commands = { $count } 个命令
 workspace-picker-symbols = { $count } 个符号
 workspace-picker-headings = { $count } 个标题
 workspace-picker-folder-count = { $count } 个文件夹
 workspace-picker-files-matched = { $matched } / { $total } 个文件
 workspace-picker-files = { $count } 个文件
 workspace-picker-placeholder = 搜索文件…
-workspace-picker-group-settings = 设置
-workspace-picker-confirm-enter = 再次回车确认
-workspace-picker-setting-on = 已开启
-workspace-picker-setting-off = 已关闭
-workspace-picker-setting-toggled = { $label }：{ $state }
-workspace-picker-no-folder = 请先打开一个目录；输入 > 可查找命令
+workspace-picker-no-folder = 请先打开文件夹
 workspace-picker-indexing = 正在索引文件…
 workspace-picker-goto-line-column = 转到第 { $line } 行第 { $column } 列
 workspace-picker-goto-line = 转到第 { $line } 行
 workspace-picker-folder-empty = 此目录中无文件
 workspace-picker-no-matching-files = 未找到匹配的文件。被忽略的文件不在搜索范围内。
 workspace-picker-recently-opened = 最近打开
-workspace-picker-no-matching-commands = 无匹配的命令
 workspace-picker-no-matching-languages = 无匹配的语言
-workspace-picker-recently-used = 最近使用
 workspace-picker-symbols-too-large = 文件过大，无法列出符号
 workspace-picker-no-symbols = 此文件中未找到符号
 workspace-picker-no-matching-symbols = 无匹配的符号
@@ -582,7 +574,6 @@ workspace-search-dialog-copied-path = 已复制路径：{ $path }
 workspace-search-dialog-footer-select = 选择
 workspace-search-dialog-footer-open = 打开
 workspace-search-dialog-footer-new-tab = 新标签页打开
-workspace-search-dialog-footer-commands = 命令
 
 # Quick capture panel
 capture-blank-note = 空白笔记

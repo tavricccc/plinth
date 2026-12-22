@@ -427,7 +427,7 @@ fn day_shares_tasks_and_wraps_long_thoughts_without_truncation() {
     let diary = day_path(today, DayPart::Diary);
     std::fs::write(root.join(&diary), "- [ ] 只在內文出現\n").unwrap();
     let thought = format!(
-        "12:00 {}\n{}[連結](https://example.com)\n",
+        "12:00 {}\n{}看 [連結](https://example.com) 和 https://b.dev。\n",
         "長文".repeat(90),
         "另一行\n".repeat(8)
     );
@@ -454,6 +454,8 @@ fn day_shares_tasks_and_wraps_long_thoughts_without_truncation() {
     );
     assert!(hits.thoughts[0].0.h > 10.0 * 22.0);
     assert_eq!(hits.links[0].1, "https://example.com");
+    assert_eq!(hits.links[1].1, "https://b.dev");
+    assert!(hits.links[0].0.right() < hits.links[1].0.x);
     app.open_day(today.add_days(10), DayPart::Diary, false);
     paint(&mut app);
     assert_eq!(

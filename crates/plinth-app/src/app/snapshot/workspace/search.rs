@@ -113,6 +113,23 @@ fn global_search_finds_opens_and_replaces() {
     // 弹出确认框后替换文字变了时不替换，等待用户重新确认。
     app.panels.global.replace_open = true;
     app.panels.global.replace.set_text("settings");
+    // Painting the replacement rows must preview every match before confirmation.
+    let before = std::fs::read(dir.join("src/main.rs")).unwrap();
+    paint(&mut app);
+    let preview = app
+        .panels
+        .global
+        .cached_preview()
+        .expect("replacement rows");
+    for file in &app.panels.global.engine.results {
+        for hit in &file.matches {
+            assert_eq!(
+                preview.apply(&hit.preview, hit.highlight.clone()),
+                "settings"
+            );
+        }
+    }
+    assert_eq!(std::fs::read(dir.join("src/main.rs")).unwrap(), before);
     let total = app.panels.global.engine.total();
     app.ask_replace_all();
     app.panels.global.replace.set_text("unconfirmed");

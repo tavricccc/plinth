@@ -1,6 +1,6 @@
 //! 快速打开面板（`⌘P`）：面板的开关、查询、选择，以及最近打开的文件。
 //!
-//! 输入框内容以 `>` 开头时进入命令面板（见 `palette.rs`），以 `@` 开头时列出当前文件的符号。
+//! 输入框内容以 `@` 开头时列出当前文件的符号。
 
 use super::*;
 use crate::app::preview::markdown::properties::popup::PropertyPopup;
@@ -255,7 +255,6 @@ impl App {
         self.overlays.picker.filter = PickerFilter::All;
         self.overlays.picker.heading_hits.clear();
         self.overlays.picker.folder_hits.clear();
-        self.overlays.picker.armed_confirm = None;
         self.overlays.picker.title_only = false;
         self.overlays.picker.scope_folder = None;
         self.overlays.picker.folder_dropdown_open = false;
@@ -323,7 +322,6 @@ impl App {
         self.overlays.picker.filter = PickerFilter::All;
         self.overlays.picker.heading_hits.clear();
         self.overlays.picker.folder_hits.clear();
-        self.overlays.picker.armed_confirm = None;
         self.overlays.picker.title_only = false;
         self.overlays.picker.scope_folder = None;
         self.overlays.picker.folder_dropdown_open = false;
@@ -525,7 +523,6 @@ impl App {
             && p.places.is_none()
             && p.notebook.is_none()
             && p.property.is_none()
-            && !self.picker_lists_commands()
             && !self.picker_lists_symbols()
             && !text.trim_start().starts_with(':')
             && text.contains('#')
@@ -584,7 +581,6 @@ impl App {
         self.overlays.picker.selected = 0;
         self.overlays.picker.scroll = 0.0;
         self.overlays.picker.recent = 0;
-        self.overlays.picker.armed_confirm = None;
         self.overlays.picker.body_snippets.clear();
         if self.overlays.picker.property.is_some() {
             self.refresh_property_picker();
@@ -635,11 +631,6 @@ impl App {
             return;
         }
         self.drop_symbols();
-        if self.picker_lists_commands() {
-            self.overlays.picker.goto = None;
-            self.palette_refresh();
-            return;
-        }
         self.overlays.picker.heading_hits.clear();
         self.overlays.picker.folder_hits.clear();
 
@@ -697,75 +688,6 @@ impl App {
         }
 
         self.refresh_file_picker(&query);
-    }
-
-    /// Finds the settings that match `query`, best first, for the command palette.
-    pub(in crate::app) fn search_settings(
-        &self,
-        query: &str,
-        limit: usize,
-    ) -> Vec<(crate::layout::SettingsPage, crate::layout::Setting)> {
-        let q = crate::app::input::palette::needle(query);
-        if q.is_empty() {
-            return Vec::new();
-        }
-        let lower = query.to_lowercase();
-        let words: Vec<&str> = lower.split_whitespace().collect();
-        let mut scored: Vec<(
-            u32,
-            usize,
-            usize,
-            crate::layout::SettingsPage,
-            crate::layout::Setting,
-        )> = Vec::new();
-        let mut seen = Vec::new();
-        for (page_i, page) in crate::layout::SettingsPage::ALL.into_iter().enumerate() {
-            let page_title = page.title();
-            let page_lower = page_title.to_lowercase();
-            let mut item_i = 0usize;
-            for section in page.sections() {
-                let group_lower = section.title.unwrap_or_default().to_lowercase();
-                for setting in section.items {
-                    item_i += 1;
-                    if setting.is_sync_form_input() || seen.contains(&setting) {
-                        continue;
-                    }
-                    let label_score =
-                        crate::app::input::pinyin::fuzzy_score_with_pinyin(&q, setting.label());
-                    let desc_score = setting
-                        .description()
-                        .and_then(|d| crate::app::input::pinyin::fuzzy_score_with_pinyin(&q, d))
-                        .map(|s| s + 250);
-                    let page_score =
-                        crate::app::input::pinyin::fuzzy_score_with_pinyin(&q, page_title)
-                            .map(|s| s + 350);
-                    let debug_key = format!("{setting:?}");
-                    let key_score =
-                        crate::app::input::pinyin::fuzzy_score_with_pinyin(&q, &debug_key)
-                            .map(|s| s + 150);
-                    let word_score = (!words.is_empty()
-                        && words.iter().all(|w| {
-                            page_lower.contains(w) || group_lower.contains(w) || setting.matches(w)
-                        }))
-                    .then_some(400);
-                    let Some(best) = [label_score, desc_score, page_score, key_score, word_score]
-                        .into_iter()
-                        .flatten()
-                        .min()
-                    else {
-                        continue;
-                    };
-                    seen.push(setting);
-                    scored.push((best, page_i, item_i, page, setting));
-                }
-            }
-        }
-        scored.sort_unstable_by_key(|entry| (entry.0, entry.1, entry.2));
-        scored
-            .into_iter()
-            .take(limit)
-            .map(|(_, _, _, page, setting)| (page, setting))
-            .collect()
     }
 
     /// 是否应显示「正在索引文件…」：首次建立文件表且还没有可列出的文件时为 `true`。
@@ -829,7 +751,6 @@ impl App {
         }
 
         let files = self.overlays.picker.property.is_none()
-            && !self.picker_lists_commands()
             && !self.picker_lists_symbols()
             && !self.overlays.picker.folders
             && !self.overlays.picker.languages
@@ -879,7 +800,6 @@ impl App {
             search.keyboard_mouse = self.pointer.mouse;
         }
         self.overlays.picker.default = None;
-        self.overlays.picker.armed_confirm = None;
         if let Some(next) = crate::ui::headless::step_index(
             Some(self.overlays.picker.selected),
             if down { 1 } else { -1 },
@@ -953,10 +873,6 @@ impl App {
         }
         if self.overlays.picker.themes {
             self.theme_picker_accept();
-            return;
-        }
-        if self.picker_lists_commands() {
-            self.palette_accept();
             return;
         }
         if self.picker_lists_symbols() {
@@ -1158,10 +1074,6 @@ pub struct Picker {
     pub(crate) property: Option<PropertyPopup>,
     /// 当前查询命中的文件索引下标。
     pub(crate) hits: Vec<usize>,
-    /// The settings the command palette lists after its commands and templates.
-    pub(crate) palette_settings: Vec<(crate::layout::SettingsPage, crate::layout::Setting)>,
-    /// 危险操作二次回车确认已解锁的行号。
-    pub(crate) armed_confirm: Option<usize>,
     /// 产品化搜索对话框：是否仅搜索文档标题/文件名。
     pub(crate) title_only: bool,
     /// 产品化搜索对话框：选定的子文件夹范围（相对路径，正斜杠分隔）。
@@ -1248,8 +1160,6 @@ impl Default for Picker {
             notebook_cache: Default::default(),
             property: None,
             hits: Vec::new(),
-            palette_settings: Vec::new(),
-            armed_confirm: None,
             title_only: false,
             scope_folder: None,
             folder_dropdown_open: false,

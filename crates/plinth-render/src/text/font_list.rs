@@ -88,6 +88,10 @@ fn resolve_name(name: &str) -> Option<FontFile> {
 /// （并优先匹配常规体 400），再按已安装字族名查找；找不到时返回 `None`。
 #[cfg(all(not(target_os = "macos"), not(target_arch = "wasm32")))]
 fn resolve_name(name: &str) -> Option<FontFile> {
+    #[cfg(windows)]
+    if let Some(family) = find_family(name).filter(FontFamily::is_imported) {
+        return Some(family.file);
+    }
     if let Some(found) = super::fontconfig::lookup(name, false, false) {
         return Some(found.file);
     }
@@ -106,6 +110,7 @@ fn resolve_name(name: &str) -> Option<FontFile> {
 /// 一个已安装的字族。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FontFamily {
+    imported: bool,
     /// 字族名，可以直接作为字体设置的值。
     pub name: String,
     /// 本地化字族显示名（例如「思源黑体」「苹方-简」），与 `name` 相同时为 `None`。
@@ -127,6 +132,19 @@ pub struct FontFamily {
 }
 
 impl FontFamily {
+    /// The original file when this family is managed by Plinth.
+    pub fn imported_path(&self) -> Option<&std::path::Path> {
+        if !cfg!(windows) {
+            return None;
+        }
+        self.imported.then_some(self.file.path.as_path())
+    }
+
+    /// Whether Plinth manages the file in the local font directory.
+    pub fn is_imported(&self) -> bool {
+        self.imported_path().is_some()
+    }
+
     /// 判断字族是否精确匹配给定名称（不区分大小写、空格与连字符，支持本地化名与别名）。
     pub fn matches_name(&self, query: &str) -> bool {
         let target = normalize(query);
@@ -173,7 +191,7 @@ pub fn installed_fonts() -> Arc<[FontFamily]> {
     {
         return Arc::clone(cached);
     }
-    let loaded: Arc<[FontFamily]> = sorted(list()).into();
+    let loaded: Arc<[FontFamily]> = catalog().into();
     let mut guard = FONTS.write().unwrap_or_else(PoisonError::into_inner);
     if let Some(existing) = guard.as_ref() {
         return Arc::clone(existing);
@@ -184,7 +202,7 @@ pub fn installed_fonts() -> Arc<[FontFamily]> {
 
 /// 重新扫描系统与用户字库并更新缓存。
 pub fn refresh_installed_fonts() -> Arc<[FontFamily]> {
-    let loaded: Arc<[FontFamily]> = sorted(list()).into();
+    let loaded: Arc<[FontFamily]> = catalog().into();
     let mut guard = FONTS.write().unwrap_or_else(PoisonError::into_inner);
     *guard = Some(Arc::clone(&loaded));
     loaded
@@ -211,6 +229,33 @@ pub fn find_installed_family(name: &str) -> Option<usize> {
 pub(crate) fn find_family(name: &str) -> Option<FontFamily> {
     let index = find_installed_family(name)?;
     installed_fonts().get(index).cloned()
+}
+
+fn catalog() -> Vec<FontFamily> {
+    #[cfg(windows)]
+    if let Some(dir) = plinth_config::files::fonts_dir()
+        && let Ok(entries) = std::fs::read_dir(dir)
+    {
+        let mut paths: Vec<_> = entries
+            .flatten()
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+            .map(|e| e.path())
+            .collect();
+        paths.sort();
+        let mut local = scan(paths.iter());
+        for family in &mut local {
+            family.imported = true;
+        }
+        local.extend(list());
+        return sorted(local);
+    }
+    sorted(list())
+}
+
+/// Read supported text families without registering or installing a font.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn font_file_families(path: &std::path::Path) -> Vec<FontFamily> {
+    scan(std::iter::once(&path.to_path_buf()))
 }
 
 /// 按名字排序；规范化后相同的名字只留一个，并合并本地化名称与别名。
@@ -272,6 +317,7 @@ fn list() -> Vec<FontFamily> {
             }
             let system = is_system_font(&file.path, &name);
             Some(FontFamily {
+                imported: false,
                 name,
                 localized_name: details.localized_name,
                 aliases: details.aliases,
@@ -359,6 +405,7 @@ fn list() -> Vec<FontFamily> {
         let p = std::path::Path::new(path);
         super::face::web_font_data(p)?;
         Some(FontFamily {
+            imported: false,
             name: name.to_owned(),
             localized_name: None,
             aliases: Vec::new(),
@@ -420,6 +467,7 @@ fn scan<'a>(paths: impl Iterator<Item = &'a std::path::PathBuf>) -> Vec<FontFami
             }
             let system = is_system_font(path, &name);
             let family = FontFamily {
+                imported: false,
                 name: name.clone(),
                 localized_name,
                 aliases,

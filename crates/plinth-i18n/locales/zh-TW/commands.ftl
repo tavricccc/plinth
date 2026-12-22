@@ -1,6 +1,5 @@
-## 指令名稱：指令面板、「快速鍵」頁和選單中顯示的名稱。
+## 指令名稱：「快速鍵」頁和選單中顯示的名稱。
 
-cmd-show-commands = 顯示所有指令
 cmd-quick-open = 前往檔案…
 cmd-go-to-symbol = 前往大綱標題…
 cmd-go-to-line = 前往行…
@@ -93,11 +92,6 @@ cmd-markdown-copy-plain = 複製為純文字
 cmd-markdown-copy-html = 複製為 HTML 程式碼
 cmd-markdown-copy-rich = 複製為格式化文字
 cmd-format-cjk-spacing = 整理中英文空格
-cmd-toggle-attribution = AI 歸屬：切換顯示或開啟
-cmd-paste-as-ai = AI 歸屬：貼上為 AI 生成內容
-cmd-paste-edits-from-ai = AI 歸屬：貼上來自 AI 的修改
-cmd-mark-selection-as-ai = AI 歸屬：將選取內容標記為 AI
-cmd-clear-selection-attribution = AI 歸屬：清除選取內容歸屬（標記為人類）
 cmd-delete-line = 刪除行
 cmd-delete-all-left = 刪除到行首
 cmd-indent-lines = 增加縮排
@@ -257,7 +251,6 @@ cmd-group-edit = 編輯
 cmd-group-search = 尋找與導覽
 cmd-group-file = 檔案與工作區
 cmd-group-view = 檢視與視窗
-cmd-group-agent = AI 歸屬
 
 cmd-save-all = 儲存全部
 cmd-reload-all = 從磁碟重新載入所有檔案

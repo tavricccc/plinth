@@ -1,6 +1,6 @@
-//! 输入：键盘和输入法、鼠标、执行键位表里的命令、右键菜单、命令面板。
+//! 输入：键盘和输入法、鼠标、执行键位表里的命令、右键菜单。
 //!
-//! 快捷键与命令面板的内容都来自键位表；鼠标事件按绘制时记下的可点击区域找到目标。
+//! 快捷键来自键位表；鼠标事件按绘制时记下的可点击区域找到目标。
 
 use super::*;
 
@@ -9,7 +9,6 @@ pub(crate) mod desktop_menu;
 pub(super) mod keyboard;
 pub(super) mod mouse;
 pub(super) mod palette;
-pub(in crate::app) mod pinyin;
 pub(super) mod tap;
 pub(super) mod touch;
 
@@ -399,11 +398,9 @@ impl App {
         }
 
         match action {
-            ShowCommands => self.toggle_palette(),
             RecentFiles => self.open_recent_files(),
             QuickOpen => {
                 if self.overlays.picker.open
-                    && !self.picker_lists_commands()
                     && !self.picker_lists_symbols()
                     && !self.overlays.picker.folders
                     && !self.overlays.picker.languages
@@ -693,15 +690,6 @@ impl App {
             MarkdownCopyHtml => self.copy_as_html(),
             MarkdownCopyRich => self.copy_as_rich_text(),
             FormatCjkSpacing => self.format_cjk_spacing(),
-            ToggleAttribution => self.toggle_attribution_display(),
-            PasteAsAi => self.paste_as_ai(),
-            PasteEditsFromAi => self.paste_edits_from_ai(),
-            MarkSelectionAsAi => {
-                self.mark_selection_attribution(Some(
-                    plinth_core::attribution::ContributorKind::Ai,
-                ));
-            }
-            ClearSelectionAttribution => self.mark_selection_attribution(None),
             MarkdownTypewriterMode => {
                 self.settings_toggle(crate::layout::Setting::MarkdownTypewriter);
             }
@@ -937,7 +925,7 @@ impl App {
             }
             Action::AddFolder if self.writing_workspace() => return false,
             Action::TogglePreview if !self.preview_switch_available() => return false,
-            Action::MarkdownSourceMode | Action::ToggleAttribution
+            Action::MarkdownSourceMode
                 if !self
                     .editor
                     .active()
@@ -945,20 +933,14 @@ impl App {
             {
                 return false;
             }
-            Action::ToggleAttribution => {}
             Action::ChangeLanguageMode if !self.can_change_language() => return false,
             // 写作命令只在编辑 Markdown 时可用；其余位置同一个键执行其他命令。专注、打字机模式
-            // 与 AI 归属标注不受 `markdown.shortcuts` 影响。
             Action::MarkdownFocusMode
             | Action::MarkdownFocusParagraph
             | Action::MarkdownFocusSentence
             | Action::MarkdownTypewriterMode
             | Action::ToggleHideMarkdownSyntax
-            | Action::FormatCjkSpacing
-            | Action::PasteAsAi
-            | Action::PasteEditsFromAi
-            | Action::MarkSelectionAsAi
-            | Action::ClearSelectionAttribution => {
+            | Action::FormatCjkSpacing => {
                 if !self.markdown_writing() {
                     return false;
                 }
@@ -1022,10 +1004,7 @@ impl App {
             }
             _ => {}
         }
-        match action.module() {
-            Some(crate::keymap::Module::Agent) => self.agent_enabled(),
-            None => true,
-        }
+        true
     }
 
     /// 打开文件树中选中的条目：在笔记库里浏览目录、在编辑区打开文件，选中了多项时打开其中的

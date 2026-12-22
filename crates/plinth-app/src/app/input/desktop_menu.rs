@@ -8,7 +8,7 @@ use plinth_editor::PreviewMode;
 use plinth_i18n::t;
 
 use crate::app::{App, Focus};
-use crate::keymap::{Action, Module};
+use crate::keymap::Action;
 
 use super::context_menu::{MenuButton, MenuCommand, MenuEntry, MenuTarget, menu_below};
 use spec::DesktopEntry;
@@ -25,11 +25,7 @@ impl App {
         let writable_text =
             doc.is_some_and(|doc| doc.edits_text() && doc.text_editable() && !doc.is_locked());
         let modal = self.settings.open || self.overlays.form_dialog.is_some();
-        let hidden = !action.available_in_build()
-            || match action.module() {
-                Some(Module::Agent) => !self.agent_enabled(),
-                None => false,
-            };
+        let hidden = !action.available_in_build();
         let enabled = !hidden
             && self.overlays.alert.is_none()
             && self.action_available(action)
@@ -52,7 +48,7 @@ impl App {
                         && self.markdown_writing()
                         && self.markdown_link_at_caret().is_some()
                 }
-                action if action.markdown_only() && action != ToggleAttribution => {
+                action if action.markdown_only() => {
                     self.focus == Focus::Editor && self.markdown_writing()
                 }
                 CheckSpellingNow => self.focus == Focus::Editor && self.spell_checkable_document(),
@@ -177,7 +173,6 @@ impl App {
             ToggleSpellCheck => self.switch_on(crate::layout::Setting::SpellCheck),
             ToggleAutoCorrectSpelling => self.spell_auto_correct(),
             MarkdownPreserveLineBreaks => self.markdown_preserve_line_breaks(),
-            ToggleAttribution => doc.is_some_and(|doc| self.attribution_highlights_visible(doc.id)),
             AlwaysOnTop => self.window.always_on_top,
             _ => false,
         };
@@ -231,7 +226,7 @@ impl App {
             })
             .collect();
         entries.push(MenuEntry::Separator);
-        for action in [Action::ShowCommands, Action::QuickOpen, Action::Settings] {
+        for action in [Action::QuickOpen, Action::Settings] {
             entries.push(MenuEntry::Item(
                 MenuCommand::DesktopAction(action),
                 self.desktop_menu_state(action).enabled,

@@ -1,7 +1,7 @@
 //! 键位表：每个命令在三个系统上的快捷键。
 //!
 //! 当前的键位表由 Plinth 默认写作键位表（[`default_bindings`]）和用户改过的键（[`Custom`]）合成，见 [`install`]。
-//! 按键处理、命令面板、右键菜单、欢迎页和设置中的「快捷键」页都从当前的键位表读取快捷键。
+//! 按键处理、右键菜单、欢迎页和设置中的「快捷键」页都从当前的键位表读取快捷键。
 //!
 //! 一个命令可以对应多个键，每个键在表中占一条 [`Binding`]。
 //! 两段组合键（如 `⌘K ⌘S`）在按下第一段后返回 [`Lookup::Chord`]。
@@ -478,26 +478,23 @@ pub enum Group {
     File,
     /// 视图与窗口。
     View,
-    /// AI 内容归属。
-    Agent,
 }
 
 impl Group {
     /// 全部分组，顺序与页面中从上到下一致。
-    pub const ALL: [Group; 6] = [
+    pub const ALL: [Group; 5] = [
         Group::Writing,
         Group::Edit,
         Group::Search,
         Group::File,
         Group::View,
-        Group::Agent,
     ];
 
     /// 组名是否已说明生效区域。
     ///
     /// 组名已说明生效区域时，组内命令不再标注生效范围。
     fn implies_scope(self) -> bool {
-        matches!(self, Group::Writing | Group::Edit | Group::Agent)
+        matches!(self, Group::Writing | Group::Edit)
     }
 
     /// 返回分组的标题。
@@ -508,7 +505,6 @@ impl Group {
             Group::Search => t!("cmd-group-search"),
             Group::File => t!("cmd-group-file"),
             Group::View => t!("cmd-group-view"),
-            Group::Agent => t!("cmd-group-agent"),
         }
     }
 }
@@ -636,7 +632,7 @@ pub fn lookup(
 
 /// 返回 `action` 在当前系统上的第一个键的显示文字。
 ///
-/// 显示文字供菜单、欢迎页和命令面板使用。
+/// 显示文字供菜单和欢迎页使用。
 ///
 /// `action` 没有绑定时返回 `None`。
 pub fn shortcut(action: Action) -> Option<String> {

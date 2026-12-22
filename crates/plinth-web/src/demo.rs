@@ -40,11 +40,7 @@ pub fn seed_demo_workspace(locale: &str) -> (&'static str, &'static str) {
     plinth_backend::vfs::seed_file(
         format!("{root}/.plinth/config.json"),
         br#"{
-  "version": 1,
-  "attribution": {
-    "enabled": false,
-    "showHighlights": false
-  }
+  "version": 1
 }
 "#,
     );

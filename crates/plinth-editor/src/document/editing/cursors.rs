@@ -668,7 +668,6 @@ impl Document {
                 folds: &mut self.folds,
                 bookmarks: &mut self.bookmarks,
                 whole: &mut self.whole,
-                attribution: &mut self.attribution,
                 parked: &mut self.parked,
                 byte_steps: &mut byte_steps,
             });
@@ -735,7 +734,6 @@ impl Document {
                 folds: &mut self.folds,
                 bookmarks: &mut self.bookmarks,
                 whole: &mut self.whole,
-                attribution: &mut self.attribution,
                 parked: &mut self.parked,
                 byte_steps: &mut byte_steps,
             };

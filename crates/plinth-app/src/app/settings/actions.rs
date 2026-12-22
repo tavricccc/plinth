@@ -1,9 +1,7 @@
 //! 设置页按钮规格、动作分发（复制/安装/打开面板/弹出菜单）与脱敏诊断信息生成。
 
 use super::*;
-use crate::layout::settings::agent::{
-    AGENT_PROMPT, CLI_EXAMPLES_TEXT, HOOK_COMMAND, SKILL_COMMAND,
-};
+use crate::layout::settings::agent::{AGENT_PROMPT, CLI_EXAMPLES_TEXT, SKILL_COMMAND};
 use crate::ui::widgets::ButtonKind;
 
 /// 按钮类设置项的统一规格：显示文案、是否可用及按钮角色。
@@ -117,7 +115,6 @@ impl App {
             Setting::AgentInstallSkill
             | Setting::AgentSetupPrompt
             | Setting::AgentCliExamples
-            | Setting::AgentHookCommand
             | Setting::CopyDiagnostics => normal(t!("settings-copy"), true),
             Setting::ExportPresetsManager => {
                 normal(t!("settings-export-presets-manager-btn"), true)
@@ -200,10 +197,6 @@ impl App {
             }
             Setting::AgentCliExamples => {
                 copy_and_mark(self, CLI_EXAMPLES_TEXT);
-                return;
-            }
-            Setting::AgentHookCommand => {
-                copy_and_mark(self, HOOK_COMMAND);
                 return;
             }
             Setting::AgentRescan => {
@@ -439,7 +432,7 @@ impl App {
         };
         let on_off = |on: bool| if on { "on" } else { "off" };
         format!(
-            "- App: {} {}\n- OS: {} ({})\n- Locale: {}\n- Theme: {} ({})\n- Modules: extensions={} ({}), attribution={}\n- UI: animations={}",
+            "- App: {} {}\n- OS: {} ({})\n- Locale: {}\n- Theme: {} ({})\n- Modules: extensions={} ({})\n- UI: animations={}",
             crate::layout::PRODUCT_NAME,
             crate::layout::version_label(),
             std::env::consts::OS,
@@ -449,7 +442,6 @@ impl App {
             mode,
             on_off(self.extensions_enabled()),
             self.extensions.entries.len(),
-            on_off(self.attribution_enabled()),
             on_off(self.animations_on()),
         )
     }

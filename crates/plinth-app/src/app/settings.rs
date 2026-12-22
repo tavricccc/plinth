@@ -15,6 +15,7 @@ pub(crate) mod font_subpage;
 mod menus;
 mod navigation;
 pub(crate) mod note_font;
+mod own_fonts;
 mod segmented;
 pub(super) mod shortcuts;
 mod store;
@@ -532,14 +533,8 @@ impl App {
     fn keys_layout_with(&self, layout: &SettingsLayout, rows: KeyRows) -> KeysLayout {
         let query = self.settings.keys_query.text();
         let recorded = self.settings.keys_recorded;
-        let agent_on = self.agent_enabled();
         let keep = |row: &keymap::Row| {
-            let module_ok = match row.action.module() {
-                Some(crate::keymap::Module::Agent) => agent_on,
-                None => true,
-            };
             row.action.available_in_build()
-                && module_ok
                 && keymap::row_matches(row, query, Os::CURRENT, recorded)
         };
         let body = layout.body;

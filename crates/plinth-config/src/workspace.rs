@@ -1,7 +1,6 @@
 //! 工作区 `.plinth/` 目录布局、安全路径归一化和本机写锁。
 //!
-//! 规范见 `docs/specs/workspace-spec.md`：`.md` 正文保持纯净，工作区数据按共享配置（`config.json`）、
-//! 按文档分片的伴生归属数据（`attribution/`）和可丢弃本机缓存（`cache/`）三层物理隔离；
+//! 规范见 `docs/specs/workspace-spec.md`：`.md` 正文保持纯净，工作区数据按共享配置（`config.json`）和本机缓存隔离。
 //! 进程间并发写锁保存在本机状态目录的 `locks/` 中，不写入工作区目录。
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -16,11 +15,8 @@ use crate::files::{canonicalize, state_dir, write_atomic};
 /// 工作区元数据目录名。
 pub const WORKSPACE_DIR: &str = ".plinth";
 
-/// `.plinth/` 目录布局与归属元数据规范版本。
+/// `.plinth/` 目录布局规范版本。
 pub const WORKSPACE_SPEC_VERSION: u32 = 1;
-
-/// 单个 sidecar 元数据文件的最大读取字节数（4 MiB），防止异常或恶意大文件阻塞编辑。
-pub const MAX_SIDECAR_BYTES: usize = 4 * 1024 * 1024;
 
 /// 首次初始化 `.plinth/` 时写入 `.plinth/.gitignore` 的默认内容。
 ///
@@ -61,19 +57,9 @@ impl WorkspaceLayout {
         self.plinth_dir().join(".gitignore")
     }
 
-    /// 返回 AI 归属 sidecar 目录 `.plinth/attribution/` 的路径。
-    pub fn attribution_dir(&self) -> PathBuf {
-        self.plinth_dir().join("attribution")
-    }
-
     /// 返回本机可丢弃缓存目录 `.plinth/cache/` 的路径。
     pub fn cache_dir(&self) -> PathBuf {
         self.plinth_dir().join("cache")
-    }
-
-    /// 返回用于 `diff` 重映射的本机基线目录 `.plinth/cache/baselines/` 的路径。
-    pub fn baselines_dir(&self) -> PathBuf {
-        self.cache_dir().join("baselines")
     }
 
     /// 返回当前工作区的稳定标识（16 位小写十六进制 `FNV-1a` 哈希）。
@@ -114,24 +100,6 @@ impl WorkspaceLayout {
             return None;
         }
         Some(segments.join("/"))
-    }
-
-    /// 返回相对路径 `relative` 对应的 AI 归属 sidecar 文件路径；路径非法或越界时返回 `None`。
-    pub fn attribution_path(&self, relative: &str) -> Option<PathBuf> {
-        let normalized = self.normalize_relative(Path::new(relative))?;
-        Some(
-            self.attribution_dir()
-                .join(format!("{}.json", Self::doc_id(&normalized))),
-        )
-    }
-
-    /// 返回相对路径 `relative` 对应的本机基线缓存文件路径；路径非法或越界时返回 `None`。
-    pub fn baseline_path(&self, relative: &str) -> Option<PathBuf> {
-        let normalized = self.normalize_relative(Path::new(relative))?;
-        Some(
-            self.baselines_dir()
-                .join(format!("{}.txt", Self::doc_id(&normalized))),
-        )
     }
 
     /// 确保 `.plinth/` 目录已初始化；仅在首次创建 `.plinth/` 时写入默认 `.gitignore` 规则。

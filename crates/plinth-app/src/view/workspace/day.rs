@@ -1,7 +1,7 @@
 //! Daily page chrome: floating `WeekStrip`, `DayHeader` (date + cross-note todos + Diary/Thoughts
 //! segmented switcher), and `ThoughtsView` card stream.
 
-use plinth_markdown::web_link::WebLink;
+mod thought;
 use plinth_render::{FontKind, Frame, Rect};
 
 use crate::app::App;
@@ -315,19 +315,13 @@ pub(crate) fn draw_day_chrome(app: &mut App, frame: &mut Frame<'_>) {
                 app.writing.day.thoughts_max_scroll = (y + scroll + 200.0 - body.bottom()).max(0.0);
             } else {
                 for thought in thoughts.iter().rev() {
-                    let mut lines = Vec::new();
-                    for line in thought.text.lines() {
-                        let link = WebLink::parse(line);
-                        let label = link
-                            .as_ref()
-                            .filter(|l| l.titled)
-                            .map_or(line, |l| &line[l.title_range.clone()]);
-                        for part in crate::layout::wrap_text(label, col_inner_w, |s| {
-                            frame.measure(FontKind::Body, 15.0, s)
-                        }) {
-                            lines.push((part, link.as_ref().map(|l| l.url.clone())));
-                        }
-                    }
+                    let lines: Vec<_> = thought.text.lines().map(thought::Line::new).collect();
+                    let lines: Vec<_> = lines
+                        .iter()
+                        .flat_map(|line| {
+                            line.wrap(col_inner_w, |s| frame.measure(FontKind::Body, 15.0, s))
+                        })
+                        .collect();
                     let line_count = lines.len().max(1);
                     let row_h = line_count as f32 * 22.0 + 22.0;
                     let card = Rect::new(col_x - 12.0, y - 8.0, col_inner_w + 24.0, row_h + 12.0);
@@ -335,22 +329,26 @@ pub(crate) fn draw_day_chrome(app: &mut App, frame: &mut Frame<'_>) {
                         if card.contains(mouse.0, mouse.1) {
                             frame.rect_clipped(card, p.ink_wash(), 12.0, body);
                         }
-                        for (li, (line, url)) in lines.into_iter().enumerate() {
+                        for (li, line) in lines.into_iter().enumerate() {
                             let top = y + li as f32 * 22.0;
                             if top + 22.0 < body.y || top > body.bottom() {
                                 continue;
                             }
-                            let color = if let Some(url) = url {
-                                let width = frame.measure(FontKind::Body, 15.0, line);
-                                hits.links.push((
-                                    Rect::new(col_x, top, width, 22.0).intersect(body),
-                                    url,
-                                ));
-                                p.accent
-                            } else {
-                                p.text
-                            };
-                            frame.text(FontKind::Body, 15.0, col_x, top + 16.0, line, color, body);
+                            let mut x = col_x;
+                            for (text, url) in line {
+                                let width = frame.measure(FontKind::Body, 15.0, text);
+                                let color = if let Some(url) = url {
+                                    hits.links.push((
+                                        Rect::new(x, top, width, 22.0).intersect(body),
+                                        url.to_owned(),
+                                    ));
+                                    p.accent
+                                } else {
+                                    p.text
+                                };
+                                frame.text(FontKind::Body, 15.0, x, top + 16.0, text, color, body);
+                                x += width;
+                            }
                         }
                         if let Some(time) = &thought.time {
                             draw_time_label(

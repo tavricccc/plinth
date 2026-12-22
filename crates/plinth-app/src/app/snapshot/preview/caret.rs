@@ -287,3 +287,49 @@ fn shift_up_preserves_the_anchor_across_a_displayed_line_break() {
     );
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn chinese_composition_and_enter_at_a_soft_wrap_keep_the_visual_row() {
+    use winit::{
+        event::Ime,
+        keyboard::{Key, NamedKey},
+    };
+    let source = "甲".repeat(160);
+    let (mut app, dir) = live_doc("md-zh-wrap-caret", &source);
+    app.start_live_editing();
+    paint(&mut app);
+    let first = app.ime.cursor.unwrap();
+    assert!(app.markdown_key(&Key::Named(NamedKey::ArrowDown), false));
+    paint(&mut app);
+    let second = app.ime.cursor.unwrap();
+    let boundary = app.live_caret_source().unwrap();
+    assert!(
+        second.y > first.y + 10.0 && (second.x - first.x).abs() < 2.0,
+        "{first:?} {second:?}"
+    );
+    assert!(app.markdown_key(&Key::Named(NamedKey::ArrowUp), false));
+    paint(&mut app);
+    assert_eq!(app.live_caret_source(), Some(0));
+    assert!((app.ime.cursor.unwrap().y - first.y).abs() < 2.0);
+    assert!(app.markdown_key(&Key::Named(NamedKey::ArrowDown), false));
+    paint(&mut app);
+    app.on_ime(Ime::Preedit("中文".into(), Some((6, 6))));
+    paint(&mut app);
+    let composing = app.ime.cursor.unwrap();
+    assert!(
+        (composing.y - second.y).abs() < 2.0 && composing.x > second.x,
+        "{second:?} {composing:?}"
+    );
+    app.on_ime(Ime::Commit("中文".into()));
+    settle(&mut app);
+    assert_eq!(app.live_caret_source(), Some(boundary + 6));
+    assert!((app.ime.cursor.unwrap().y - second.y).abs() < 2.0);
+    assert!(app.markdown_key(&Key::Named(NamedKey::Enter), false));
+    settle(&mut app);
+    let next = app.ime.cursor.unwrap();
+    assert!(
+        next.y > second.y + 10.0 && (next.x - first.x).abs() < 2.0,
+        "{second:?} {next:?}"
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}

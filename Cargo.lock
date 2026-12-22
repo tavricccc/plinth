@@ -2277,6 +2277,7 @@ dependencies = [
  "objc2-core-text",
  "objc2-io-surface",
  "objc2-quartz-core 0.3.2",
+ "plinth-config",
  "plinth-emoji",
  "plinth-theme",
  "png",

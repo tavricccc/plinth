@@ -1,4 +1,4 @@
-//! 工作区文件或目录重命名/移动后的缓存、归属元数据和笔记链接同步。
+//! 工作区文件或目录重命名/移动后的缓存和笔记链接同步。
 
 use std::path::{Component, Path, PathBuf};
 
@@ -14,7 +14,7 @@ use super::*;
 const MAX_LINK_REWRITE_BYTES: u64 = 4 << 20;
 
 impl App {
-    /// 同步重命名/移动后的预览缓存、`.plinth/attribution/` 元数据、断链索引，以及受影响的
+    /// 同步重命名/移动后的预览缓存、断链索引，以及受影响的
     /// `[[双链]]` 与相对 Markdown 链接/图片路径（遵循 `files.autoUpdateLinks` 策略）。
     pub(super) fn relocate_workspace_references(&mut self, from: &Path, to: &Path) {
         self.preview.markdown.relocate_paths(from, to);
@@ -30,7 +30,6 @@ impl App {
         let from_canon = plinth_editor::canonical_source(from, &to_canon);
 
         self.relocate_local_history(&from_canon, &to_canon, dir_move);
-        self.relocate_attribution(&root, &root_canon, from, &from_canon, to, &to_canon);
         if dir_move
             && let Some((from_rel, to_rel)) =
                 relative_pair(&root, &root_canon, from, &from_canon, to, &to_canon)
@@ -117,28 +116,6 @@ impl App {
             new_path: to.to_path_buf(),
             edits,
         })
-    }
-
-    fn relocate_attribution(
-        &self,
-        root: &Path,
-        root_canon: &Path,
-        from: &Path,
-        from_canon: &Path,
-        to: &Path,
-        to_canon: &Path,
-    ) {
-        let Some((from_rel, to_rel)) =
-            relative_pair(root, root_canon, from, from_canon, to, to_canon)
-        else {
-            return;
-        };
-        let layout = plinth_config::WorkspaceLayout::new(root_canon);
-        let _ = plinth_config::AttributionDocument::relocate_path(
-            &layout,
-            &path_to_posix(&from_rel),
-            &path_to_posix(&to_rel),
-        );
     }
 
     fn note_text_for_relocate(&self, note_path: &Path) -> Option<String> {

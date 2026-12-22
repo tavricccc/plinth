@@ -1,5 +1,5 @@
 //! 设置中的「连接 Agent」页：参考 Quiet.md 的卡片式排版，按卡片展示 Skill 安装、
-//! Agent 自助配置提示词、`plinth-cli` 示例命令以及 AI 内容归属开关与 Hook 命令。
+//! Agent 自助配置提示词、`plinth-cli` 示例命令。
 
 use web_time::Instant;
 
@@ -9,8 +9,7 @@ use super::widgets::{self, BadgeTone};
 use super::*;
 use crate::layout::settings::agent::{
     BetaBanner, CARD_PAD_X, CARD_PAD_Y, CardGeom, EnvCardGeom, HeaderAction, ProbeBadgeTone,
-    SNIPPET_LINE_H, SNIPPET_PAD_X, SNIPPET_PAD_Y, SNIPPET_RADIUS, SnippetBox, TOGGLE_ROW_H,
-    compute,
+    SNIPPET_LINE_H, SNIPPET_PAD_X, SNIPPET_PAD_Y, SNIPPET_RADIUS, SnippetBox, compute,
 };
 use crate::layout::{Setting, SettingsPage, settings_thumb};
 
@@ -206,42 +205,6 @@ fn draw_card(
             SETTINGS_DESC_LINE,
         );
         ui_text_small(frame, app, row.x, row, line, widgets::desc_color(p), clip);
-    }
-
-    if let Some(group) = card.toggle_group {
-        widgets::inset_surface(frame, p, group, SNIPPET_RADIUS, clip);
-        let sep_y = group.y + TOGGLE_ROW_H;
-        frame.rect_clipped(
-            Rect::new(
-                group.x + SETTINGS_INSET,
-                sep_y,
-                (group.w - SETTINGS_INSET * 2.0).max(0.0),
-                1.0,
-            ),
-            widgets::row_divider(p),
-            0.0,
-            clip,
-        );
-        for toggle in &card.toggles {
-            widgets::ui_text_medium(
-                frame,
-                app,
-                toggle.row.x + SETTINGS_INSET,
-                toggle.row,
-                toggle.label,
-                widgets::title_color(p),
-                clip,
-            );
-            widgets::switch(
-                app,
-                frame,
-                toggle.track,
-                Some(toggle.setting),
-                app.switch_on(toggle.setting),
-                true,
-                clip,
-            );
-        }
     }
 
     draw_snippet(

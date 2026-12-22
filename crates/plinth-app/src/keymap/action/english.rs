@@ -1,13 +1,12 @@
-//! 命令的英文名：在命令面板中输入英文也能搜到命令。
+//! 命令的英文名：在快捷键设置中输入英文也能搜到命令。
 
 use super::*;
 
 impl Action {
-    /// 返回命令的英文名；在命令面板中输入英文也能搜到该命令。
+    /// 返回命令的英文名；在快捷键设置中输入英文也能搜到该命令。
     pub fn english(self) -> &'static str {
         use Action::*;
         match self {
-            ShowCommands => "Show All Commands",
             QuickOpen => "Go to File",
             RecentFiles => "Recent Files in Workspace",
             GoToSymbol => "Go to Heading",
@@ -168,11 +167,6 @@ impl Action {
             MarkdownCopyHtml => "Copy as HTML",
             MarkdownCopyRich => "Copy as Rich Text",
             FormatCjkSpacing => "Format CJK Spacing",
-            ToggleAttribution => "AI Attribution: Toggle Highlights",
-            PasteAsAi => "AI Attribution: Paste as AI",
-            PasteEditsFromAi => "AI Attribution: Paste Edits From AI",
-            MarkSelectionAsAi => "AI Attribution: Mark Selection as AI",
-            ClearSelectionAttribution => "AI Attribution: Mark Selection as Human",
             DeleteLine => "Delete Line",
             DeleteAllLeft => "Delete All Left",
             IndentLines => "Indent Line",

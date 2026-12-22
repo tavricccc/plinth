@@ -308,10 +308,6 @@ workspace-picker-languages = { $count ->
         [one] { $count } language
        *[other] { $count } languages
     }
-workspace-picker-commands = { $count ->
-        [one] { $count } command
-       *[other] { $count } commands
-    }
 workspace-picker-symbols = { $count ->
         [one] { $count } symbol
        *[other] { $count } symbols
@@ -333,21 +329,14 @@ workspace-picker-files = { $count ->
        *[other] { $count } files
     }
 workspace-picker-placeholder = Search files…
-workspace-picker-group-settings = Setting
-workspace-picker-confirm-enter = Press ↩ again to confirm
-workspace-picker-setting-on = On
-workspace-picker-setting-off = Off
-workspace-picker-setting-toggled = { $label }: { $state }
-workspace-picker-no-folder = Open a folder first, or type > to search commands
+workspace-picker-no-folder = Open a folder first
 workspace-picker-indexing = Indexing files…
 workspace-picker-goto-line-column = Go to line { $line }, column { $column }
 workspace-picker-goto-line = Go to line { $line }
 workspace-picker-folder-empty = No files in this folder
 workspace-picker-no-matching-files = No matching files. Ignored files aren’t searched.
 workspace-picker-recently-opened = Recently opened
-workspace-picker-no-matching-commands = No matching commands
 workspace-picker-no-matching-languages = No matching languages
-workspace-picker-recently-used = Recently used
 workspace-picker-symbols-too-large = File too large to list symbols
 workspace-picker-no-symbols = No symbols found in this file
 workspace-picker-no-matching-symbols = No matching symbols
@@ -715,7 +704,6 @@ workspace-search-dialog-copied-path = Copied path: { $path }
 workspace-search-dialog-footer-select = Select
 workspace-search-dialog-footer-open = Open
 workspace-search-dialog-footer-new-tab = New tab
-workspace-search-dialog-footer-commands = Commands
 
 # Quick capture panel
 capture-blank-note = Blank note

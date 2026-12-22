@@ -1,6 +1,5 @@
-## 命令名：命令面板、「快捷键」页和菜单中显示的名称。
+## 命令名：「快捷键」页和菜单中显示的名称。
 
-cmd-show-commands = 显示所有命令
 cmd-quick-open = 转到文件…
 cmd-go-to-symbol = 转到大纲标题…
 cmd-go-to-line = 转到行…
@@ -93,11 +92,6 @@ cmd-markdown-copy-plain = 复制为纯文本
 cmd-markdown-copy-html = 复制为 HTML 代码
 cmd-markdown-copy-rich = 复制为富文本
 cmd-format-cjk-spacing = 整理文本空格
-cmd-toggle-attribution = AI 归属：切换显示或开启
-cmd-paste-as-ai = AI 归属：粘贴为 AI 生成内容
-cmd-paste-edits-from-ai = AI 归属：粘贴自 AI 的修改
-cmd-mark-selection-as-ai = AI 归属：将选区标为 AI
-cmd-clear-selection-attribution = AI 归属：清除选区归属（标为人类）
 cmd-delete-line = 删除行
 cmd-delete-all-left = 删除到行首
 cmd-indent-lines = 增加缩进
@@ -257,7 +251,6 @@ cmd-group-edit = 编辑
 cmd-group-search = 查找与导航
 cmd-group-file = 文件与工作区
 cmd-group-view = 视图与窗口
-cmd-group-agent = AI 归属
 
 cmd-save-all = 保存全部
 cmd-reload-all = 从磁盘重新加载所有文件

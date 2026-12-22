@@ -342,7 +342,6 @@ impl App {
                 self.replace_preview_tab(old_idx, index);
             }
             self.load_active_in_background();
-            self.load_document_attribution(id);
             self.focus = Focus::Editor;
             self.note_recent_file();
             if was_start_home && self.state.sidebar_outline && self.outline_view_available() {
@@ -415,7 +414,6 @@ impl App {
             self.preview_tab = Some(id);
         }
         self.load_active_in_background();
-        self.load_document_attribution(id);
 
         self.focus = Focus::Editor;
         self.note_recent_file();
@@ -1360,7 +1358,6 @@ impl App {
 
         match result {
             Ok(()) => {
-                self.save_document_attribution(id, lock.as_ref());
                 drop(lock);
                 self.mark_document_saved(id);
                 if !quiet && !self.writing_workspace() {

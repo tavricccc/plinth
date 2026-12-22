@@ -1,4 +1,4 @@
-//! 命令：显示名、英文名、分组、所属模块、能否在差异里执行，以及是否在命令面板中列出。
+//! 命令：显示名、英文名、分组及能否在差异里执行。
 
 use plinth_i18n::t;
 
@@ -7,12 +7,11 @@ use super::*;
 mod english;
 mod groups;
 
-/// 可以用快捷键或命令面板执行的命令。
+/// 可以用快捷键执行的命令。
 ///
 /// 变体按所属分组（[`Group`]）依次排列；各命令的显示名见 [`Action::title`] 和 [`Action::english`]。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Action {
-    ShowCommands,
     QuickOpen,
     RecentFiles,
     GoToSymbol,
@@ -231,16 +230,6 @@ pub enum Action {
     MarkdownCopyRich,
     /// 整理全文中英文与数字间空格（跳过代码块、链接与公式）。
     FormatCjkSpacing,
-    /// 切换或开启 AI 内容归属高亮显示。
-    ToggleAttribution,
-    /// 将剪贴板内容粘贴并标为 AI 生成。
-    PasteAsAi,
-    /// 粘贴自 AI 的修改（按词 diff 仅标出修改部分）。
-    PasteEditsFromAi,
-    /// 将当前选区（或刚粘贴的片段）标为 AI 生成。
-    MarkSelectionAsAi,
-    /// 清除当前选区（或刚粘贴片段）的 AI 归属，恢复为人类撰写。
-    ClearSelectionAttribution,
     DeleteLine,
     DeleteAllLeft,
     IndentLines,
@@ -366,21 +355,11 @@ pub enum Action {
     UninstallShellCommand,
 }
 
-/// 可选模块。
-///
-/// 属于模块的命令只在模块开着时出现在命令面板里、响应快捷键。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Module {
-    /// 实验性「连接 Agent 与 AI 内容归属」模块。
-    Agent,
-}
-
 impl Action {
-    /// 返回命令在当前界面语言中的名称，命令面板、「快捷键」页和菜单都使用它。
+    /// 返回命令在当前界面语言中的名称，「快捷键」页和菜单都使用它。
     pub fn title(self) -> &'static str {
         use Action::*;
         match self {
-            ShowCommands => t!("cmd-show-commands"),
             QuickOpen => t!("cmd-quick-open"),
             RecentFiles => t!("cmd-recent-files"),
             GoToSymbol => t!("cmd-go-to-symbol"),
@@ -547,11 +526,6 @@ impl Action {
             MarkdownCopyHtml => t!("cmd-markdown-copy-html"),
             MarkdownCopyRich => t!("cmd-markdown-copy-rich"),
             FormatCjkSpacing => t!("cmd-format-cjk-spacing"),
-            ToggleAttribution => t!("cmd-toggle-attribution"),
-            PasteAsAi => t!("cmd-paste-as-ai"),
-            PasteEditsFromAi => t!("cmd-paste-edits-from-ai"),
-            MarkSelectionAsAi => t!("cmd-mark-selection-as-ai"),
-            ClearSelectionAttribution => t!("cmd-clear-selection-attribution"),
             DeleteLine => t!("cmd-delete-line"),
             DeleteAllLeft => t!("cmd-delete-all-left"),
             IndentLines => t!("cmd-indent-lines"),
@@ -740,11 +714,6 @@ impl Action {
                 | ToggleHideMarkdownSyntax
                 | MarkdownPastePlain
                 | MarkdownCopy
-                | ToggleAttribution
-                | PasteAsAi
-                | PasteEditsFromAi
-                | MarkSelectionAsAi
-                | ClearSelectionAttribution
         )
     }
 
@@ -813,25 +782,8 @@ impl Action {
             | MarkdownCopy
             | MarkdownCopyPlain
             | MarkdownCopyHtml
-            | MarkdownCopyRich
-            | ToggleAttribution
-            | PasteAsAi
-            | PasteEditsFromAi
-            | MarkSelectionAsAi
-            | ClearSelectionAttribution => false,
+            | MarkdownCopyRich => false,
             _ => self.group() == Group::Edit,
-        }
-    }
-
-    /// 命令属于哪个可选模块；不属于任何模块的命令总是可用。
-    pub fn module(self) -> Option<Module> {
-        match self {
-            Action::ToggleAttribution
-            | Action::PasteAsAi
-            | Action::PasteEditsFromAi
-            | Action::MarkSelectionAsAi
-            | Action::ClearSelectionAttribution => Some(Module::Agent),
-            _ => None,
         }
     }
 
@@ -853,50 +805,11 @@ impl Action {
                 | Action::ExportRtf
         )
     }
-
-    /// 是否在命令面板中列出。
-    ///
-    /// 不列出的命令：命令面板自身（`ShowCommands`）、`RecordKeys`、剪贴板命令、`Quit`，以及
-    /// 只在特定位置有意义、离开该位置就无法执行的命令（文件树中选中的项、查找条和搜索面板的
-    /// 开关与翻页）。
-    pub fn in_palette(self) -> bool {
-        use Action::*;
-        !matches!(
-            self,
-            ShowCommands
-                | RecordKeys
-                | Cut
-                | Copy
-                | Paste
-                | FindNext
-                | FindPrevious
-                | ReplaceOne
-                | ReplaceAll
-                | SelectAllMatches
-                | ColumnSelectUp
-                | ColumnSelectDown
-                | ColumnSelectLeft
-                | ColumnSelectRight
-                | ToggleCase
-                | ToggleWord
-                | ToggleRegex
-                | ReplaceAllInFiles
-                | NextResult
-                | PreviousResult
-                | RenameFile
-                | DeleteFile
-                | DeleteFilePermanently
-                | OpenSelected
-                | PreviewSelected
-                | FindInFolder
-                | Quit
-        )
-    }
 }
 
 /// 全部命令。
 ///
-/// 命令面板按此顺序列出（最常用的在前），「快捷键」页先分组、再按此顺序排列。
+/// 「快捷键」页先分组、再按此顺序排列。
 pub const ACTIONS: &[Action] = {
     use Action::*;
     &[
@@ -1135,7 +1048,6 @@ pub const ACTIONS: &[Action] = {
         RevealActiveFile,
         Quit,
         // 视图与窗口
-        ShowCommands,
         Settings,
         ToggleSidebar,
         ShowFiles,
@@ -1177,11 +1089,5 @@ pub const ACTIONS: &[Action] = {
         NextDifference,
         PreviousDifference,
         ToggleDiffLayout,
-        // AI 归属
-        ToggleAttribution,
-        PasteAsAi,
-        PasteEditsFromAi,
-        MarkSelectionAsAi,
-        ClearSelectionAttribution,
     ]
 };

@@ -215,8 +215,7 @@ impl Action {
             | CopyKeyPath
             | RevealActiveFile
             | Quit => Group::File,
-            ShowCommands
-            | Settings
+            Settings
             | ReleaseNotes
             | MarkdownReference
             | OpenImageSettings
@@ -260,11 +259,6 @@ impl Action {
             | Unsplit
             | NextPane
             | PreviousPane => Group::View,
-            ToggleAttribution
-            | PasteAsAi
-            | PasteEditsFromAi
-            | MarkSelectionAsAi
-            | ClearSelectionAttribution => Group::Agent,
         }
     }
 

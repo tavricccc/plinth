@@ -106,6 +106,8 @@ pub enum SettingsPart {
     FontCatalogSearchClear,
     /// 字体二级页面：刷新本机已安装字库。
     FontCatalogRefresh,
+    FontImport,
+    FontDelete(usize),
     /// 字体二级页面：切换已安装字库筛选器。
     FontCatalogFilter(crate::app::settings::FontFilter),
     /// 字体二级页面：点击已安装字库中的第 `usize` 个字族。

@@ -2,7 +2,7 @@
 
 These instructions are for an AI coding agent (Claude Code, Codex, Cursor, or another assistant) when a user asks to connect or install the Plinth skill and CLI. Follow the steps in order. Ask the user before modifying their shell profile.
 
-Plinth is a local-first Markdown writing workspace. Your notes stay standard `.md` files on disk, while the headless **`plinth-cli`** tool reads and writes workspace documents safely (with `--expect-rev` optimistic locking, local write locks, `--dry-run` diffs, and `--json` output) and keeps `.plinth/attribution/` sidecars synchronized. The `plinth` skill (`skills/plinth/`) teaches your agent how to use it.
+Plinth is a local-first Markdown writing workspace. Your notes stay standard `.md` files on disk, while the headless **`plinth-cli`** tool reads and writes workspace documents safely (with `--expect-rev` optimistic locking, local write locks, `--dry-run` diffs, and `--json` output). The `plinth` skill (`skills/plinth/`) teaches your agent how to use it.
 
 ---
 
@@ -62,19 +62,7 @@ Without Node.js, copy `skills/plinth/` directly into your agent's skills folder 
 
 ---
 
-## 3. Optional: Auto-Track AI Edits via Agent Hooks
-
-Even when your agent uses its built-in file editing tools (`Edit` / `Write`) instead of `plinth-cli write`, you can keep `.plinth/attribution/` accurate by wiring a `PostToolUse` (and optional `PreToolUse`) hook:
-
-```sh
-plinth-cli attr hook --workspace <WORKSPACE_DIR> --harness claude --event post --json
-```
-
-Supported harnesses: `claude`, `codex`, `cursor`. Read `plinth-cli guide` for exact `.claude/settings.json` / `.cursor/hooks.json` snippets.
-
----
-
-## 4. Verify
+## 3. Verify
 
 ```sh
 plinth-cli --version
