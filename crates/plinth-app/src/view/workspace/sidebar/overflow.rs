@@ -169,7 +169,7 @@ fn draw_overflow_band(
     );
     frame.stroke(&outline, 1.0, p.chrome_border(), clip);
 
-    let color = tree_entry_color(app, entry, selected, true);
+    let color = tree_entry_color(app, entry, selected);
     if let Some(view) = view.filter(|view| closing && !view.old.is_empty()) {
         // 收回中的内容：相同的前缀不淡，其余随过渡淡出。
         let step = chain_step(app, frame);

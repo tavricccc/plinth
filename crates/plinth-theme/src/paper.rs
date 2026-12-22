@@ -167,20 +167,23 @@ pub static PAPER_NIGHT_TOKENS: PaperTokens = PaperTokens::build(
     [0x0A84FF, 0x30D158, 0xBF5AF2, 0xFF9F0A, 0xFF453A],
 );
 
-/// Built-in light "Plinth 紙" desktop palette (warm neutral with default blue accent).
+/// Built-in light "Plinth 紙" desktop palette.
+///
+/// A window shows far more backdrop than a phone, and the warm grey of the phone looks aged at that
+/// size, so the desktop uses white pages with a faint cool backdrop and cool secondary text.
 pub static PLINTH_SHEET_DAY: Palette = {
     let mut p = Palette::build(Tokens {
         dark: false,
-        frame: PAPER_DAY_TOKENS.frame_bg,
+        frame: hex(0xF6F7F9),
         card: PAPER_DAY_TOKENS.editor_bg,
         popup: PAPER_DAY_TOKENS.popup_bg,
         text: PAPER_DAY_TOKENS.text,
-        text_muted: PAPER_DAY_TOKENS.text_muted,
-        text_dim: PAPER_DAY_TOKENS.text_dim,
+        text_muted: hex(0x5F646D),
+        text_dim: hex(0xA0A5AE),
         accent: hex(0x1C51A3),
         accent_fill: hex(0x1C51A3),
         selection: hex(0xE8F1FF),
-        gutter: [hex(0xAAA8A5), hex(0x6C6B69)],
+        gutter: [hex(0xA0A5AE), hex(0x5F646D)],
         error: PAPER_DAY_TOKENS.error,
         warning: PAPER_DAY_TOKENS.late,
         git: [hex(0x1C51A3), hex(0x016141), hex(0xBD4B00), hex(0x8A0094)],
@@ -191,7 +194,7 @@ pub static PLINTH_SHEET_DAY: Palette = {
             hex(0x005D76),
             hex(0x016141),
             hex(0x6C07DE),
-            hex(0x6C6B69),
+            hex(0x5F646D),
             hex(0x1C51A3),
             hex(0x735400),
             hex(0x8A0094),
@@ -204,7 +207,7 @@ pub static PLINTH_SHEET_DAY: Palette = {
             hex(0x1C51A3),
             hex(0x8A0094),
             hex(0x005D76),
-            hex(0x6C6B69),
+            hex(0x5F646D),
             hex(0x52525C),
             hex(0xD14B4B),
             hex(0x3C8F3F),
@@ -230,7 +233,7 @@ pub static PLINTH_SHEET_NIGHT: Palette = {
         frame: PAPER_NIGHT_TOKENS.frame_bg,
         card: PAPER_NIGHT_TOKENS.editor_bg,
         popup: PAPER_NIGHT_TOKENS.popup_bg,
-        text: PAPER_NIGHT_TOKENS.text,
+        text: hex(0xF4F5F6),
         text_muted: PAPER_NIGHT_TOKENS.text_muted,
         text_dim: PAPER_NIGHT_TOKENS.text_dim,
         accent: hex(0xAACCFF),

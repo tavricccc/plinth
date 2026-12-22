@@ -223,7 +223,7 @@ fn draw_section_heading(
         italic: false,
         weight: Some(600),
     };
-    let color = if hovered { p.text_muted } else { p.text_dim };
+    let color = if hovered { p.text } else { p.text_muted };
     let baseline = super::super::text::ui_baseline(app, row, app.fonts.ui_small);
     let end_x = frame.text_faux(
         FontKind::Ui,
@@ -345,12 +345,6 @@ pub(super) fn draw_quick_sections(app: &App, frame: &mut Frame<'_>) {
                 .map(|e| e.path.as_path())
         })
         .flatten();
-    let active_fill = over(side_bg, p.accent.alpha(if p.dark { 0.17 } else { 0.11 }));
-    let active_text = if p.dark {
-        over(p.text, p.accent.alpha(0.35))
-    } else {
-        over(p.accent, p.text.alpha(0.28))
-    };
     let medium = plinth_render::Faux {
         bold: false,
         italic: false,
@@ -386,9 +380,9 @@ pub(super) fn draw_quick_sections(app: &App, frame: &mut Frame<'_>) {
             let hovered = app.shell_hovered(*row, clip);
             let pill = Rect::new(row.x, row.y + 1.0, row.w, (row.h - 2.0).max(0.0));
             if active {
-                frame.rect_clipped(pill, active_fill, 6.0, clip);
+                frame.rect_clipped(pill, accent.soft, RADIUS_ROW, clip);
             } else if hovered {
-                frame.rect_clipped(pill, over(side_bg, p.tab_strip_hover()), 6.0, clip);
+                frame.rect_clipped(pill, over(side_bg, p.tab_strip_hover()), RADIUS_ROW, clip);
             }
             let cy = center(*row).1;
             if *is_dir {
@@ -403,7 +397,7 @@ pub(super) fn draw_quick_sections(app: &App, frame: &mut Frame<'_>) {
                     );
                 });
             } else {
-                let icon_color = if active { p.accent } else { p.text_muted };
+                let icon_color = if active { accent.text } else { p.text_muted };
                 icons::with_emphasized(active, || {
                     icons::file(
                         frame,
@@ -435,7 +429,7 @@ pub(super) fn draw_quick_sections(app: &App, frame: &mut Frame<'_>) {
                     text_x,
                     base,
                     &shown,
-                    active_text,
+                    accent.text,
                     *row,
                 );
             } else {

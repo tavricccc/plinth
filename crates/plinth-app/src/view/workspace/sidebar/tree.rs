@@ -204,14 +204,7 @@ pub(super) fn draw_tree(app: &mut App, frame: &mut Frame<'_>) {
             );
             app.motion.sidebar_pill.set(pill);
             let pill_rect = Rect::new(row.x + 8.0, py, (row.w - 16.0).max(0.0), ph);
-            let side_bg = crate::view::workspace_sidebar_bg(app);
-            let active_alpha = if p.dark { 0.17 } else { 0.11 };
-            frame.rect_clipped(
-                pill_rect,
-                over(side_bg, p.accent.alpha(active_alpha)),
-                5.0,
-                row_clip,
-            );
+            frame.rect_clipped(pill_rect, app.active_accent().soft, RADIUS_ROW, row_clip);
         } else {
             let mut pill = app.motion.sidebar_pill.get();
             pill.reset();
@@ -440,7 +433,7 @@ fn draw_tree_entry(
                 (row.w - 16.0).max(0.0),
                 (row.h - 2.0).max(0.0),
             ),
-            [5.0; 4],
+            [RADIUS_ROW; 4],
         )
     } else {
         tree_row_pill(row, overflows)
@@ -518,7 +511,7 @@ fn draw_tree_entry(
     }
     if focused_ring && !retracting {
         let ring = pill.0.inset(0.625, 0.625);
-        let outline = icons::rounded_outline(ring.x, ring.y, ring.w, ring.h, 4.375);
+        let outline = icons::rounded_outline(ring.x, ring.y, ring.w, ring.h, RADIUS_ROW - 0.625);
         let border = if p.dark {
             Color::hex(0xFFFFFF).alpha(0.15)
         } else {
@@ -591,7 +584,7 @@ fn draw_tree_entry(
         (tree.right(), overflows)
     };
 
-    let color = tree_entry_color(app, entry, selected, hovered);
+    let color = tree_entry_color(app, entry, selected);
     let text_clip = Rect::new(clip.x, clip.y, (text_right - clip.x).max(0.0), clip.h);
     let text_clip = text_clip.intersect(clip);
     // 内容变化途中，名字只露出到当前宽度。
@@ -925,15 +918,15 @@ pub(super) fn tree_row_pill(row: Rect, overflows: bool) -> (Rect, [f32; 4]) {
 /// 打开，其间若改用强调色，该文件会在按下与松开之间多一次颜色变化。
 ///
 /// 文件树中的行与放不下时在编辑区上方继续绘制的部分共用该颜色，使两段颜色连续。
-pub(super) fn tree_entry_color(app: &App, entry: &Entry, selected: bool, hovered: bool) -> Color {
+pub(super) fn tree_entry_color(app: &App, entry: &Entry, selected: bool) -> Color {
     let p = &app.palette;
     let active = app.editor.active().and_then(|d| d.path.as_deref());
     let is_active = !app.tree_open_pending() && active == Some(entry.path.as_path());
     let color = if app.notebook_sidebar() {
-        if is_active || (app.focus == Focus::Tree && selected) || hovered {
-            p.text
+        if is_active {
+            app.active_accent().text
         } else {
-            p.text_muted
+            p.text
         }
     } else if is_active && !selected {
         p.accent

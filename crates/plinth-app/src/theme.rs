@@ -515,43 +515,39 @@ pub const BUTTON_GAP: f32 = 2.0;
 
 // 圆角半径（逻辑像素）
 /// 列表行和按钮的圆角半径。
-pub const RADIUS_ROW: f32 = 6.0;
+pub const RADIUS_ROW: f32 = 8.0;
 /// 标签的圆角半径，与侧栏分段控件的底槽相同。
-pub const RADIUS_TAB: f32 = RADIUS_ROW + 2.0;
+pub const RADIUS_TAB: f32 = RADIUS_ROW;
 /// 菜单、悬停提示、改动卡片这类贴着内容弹出的小浮层的圆角半径。
-pub const RADIUS_POPUP: f32 = RADIUS_ROW + 2.0;
+pub const RADIUS_POPUP: f32 = RADIUS_ROW + 4.0;
 /// 查找条、跳转条、右上角的提醒这类浮动单行条的圆角半径。
-pub const RADIUS_BAR: f32 = 10.0;
+pub const RADIUS_BAR: f32 = 12.0;
 /// 设置等较大的浮动卡片的圆角半径（逻辑像素）。
-pub const RADIUS_CARD: f32 = 12.0;
+pub const RADIUS_CARD: f32 = 16.0;
 /// 侧栏、编辑区两张卡片的圆角半径。
-pub const RADIUS_ISLAND: f32 = 10.0;
+pub const RADIUS_ISLAND: f32 = 12.0;
 /// 写作工作区浮起编辑卡片与窗口边缘之间的留白（逻辑像素）。
 pub const CARD_MARGIN: f32 = 8.0;
 /// 文本选区的圆角半径。
 pub const RADIUS_SELECTION: f32 = 4.0;
 
 // Writing redesign geometry tokens.
-/// Paper sheet & week strip corner radius.
-pub const R_SHEET: f32 = 16.0;
 /// Note card, folder card, and today hero card corner radius.
-pub const R_CARD: f32 = 14.0;
+pub const R_CARD: f32 = 18.0;
 /// Floating bars and capture panel corner radius.
 pub const R_FLOATING: f32 = 20.0;
 /// Action tile and `ThemePicker` swatch corner radius.
-pub const R_TILE: f32 = 10.0;
+pub const R_TILE: f32 = 12.0;
 /// Chip, `SegmentButton`, and link card corner radius.
-pub const R_CHIP: f32 = 10.0;
+pub const R_CHIP: f32 = 12.0;
 /// Calendar past day card corner radius.
-pub const R_DAYCARD: f32 = 10.0;
+pub const R_DAYCARD: f32 = 12.0;
 /// Todo checkbox corner radius.
-pub const R_BOX: f32 = 5.0;
+pub const R_BOX: f32 = 6.0;
 /// Trailing tag pill corner radius.
-pub const R_PILL: f32 = 6.0;
-/// Maximum logical width of the floating note paper sheet.
+pub const R_PILL: f32 = 7.0;
+/// Maximum logical width of the writing column.
 pub const PAPER_MAX_WIDTH: f32 = 760.0;
-/// Content-area width below which the paper sheet becomes full-bleed.
-pub const PAPER_FULL_BLEED_WIDTH: f32 = 900.0;
 
 // 编辑区内部
 /// 行号栏左右两侧的留白（逻辑像素）。

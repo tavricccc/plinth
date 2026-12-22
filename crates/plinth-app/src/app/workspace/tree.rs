@@ -1302,7 +1302,7 @@ impl App {
     pub(crate) fn tree_row_height(&self) -> f32 {
         let compact = self.config.ui_sidebar_density == Some(plinth_config::UiDensity::Compact);
         if self.notebook_sidebar() {
-            if compact { 26.0 } else { 34.0 }
+            if compact { 26.0 } else { 30.0 }
         } else if compact {
             21.0
         } else {

@@ -3,11 +3,11 @@
 use plinth_markdown::todos::sort_by_day;
 use plinth_render::{Frame, Rect};
 
-use crate::app::workspace::writing::{TasksHits, local_today};
+use crate::app::workspace::writing::{TODO_ROW_H, TasksHits, local_today};
 use crate::app::{App, Focus};
 use crate::icons::{self, UiIcon};
 use crate::theme::{PAPER_MAX_WIDTH, R_TILE};
-use crate::view::workspace::calendar::draw_compact_todo_row;
+use crate::view::workspace::calendar::{draw_compact_todo_row, todo_row_rect};
 use crate::view::writing::bold_text;
 use crate::view::writing::tiles::{draw_chip, draw_empty_message, measure_chip};
 
@@ -22,20 +22,17 @@ pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
     let mouse = app.mouse();
     let today = local_today();
 
-    frame.rect(area, p.frame_bg);
+    frame.rect(area, p.editor_bg);
 
-    let col_w = PAPER_MAX_WIDTH.min((area.w - 32.0).max(280.0));
-    let col_x = area.x + (area.w - col_w) * 0.5;
-    let pad_x = 16.0;
-    let inner_x = col_x + pad_x;
-    let inner_w = (col_w - pad_x * 2.0).max(160.0);
+    let inner_w = PAPER_MAX_WIDTH.min((area.w - 48.0).max(260.0));
+    let inner_x = area.x + (area.w - inner_w) * 0.5;
 
     let mut hits = TasksHits::default();
 
     // Header (height 56): "待辦" title + Search + optional "打開待辦筆記" button.
     let header_h = 56.0;
     bold_text(frame, 20.0, inner_x, area.y + 34.0, "待辦", p.text, area);
-    let mut rx = inner_x + inner_w - 28.0;
+    let mut rx = inner_x + inner_w - 22.0;
     if app.writing.index.has_inbox {
         let more_btn = Rect::new(rx, area.y + 14.0, 28.0, 28.0);
         if more_btn.contains(mouse.0, mouse.1) {
@@ -151,16 +148,14 @@ pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
     let mut total_h = 0.0;
     frame.within(list_area, |frame| {
         for (idx, todo) in visible.iter().enumerate() {
-            let has_date = todo.day.is_some();
-            let row_h = if has_date { 48.0 } else { 38.0 };
-            let row = Rect::new(inner_x, row_y, inner_w, row_h);
+            let row = todo_row_rect(inner_x, row_y, inner_w);
             if row.bottom() >= list_area.y && row.y <= list_area.bottom() {
                 if app.writing.tasks.selected == Some(idx) {
                     frame.rect_clipped(row, accent.soft, 8.0, list_area);
                 }
                 if editing_id.as_deref() == Some(todo.id.as_str()) {
                     if let Some((_, mut field)) = app.writing.tasks.editing.take() {
-                        let edit_box = Rect::new(row.x + 36.0, row.y + 4.0, row.w - 44.0, 30.0);
+                        let edit_box = Rect::new(row.x + 36.0, row.y + 3.0, row.w - 44.0, 30.0);
                         frame.rect_clipped(edit_box, p.popup_bg, R_TILE, list_area);
                         let caret = crate::view::draw_bar_field(
                             app,
@@ -191,8 +186,8 @@ pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
                     );
                 }
             }
-            row_y += row_h + 4.0;
-            total_h += row_h + 4.0;
+            row_y += TODO_ROW_H + 2.0;
+            total_h += TODO_ROW_H + 2.0;
         }
     });
 

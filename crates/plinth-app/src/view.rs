@@ -152,7 +152,7 @@ fn draw_pane(app: &mut App, frame: &mut Frame<'_>, front: bool) {
                 .origin
                 .unwrap_or((area.x + area.w * 0.5, area.y + area.h * 0.38));
             let page = frame.snapshot(area);
-            frame.rect(area, app.palette.frame_bg);
+            frame.rect(area, app.palette.editor_bg);
             if let Some(style) = motion.incoming_style(anchor) {
                 frame.blend_snapshot_transformed(
                     &page,

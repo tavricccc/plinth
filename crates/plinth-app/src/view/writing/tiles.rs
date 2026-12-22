@@ -271,7 +271,7 @@ pub(crate) fn draw_empty_message(
     );
 }
 
-/// Draw a `TimeLabel` (11px monospaced muted timestamp such as `"14:20"`).
+/// Draw a `TimeLabel` (12px muted timestamp such as `"14:20"`).
 pub(crate) fn draw_time_label(
     frame: &mut Frame<'_>,
     p: &Palette,
@@ -279,7 +279,7 @@ pub(crate) fn draw_time_label(
     time: &str,
     clip: Rect,
 ) {
-    frame.text(FontKind::Ui, 11.0, pos.0, pos.1, time, p.text_muted, clip);
+    frame.text(FontKind::Ui, 12.0, pos.0, pos.1, time, p.text_muted, clip);
 }
 
 /// Draw a 1-physical-pixel horizontal divider line.

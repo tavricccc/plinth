@@ -11,7 +11,7 @@ const RECENT_LIMIT: usize = 2;
 /// 写作侧栏分组标题行的高度（逻辑像素）。
 pub(crate) const SECTION_H: f32 = 26.0;
 /// 写作侧栏置顶分组中每一行的高度（逻辑像素）。
-pub(crate) const QUICK_ROW: f32 = 28.0;
+pub(crate) const QUICK_ROW: f32 = 30.0;
 /// 置顶分组最多列出的条目数（目录或笔记）。
 const PINNED_LIMIT: usize = 8;
 

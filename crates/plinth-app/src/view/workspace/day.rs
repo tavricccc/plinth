@@ -6,11 +6,11 @@ use plinth_render::{FontKind, Frame, Rect};
 
 use crate::app::App;
 use crate::app::workspace::writing::{
-    DayPartState, DayViewHits, active_diary_day, local_today, to_simple_date,
+    DayPartState, DayViewHits, TODO_ROW_H, active_diary_day, local_today, to_simple_date,
 };
 use crate::icons::{self, Direction, UiIcon};
-use crate::theme::{PAPER_MAX_WIDTH, R_CHIP, R_SHEET};
-use crate::view::workspace::calendar::draw_compact_todo_row;
+use crate::theme::{PAPER_MAX_WIDTH, R_CHIP};
+use crate::view::workspace::calendar::{draw_compact_todo_row, todo_row_rect};
 use crate::view::writing::bold_text;
 use crate::view::writing::day_picker::draw_day_picker;
 use crate::view::writing::paper::draw_paper_with_blur;
@@ -45,27 +45,13 @@ pub(crate) fn draw_day_chrome(app: &mut App, frame: &mut Frame<'_>) {
     let mouse = app.mouse();
     let today = local_today();
 
-    let strip_w = 740.0_f32.min((area.w - 24.0).max(0.0));
+    let strip_w = PAPER_MAX_WIDTH.min((area.w - 32.0).max(0.0));
     let strip_x = area.x + (area.w - strip_w) * 0.5;
     let strip_rect = Rect::new(strip_x, area.y + 8.0, strip_w, WEEK_STRIP_H);
 
-    let sheet_mode = app.is_sheet_theme() && body.w >= crate::theme::PAPER_FULL_BLEED_WIDTH;
-    let background = if sheet_mode { p.frame_bg } else { p.editor_bg };
-    frame.rect(area, background);
+    frame.rect(area, p.editor_bg);
     if app.writing.day.part == DayPartState::Thoughts {
-        frame.rect(body, background);
-        if sheet_mode {
-            let w = (PAPER_MAX_WIDTH + 64.0).min(body.w - 32.0);
-            let sheet = Rect::new(
-                (body.x + (body.w - w) * 0.5).round(),
-                body.y,
-                w,
-                body.h + R_SHEET,
-            );
-            frame.within(body, |frame| {
-                crate::view::writing::paper::draw_paper(frame, &p, sheet, R_SHEET, p.editor_bg)
-            });
-        }
+        frame.rect(body, p.editor_bg);
     }
 
     let mut hits = DayViewHits::default();
@@ -160,8 +146,7 @@ pub(crate) fn draw_day_chrome(app: &mut App, frame: &mut Frame<'_>) {
     let header_y = strip_rect.bottom() + 9.0;
     let thoughts = app.writing.index.thoughts_on(day).to_vec();
     let clip = area;
-    let x = strip_x + 6.0;
-    let w = strip_w - 12.0;
+    let (x, w) = (strip_x, strip_w);
     let diary_on = app.writing.day.part == DayPartState::Diary;
     let dw = measure_segment_button(frame, "日記", 0);
     let diary_btn = Rect::new(x, header_y, dw, 32.0);
@@ -268,28 +253,24 @@ pub(crate) fn draw_day_chrome(app: &mut App, frame: &mut Frame<'_>) {
         );
     }
     hits.day_picker_btn = picker_btn;
-    let col_w = PAPER_MAX_WIDTH.min((body.w - 32.0).max(80.0));
-    let col_x = body.x + (body.w - col_w) * 0.5 + 24.0;
-    let col_inner_w = (col_w - 48.0).max(32.0);
+    let (col_x, col_inner_w) = (strip_x, strip_w.max(32.0));
     let todos = app.day_header_todos(day, today);
     let top = area.y + crate::app::workspace::writing::DAY_HEADER_H;
-    let list = Rect::new(
-        col_x - 10.0,
-        top,
-        col_inner_w + 10.0,
-        (area.bottom() - top).max(0.0),
-    );
+    let list = Rect {
+        h: (area.bottom() - top).max(0.0),
+        ..todo_row_rect(col_x, top, col_inner_w)
+    };
     hits.todo_clip = list;
-    hits.todo_max_scroll = (todos.len() as f32 * 36.0 - list.h).max(0.0);
+    hits.todo_max_scroll = (todos.len() as f32 * TODO_ROW_H - list.h).max(0.0);
     app.writing.day.todo_scroll = app.writing.day.todo_scroll.min(hits.todo_max_scroll);
     if list.h > 0.0 {
         frame.within(list, |frame| {
             for (index, todo) in todos.iter().enumerate() {
-                let y = top + index as f32 * 36.0 - app.writing.day.todo_scroll;
-                if y + 36.0 <= top || y >= list.bottom() {
+                let y = top + index as f32 * TODO_ROW_H - app.writing.day.todo_scroll;
+                if y + TODO_ROW_H <= top || y >= list.bottom() {
                     continue;
                 }
-                let row = Rect::new(list.x, y, list.w, 36.0);
+                let row = Rect::new(list.x, y, list.w, TODO_ROW_H);
                 draw_compact_todo_row(
                     frame,
                     &p,
@@ -349,7 +330,7 @@ pub(crate) fn draw_day_chrome(app: &mut App, frame: &mut Frame<'_>) {
                     }
                     let line_count = lines.len().max(1);
                     let row_h = line_count as f32 * 22.0 + 22.0;
-                    let card = Rect::new(col_x - 8.0, y - 4.0, col_inner_w + 16.0, row_h + 8.0);
+                    let card = Rect::new(col_x - 12.0, y - 8.0, col_inner_w + 24.0, row_h + 12.0);
                     if card.bottom() >= body.y && card.y <= body.bottom() {
                         if card.contains(mouse.0, mouse.1) {
                             frame.rect_clipped(card, p.ink_wash(), 12.0, body);

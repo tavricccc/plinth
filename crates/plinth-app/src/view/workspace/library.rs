@@ -1173,7 +1173,11 @@ impl CardBrush<'_> {
         icon: crate::app::workspace::writing::FolderIcon,
         attachment: impl Fn(&Path) -> Option<&'a AttachmentPreview>,
     ) {
-        let base_color = plinth_theme::Hue::Gray.folder_color(self.p.dark);
+        let (back_top, back_bottom, front_top, front_bottom) = if self.p.dark {
+            (0x34363A, 0x2E3034, 0x46494E, 0x3E4146)
+        } else {
+            (0xD5DEEC, 0xDFE6F1, 0xF7F9FD, 0xECF1F8)
+        };
         // 背板和前袋轮廓来自 Quiet MD home_folder.rs；MIT 署名见 NOTICE。
         let base = Rect::new(rect.x, rect.y + pose.lift(), rect.w, rect.h);
         let back = folder_outline(
@@ -1184,15 +1188,10 @@ impl CardBrush<'_> {
             0.4 * rect.w,
             [-22.0, -6.0, -2.0, 14.0],
         );
-        let ink = if self.p.dark {
-            Color::hex(0xffffff)
-        } else {
-            Color::hex(0)
-        };
         frame.polygon_gradient(
             &back,
-            (base.y, ink.alpha(0.11)),
-            (base.bottom(), ink.alpha(0.07)),
+            (base.y, Color::hex(back_top)),
+            (base.bottom(), Color::hex(back_bottom)),
             self.clip,
         );
 
@@ -1229,8 +1228,8 @@ impl CardBrush<'_> {
         }
 
         let lean = rect.h * (0.03 * pose.flap + 0.045 * pose.mouth + 0.05 * pose.dip);
-        let left = 0.49 * rect.h + lean;
-        let right = 0.54 * rect.h + lean;
+        let left = 0.42 * rect.h + lean;
+        let right = 0.47 * rect.h + lean;
         let front = folder_outline(
             base,
             left,
@@ -1267,14 +1266,8 @@ impl CardBrush<'_> {
         let top = base.y + left;
         frame.polygon_gradient(
             &front,
-            (top, base_color.alpha(0.84)),
-            (top + (base.bottom() - top) * 0.42, base_color.alpha(0.98)),
-            self.clip,
-        );
-        frame.polygon_gradient(
-            &front,
-            (top, ink.alpha(0.012)),
-            (base.bottom(), ink.alpha(0.035)),
+            (top, Color::hex(front_top)),
+            (base.bottom(), Color::hex(front_bottom)),
             self.clip,
         );
         let line = |(a, b): (&(f32, f32), &(f32, f32))| Stroke::Line(a.0, a.1, b.0, b.1);
@@ -1305,7 +1298,7 @@ impl CardBrush<'_> {
                 icon.ui_icon(),
                 (
                     rect.x + icon_inset + icon_size * 0.5,
-                    top + icon_inset + icon_size * 0.5,
+                    base.bottom() - icon_inset - icon_size * 0.5,
                 ),
                 icon_size,
                 icon_fg,

@@ -265,6 +265,9 @@ pub(crate) struct TasksHits {
 
 pub(crate) const DAY_HEADER_H: f32 = 124.0;
 
+/// Height of one compact todo row in the calendar, the task list and a day header.
+pub(crate) const TODO_ROW_H: f32 = 36.0;
+
 /// Daily page header, week strip, and quick-thoughts stream state.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct DayViewState {

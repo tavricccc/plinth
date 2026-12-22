@@ -206,11 +206,11 @@ impl App {
             && let Some(day) = crate::app::workspace::writing::active_diary_day(self)
             && self.layout.editor.h > 176.0
         {
-            use crate::app::workspace::writing::{DAY_HEADER_H, local_today};
+            use crate::app::workspace::writing::{DAY_HEADER_H, TODO_ROW_H, local_today};
             let rows = self.day_header_todos(day, local_today()).len().min(3);
             let l = &mut self.layout;
             let height = DAY_HEADER_H
-                + (rows as f32 * 36.0).min((l.editor.h - DAY_HEADER_H - 48.0).max(0.0));
+                + (rows as f32 * TODO_ROW_H).min((l.editor.h - DAY_HEADER_H - 48.0).max(0.0));
             l.day_header = Rect::new(l.editor.x, l.editor.y, l.editor.w, height);
             for rect in [&mut l.editor, &mut l.gutter, &mut l.text] {
                 rect.y += height;
