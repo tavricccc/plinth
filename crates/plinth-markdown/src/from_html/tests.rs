@@ -105,4 +105,18 @@ fn the_title_heads_a_page_without_a_heading() {
     // A script that never ends hides the rest instead of showing its source.
     let (_, page) = parse_page("<p>seen</p><script>const secret = 1;", |_| false);
     assert_eq!(page.blocks.len(), 1);
+    // Title tags inside comments, scripts, styles or frames must not leak into the heading.
+    assert_eq!(
+        first(
+            "<!-- <title>Comment</title> --><script>const t = '<title>Script</title>';</script>\
+             <style>/* <title>Style</title> */</style><title>Real</title><p>body</p>"
+        ),
+        "Real"
+    );
+    let (_, page) = parse_page(
+        "<script>const t = '<title>Leaked</title>';</script><p>body</p>",
+        |_| false,
+    );
+    assert_eq!(page.blocks.len(), 1);
+    assert!(matches!(&page.blocks[0], Block::Paragraph(p) if p.text == "body"));
 }

@@ -16,7 +16,7 @@ pub struct Converted {
 
 /// 把 HTML `html` 转换为 Markdown。
 pub fn from_html(html: &str) -> Converted {
-    convert(html, |_| true, Writer::default()).finish()
+    convert(html, |_| true, Writer::default()).1.finish()
 }
 
 /// Lays out an HTML page as a read-only document: scripts, styles and frames are dropped, controls
@@ -27,9 +27,10 @@ pub fn parse_page(html: &str, allow_image: impl FnMut(&str) -> bool) -> (String,
         escapes_carets: true,
         ..Writer::default()
     };
-    let mut text = convert(html, allow_image, writer).finish().text;
+    let (title, writer) = convert(html, allow_image, writer);
+    let mut text = writer.finish().text;
     if !text.starts_with("# ")
-        && let Some(title) = page_title(html)
+        && let Some(title) = title
     {
         text = format!("# {}\n\n{text}", escape(&title).replace('^', "\\^"));
     }
@@ -52,30 +53,23 @@ pub fn parse_page(html: &str, allow_image: impl FnMut(&str) -> bool) -> (String,
     (text, page)
 }
 
-/// Text of the first `<title>`.
-fn page_title(html: &str) -> Option<String> {
-    let (at, _) = html.match_indices('<').find(|(at, _)| {
-        let name = html.get(at + 1..at + 6);
-        let end = html[at + 1..].chars().nth(5);
-        name.is_some_and(|name| name.eq_ignore_ascii_case("title"))
-            && end.is_some_and(|c| c.is_ascii_whitespace() || c == '>')
-    })?;
-    let rest = &html[at + 1..];
-    let content = &rest[tag_end(rest)? + 1..];
-    let title = super::html::decode_entities(content.split("</").next()?);
-    let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
-    (!title.is_empty()).then_some(title)
-}
-
-fn convert(html: &str, mut allow_image: impl FnMut(&str) -> bool, mut w: Writer) -> Writer {
-    for token in Tokens(html) {
+fn convert(
+    html: &str,
+    mut allow_image: impl FnMut(&str) -> bool,
+    mut w: Writer,
+) -> (Option<String>, Writer) {
+    let mut tokens = Tokens {
+        rest: html,
+        title: None,
+    };
+    for token in tokens.by_ref() {
         match token {
             Token::Open(name, attrs) => w.open(&name, attrs, &mut allow_image),
             Token::Close(name) => w.close(&name),
             Token::Text(text) => w.text(&super::html::decode_entities(text)),
         }
     }
-    w
+    (tokens.title, w)
 }
 
 /// 从剪贴板 HTML 中提取结构化表格并序列化为制表符分隔文本（TSV）；
@@ -85,7 +79,7 @@ pub fn html_table_tsv(html: &str) -> Option<String> {
         collect_tables: true,
         ..Writer::default()
     };
-    let w = convert(html, |_| true, writer);
+    let (_, w) = convert(html, |_| true, writer);
     let rows = w.tables.into_iter().find(|rows| {
         let non_empty: Vec<_> = rows.iter().filter(|r| !r.is_empty()).collect();
         let cols = non_empty.iter().map(|r| r.len()).max().unwrap_or(0);
@@ -125,27 +119,30 @@ enum Token<'a> {
 }
 
 /// 依次读出 HTML 中的各项；跳过注释、文档类型声明和处理指令，不构成标签的 `<` 作为文字。
-struct Tokens<'a>(&'a str);
+struct Tokens<'a> {
+    rest: &'a str,
+    title: Option<String>,
+}
 
 impl<'a> Iterator for Tokens<'a> {
     type Item = Token<'a>;
 
     fn next(&mut self) -> Option<Token<'a>> {
         loop {
-            let rest = self.0;
+            let rest = self.rest;
             if rest.is_empty() {
                 return None;
             }
             let Some(at) = rest.find('<') else {
-                self.0 = "";
+                self.rest = "";
                 return Some(Token::Text(rest));
             };
             if at > 0 {
-                self.0 = &rest[at..];
+                self.rest = &rest[at..];
                 return Some(Token::Text(&rest[..at]));
             }
             if let Some(comment) = rest.strip_prefix("<!--") {
-                self.0 = comment.find("-->").map_or("", |end| &comment[end + 3..]);
+                self.rest = comment.find("-->").map_or("", |end| &comment[end + 3..]);
                 continue;
             }
             let close = rest.starts_with("</");
@@ -154,18 +151,28 @@ impl<'a> Iterator for Tokens<'a> {
                 .find(|c: char| !(c.is_ascii_alphanumeric() || c == '-'))
                 .unwrap_or(body.len());
             if body.starts_with(['!', '?']) {
-                self.0 = body.find('>').map_or("", |end| &body[end + 1..]);
+                self.rest = body.find('>').map_or("", |end| &body[end + 1..]);
                 continue;
             }
             if name_len == 0 || !body.starts_with(|c: char| c.is_ascii_alphabetic()) {
-                self.0 = &rest[1..];
+                self.rest = &rest[1..];
                 return Some(Token::Text("<"));
             }
             let end = tag_end(body).unwrap_or(body.len());
-            self.0 = body.get(end + 1..).unwrap_or("");
+            self.rest = body.get(end + 1..).unwrap_or("");
             let name = body[..name_len].to_ascii_lowercase();
             if !close && is_raw_text(&name) {
-                self.0 = after_raw_text(self.0, &name);
+                let after = after_raw_text(self.rest, &name);
+                if name == "title" && self.title.is_none() {
+                    let raw = &self.rest[..self.rest.len() - after.len()];
+                    let content = raw.split("</").next().unwrap_or(raw);
+                    let title = super::html::decode_entities(content);
+                    let title = title.split_whitespace().collect::<Vec<_>>().join(" ");
+                    if !title.is_empty() {
+                        self.title = Some(title);
+                    }
+                }
+                self.rest = after;
                 continue;
             }
             return Some(match close {
