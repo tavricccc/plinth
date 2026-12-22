@@ -394,6 +394,22 @@ final class EditorTests: XCTestCase {
         XCTAssertNotEqual(document.editor.text, "貓🐈咪")
     }
 
+    func testFindingAndReplacingSkipsCollapsedText() {
+        let text = "看到 secret 了\n\n![secret](assets/secret.png)\n\n[連結](https://secret.example)\n\n%%secret%%"
+        let editor = editor(text)
+        let matches = editor.textView.visibleMatches(for: "secret")
+        XCTAssertEqual(matches.count, 1)
+        let found = (text as NSString).substring(with: matches[0])
+        XCTAssertEqual(found, "secret")
+        XCTAssertEqual(matches[0].location, (text as NSString).range(of: "secret").location)
+
+        editor.textView.replaceAllOccurrences(ofQueryString: "secret", withText: "秘密", options: UITextSearchOptions())
+        let expected = "看到 秘密 了\n\n![secret](assets/secret.png)\n\n[連結](https://secret.example)\n\n%%secret%%"
+        XCTAssertEqual(editor.text, expected)
+        editor.textView.undoManager?.undo()
+        XCTAssertEqual(editor.text, text)
+    }
+
     func testLongNotesStayFast() {
         let chapter = "## 第一章\n\n" + String(repeating: "雨下了**整整**一個禮拜，街燈把水窪照成鏡子。", count: 12) + "\n\n"
         let editor = editor(String(repeating: chapter, count: 400), caret: 120_000)

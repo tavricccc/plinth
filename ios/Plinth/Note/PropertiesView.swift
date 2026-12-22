@@ -184,6 +184,7 @@ private struct PropertyList: View {
 
     let name: String
     let change: ([String]) -> Void
+    private let original: [String]
     @State private var items: [Item]
     @FocusState private var focus: UUID?
     @Environment(\.theme) private var theme
@@ -191,6 +192,7 @@ private struct PropertyList: View {
     init(name: String, items: [String], change: @escaping ([String]) -> Void) {
         self.name = name
         self.change = change
+        original = items
         _items = State(initialValue: items.map { Item(text: $0) })
     }
 
@@ -218,7 +220,8 @@ private struct PropertyList: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { EditButton() }
         .onDisappear {
-            change(items.map { $0.text.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
+            let next = items.map { $0.text.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            if next != original { change(next) }
         }
     }
 
@@ -243,8 +246,6 @@ private struct PropertySource: View {
             .foregroundStyle(theme.text.color)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
-            // Quotation marks that curl are not YAML.
-            .keyboardType(.asciiCapable)
             .scrollContentBackground(.hidden)
             .padding(.horizontal, 12)
             .background(theme.popupBg.color.ignoresSafeArea())

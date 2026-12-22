@@ -231,6 +231,87 @@ final class MarkdownTextView: UITextView {
         editor?.state.isFinding = false
     }
 
+    /// Ranges in `text` matching `query` that do not touch collapsed (hidden) syntax.
+    func visibleMatches(for query: String, options: UITextSearchOptions = UITextSearchOptions()) -> [NSRange] {
+        guard !query.isEmpty else { return [] }
+        let compare: NSString.CompareOptions = {
+            var flags: NSString.CompareOptions = []
+            if options.stringCompareOptions.contains(.caseInsensitive) { flags.insert(.caseInsensitive) }
+            if options.stringCompareOptions.contains(.diacriticInsensitive) { flags.insert(.diacriticInsensitive) }
+            return flags
+        }()
+        let source = textStorage.string as NSString
+        var matches: [NSRange] = []
+        var searchRange = NSRange(location: 0, length: source.length)
+        while searchRange.length > 0 {
+            let found = source.range(of: query, options: compare, range: searchRange)
+            guard found.location != NSNotFound, found.length > 0 else { break }
+            if options.wordMatchMethod == .startsWith || options.wordMatchMethod == .fullWord {
+                let beforeOK = found.location == 0
+                    || !CharacterSet.alphanumerics.contains(
+                        UnicodeScalar(source.character(at: found.location - 1)) ?? UnicodeScalar(0))
+                let afterOK = options.wordMatchMethod != .fullWord
+                    || NSMaxRange(found) == source.length
+                    || !CharacterSet.alphanumerics.contains(
+                        UnicodeScalar(source.character(at: NSMaxRange(found))) ?? UnicodeScalar(0))
+                if !beforeOK || !afterOK {
+                    let next = NSMaxRange(found)
+                    searchRange = NSRange(location: next, length: source.length - next)
+                    continue
+                }
+            }
+            if !touchesCollapsed(found) { matches.append(found) }
+            let next = NSMaxRange(found)
+            searchRange = NSRange(location: next, length: source.length - next)
+        }
+        return matches
+    }
+
+    private func touchesCollapsed(_ range: NSRange) -> Bool {
+        var found = false
+        textStorage.enumerateAttribute(.collapsed, in: range, options: []) { value, _, stop in
+            if value != nil {
+                found = true
+                stop.pointee = true
+            }
+        }
+        return found
+    }
+
+    private func textRange(for range: NSRange) -> UITextRange? {
+        guard let start = position(from: beginningOfDocument, offset: range.location),
+            let end = position(from: start, offset: range.length)
+        else { return nil }
+        return textRange(from: start, to: end)
+    }
+
+    override func performTextSearch(
+        withQueryString string: String, using options: UITextSearchOptions,
+        resultAggregator aggregator: any UITextSearchAggregator<UITextRange>
+    ) {
+        for match in visibleMatches(for: string, options: options) {
+            if let range = textRange(for: match) {
+                aggregator.foundRange(range, forSearchString: string, inDocument: nil)
+            }
+        }
+        aggregator.finishedSearching()
+    }
+
+    override func replaceAllOccurrences(
+        ofQueryString queryString: String, withText replacementText: String, options: UITextSearchOptions
+    ) {
+        let matches = visibleMatches(for: queryString, options: options)
+        guard !matches.isEmpty else { return }
+        undoManager?.beginUndoGrouping()
+        defer { undoManager?.endUndoGrouping() }
+        for match in matches.reversed() {
+            if let range = textRange(for: match) {
+                replace(range, withText: replacementText)
+            }
+        }
+        editor?.textChanged()
+    }
+
     // MARK: Pasting
 
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {

@@ -375,7 +375,7 @@ final class NoteEditor: NSObject {
 
     // MARK: Styling
 
-    private func textChanged() {
+    func textChanged() {
         guard pending != nil else { return }
         restylePending()
         onChange()
