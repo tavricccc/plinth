@@ -46,6 +46,7 @@ pub(super) fn command_anchor_icon(command: MenuCommand) -> Option<MenuAnchorIcon
         | MenuCommand::Table("copy-table" | "copy-column") => Some(MenuAnchorIcon::Copy),
         MenuCommand::Paste => Some(MenuAnchorIcon::Paste),
         MenuCommand::Delete
+        | MenuCommand::RecentlyDeleted
         | MenuCommand::Table("delete" | "delete-column")
         | MenuCommand::PropertyNestedDelete => Some(MenuAnchorIcon::Trash),
         MenuCommand::Close => Some(MenuAnchorIcon::Close),

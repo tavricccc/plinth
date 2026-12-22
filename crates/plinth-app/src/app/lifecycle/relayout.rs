@@ -144,7 +144,15 @@ impl App {
         self.place_property_picker();
         if self.product_search_dialog() {
             let width = (w - 48.0).clamp(280.0, 640.0).min(w);
-            let height = (h - 96.0).clamp(220.0, 468.0).min(h);
+            let room = (h - 96.0).clamp(220.0, 468.0).min(h);
+            // Whole rows only, so that the last one is not cut through.
+            let filters = self.product_search_shows_filters();
+            let list = crate::layout::PickerParts::search_dialog(
+                Rect::new(0.0, 0.0, width, room),
+                filters,
+            )
+            .list;
+            let height = room - list.h % crate::layout::SEARCH_DIALOG_ROW_H;
             self.layout.picker = Rect::new(
                 ((w - width) * 0.5).round(),
                 ((h - height) * 0.36).max(36.0).round(),

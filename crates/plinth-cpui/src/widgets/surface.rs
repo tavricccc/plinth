@@ -308,23 +308,20 @@ pub fn paint_inset_surface(
     frame.stroke(&outline, 1.0, theme.surface_border, clip);
 }
 
-fn badge_colors(theme: &Theme, tone: BadgeTone) -> (Color, Option<Color>, Color) {
+fn badge_colors(theme: &Theme, tone: BadgeTone) -> (Color, Color) {
     match tone {
-        BadgeTone::Neutral => (theme.element_bg, None, theme.text_muted),
+        BadgeTone::Neutral => (theme.element_bg, theme.text_muted),
         BadgeTone::Accent => (
             theme.accent.alpha(if theme.dark { 0.18 } else { 0.11 }),
-            Some(theme.accent.alpha(0.32)),
             theme.accent,
         ),
-        BadgeTone::Success => (theme.success.alpha(0.12), None, theme.success),
+        BadgeTone::Success => (theme.success.alpha(0.12), theme.success),
         BadgeTone::Warning => (
             theme.warning.alpha(if theme.dark { 0.18 } else { 0.12 }),
-            Some(theme.warning.alpha(0.32)),
             theme.warning,
         ),
         BadgeTone::Danger => (
             theme.error.alpha(if theme.dark { 0.18 } else { 0.11 }),
-            Some(theme.error.alpha(0.32)),
             theme.error,
         ),
     }
@@ -345,13 +342,8 @@ pub fn paint_badge(
     if rect.w <= 0.0 || rect.h <= 0.0 {
         return;
     }
-    let (bg, border, text_color) = badge_colors(theme, tone);
-    let radius = rect.h / 2.0;
-    frame.rect_clipped(rect, bg, radius, clip);
-    if let Some(border) = border {
-        let outline = rounded_outline(rect.x, rect.y, rect.w, rect.h, radius);
-        frame.stroke(&outline, 1.0, border, clip);
-    }
+    let (bg, text_color) = badge_colors(theme, tone);
+    frame.rect_clipped(rect, bg, rect.h / 2.0, clip);
     let w = frame.measure(FontKind::Ui, font_size, label);
     let x = rect.x + ((rect.w - w) / 2.0).max(0.0);
     let baseline = basis.baseline(rect, font_size);
@@ -374,7 +366,7 @@ pub fn badge<'a, A>(
     label: impl Into<Cow<'a, str>>,
     tone: BadgeTone,
 ) -> Node<'a, A> {
-    let (bg, border, text_color) = badge_colors(theme, tone);
+    let (bg, text_color) = badge_colors(theme, tone);
     let radius = height / 2.0;
     let label: Cow<'a, str> = label.into();
     hstack()
@@ -386,9 +378,6 @@ pub fn badge<'a, A>(
         .justify_center()
         .bg(bg)
         .rounded(radius)
-        .when(border.is_some(), |n| {
-            n.border(1.0, border.unwrap_or(Color::hex(0)))
-        })
         .child(
             text(label)
                 .text_size(font_size)

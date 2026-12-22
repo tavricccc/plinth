@@ -578,17 +578,6 @@ fn draw_row(
                                 t!("settings-default-markdown-app-missing")
                             }
                         },
-                        #[cfg(not(target_arch = "wasm32"))]
-                        Setting::ShellCommand => match crate::shell_command::placement() {
-                            Some(placement) if crate::shell_command::is_installed(&placement) => {
-                                t!("settings-shell-command-installed")
-                            }
-                            Some(_) => t!("settings-shell-command-desc"),
-                            None if cfg!(target_os = "macos") => {
-                                t!("settings-shell-command-unbundled")
-                            }
-                            None => t!("settings-shell-command-managed"),
-                        },
                         _ => setting.description().unwrap_or_default(),
                     };
                     let size = app.fonts.ui_small;

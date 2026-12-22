@@ -284,7 +284,16 @@ impl Setting {
             Setting::NetworkProxy => Some(t!("settings-network-proxy-desc")),
             Setting::ResetWarnings => Some(t!("settings-reset-warnings-desc")),
             #[cfg(not(target_arch = "wasm32"))]
-            Setting::ShellCommand => Some(t!("settings-shell-command-desc")),
+            // The row is as high as the text that is shown, so the state is told apart here.
+            #[cfg(not(target_arch = "wasm32"))]
+            Setting::ShellCommand => Some(match crate::shell_command::placement() {
+                Some(placement) if crate::shell_command::is_installed(&placement) => {
+                    t!("settings-shell-command-installed")
+                }
+                Some(_) => t!("settings-shell-command-desc"),
+                None if cfg!(target_os = "macos") => t!("settings-shell-command-unbundled"),
+                None => t!("settings-shell-command-managed"),
+            }),
             Setting::FinderService => Some(t!("settings-finder-service-desc")),
             Setting::AutoSpaceCjk => Some(t!("settings-auto-space-cjk-desc")),
             Setting::AutoPairCjk => Some(t!("settings-auto-pair-cjk-desc")),

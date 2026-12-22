@@ -90,7 +90,12 @@ impl App {
         }
         #[cfg(not(target_arch = "wasm32"))]
         if kind != Some(EntryKind::File) {
-            menu.push(MenuEntry::Item(MenuCommand::CopyFolderPrompt, true));
+            // With the other commands that copy something about the folder.
+            insert_after(
+                &mut menu,
+                &[MenuCommand::CopyRelativePath, MenuCommand::CopyPath],
+                MenuCommand::CopyFolderPrompt,
+            );
         }
         if kind == Some(EntryKind::Dir) && self.writing_workspace() {
             let icon_items = (0..crate::app::workspace::writing::FolderIcon::ALL.len())
@@ -115,20 +120,10 @@ impl App {
             {
                 menu.push(MenuEntry::Item(MenuCommand::CopyImagePixels, true));
             }
-            let pin_offset = if self.notebook_sidebar() && pinned.is_some() {
-                2
-            } else {
-                0
-            };
-            let default_pos = pin_offset
-                + if kind == Some(EntryKind::File) || (self.notebook_sidebar() && kind.is_none()) {
-                    4
-                } else {
-                    3
-                };
-            menu.insert(
-                default_pos.min(menu.len()),
-                MenuEntry::Item(MenuCommand::OpenDefaultApp, true),
+            insert_after(
+                &mut menu,
+                &[MenuCommand::Reveal],
+                MenuCommand::OpenDefaultApp,
             );
         }
         menu
@@ -508,6 +503,16 @@ impl App {
 }
 
 /// The notebook sidebar shows only applicable clipboard commands and keeps item actions separate.
+/// Put `command` right after the first of `anchors` that `menu` has, or at its end.
+fn insert_after(menu: &mut Vec<MenuEntry>, anchors: &[MenuCommand], command: MenuCommand) {
+    let at = (anchors.iter())
+        .find_map(|anchor| {
+            (menu.iter()).position(|entry| matches!(entry, MenuEntry::Item(c, _) if c == anchor))
+        })
+        .map_or(menu.len(), |i| i + 1);
+    menu.insert(at, MenuEntry::Item(command, true));
+}
+
 fn notebook_tree_menu(
     kind: Option<EntryKind>,
     can_paste: bool,
@@ -540,13 +545,13 @@ fn notebook_tree_menu(
     if can_paste {
         menu.extend([Item(Paste, true), Separator]);
     }
-    menu.extend([Item(CopyPath, true), Item(Reveal, true)]);
+    menu.extend([Item(Reveal, true), Separator, Item(CopyPath, true)]);
     if kind.is_some() {
         menu.extend([
+            Item(CopyRelativePath, true),
             Separator,
             Item(Cut, true),
             Item(Copy, true),
-            Item(CopyRelativePath, true),
             Item(Rename, true),
             Item(Delete, true),
         ]);

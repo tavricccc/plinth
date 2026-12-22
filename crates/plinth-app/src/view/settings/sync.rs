@@ -74,7 +74,12 @@ pub(super) fn draw(app: &App, frame: &mut Frame<'_>, layout: &SettingsLayout) {
                 row.pin.x
             };
             let right_limit = (btn_left - 12.0).max(left_x);
-            let top = Rect::new(left_x, row.row.y + 6.0, right_limit - left_x, 22.0);
+            let top = Rect::new(
+                left_x,
+                row.row.y + (row.row.h - 40.0) / 2.0,
+                right_limit - left_x,
+                22.0,
+            );
             let bottom = Rect::new(left_x, top.bottom(), right_limit - left_x, 18.0);
 
             let icon_cy = top.y + top.h / 2.0;
