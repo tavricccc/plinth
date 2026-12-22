@@ -1,0 +1,218 @@
+import XCTest
+
+/// The app as a whole: settings, coming back, the icon and sync.
+final class AppTests: FlowTestCase {
+    func testSettingsInTheDark() {
+        launch("--theme", "night")
+        XCTAssertTrue(app.buttons["格式總覽"].waitForExistence(timeout: 20))
+        capture("20-list-dark")
+        app.buttons["小說"].firstMatch.tap()
+        settle()
+        capture("20-folder-dark")
+        back()
+        app.buttons["日曆"].tap()
+        XCTAssertTrue(app.buttons["寫今天的日記"].waitForExistence(timeout: 5))
+        settle()
+        capture("20-calendar-dark")
+        app.buttons["待辦"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["交英文作業"].waitForExistence(timeout: 5))
+        settle()
+        capture("20-tasks-dark")
+        app.buttons["新增"].firstMatch.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        settle()
+        capture("20-panel-dark")
+        at(0.2).tap()
+        settle()
+        app.buttons["主頁"].firstMatch.tap()
+        settle()
+        openNote("格式總覽")
+        app.textViews["editor"].coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.17)).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
+        settle()
+        capture("21-editor-dark")
+        back()
+        app.buttons["更多"].firstMatch.tap()
+        app.buttons["設定"].tap()
+        settle()
+        capture("22-settings-dark")
+        app.buttons["theme-day"].tap()
+        settle()
+        capture("23-settings-day")
+        app.buttons["完成"].tap()
+        settle()
+        app.buttons["更多"].firstMatch.tap()
+        app.buttons["最近刪除"].tap()
+        settle()
+        capture("24-trash-empty")
+    }
+
+    /// Another font is in use at once, also in notes that are open.
+    func testFonts() {
+        launch()
+        XCTAssertTrue(app.buttons["格式總覽"].firstMatch.waitForExistence(timeout: 20))
+        app.buttons["更多"].firstMatch.tap()
+        app.buttons["設定"].tap()
+        settle()
+        capture("150-settings")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH '字體'")).firstMatch.tap()
+        XCTAssertTrue(app.buttons["系統字體"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["加入字體檔"].exists)
+        settle()
+        capture("151-fonts")
+        let search = app.searchFields.firstMatch
+        search.tap()
+        search.typeText("Chalkduster")
+        app.buttons["Chalkduster"].tap()
+        settle()
+        capture("152-found")
+        XCTAssertTrue(app.buttons["Chalkduster"].isSelected)
+        app.terminate()
+
+        launch("--typeface", "Chalkduster")
+        openNote("格式總覽")
+        capture("153-editor")
+        read()
+        settle()
+        capture("154-reading")
+    }
+
+    /// The icon on the home screen leads straight to the keyboard.
+    func testIconOfTheApp() {
+        launch()
+        XCTAssertTrue(app.buttons["新增"].waitForExistence(timeout: 20))
+        for isRunning in [true, false] {
+            if isRunning { XCUIDevice.shared.press(.home) } else { app.terminate() }
+            let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+            let icon = home.icons["Plinth"].firstMatch
+            XCTAssertTrue(icon.waitForExistence(timeout: 10))
+            settle()
+            if !icon.isHittable { home.swipeLeft() }
+            icon.press(forDuration: 1.2)
+            XCTAssertTrue(home.buttons["新增待辦"].waitForExistence(timeout: 5))
+            settle()
+            capture("120-icon")
+            home.buttons["新增待辦"].tap()
+            XCTAssertTrue(app.buttons["加入"].waitForExistence(timeout: 20))
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+            settle()
+            capture(isRunning ? "121-from-the-icon" : "122-started-from-the-icon")
+        }
+    }
+
+    /// What is on screen is still there after the app was in the background.
+    func testComingBack() {
+        launch()
+        XCTAssertTrue(app.buttons["格式總覽"].waitForExistence(timeout: 20))
+        settle()
+        leaveAndReturn()
+        capture("160-list-again")
+        openNote("會議記錄")
+        leaveAndReturn()
+        capture("161-note-again")
+        XCTAssertTrue(app.buttons["分享"].isHittable)
+        app.textViews["editor"].coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.4)).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        settle()
+        capture("162-writing")
+        leaveAndReturn()
+        capture("163-writing-again")
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
+        XCTAssertTrue(app.buttons["收起鍵盤"].isHittable)
+        app.typeText("still here")
+        app.buttons["收起鍵盤"].tap()
+        settle()
+        XCTAssertTrue(app.buttons["復原"].isHittable)
+        back()
+
+        app.buttons["日曆"].tap()
+        app.buttons["寫今天的日記"].tap()
+        XCTAssertTrue(app.textViews["editor"].waitForExistence(timeout: 5))
+        settle()
+        app.textViews["editor"].coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.6)).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        settle()
+        leaveAndReturn()
+        capture("164-day-again")
+        XCTAssertTrue(app.buttons["還圖書館的書"].exists)
+        XCTAssertTrue(app.buttons["收起鍵盤"].isHittable)
+        app.buttons["格式"].tap()
+        settle()
+        leaveAndReturn()
+        capture("165-format-again")
+        XCTAssertTrue(app.buttons["關閉格式"].isHittable)
+        app.buttons["關閉格式"].tap()
+        app.typeText("a walk")
+
+        // The system may end the app while it is in the background.
+        XCUIDevice.shared.press(.home)
+        Thread.sleep(forTimeInterval: 2.5)
+        app.terminate()
+        app.launchArguments.removeAll { $0 == "--demo" }
+        app.launch()
+        XCTAssertTrue(app.textViews["editor"].waitForExistence(timeout: 10))
+        settle()
+        capture("166-started-again")
+        XCTAssertEqual((app.textViews["editor"].value as? String)?.contains("a walk"), true)
+        back()
+        XCTAssertTrue(app.buttons["寫今天的日記"].waitForExistence(timeout: 5))
+    }
+
+    /// Needs the sync worker; see `.github/workflows/ios.yml`.
+    func testSyncWithTheWorker() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let server = environment["PLINTH_SYNC_URL"], let token = environment["PLINTH_SYNC_TOKEN"]
+        else { throw XCTSkip("PLINTH_SYNC_URL is not set") }
+
+        func agent(_ tool: String, _ arguments: [String: String]) async throws -> String {
+            var request = URLRequest(url: URL(string: server + "/mcp")!)
+            request.httpMethod = "POST"
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            request.httpBody = try JSONSerialization.data(withJSONObject: [
+                "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                "params": ["name": tool, "arguments": arguments],
+            ])
+            let (data, _) = try await URLSession.shared.data(for: request)
+            return String(decoding: data, as: UTF8.self)
+        }
+        _ = try await agent("create_note", ["path": "來自代理", "content": "# 來自代理\n\n哈囉\n"])
+
+        launch()
+        XCTAssertTrue(app.buttons["格式總覽"].waitForExistence(timeout: 20))
+        app.buttons["更多"].firstMatch.tap()
+        app.buttons["設定"].tap()
+        app.textFields["伺服器"].tap()
+        app.textFields["伺服器"].typeText(server)
+        app.secureTextFields["金鑰"].tap()
+        app.secureTextFields["金鑰"].typeText(token)
+        app.buttons["連線"].tap()
+        let done = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '上次同步'")).firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 30))
+        capture("40-synced")
+        app.buttons["完成"].tap()
+        XCTAssertTrue(app.buttons["來自代理"].waitForExistence(timeout: 10))
+        capture("41-from-agent")
+        let found = try await agent("search_notes", ["query": "黑貓踩過去"])
+        // The examples stay on the phone until they are changed.
+        XCTAssertFalse(found.contains("第三章 雨夜"), found)
+
+        // The versions that the server keeps can be read and brought back.
+        openNote("來自代理")
+        let editor = app.textViews["editor"]
+        replace("哈囉", with: "再見")
+        for _ in 0..<20 {
+            if try await agent("read_note", ["path": "來自代理.md"]).contains("再見") { break }
+            try await Task.sleep(for: .seconds(1))
+        }
+        openHistory()
+        XCTAssertTrue(versions().element(boundBy: 1).waitForExistence(timeout: 10))
+        capture("42-history-from-the-server")
+        XCTAssertEqual(versions().count, 2)
+        XCTAssertFalse(app.staticTexts["只在這支手機"].exists)
+        versions().element(boundBy: 1).tap()
+        XCTAssertTrue(app.staticTexts["哈囉"].waitForExistence(timeout: 10))
+        app.buttons["還原這個版本"].tap()
+        settle()
+        XCTAssertTrue((editor.value as? String ?? "").contains("哈囉"))
+    }
+}

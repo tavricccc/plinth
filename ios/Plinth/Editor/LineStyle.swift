@@ -71,38 +71,3 @@ final class LineStyle: NSObject {
     /// from the font, so that Latin and Chinese lines sit at the same height.
     var baseline: CGFloat { height / 2 + textSize * 0.36 - lift }
 }
-
-/// Sizes of text next to that of the body.
-enum TextScale {
-    /// Headings stand out by their weight; they are only a little larger.
-    static func heading(_ level: Int) -> CGFloat {
-        switch level {
-        case 1: 1.35
-        case 2: 1.2
-        case 3: 1.08
-        default: 1
-        }
-    }
-}
-
-/// Heights and gaps next to the size of body text; the editor and the finished note share them.
-enum Rhythm {
-    static let line: CGFloat = 1.5
-    static let headingLine: CGFloat = 1.32
-    /// Between two blocks.
-    static let gap: CGFloat = 0.5
-    /// A heading belongs to what follows it: more space above, hardly any below.
-    static let aboveHeading: CGFloat = 0.6
-    static let belowHeading: CGFloat = 0.2
-}
-
-/// Space between the columns of a nested list item and its text.
-enum ListMetrics {
-    static let markerWidth: CGFloat = 26
-    static let column: CGFloat = 9
-    static let quoteWidth: CGFloat = 14
-    /// Width of the bar beside a quote.
-    static let quoteBar: CGFloat = 3
-    /// Room for the icon of a callout, between the bar and the text.
-    static let alertIcon: CGFloat = 27
-}
