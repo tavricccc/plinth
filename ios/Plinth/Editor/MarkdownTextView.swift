@@ -18,10 +18,12 @@ final class MarkdownTextView: UITextView {
 
     /// Writing begins or ends.
     var onWriting: (Bool) -> Void = { _ in }
+    /// Looking something up begins or ends.
+    var onFinding: () -> Void = {}
     var onTheme: (Theme) -> Void = { _ in }
 
     /// Sheet of paper behind the text.
-    let page = UIView()
+    let page = Sheet()
     /// Where the sheet is; set by the view around this one, which knows how much room there is.
     var pageColumn: ClosedRange<CGFloat> = 0...0 {
         didSet { setNeedsLayout() }
@@ -49,13 +51,6 @@ final class MarkdownTextView: UITextView {
         tap.activate = { [weak self] in self?.editor?.activate($0) }
         addGestureRecognizer(tap.recognizer)
         accessibilityIdentifier = "editor"
-        page.isUserInteractionEnabled = false
-        page.layer.cornerRadius = PageMetrics.radius
-        page.layer.cornerCurve = .continuous
-        page.layer.borderWidth = 0.75
-        page.layer.shadowColor = UIColor.black.cgColor
-        page.layer.shadowRadius = 20
-        page.layer.shadowOffset = CGSize(width: 0, height: 8)
         insertSubview(page, at: 0)
     }
 
@@ -76,17 +71,11 @@ final class MarkdownTextView: UITextView {
     func applyTheme(_ theme: Theme) {
         bar.theme = theme
         onTheme(theme)
-        page.backgroundColor = theme.editorBg.ui
-        page.layer.borderColor = theme.border.ui.cgColor
-        page.layer.shadowOpacity = theme.dark ? 0.5 : 0.09
+        page.apply(theme)
     }
 
-    /// The sheet in the text view. It goes on below the text, so that its end is never seen.
-    var pageFrame: CGRect {
-        CGRect(
-            x: pageColumn.lowerBound, y: 4, width: pageColumn.upperBound - pageColumn.lowerBound,
-            height: max(contentSize.height, bounds.height) + PageMetrics.overhang)
-    }
+    /// The sheet in the text view.
+    var pageFrame: CGRect { Sheet.frame(in: self, pageColumn) }
 
     /// As tall as the text: the line itself is taller, and may have a picture below it.
     override func caretRect(for position: UITextPosition) -> CGRect {
@@ -157,11 +146,7 @@ final class MarkdownTextView: UITextView {
     override func layoutSubviews() {
         super.layoutSubviews()
         guard let editor else { return }
-        let sheet = pageFrame
-        if page.frame != sheet {
-            page.frame = sheet
-            page.layer.shadowPath = UIBezierPath(roundedRect: page.bounds, cornerRadius: PageMetrics.radius).cgPath
-        }
+        page.place(in: self, pageColumn)
         defer { editor.blocks.layout() }
         var previous = pictures
         for (span, url, frame) in editor.pictureFrames(in: bounds) {
@@ -190,7 +175,7 @@ final class MarkdownTextView: UITextView {
                     if let image = UIImage(contentsOfFile: url.path) { UIPasteboard.general.image = image }
                 },
                 UIAction(title: "編輯連結") { [weak editor] _ in
-                    guard let editor, editor.spans.contains(span) else { return }
+                    guard let editor, editor.isCurrent(span) else { return }
                     editor.textView.becomeFirstResponder()
                     editor.textView.selectedRange = NSRange(location: span.b, length: 0)
                 },
@@ -218,11 +203,13 @@ final class MarkdownTextView: UITextView {
     override func findInteraction(_ interaction: UIFindInteraction, didBegin session: UIFindSession) {
         super.findInteraction(interaction, didBegin: session)
         editor?.state.isFinding = true
+        onFinding()
     }
 
     override func findInteraction(_ interaction: UIFindInteraction, didEnd session: UIFindSession) {
         super.findInteraction(interaction, didEnd: session)
         editor?.state.isFinding = false
+        onFinding()
     }
 
     /// Ranges in `text` matching `query` that do not touch collapsed (hidden) syntax.
@@ -396,131 +383,5 @@ final class MarkdownTextView: UITextView {
         let command = Self.shortcuts[index].3
         // Outside lists, Tab does nothing: a leading tab would turn the line into code.
         editor?.perform(command)
-    }
-}
-
-/// Taps on checkboxes and links. Everywhere else, the text view's own gestures are left alone.
-@MainActor
-private final class TargetTap: NSObject, UIGestureRecognizerDelegate {
-    var find: (CGPoint) -> NoteEditor.Target? = { _ in nil }
-    var activate: (NoteEditor.Target) -> Void = { _ in }
-    var isBlocked: (UIView?) -> Bool = { _ in false }
-    private(set) lazy var recognizer: UITapGestureRecognizer = {
-        let tap = UITapGestureRecognizer(target: self, action: #selector(recognized))
-        tap.delegate = self
-        return tap
-    }()
-    private var target: NoteEditor.Target?
-
-    @objc private func recognized() {
-        if let target { activate(target) }
-    }
-
-    func gestureRecognizer(_: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        target = isBlocked(touch.view) ? nil : find(touch.location(in: recognizer.view))
-        return target != nil
-    }
-
-    func gestureRecognizer(
-        _: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
-    ) -> Bool { !(other.delegate is BlockController) }
-}
-
-/// Searches and replaces only visible text, skipping collapsed Markdown syntax and comments.
-@MainActor
-private final class VisibleTextSearcher: NSObject, UITextSearching {
-    typealias DocumentIdentifier = AnyHashable
-
-    weak var textView: MarkdownTextView?
-    private var highlights: [NSRange: [UIView]] = [:]
-
-    init(textView: MarkdownTextView) {
-        self.textView = textView
-    }
-
-    var selectedTextRange: UITextRange? {
-        guard let textView, textView.isFirstResponder else { return nil }
-        return textView.selectedTextRange
-    }
-    var supportsTextReplacement: Bool { textView?.isEditable ?? false }
-
-    func compare(_ foundRange: UITextRange, toRange: UITextRange, document: AnyHashable?) -> ComparisonResult {
-        guard let textView else { return .orderedSame }
-        let start = textView.beginningOfDocument
-        let a = textView.offset(from: start, to: foundRange.start)
-        let b = textView.offset(from: start, to: toRange.start)
-        if a < b { return .orderedAscending }
-        if a > b { return .orderedDescending }
-        let ae = textView.offset(from: start, to: foundRange.end)
-        let be = textView.offset(from: start, to: toRange.end)
-        if ae < be { return .orderedAscending }
-        if ae > be { return .orderedDescending }
-        return .orderedSame
-    }
-
-    func performTextSearch(
-        queryString: String, options: UITextSearchOptions,
-        resultAggregator: UITextSearchAggregator<AnyHashable>
-    ) {
-        guard let textView else {
-            resultAggregator.finishedSearching()
-            return
-        }
-        for match in textView.visibleMatches(for: queryString, options: options) {
-            if let range = textView.textRange(for: match) {
-                resultAggregator.foundRange(range, searchString: queryString, document: 0)
-            }
-        }
-        resultAggregator.finishedSearching()
-    }
-
-    func decorate(
-        foundTextRange: UITextRange, document: AnyHashable?, usingStyle: UITextSearchFoundTextStyle
-    ) {
-        guard let textView else { return }
-        let nsRange = textView.nsRange(for: foundTextRange)
-        highlights.removeValue(forKey: nsRange)?.forEach { $0.removeFromSuperview() }
-        guard nsRange.length > 0, NSMaxRange(nsRange) <= textView.textStorage.length else { return }
-        let color: UIColor? = switch usingStyle {
-        case .normal: nil
-        case .found: (textView.editor?.theme.accent.fill ?? .systemYellow).withAlphaComponent(0.22)
-        case .highlighted: (textView.editor?.theme.accent.fill ?? .systemYellow).withAlphaComponent(0.45)
-        @unknown default: nil
-        }
-        guard let color else { return }
-        var views: [UIView] = []
-        for rect in textView.selectionRects(for: foundTextRange) where !rect.rect.isEmpty {
-            let view = UIView(frame: rect.rect)
-            view.backgroundColor = color
-            view.layer.cornerRadius = 3
-            view.isUserInteractionEnabled = false
-            textView.insertSubview(view, aboveSubview: textView.page)
-            views.append(view)
-        }
-        highlights[nsRange] = views
-    }
-
-    func clearAllDecoratedFoundText() {
-        for views in highlights.values { views.forEach { $0.removeFromSuperview() } }
-        highlights.removeAll()
-    }
-
-    func shouldReplace(foundTextRange: UITextRange, document: AnyHashable?, withText: String) -> Bool {
-        textView?.isEditable ?? false
-    }
-
-    func replace(foundTextRange: UITextRange, document: AnyHashable?, withText: String) {
-        guard let textView else { return }
-        textView.replace(foundTextRange, withText: withText)
-        textView.editor?.textChanged()
-    }
-
-    func replaceAll(queryString: String, options: UITextSearchOptions, withText: String) {
-        textView?.replaceVisibleMatches(for: queryString, with: withText, options: options)
-    }
-
-    func scrollRangeToVisible(_ range: UITextRange, inDocument: AnyHashable?) {
-        guard let textView else { return }
-        textView.scrollRangeToVisible(textView.nsRange(for: range))
     }
 }

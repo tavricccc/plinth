@@ -6,8 +6,8 @@ struct FloatingBar<Leading: View, Trailing: View>: View {
     var maxWidth: CGFloat = 520
     @ViewBuilder let leading: Leading
     @ViewBuilder let trailing: Trailing
-    /// Space below for the home indicator.
-    @State private var inset: CGFloat = 0
+    /// Space below for the home indicator. Known from the start, so that the bar does not jump.
+    @State private var inset = UIWindow.current?.safeAreaInsets.bottom ?? 0
 
     var body: some View {
         HStack {
@@ -19,9 +19,15 @@ struct FloatingBar<Leading: View, Trailing: View>: View {
         .frame(maxWidth: maxWidth)
         .padding(.top, 34)
         // Lower than the safe area, but never at the very edge.
-        .padding(.bottom, inset > 20 ? -12 : 10)
+        .padding(.bottom, inset > 0 ? max(-12, 16 - inset) : 10)
         .frame(maxWidth: .infinity)
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { inset = $0 }
+    }
+}
+
+extension UIWindow {
+    static var current: UIWindow? {
+        UIApplication.shared.connectedScenes.lazy.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
     }
 }
 
@@ -81,13 +87,7 @@ struct TabBar: View {
                 .buttonStyle(PressStyle(scale: 0.92))
                 .accessibilityLabel("新增")
         }
-        .background {
-            LinearGradient(
-                colors: [theme.frameBg.color.opacity(0), theme.frameBg.color.opacity(0.94)],
-                startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
-        }
+        .fadesOutBelow(theme)
         .sensoryFeedback(.selection, trigger: library.tab)
     }
 
@@ -132,6 +132,17 @@ extension Library.Tab {
 }
 
 extension View {
+    /// What scrolls below this bar fades out towards the end of the screen.
+    func fadesOutBelow(_ theme: Theme) -> some View {
+        background {
+            LinearGradient(
+                colors: [theme.frameBg.color.opacity(0), theme.frameBg.color.opacity(0.94)],
+                startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+        }
+    }
+
     /// Keeps the end of what scrolls clear of the bar at the bottom.
     func endsAboveTabs() -> some View {
         safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: TabBar.height) }

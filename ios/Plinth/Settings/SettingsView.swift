@@ -13,9 +13,13 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Section("外觀") {
-                    ThemePicker()
-                    HuePicker()
-                    TextSample()
+                    Group {
+                        ThemePicker()
+                        HuePicker()
+                        TextSample()
+                    }
+                    // The lines between them are as wide as they are, not as the text in them.
+                    .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
                     NavigationLink { FontPicker() } label: {
                         LabeledContent { Text(appearance.typeface.name) } label: {
                             Label { Text("字體") } icon: { LetterSymbol() }
@@ -62,7 +66,7 @@ struct SettingsView: View {
                 }
                 .listRowBackground(theme.popupBg.color)
             }
-            .font(.interface(15, style: .subheadline))
+            .interfaceFont(15, style: .subheadline)
             .foregroundStyle(theme.text.color)
             .listRowSeparatorTint(theme.border.color)
             .softTopEdge()
@@ -92,17 +96,17 @@ struct SettingsView: View {
             switch sync.state {
             case .idle(let date?):
                 Text("上次同步：\(date.formatted(date: .abbreviated, time: .shortened))")
-                    .font(.interface(13, style: .footnote))
+                    .interfaceFont(13, style: .footnote)
                     .foregroundStyle(theme.textMuted.color)
                 if !sync.oversized.isEmpty {
                     Text("檔案太大，未同步：\(sync.oversized.joined(separator: "、"))")
-                        .font(.interface(13, style: .footnote))
+                        .interfaceFont(13, style: .footnote)
                         .foregroundStyle(theme.error.color)
                         .multilineTextAlignment(.leading)
                 }
             case .failed(let reason):
                 Text(reason)
-                    .font(.interface(13, style: .footnote))
+                    .interfaceFont(13, style: .footnote)
                     .foregroundStyle(theme.error.color)
                     .multilineTextAlignment(.leading)
             default:
@@ -120,7 +124,7 @@ private struct TextSample: View {
         let size = UIFontMetrics(forTextStyle: .body).scaledValue(for: appearance.textSize)
         VStack(alignment: .leading, spacing: size * 0.4) {
             Text("標題").font(.document(size * TextScale.heading(1), bold: true))
-            Text("內文是這個大小，English 123").font(.document(size)).lineSpacing(size * 0.24)
+            Text("內文和 English 是這個大小").font(.document(size)).lineSpacing(size * 0.24)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 6)
@@ -199,7 +203,7 @@ private struct ThemePicker: View {
                             isChosen ? theme.accent.fill.color : theme.border.color, lineWidth: isChosen ? 2.5 : 1)
                 }
                 Text(name)
-                    .font(.interface(12, bold: isChosen, style: .caption))
+                    .interfaceFont(12, bold: isChosen, style: .caption)
                     .foregroundStyle(isChosen ? theme.text.color : theme.textMuted.color)
             }
         }

@@ -80,13 +80,20 @@ final class BlockController: NSObject {
         return all.last { $0.start <= character && character <= $0.end }
     }
 
-    /// What is highlighted and lifted: as wide as the page, a little taller than the text.
+    /// What is highlighted and lifted: as wide as the page, and a little taller than the text, but not so
+    /// much that it reaches the next one.
     private func frame(of block: DocumentBlock) -> CGRect {
         let area = area(of: block)
         let page = view.pageFrame
-        let space: CGFloat = block.list ? 0 : 5
+        let space = block.list ? 0 : max(0, (editor.size * Rhythm.gap).rounded() / 2 - 1)
+        // What follows a heading is right below it.
+        let start = min(block.start, max(view.textStorage.length - 1, 0))
+        let isHeading = view.textStorage.length > 0
+            && (view.textStorage.attribute(.line, at: start, effectiveRange: nil) as? LineStyle)?.isHeading == true
+        let below = isHeading ? min(space, 1) : space
         return CGRect(
-            x: page.minX + 8, y: area.minY - space, width: page.width - 16, height: area.height + 2 * space)
+            x: page.minX + PageMetrics.highlight, y: area.minY - space, width: page.width - 2 * PageMetrics.highlight,
+            height: area.height + space + below)
     }
 
     func textChanged() {
@@ -114,7 +121,7 @@ final class BlockController: NSObject {
         isSelecting = true
         selected = first.map { [$0.start] } ?? []
         withAnimation(.glide) { editor.state.isSelecting = true }
-        view.contentInset.bottom = 96
+        view.contentInset.bottom = barHeight + 12
         selectionChanged()
     }
 
@@ -158,9 +165,14 @@ final class BlockController: NSObject {
         return end
     }
 
+    /// How tall the bar or the panel is that floats at the bottom while blocks are chosen.
+    var barHeight: CGFloat = 84 {
+        didSet { if isSelecting, barHeight != oldValue { makeRoom() } }
+    }
+
     /// Room for what floats at the bottom, and the chosen block above it.
     private func makeRoom() {
-        view.contentInset.bottom = editor.state.showsFormat ? 260 : 96
+        view.contentInset.bottom = barHeight + 12
         guard let block = chosen.first else { return }
         // After the keyboard has gone.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [self] in
@@ -228,7 +240,7 @@ final class BlockController: NSObject {
         }
         let ranges = chosen.map(\.range)
         let perBlock = ranges.map { range in
-            editor.spans.filter { NSIntersectionRange($0.range, range).length > 0 }
+            editor.spans.touching(range).filter { NSIntersectionRange($0.range, range).length > 0 }
         }
         // Shown as active is what all of them have.
         var common = Set((perBlock.first ?? []).map(\.kind))
@@ -302,6 +314,8 @@ final class BlockController: NSObject {
             let line = editor.area(of: NSRange(location: paragraph.location, length: 1))
             if !isBlank, !line.isNull {
                 let center = CGPoint(x: view.pageFrame.maxX - PageMetrics.marks, y: line.midY)
+                // Most of what is typed leaves it where it is.
+                if !handle.isHidden, handle.alpha == 1, handle.center == center { return }
                 if handle.isHidden {
                     handle.center = center
                     handle.isHidden = false
@@ -604,149 +618,5 @@ extension BlockController: UIGestureRecognizerDelegate {
         let own: [UIGestureRecognizer] = [press, pick, swipe]
         if own.contains(other) || other is UIScreenEdgePanGestureRecognizer { return false }
         return recognizer === swipe || other !== view.panGestureRecognizer
-    }
-}
-
-// MARK: - Views
-
-/// Mark and highlight of one block while blocks are being chosen.
-@MainActor
-private final class BlockRow {
-    let highlight = UIView()
-    let mark = BlockMark(frame: CGRect(x: 0, y: 0, width: 26, height: 26))
-    private var isChosen: Bool?
-    private var theme: Theme
-
-    init(theme: Theme) {
-        self.theme = theme
-        highlight.layer.cornerRadius = 9
-        highlight.layer.cornerCurve = .continuous
-        highlight.isUserInteractionEnabled = false
-        highlight.alpha = 0
-        mark.contentMode = .center
-        apply(theme)
-    }
-
-    func apply(_ theme: Theme) {
-        self.theme = theme
-        highlight.backgroundColor = theme.accent.soft
-        isChosen = nil
-    }
-
-    func setChosen(_ isOn: Bool, within isInside: Bool) {
-        guard isOn != isChosen || isInside else {
-            mark.alpha = 1
-            return
-        }
-        isChosen = isOn
-        mark.accessibilityTraits = isOn ? [.button, .selected] : .button
-        highlight.alpha = isOn ? 1 : 0
-        mark.alpha = isInside ? 0.3 : 1
-        let symbol = UIImage(
-            systemName: isOn ? "checkmark.circle.fill" : "circle",
-            withConfiguration: UIImage.SymbolConfiguration(pointSize: 20, weight: isOn ? .semibold : .light))
-        mark.tintColor = isOn ? theme.accent.fill : theme.textDim.ui
-        mark.image = symbol
-        guard isOn else { return }
-        mark.transform = CGAffineTransform(scaleX: 0.6, y: 0.6)
-        UIView.animate(springDuration: 0.3, bounce: 0.35) { self.mark.transform = .identity }
-    }
-
-    func appear() {
-        mark.transform = CGAffineTransform(translationX: 14, y: 0)
-        UIView.animate(springDuration: 0.3, bounce: 0.1) { self.mark.transform = .identity }
-    }
-
-    func leave() {
-        UIView.animate(withDuration: 0.2) {
-            self.mark.alpha = 0
-            self.highlight.alpha = 0
-        } completion: { _ in self.remove() }
-    }
-
-    func remove() {
-        mark.removeFromSuperview()
-        highlight.removeFromSuperview()
-    }
-}
-
-/// Stands for its block while blocks are being chosen without looking.
-private final class BlockMark: UIImageView {
-    var onActivate: () -> Void = {}
-
-    override var isAccessibilityElement: Bool {
-        get { true }
-        set {}
-    }
-
-    override func accessibilityActivate() -> Bool {
-        onActivate()
-        return true
-    }
-}
-
-/// Grip beside the block that is being written.
-private final class BlockHandle: UIView {
-    init() {
-        super.init(frame: CGRect(x: 0, y: 0, width: 44, height: 44))
-        let grip = UIImageView(
-            image: UIImage(
-                systemName: "line.3.horizontal",
-                withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .medium)))
-        grip.frame = bounds
-        grip.contentMode = .center
-        addSubview(grip)
-        isAccessibilityElement = true
-        accessibilityLabel = "區塊"
-        accessibilityHint = "點一下來選取，按住來拖曳"
-        accessibilityTraits = .button
-    }
-
-    required init?(coder: NSCoder) { fatalError("not used") }
-}
-
-/// A block that follows the finger until it is far enough to be chosen, or indented.
-@MainActor
-private final class Slide {
-    let block: DocumentBlock
-    private(set) var isFar = false
-    private(set) var distance: CGFloat = 0
-    /// Goes both ways, and changes how deep an item is.
-    let indents: Bool
-    private let cover = UIView()
-    private let text: UIImageView
-
-    init(block: DocumentBlock, in view: MarkdownTextView, editor: NoteEditor, frame: CGRect, isChosen: Bool, indents: Bool) {
-        self.block = block
-        self.indents = indents
-        cover.frame = frame
-        cover.backgroundColor = editor.theme.editorBg.ui
-        cover.clipsToBounds = true
-        text = UIImageView(image: editor.picture(of: block.range, in: frame))
-        text.frame = cover.bounds
-        if isChosen {
-            text.backgroundColor = editor.theme.accent.soft
-            text.layer.cornerRadius = 9
-        }
-        cover.addSubview(text)
-        view.addSubview(cover)
-    }
-
-    func move(by distance: CGFloat) {
-        let distance = indents ? distance : max(0, distance)
-        self.distance = distance
-        // The further it is, the harder it pulls back.
-        let pulled = 92 * (1 - 1 / (abs(distance) / 92 + 1))
-        text.transform = CGAffineTransform(translationX: distance < 0 ? -pulled : pulled, y: 0)
-        let isFar = abs(distance) > (indents ? 36 : 48)
-        if isFar, !self.isFar { UIImpactFeedbackGenerator(style: .light).impactOccurred() }
-        self.isFar = isFar
-    }
-
-    func end() {
-        UIView.animate(springDuration: 0.32, bounce: 0.2) {
-            self.text.transform = .identity
-            if self.isFar { self.cover.backgroundColor = .clear }
-        } completion: { _ in self.cover.removeFromSuperview() }
     }
 }

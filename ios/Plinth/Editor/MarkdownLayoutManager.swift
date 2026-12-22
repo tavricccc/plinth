@@ -7,7 +7,11 @@ final class MarkdownLayoutManager: NSLayoutManager {
     var lastLine = LineStyle(textSize: 17, height: 29)
     var pictures = PictureCache()
 
+    /// Where the text begins in the view while its background is drawn.
+    private var origin = CGPoint.zero
+
     override func drawBackground(forGlyphRange glyphs: NSRange, at origin: CGPoint) {
+        self.origin = origin
         if let storage = textStorage, storage.length > 0 {
             let characters = characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
             let text = storage.mutableString
@@ -85,11 +89,11 @@ final class MarkdownLayoutManager: NSLayoutManager {
             draw(marker, in: line, textStart: line.minX + style.indent, style: style)
         }
         if let table = style.table {
-            table.draw(at: CGPoint(x: area.minX, y: area.maxY - style.after + 6))
+            table.draw(at: CGPoint(x: area.minX, y: area.minY))
         }
         if let picture = style.picture {
             let frame = CGRect(
-                origin: CGPoint(x: area.minX + style.indent, y: area.maxY - style.after + 6),
+                origin: CGPoint(x: area.minX + style.indent, y: area.maxY - picture.size.height),
                 size: picture.size
             )
             UIBezierPath(roundedRect: frame, cornerRadius: 12).addClipAndDraw {
@@ -130,7 +134,7 @@ final class MarkdownLayoutManager: NSLayoutManager {
             truncating.lineBreakMode = .byTruncatingTail
             (text as NSString).draw(
                 in: CGRect(
-                    x: area.minX + style.indent, y: area.midY + style.textSize * 0.14,
+                    x: area.minX + style.indent, y: area.midY + style.textSize * 0.19,
                     width: area.width - style.indent - 36, height: size * 1.5),
                 withAttributes: [
                     .font: UIFont.document(size), .foregroundColor: theme.textMuted.ui, .paragraphStyle: truncating,
@@ -198,7 +202,8 @@ final class MarkdownLayoutManager: NSLayoutManager {
             let side: CGFloat = 18
             let box = UIBezierPath(
                 roundedRect: CGRect(
-                    x: center.x - side / 2 - 1, y: center.y - side / 2, width: side, height: side),
+                    x: textStart - ListMetrics.markerWidth, y: center.y - side / 2, width: side, height: side)
+                    .insetBy(dx: done ? 0 : 0.75, dy: done ? 0 : 0.75),
                 cornerRadius: 5
             )
             guard done else {
@@ -227,7 +232,18 @@ final class MarkdownLayoutManager: NSLayoutManager {
     ) {
         color.setFill()
         let style = textStorage?.attribute(.line, at: range.location, effectiveRange: nil) as? LineStyle
-        for rect in UnsafeBufferPointer(start: rects, count: count) {
+        // The system colors a line that goes on below up to the edge of the page, this only what is
+        // written there; hidden marks alone at its end are nothing.
+        var ends: [(line: CGRect, end: CGFloat)] = []
+        enumerateLineFragments(forGlyphRange: glyphRange(forCharacterRange: range, actualCharacterRange: nil)) {
+            line, used, _, _, _ in
+            ends.append((line.offsetBy(dx: self.origin.x, dy: self.origin.y), used.maxX + self.origin.x))
+        }
+        for var rect in UnsafeBufferPointer(start: rects, count: count) {
+            if let end = ends.first(where: { $0.line.minY <= rect.midY && rect.midY < $0.line.maxY })?.end {
+                rect.size.width = min(rect.width, end - rect.minX)
+            }
+            guard rect.width > 0.5 else { continue }
             let height = (style?.textSize ?? 17) * 1.3
             // A heading has space above its first line, a picture below its last.
             let top = rect.height > (style?.height ?? 0) + 1 ? style?.before ?? 0 : 0
@@ -256,58 +272,5 @@ private extension UIBezierPath {
         addClip()
         body()
         context.restoreGState()
-    }
-}
-
-/// Pictures decoded at the size they are shown in.
-final class PictureCache {
-    /// Called on the main thread when a picture is ready to be drawn.
-    var onLoad: () -> Void = {}
-    private let cache = NSCache<NSString, UIImage>()
-    private var loading: Set<String> = []
-
-    func image(_ picture: LineStyle.Picture) -> UIImage? {
-        let key = "\(picture.url.path)@\(Int(picture.size.width))"
-        if let image = cache.object(forKey: key as NSString) { return image }
-        guard loading.insert(key).inserted else { return nil }
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let image = Self.thumbnail(of: picture.url, side: max(picture.size.width, picture.size.height) * 3)
-            DispatchQueue.main.async {
-                guard let self else { return }
-                // A key that failed stays in `loading` and is not tried again and again.
-                guard let image else { return }
-                self.loading.remove(key)
-                self.cache.setObject(image, forKey: key as NSString)
-                self.onLoad()
-            }
-        }
-        return nil
-    }
-
-    /// The picture at `url`, at most `side` pixels on its longer side.
-    static func thumbnail(of url: URL, side: CGFloat) -> UIImage? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: side,
-        ]
-        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
-            .map { UIImage(cgImage: $0) }
-    }
-
-    /// Size in points of the picture at `url`, fitted into `width` and 420 points of height.
-    static func size(of url: URL, fitting width: CGFloat) -> CGSize? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-            let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-            var w = (info[kCGImagePropertyPixelWidth] as? NSNumber).map({ CGFloat($0.doubleValue) }),
-            var h = (info[kCGImagePropertyPixelHeight] as? NSNumber).map({ CGFloat($0.doubleValue) }),
-            w > 0, h > 0
-        else { return nil }
-        if let turn = (info[kCGImagePropertyOrientation] as? NSNumber)?.intValue, turn >= 5 {
-            swap(&w, &h)
-        }
-        let scale = min(width / w, 420 / h, 1)
-        return CGSize(width: (w * scale).rounded(), height: (h * scale).rounded())
     }
 }

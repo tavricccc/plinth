@@ -53,14 +53,14 @@ struct VersionsView: View {
                     }
                     .frame(minHeight: 44)
                 }
-                .font(.interface(15, style: .subheadline))
+                .interfaceFont(15, style: .subheadline)
                 .padding(.horizontal, 20)
                 .padding(.top, 10)
                 .background(theme.frameBg.color)
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("取消", systemImage: "xmark") { dismiss() } }
                 ToolbarItem(placement: .principal) {
                     Picker("版本", selection: $shown) {
                         Text("目前版本").tag(current)

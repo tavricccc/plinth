@@ -35,7 +35,7 @@ struct Styler {
     /// Restyles the paragraphs in `range`. `isRevealed` tells whether the markers of a construct
     /// are shown.
     func apply(
-        to storage: NSTextStorage, range: NSRange, spans: [Span], isRevealed: (NSRange) -> Bool
+        to storage: NSTextStorage, range: NSRange, spans: SpanList, isRevealed: (NSRange) -> Bool
     ) {
         let text = storage.mutableString
         var range = text.paragraphRange(for: range)
@@ -45,7 +45,7 @@ struct Styler {
         }
         guard range.length > 0 else { return }
         // Spans are sorted by start, so one pass over both lists is enough.
-        var next = 0
+        var next = spans.firstIndex(endingAfter: range.location)
         var open: [Span] = []
 
         storage.beginEditing()
@@ -96,8 +96,10 @@ struct Styler {
                 line.code = LineStyle.CodeEdge()
                 if isFirst { line.code?.insert(.top) }
                 if isLast { line.code?.insert(.bottom) }
-                line.textSize = (size * 0.86).rounded()
-                line.height = (line.textSize * 1.55).rounded()
+                line.textSize = (size * Rhythm.codeSize).rounded()
+                let words = isFirst || isLast ? text.substring(with: content).trimmingCharacters(in: .whitespaces) : ""
+                line.height = words.hasPrefix("```") || words.hasPrefix("~~~")
+                    ? (size * Rhythm.codeEdge).rounded() : (line.textSize * Rhythm.codeLine).rounded()
                 line.indent = 14
                 tail = -14
                 font = .monospacedSystemFont(ofSize: line.textSize, weight: .regular)
@@ -131,6 +133,13 @@ struct Styler {
             }
         }
 
+        // The line between two paragraphs of a quote is the gap that they have elsewhere.
+        if line.quoteDepth > 0, line.marker == nil, !isRevealed(paragraph),
+            text.substring(with: content).allSatisfy({ $0 == ">" || $0 == " " })
+        {
+            line.height = (size * Rhythm.gap).rounded()
+        }
+
         var isTagHidden = false
         if let alert = spans.first(where: { $0.kind == .alert }) {
             line.alert = alert.a
@@ -154,9 +163,13 @@ struct Styler {
             let size = PictureCache.size(of: url, fitting: width - line.indent)
         {
             revealed = isRevealed(picture.range)
-            if !revealed { line.height = 2 }
             line.picture = .init(url: url, size: size)
-            line.after = size.height + 12
+            if revealed {
+                line.after = size.height + 6
+            } else {
+                line.height = 1
+                line.after = size.height - 1
+            }
         }
 
         if line.marker == nil, line.quoteDepth == 0, line.code == nil,
@@ -165,11 +178,13 @@ struct Styler {
             // The first of its lines makes room for all of it.
             let isFirst = table.start >= paragraph.location
             let drawing = isFirst
-                ? TableDrawing(text.substring(with: table.range), theme: theme, textSize: size * 0.94, width: width) : nil
+                ? TableDrawing(text.substring(with: table.range), theme: theme, textSize: size * Rhythm.table, width: width) : nil
             if !isFirst || drawing != nil {
                 line.height = 1
                 line.table = drawing
-                line.after = drawing.map { $0.size.height + 12 } ?? 0
+                // Its other lines are there as well, each as low as can be.
+                let lines = text.substring(with: table.range).trimmingCharacters(in: .newlines).components(separatedBy: "\n").count
+                line.after = drawing.map { $0.size.height - CGFloat(lines) } ?? 0
                 revealed = false
             }
         }
@@ -199,14 +214,12 @@ struct Styler {
             line.card = link.map(LineStyle.Card.web)
         }
         if line.card != nil {
-            line.height = (size * 3.1).rounded()
-            line.before = 4
-            line.after = 4
+            line.height = (size * Rhythm.card).rounded()
             line.indent = link == nil ? 46 : 58
             tail = -36
             font = .document(link == nil ? size : size * 0.94, bold: true)
             isBold = true
-            if link?.isTitled == true || embed?.detail != nil && !isRevealed(content) { line.lift = (size * 0.62).rounded() }
+            if link?.isTitled == true || embed?.detail != nil && !isRevealed(content) { line.lift = (size * 0.54).rounded() }
         }
 
         let style = Self.paragraph(
@@ -289,7 +302,7 @@ struct Styler {
             }
         case .hidden, .bullet, .ordered, .task:
             add(.collapsed, true)
-        case .alert, .heading, .codeBlock, .quote, .frontMatter, .rule, .table, .separator:
+        case .alert, .heading, .codeBlock, .quote, .frontMatter, .rule, .table, .separator, .unknown:
             break
         }
     }

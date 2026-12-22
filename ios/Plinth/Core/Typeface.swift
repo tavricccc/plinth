@@ -51,8 +51,22 @@ struct Typeface: Equatable, Identifiable {
             isChinese: isChinese)
     }
 
+    /// Fonts made before. Looking one up by its name takes long, and every line of text asks for one.
+    private static let made = NSCache<NSString, UIFont>()
+
+    /// The files behind the names are others now.
+    static func forgetFonts() { made.removeAllObjects() }
+
     /// `isSlanted` leans the letters over, also those of a font without an italic face.
     func font(_ size: CGFloat, bold isBold: Bool = false, slanted isSlanted: Bool = false) -> UIFont {
+        let key = "\(faceName(bold: isBold) ?? "")|\(size)|\(isBold)|\(isSlanted)" as NSString
+        if let font = Self.made.object(forKey: key) { return font }
+        let font = make(size, bold: isBold, slanted: isSlanted)
+        Self.made.setObject(font, forKey: key)
+        return font
+    }
+
+    private func make(_ size: CGFloat, bold isBold: Bool, slanted isSlanted: Bool) -> UIFont {
         guard let face = faceName(bold: isBold), var descriptor = UIFont(name: face, size: size)?.fontDescriptor else {
             let font = UIFont.systemFont(ofSize: size, weight: isBold ? .bold : .regular)
             return isSlanted ? UIFont(descriptor: font.fontDescriptor.slanted, size: size) : font
@@ -71,6 +85,8 @@ struct Typeface: Equatable, Identifiable {
 
     /// Many Chinese fonts come in a single weight, which is made heavier by drawing its outline.
     var lacksBold: Bool { regular != nil && bold == nil }
+    /// How far apart letters are drawn twice where they have no outline, next to their size.
+    static let heavier: CGFloat = 0.035
 
     /// Tells apart what looks different, also when a weight was added to a family.
     var look: String { [id, regular ?? "", bold ?? ""].joined(separator: "|") }
@@ -136,6 +152,7 @@ enum FontFiles {
             // The device has these faces already, so there is nothing to keep.
             try manager.removeItem(at: file)
         }
+        Typeface.forgetFonts()
         guard let typeface = Typeface(family: family) else { throw NotAFont() }
         return typeface
     }
@@ -146,6 +163,7 @@ enum FontFiles {
 
     private static func remove(_ file: URL) throws {
         CTFontManagerUnregisterFontsForURL(file as CFURL, .process, nil)
+        Typeface.forgetFonts()
         try FileManager.default.removeItem(at: file)
     }
 }
@@ -160,13 +178,34 @@ extension Font {
         Font(UIFont.document(size, bold: bold))
     }
 
-    /// The font of notes in the interface, following the text size of the system.
-    static func interface(_ size: CGFloat, bold: Bool = false, style: TextStyle = .body) -> Font {
+    /// The font of notes in the interface, following the text size of the system. Where that is limited,
+    /// `interfaceFont` is the one to use.
+    static func interface(
+        _ size: CGFloat, bold: Bool = false, style: TextStyle = .body, at typeSize: DynamicTypeSize? = nil
+    ) -> Font {
         if Typeface.current != .builtIn, let name = Typeface.current.faceName(bold: bold) {
             return .custom(name, size: size, relativeTo: style)
         }
-        return .document(UIFontMetrics(forTextStyle: style.ui).scaledValue(for: size), bold: bold)
+        let traits = typeSize.map { UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory($0)) }
+        return .document(UIFontMetrics(forTextStyle: style.ui).scaledValue(for: size, compatibleWith: traits), bold: bold)
     }
+}
+
+extension View {
+    /// The font of notes in the interface at the text size of its surroundings, which bars with little
+    /// room limit.
+    func interfaceFont(_ size: CGFloat, bold: Bool = false, style: Font.TextStyle = .body) -> some View {
+        modifier(InterfaceFont(size: size, bold: bold, style: style))
+    }
+}
+
+private struct InterfaceFont: ViewModifier {
+    let size: CGFloat
+    let bold: Bool
+    let style: Font.TextStyle
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    func body(content: Content) -> some View { content.font(.interface(size, bold: bold, style: style, at: typeSize)) }
 }
 
 private extension Font.TextStyle {

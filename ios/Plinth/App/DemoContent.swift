@@ -59,6 +59,18 @@ enum DemoContent {
                 "靈感.md": "一\n", "工作/靈感.md": "二\n",
             ] { try? Vault.write(Data(text.utf8), to: path) }
         }
+        if arguments.contains("--long") {
+            let name = "一個很長很長的筆記名稱，長到一行放不下，只好用刪節號結尾"
+            let folder = "一個很長很長的資料夾名稱，長到一行放不下"
+            let tasks = """
+                - [ ] 這是一件說明很長的事，長到一行寫不完，方塊還是要對齊第一行 #學校 #很長的標籤名稱 @\(Day.stamp(of: Day.adding(3, to: .now)))
+                - [ ] 短 @\(Day.stamp(of: Day.adding(-2, to: .now)))
+                - [ ] 今天要做的一件說明很長的事，長到一行寫不完，也沒有日期可以看 @\(Day.stamp(of: .now))
+                """
+            for (path, text) in [
+                name + ".md": "# \(name)\n\n內容。\n", folder + "/一則.md": "# 一則\n\n內容。\n", "長待辦.md": tasks + "\n",
+            ] { try? Vault.write(Data(text.utf8), to: path) }
+        }
         if arguments.contains("--page") {
             let html = """
                 <!doctype html><html><head><title>旅行計畫</title><style>body { color: red }</style>

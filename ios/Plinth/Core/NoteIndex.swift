@@ -84,7 +84,8 @@ struct PreviewLine: Hashable, Sendable {
             let root = Vault.root.standardizedFileURL.path + "/"
             lines.append(PreviewLine(kind: .picture(String(file.path.dropFirst(root.count)))))
         }
-        let text = runs.plainText.trimmingCharacters(in: .whitespacesAndNewlines)
+        var text = runs.plainText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if case .task = kind { text = Todo.words(of: text) }
         if !text.isEmpty { lines.append(PreviewLine(kind: kind, text: String(text.prefix(160)), depth: depth)) }
     }
 
@@ -205,6 +206,11 @@ actor NoteIndex {
 
     private static func snippet(_ text: String, around match: Range<String.Index>) -> String {
         let line = text.lineRange(for: match)
+        // Where links lead is only of interest if that is what was looked for.
+        let plain = String(text[line])
+            .replacing(/!?\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/) { String($0.1) }
+            .replacing(/!?\[([^\]]*)\]\([^)]*\)/) { String($0.1) }
+        if plain != text[line], let place = plain.range(of: text[match]) { return snippet(plain, around: place) }
         let start = text.index(match.lowerBound, offsetBy: -12, limitedBy: line.lowerBound)
             ?? line.lowerBound
         let end = text.index(match.upperBound, offsetBy: 80, limitedBy: line.upperBound)
@@ -225,7 +231,8 @@ actor NoteIndex {
             if case .list(let start, let items) = block {
                 plain = items.enumerated().map { index, item in
                     let marker = start.map { "\($0 + index)." } ?? "•"
-                    return marker + "  " + item.blocks.map(\.plainText).joined(separator: " ")
+                    let words = item.blocks.map(\.plainText).joined(separator: " ")
+                    return marker + "  " + (item.checked == nil ? words : Todo.words(of: words))
                 }.joined(separator: "\n")
             } else {
                 plain = block.plainText.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -30,11 +30,12 @@ enum Day {
 
     static let locale = Locale(identifier: "zh_Hant_TW")
 
-    private static var calendar: Calendar {
+    private static let calendar = {
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .current
+        // Follows the device to another time zone.
+        calendar.timeZone = .autoupdatingCurrent
         return calendar
-    }
+    }()
 
     static func path(for date: Date, _ part: Part = .diary) -> String { "\(part.folder)/\(stamp(of: date)).md" }
 

@@ -4,8 +4,15 @@ import SwiftUI
 /// and notes can share a row.
 enum CardMetrics {
     static let aspect: CGFloat = 1.12
-    /// What is below the card itself.
-    static let label: CGFloat = 46
+}
+
+extension VerticalAlignment {
+    private enum CardEnd: AlignmentID {
+        static func defaultValue(in context: ViewDimensions) -> CGFloat { context[.bottom] }
+    }
+
+    /// Where the card itself ends, above its name.
+    static let cardEnd = VerticalAlignment(CardEnd.self)
 }
 
 /// The name below a card, and one fact about it.
@@ -16,8 +23,8 @@ struct CardLabel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(name).font(.interface(14, bold: true, style: .subheadline)).foregroundStyle(theme.text.color)
-            Text(detail).font(.interface(12, style: .caption)).foregroundStyle(theme.textMuted.color)
+            Text(name).interfaceFont(14, bold: true, style: .subheadline).foregroundStyle(theme.text.color)
+            Text(detail).interfaceFont(12, style: .caption).foregroundStyle(theme.textMuted.color)
         }
         .lineLimit(1)
         .padding(.leading, 4)
@@ -36,7 +43,7 @@ struct EmptyMessage: View {
         VStack(spacing: 12) {
             Image(systemName: symbol).font(.system(size: 30, weight: .light)).foregroundStyle(theme.textDim.color)
                 .accessibilityHidden(true)
-            Text(text).font(.interface(15)).foregroundStyle(theme.textMuted.color)
+            Text(text).interfaceFont(15).foregroundStyle(theme.textMuted.color)
         }
     }
 }

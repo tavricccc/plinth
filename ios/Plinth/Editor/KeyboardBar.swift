@@ -184,6 +184,8 @@ final class KeyboardBar: UIView {
         look.cornerStyle = .fixed
         let control = UIPasteControl(configuration: look)
         control.target = target
+        // The system paints over its icon when that no longer fits.
+        control.maximumContentSizeCategory = .extraExtraLarge
         paste = control
         row.insertArrangedSubview(control, at: row.arrangedSubviews.count - 1)
     }

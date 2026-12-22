@@ -3,6 +3,7 @@ import SwiftUI
 /// The panel above the keyboard that the "+" button opens, in front of any screen.
 struct CapturePanel: View {
     @Environment(Capture.self) private var capture
+    @Environment(Bars.self) private var bars
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -17,6 +18,7 @@ struct CapturePanel: View {
                 .ignoresSafeArea()
                 .transition(.opacity)
                 Panel()
+                    .measured(as: .capture, in: bars)
                     .transition(
                         reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
@@ -46,7 +48,7 @@ private struct Panel: View {
         @Bindable var capture = capture
         VStack(alignment: .leading, spacing: 12) {
             TextField("", text: $capture.text, axis: .vertical)
-                .font(.interface(16))
+                .interfaceFont(16)
                 .lineSpacing(3)
                 .lineLimit(capture.mode == .task ? 1...6 : 3...9)
                 .foregroundStyle(theme.text.color)
@@ -256,22 +258,5 @@ private struct Panel: View {
         }
         .buttonStyle(PressStyle(scale: 0.9))
         .accessibilityLabel(title)
-    }
-}
-
-/// A month to pick a day from; a tap is enough.
-struct DayPicker: View {
-    @State var day: Date
-    let pick: (Date) -> Void
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        DatePicker("日期", selection: $day, displayedComponents: .date)
-            .datePickerStyle(.graphical)
-            .environment(\.locale, Day.locale)
-            .tint(theme.accent.fill.color)
-            .frame(width: 320)
-            .padding(8)
-            .onChange(of: day) { pick(day) }
     }
 }

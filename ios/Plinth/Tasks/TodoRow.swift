@@ -10,6 +10,7 @@ struct TodoRow: View {
     @Environment(Library.self) private var library
     @Environment(Capture.self) private var capture
     @Environment(\.theme) private var theme
+    @ScaledMetric(relativeTo: .body) private var textSize: CGFloat = 15
 
     private var date: Date? {
         todo.day.flatMap { date in day.map { Day.isSame($0, date) } == true ? nil : date }
@@ -22,21 +23,23 @@ struct TodoRow: View {
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 0) {
+        HStack(alignment: .firstTextBaseline, spacing: 0) {
             Button(action: toggle) {
-                TodoBox(isDone: todo.isDone).frame(width: 44, height: 44).contentShape(.rect)
+                TodoBox(isDone: todo.isDone, side: min(textSize * 1.4, 30)).frame(width: 44, height: 44)
+                    .contentShape(.rect)
             }
             .buttonStyle(PressStyle(scale: 0.86))
+            .besideFirstLine(of: textSize)
             .accessibilityLabel(todo.isDone ? "已完成" : "未完成")
             .accessibilityValue(todo.text)
             Button { capture.open(todo) } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(todo.text).strikethrough(todo.isDone)
-                            .font(.interface(15))
+                            .interfaceFont(15)
                             .foregroundStyle(todo.isDone ? theme.textDim.color : theme.text.color)
                         if let date {
-                            Text(Day.label(of: date)).font(.interface(13, style: .subheadline))
+                            Text(Day.label(of: date)).interfaceFont(13, style: .subheadline)
                                 .foregroundStyle(dateColor)
                         }
                     }
@@ -85,7 +88,7 @@ private struct TagLabels: View {
 
     private func label(_ text: String) -> some View {
         Text(text)
-            .font(.interface(12, style: .footnote))
+            .interfaceFont(12, style: .footnote)
             .foregroundStyle(theme.textMuted.color)
             .lineLimit(1)
             .frame(maxWidth: 110)
@@ -113,40 +116,5 @@ struct TodoBox: View {
                 .opacity(isDone ? 1 : 0)
         }
         .frame(width: side, height: side)
-    }
-}
-
-/// Items of a menu for the date of a task.
-struct DayChoices: View {
-    @Binding var day: Date?
-
-    static var all: [(title: String, symbol: String, date: Date)] {
-        [
-            ("今天", "sun.max", Day.start(of: .now)), ("明天", "sunrise", Day.adding(1, to: .now)),
-            ("下週一", "calendar", Day.nextMonday(after: .now)),
-        ]
-    }
-
-    var body: some View {
-        ForEach(Self.all, id: \.title) { title, symbol, date in
-            Button(title, systemImage: symbol) { day = date }
-        }
-        if day != nil {
-            Section { Button("移除日期", systemImage: "xmark") { day = nil } }
-        }
-    }
-}
-
-/// Items of a menu for the tags of a task.
-struct TagChoices: View {
-    @Binding var tags: [String]
-    @Environment(Library.self) private var library
-
-    var body: some View {
-        ForEach(library.tags, id: \.self) { tag in
-            Toggle(tag, isOn: Binding { tags.contains(tag) } set: { isOn in
-                if isOn { tags.append(tag) } else { tags.removeAll { $0 == tag } }
-            })
-        }
     }
 }

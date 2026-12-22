@@ -1,5 +1,4 @@
 import PhotosUI
-import QuickLook
 import SwiftUI
 
 /// Notes with the same name, to choose from.
@@ -15,6 +14,7 @@ struct NoteScreen: View {
     @Environment(Library.self) private var library
     @Environment(Appearance.self) private var appearance
     @Environment(Capture.self) private var capture
+    @Environment(Bars.self) private var bars
     @Environment(\.theme) private var theme
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -82,6 +82,7 @@ struct NoteScreen: View {
             .ignoresSafeArea()
             .opacity(reading == nil && !showsThoughts ? 1 : 0)
             .accessibilityHidden(reading != nil || showsThoughts)
+            if reading == nil, !showsThoughts { TopFade() }
             if let day, showsThoughts {
                 ThoughtsView(day: day, header: header).transition(.opacity)
             } else if let reading {
@@ -101,7 +102,7 @@ struct NoteScreen: View {
             }
         }
         .background { theme.frameBg.color.ignoresSafeArea() }
-        .animation(.easeInOut(duration: 0.18), value: showsThoughts)
+        .animation(.quick, value: showsThoughts)
         .overlay(alignment: .bottom) { bar }
         .overlay(alignment: .bottom) { selectionBar }
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -117,7 +118,7 @@ struct NoteScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
         .environment(\.openPicture, { picture = $0 })
-        .quickLookPreview($picture)
+        .showsPicture($picture)
         .environment(\.openURL, OpenURLAction { follow($0.absoluteString); return .handled })
         .sheet(item: $outline) { note in
             OutlineView(note: note, mentions: library.mentions(of: document.path)) { heading in
@@ -148,6 +149,7 @@ struct NoteScreen: View {
         .photosPicker(
             isPresented: $isPickingPhotos, selection: $photos, maxSelectionCount: 10, matching: .images)
         .onChange(of: photos) { insertPhotos() }
+        .onChange(of: bars[state.showsFormat ? .format : .blocks], initial: true) { editor.blocks.barHeight = $1 }
         .onChange(of: document.revision) {
             if reading != nil { reading = readingNote }
         }
@@ -189,7 +191,7 @@ struct NoteScreen: View {
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .principal) {
             Text(title)
-                .font(.interface(15, bold: true, style: .subheadline))
+                .interfaceFont(15, bold: true, style: .subheadline)
                 .foregroundStyle(theme.text.color)
                 .lineLimit(1)
                 .contentTransition(.numericText())
@@ -197,7 +199,7 @@ struct NoteScreen: View {
         if state.isSelecting {
             if !state.isFormattingFromKeyboard {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("全選") { editor.blocks.toggleAll() }
+                    BarButton("全選") { editor.blocks.toggleAll() }
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {
@@ -312,13 +314,12 @@ struct NoteScreen: View {
     @ViewBuilder private var banner: some View {
         if let problem = document.problem {
             Text(problem)
-                .font(.interface(13, bold: true, style: .footnote))
+                .interfaceFont(13, bold: true, style: .footnote)
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 10)
                 .background(theme.error.color, in: .rect(cornerRadius: 14))
-                .padding(.horizontal, 12)
-                .padding(.bottom, 6)
+                .modifier(BannerPlace())
         } else if let found = library.versions(of: document.path), !state.isEditing {
             HStack {
                 Label("這則筆記有兩個版本", systemImage: "doc.on.doc")
@@ -331,11 +332,10 @@ struct NoteScreen: View {
                 .foregroundStyle(theme.ink)
                 .frame(minWidth: 44, minHeight: 44)
             }
-            .font(.interface(15, style: .subheadline))
+            .interfaceFont(15, style: .subheadline)
             .padding(.horizontal, 16)
             .background(theme.popupBg.color, in: .rect(cornerRadius: 14))
-            .padding(.horizontal, 12)
-            .padding(.bottom, 6)
+            .modifier(BannerPlace())
         }
     }
 
@@ -344,13 +344,13 @@ struct NoteScreen: View {
             ZStack(alignment: .bottom) {
                 if state.showsFormat {
                     FormatPanel(state: state) { editor.blocks.format($0) } close: { editor.blocks.endFormatting() }
+                        .padding(.bottom, 4).measured(as: .format, in: bars)
                         .transition(barTransition)
                 } else {
-                    blockActions.transition(barTransition)
+                    blockActions.padding(.bottom, 4).measured(as: .blocks, in: bars).transition(barTransition)
                 }
             }
             .padding(.horizontal, 10)
-            .padding(.bottom, 4)
             .frame(maxWidth: 520)
             .transition(barTransition)
         }
@@ -455,9 +455,9 @@ struct NoteScreen: View {
             editor.textView.findInteraction?.dismissFindNavigator()
             editor.textView.resignFirstResponder()
             let note = readingNote
-            withAnimation(.easeInOut(duration: 0.22)) { reading = note }
+            withAnimation(.quick) { reading = note }
         } else {
-            withAnimation(.easeInOut(duration: 0.22)) { reading = nil }
+            withAnimation(.quick) { reading = nil }
         }
     }
 
@@ -523,114 +523,9 @@ struct NoteScreen: View {
     }
 }
 
-extension ParsedNote: Identifiable {
-    var id: Int { headings.hashValue }
-}
-
-/// Headings of a note, and the notes that link to it.
-struct OutlineView: View {
-    let note: ParsedNote
-    let mentions: [Note]
-    let select: (ParsedNote.Heading) -> Void
-    let open: (String) -> Void
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        NavigationStack {
-            Group {
-                if note.headings.isEmpty, mentions.isEmpty {
-                    EmptyMessage("還沒有標題", symbol: "list.bullet.indent")
-                } else {
-                    List {
-                        Section {
-                            ForEach(note.headings, id: \.utf16Start) { heading in
-                                Button { select(heading) } label: {
-                                    Text(heading.text)
-                                        .fontWeight(heading.level == 1 ? .semibold : .regular)
-                                        .foregroundStyle(theme.text.color)
-                                        .padding(.leading, CGFloat(heading.level - 1) * 16)
-                                        .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
-                                }
-                            }
-                        } footer: {
-                            Text("\(note.wordCount.formatted()) 字").font(.interface(12, style: .footnote))
-                        }
-                        .listRowBackground(theme.popupBg.color)
-                        .listRowSeparatorTint(theme.border.color)
-                        if !mentions.isEmpty {
-                            Section("連到這裡的筆記") {
-                                ForEach(mentions) { note in
-                                    Button { open(note.id) } label: { NoteRow(note: note, showsFolder: true) }
-                                        .accessibilityLabel(note.name)
-                                }
-                            }
-                            .listRowBackground(theme.popupBg.color)
-                            .listRowSeparatorTint(theme.border.color)
-                        }
-                    }
-                    .contentMargins(.top, 8, for: .scrollContent)
-                    .softTopEdge()
-                    .font(.interface(15, style: .subheadline))
-                    .scrollContentBackground(.hidden)
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(theme.frameBg.color)
-            .navigationTitle("大綱")
-            .navigationBarTitleDisplayMode(.inline)
-        }
-        .presentationDetents([.medium, .large])
-    }
-}
-
-/// Pictures of the notes, all in one folder that the desktop app uses as well.
-enum Photo {
-    static let folder = "assets"
-    /// Small enough to sync without a storage bucket.
-    private static let longestSide: CGFloat = 2000
-    private static let limit = 1_300_000
-
-    /// Saves `image` and returns the link to it in the note.
-    @MainActor
-    static func store(_ image: UIImage, for note: String) throws -> String {
-        let scale = min(1, longestSide / max(image.size.width, image.size.height) / image.scale)
-        let size = CGSize(
-            width: image.size.width * image.scale * scale, height: image.size.height * image.scale * scale)
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        format.opaque = true
-        let smaller = UIGraphicsImageRenderer(size: size, format: format).image { context in
-            UIColor.white.setFill()
-            context.fill(CGRect(origin: .zero, size: size))
-            image.draw(in: CGRect(origin: .zero, size: size))
-        }
-        let data = [0.85, 0.7, 0.5, 0.3].lazy
-            .compactMap { smaller.jpegData(compressionQuality: $0) }
-            .first { $0.count <= limit }
-        guard let data else { throw CocoaError(.fileWriteUnknown) }
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyyMMdd-HHmmss"
-        return try Vault.locked {
-            let path = Vault.freePath(formatter.string(from: .now), extension: "jpg", in: folder)
-            try Vault.write(data, to: path)
-            return Links.picture(path, from: Vault.folder(of: note))
-        }
-    }
-
-    /// Copies the picture at `file`, which is not in the vault, and returns the link to it in the note.
-    @MainActor
-    static func keep(_ file: URL, for note: String) throws -> String {
-        let data = try Data(contentsOf: file)
-        guard data.count <= limit else {
-            guard let image = UIImage(data: data) else { throw CocoaError(.fileReadCorruptFile) }
-            return try store(image, for: note)
-        }
-        return try Vault.locked {
-            let name = file.deletingPathExtension().lastPathComponent
-            let path = Vault.freePath(name, extension: file.pathExtension, in: folder)
-            try Vault.write(data, to: path)
-            return Links.picture(path, from: Vault.folder(of: note))
-        }
+/// As wide as the sheet below it, and clear of the buttons above.
+private struct BannerPlace: ViewModifier {
+    func body(content: Content) -> some View {
+        content.frame(maxWidth: PageMetrics.widest).padding(.horizontal, PageMetrics.margin).padding(.vertical, 6)
     }
 }

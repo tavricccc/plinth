@@ -17,22 +17,8 @@ enum PlinthCore {
         UserDefaults.standard.set([result], forKey: "pinned")
     }
 
-    static func spans(_ text: String) -> [Span] {
-        let data = withBytes(text) { plinth_spans($0).take() } ?? Data()
-        return data.withUnsafeBytes { raw in
-            let values = raw.bindMemory(to: UInt32.self)
-            return stride(from: 0, to: values.count - 4, by: 5).compactMap { i in
-                Span.Kind(rawValue: values[i]).map {
-                    Span(
-                        kind: $0,
-                        start: Int(values[i + 1]),
-                        end: Int(values[i + 2]),
-                        a: Int(values[i + 3]),
-                        b: Int(values[i + 4])
-                    )
-                }
-            }
-        }
+    static func spans(_ text: String) -> SpanList {
+        SpanList(withBytes(text) { plinth_spans($0).take() } ?? Data())
     }
 
     static func blocks(_ text: String) -> [DocumentBlock] {
@@ -181,7 +167,7 @@ enum PlinthCore {
 /// A styled range of the live editor; see `crates/plinth-mobile-ffi/src/spans.rs`.
 struct Span: Equatable {
     enum Kind: UInt32 {
-        case heading = 1, strong, emphasis, strike, highlight, code, link, math, image
+        case unknown = 0, heading, strong, emphasis, strike, highlight, code, link, math, image
         case codeBlock, quote, frontMatter, rule, table, taskDone, separator, alert
         case marker = 20, hidden, bullet, ordered, task, embed
     }
@@ -197,16 +183,6 @@ struct Span: Equatable {
     /// `a` and `b` as a range; only meaningful for `marker`, `image` and `embed`.
     var extra: NSRange { NSRange(location: a, length: b - a) }
 
-    func shifted(by delta: Int) -> Span {
-        var copy = self
-        copy.start += delta
-        copy.end += delta
-        if [.marker, .image, .embed].contains(kind) {
-            copy.a += delta
-            copy.b += delta
-        }
-        return copy
-    }
 }
 
 enum Command: String {

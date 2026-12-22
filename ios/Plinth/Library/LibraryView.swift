@@ -10,6 +10,7 @@ struct LibraryView: View {
 
     @Environment(Library.self) private var library
     @Environment(SyncService.self) private var sync
+    @Environment(Bars.self) private var bars
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -116,6 +117,7 @@ struct LibraryView: View {
 
     private var cards: some View {
         let columns = [GridItem(.adaptive(minimum: 148, maximum: 220), spacing: 16)]
+        let (folders, notes) = (folders, notes)
         return ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 syncProblem
@@ -124,7 +126,7 @@ struct LibraryView: View {
                     ForEach(folders, id: \.self) { folderCard($0).transition(appearing) }
                     ForEach(notes) { noteCard($0).transition(appearing) }
                 }
-                if isHome, !library.localFiles.isEmpty { localFiles }
+                if isHome, library.isLoaded, !library.localFiles.isEmpty { localFiles }
             }
             .padding(.horizontal, 18)
             .padding(.top, 14)
@@ -148,7 +150,7 @@ struct LibraryView: View {
                     icon: library.icon(of: path), isOpen: isPressed && !isSelecting,
                     isTarget: dropTarget == path, path: path, zoom: zoom)
             })
-            .modifier(Selectable(isOn: selection?.contains(path), inset: CardMetrics.label))
+            .modifier(Selectable(isOn: selection?.contains(path)))
             .contextMenu { if !isSelecting { folderActions(path) } }
             .dropDestination(for: String.self) { items, _ in
                 drop(items, into: path)
@@ -164,7 +166,7 @@ struct LibraryView: View {
             NoteCard(note: note, isPinned: library.pinned.contains(note.id), zoom: zoom)
         }
         .buttonStyle(PressStyle())
-        .modifier(Selectable(isOn: selection?.contains(note.id), inset: CardMetrics.label))
+        .modifier(Selectable(isOn: selection?.contains(note.id)))
         .contentShape(.contextMenuPreview, .rect(cornerRadius: 18))
         .contextMenu { if !isSelecting { noteActions(note) } }
         .draggable(note.id) {
@@ -219,9 +221,9 @@ struct LibraryView: View {
                         HStack(spacing: 14) {
                             Image(systemName: "square.and.pencil").font(.system(size: 17, weight: .medium))
                                 .foregroundStyle(theme.accent.text.color).frame(width: 24)
-                            Text("今天").font(.interface(15, bold: true)).foregroundStyle(theme.text.color)
+                            Text("今天").interfaceFont(15, bold: true).foregroundStyle(theme.text.color)
                             Spacer()
-                            Text(Day.title(of: .now)).font(.interface(13, style: .footnote)).foregroundStyle(theme.textMuted.color)
+                            Text(Day.title(of: .now)).interfaceFont(13, style: .footnote).foregroundStyle(theme.textMuted.color)
                         }
                         .frame(minHeight: 34)
                     }
@@ -233,7 +235,7 @@ struct LibraryView: View {
                 Section { ForEach(folders, id: \.self) { folderRow($0) } }
                     .listRowBackground(theme.popupBg.color)
             }
-            if isHome, !library.localFiles.isEmpty {
+            if isHome, library.isLoaded, !library.localFiles.isEmpty {
                 Section {
                     ForEach(library.localFiles) { file in
                         Button { library.open(file.id) } label: { LocalFileRow(file: file) }
@@ -307,7 +309,7 @@ struct LibraryView: View {
     }
 
     private func header(_ title: String) -> some View {
-        Text(title).font(.interface(12, bold: true, style: .caption)).foregroundStyle(theme.textMuted.color).textCase(nil)
+        Text(title).interfaceFont(12, bold: true, style: .caption).foregroundStyle(theme.textMuted.color).textCase(nil)
     }
 
     // MARK: Actions
@@ -380,7 +382,7 @@ struct LibraryView: View {
         if let selection {
             ToolbarItem(placement: .topBarLeading) {
                 let all = Set(listMode ? folders + all.map(\.id) : folders + notes.map(\.id))
-                Button(selection == all ? "取消全選" : "全選") {
+                BarButton(selection == all ? "取消全選" : "全選") {
                     withAnimation(.quick) { self.selection = selection == all ? [] : all }
                 }
             }
@@ -445,6 +447,10 @@ struct LibraryView: View {
             .padding(.horizontal, 16)
             .padding(.bottom, 4)
             .frame(maxWidth: 480)
+            .measured(as: .choice, in: bars)
+            .frame(maxWidth: .infinity)
+            .padding(.top, 34)
+            .fadesOutBelow(theme)
             .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
         }
     }
@@ -455,7 +461,7 @@ struct LibraryView: View {
         if isHome, case .failed = sync.state {
             Button { sheet = .settings } label: {
                 Label("無法同步", systemImage: "exclamationmark.icloud.fill")
-                    .font(.interface(13, bold: true, style: .footnote))
+                    .interfaceFont(13, bold: true, style: .footnote)
                     .foregroundStyle(theme.error.color)
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .background(theme.error.color.opacity(0.12), in: .rect(cornerRadius: 14))
@@ -479,7 +485,7 @@ struct LibraryView: View {
                 EmptyMessage("還沒有筆記", symbol: "square.and.pencil")
                 Button { library.create(in: folder) } label: {
                     Text("新增筆記")
-                        .font(.interface(15, bold: true, style: .subheadline))
+                        .interfaceFont(15, bold: true, style: .subheadline)
                         .foregroundStyle(theme.onInk)
                         .padding(.horizontal, 24)
                         .frame(minHeight: 46)
@@ -499,14 +505,13 @@ struct LibraryView: View {
 private struct Selectable: ViewModifier {
     /// `nil` while nothing is being chosen.
     let isOn: Bool?
-    var inset: CGFloat = 0
 
     func body(content: Content) -> some View {
         content
             .scaleEffect(isOn == true ? 0.95 : 1)
-            .overlay(alignment: .bottomTrailing) {
+            .overlay(alignment: Alignment(horizontal: .trailing, vertical: .cardEnd)) {
                 if let isOn {
-                    SelectionDot(isOn: isOn).padding(10).padding(.bottom, inset)
+                    SelectionDot(isOn: isOn).padding(10)
                         .transition(.scale.combined(with: .opacity))
                 }
             }

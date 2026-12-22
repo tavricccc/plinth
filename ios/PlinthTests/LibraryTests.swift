@@ -19,6 +19,22 @@ final class LibraryTests: XCTestCase {
         for path in library.pinned { library.togglePin(path) }
     }
 
+    /// Reading the files takes a moment, in which something may be deleted.
+    func testDeletedNotesDoNotComeBack() async throws {
+        for i in 0..<80 { try Vault.write(Data("# 筆記\(i)\n\n內容".utf8), to: "筆記\(i).md") }
+        await library.refresh()
+        for i in 0..<20 {
+            // The files changed, so that all of them are read again.
+            for j in 0..<80 where j >= i { try Vault.write(Data("# 筆記\(j)\n\n內容\(i)".utf8), to: "筆記\(j).md") }
+            let reading = Task { await library.refresh() }
+            try await Task.sleep(for: .milliseconds(i))
+            library.delete("筆記\(i).md")
+            await reading.value
+            XCTAssertFalse(library.notes.contains { $0.id == "筆記\(i).md" })
+        }
+        XCTAssertEqual(library.notes.count, 60)
+    }
+
     /// A font file becomes one of the fonts to choose from, and goes away again.
     func testOwnFonts() throws {
         defer { Typeface.current = .builtIn }
@@ -924,4 +940,17 @@ private final class StubProtocol: URLProtocol {
         client?.urlProtocolDidFinishLoading(self)
     }
     override func stopLoading() {}
+
+    func testPreviewsLeaveOutWhatIsForTheApp() async throws {
+        try Vault.write(Data("- [ ] 還書 #生活 @2026-12-21\n- 一般 #字\n\n看[這裡](https://example.com/x)的東西\n".utf8), to: "預覽.md")
+        let index = NoteIndex()
+        let note = await index.refresh().notes.first { $0.id == "預覽.md" }
+        XCTAssertEqual(note?.lines.first?.text, "還書")
+        XCTAssertFalse(note?.excerpt.contains("@2026") ?? true)
+        XCTAssertTrue(note?.excerpt.contains("#字") ?? false)
+        let hit = await index.search("東西").first { $0.id == "預覽.md" }
+        XCTAssertEqual(hit?.excerpt, "看這裡的東西")
+        let address = await index.search("example.com").first { $0.id == "預覽.md" }
+        XCTAssertTrue(address?.excerpt.contains("example.com") ?? false)
+    }
 }

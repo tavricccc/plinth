@@ -30,6 +30,8 @@ struct WeekStrip: View {
         }
         .scrollTargetBehavior(.paging)
         .scrollPosition(id: $week)
+        // A week has to fit the width.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .frame(maxWidth: 740)
         .frame(height: Self.height)
         .padding(.horizontal, PageMetrics.margin)
@@ -50,10 +52,10 @@ struct WeekStrip: View {
         let isToday = Day.isSame(date, .now)
         return Button { library.open(day: date) } label: {
             VStack(spacing: 3) {
-                Text(Day.weekday(of: date, .narrow)).font(.interface(11, style: .caption2))
+                Text(Day.weekday(of: date, .narrow)).interfaceFont(11, style: .caption2)
                     .foregroundStyle(theme.textMuted.color)
                 Text(Day.number(of: date).formatted())
-                    .font(.interface(16, bold: isToday || isOpen))
+                    .interfaceFont(16, bold: isToday || isOpen)
                     .foregroundStyle(isOpen || isToday ? theme.accent.text.color : theme.text.color)
                     .frame(width: 34, height: 34)
                     .background { if isOpen { Circle().fill(theme.accent.soft.color) } }
