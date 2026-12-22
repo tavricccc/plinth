@@ -439,6 +439,91 @@ final class LibraryTests: XCTestCase {
         XCTAssertNil(library.versions(of: "a.md"))
     }
 
+    func testVersionsThatAreNotSyncedAreKept() throws {
+        let start = Date.now
+        func texts(_ path: String) -> [String] {
+            LocalVersions.all(of: path).map { (try? String(contentsOf: $0.url, encoding: .utf8)) ?? "?" }
+        }
+        func add(_ text: String, minutes: Double, apart: Bool = false) {
+            LocalVersions.add(Data(text.utf8), of: "a/甲.md", apart: apart, now: start.addingTimeInterval(minutes * 60))
+        }
+        add("1", minutes: 0)
+        add("2", minutes: 3)
+        add("3", minutes: 6)
+        add("3", minutes: 20)
+        add("4", minutes: 7, apart: true)
+        XCTAssertEqual(texts("a/甲.md"), ["4", "3", "2"])
+        for i in 0..<40 { add("n\(i)", minutes: Double(30 + i * 6)) }
+        XCTAssertEqual(texts("a/甲.md").count, 30)
+        XCTAssertEqual(texts("a/甲.md").first, "n39")
+
+        LocalVersions.move("a", to: "b")
+        XCTAssertEqual(texts("a/甲.md"), [])
+        XCTAssertEqual(texts("b/甲.md").count, 30)
+
+        // Only what the server has now goes away.
+        try write("n39", "b/甲.md")
+        LocalVersions.prune(syncedAt: .now.addingTimeInterval(1), trashed: [])
+        XCTAssertEqual(texts("b/甲.md").first, "n38")
+        LocalVersions.prune(syncedAt: .distantPast, trashed: [])
+        XCTAssertEqual(texts("b/甲.md").count, 29)
+
+        let item = try Trash.add("b/甲.md")
+        LocalVersions.prune(syncedAt: .now, trashed: [item])
+        XCTAssertEqual(texts("b/甲.md").count, 29)
+        LocalVersions.prune(syncedAt: .now, trashed: [])
+        XCTAssertEqual(texts("b/甲.md"), [])
+    }
+
+    func testAnEarlierVersionComesBackAsAnEdit() throws {
+        UserDefaults.standard.removeObject(forKey: "syncedAt")
+        let old = "\u{FEFF}# 一\r\n\r\n舊\r\n"
+        try write(old, "a.md")
+        library.open("a.md")
+        let document = try XCTUnwrap(library.document)
+        document.editor.load("# 一\n\n新\n")
+        XCTAssertTrue(document.save())
+        XCTAssertEqual(library.versionsOnPhone(of: "a.md").count, 2)
+        XCTAssertEqual(library.versionsOnPhone(of: "a.md").first?.hash, document.savedHash)
+
+        XCTAssertTrue(document.restore("# 一\n\n舊\n"))
+        XCTAssertEqual(try Data(contentsOf: Vault.url("a.md")), Data(old.utf8))
+        // The text from before the restore is not lost, not even when one goes on writing right away.
+        document.editor.load("# 一\n\n舊的再改\n")
+        document.save()
+        let texts = LocalVersions.all(of: "a.md").compactMap { try? TextFormat.decode(Data(contentsOf: $0.url)).0 }
+        XCTAssertEqual(texts, ["# 一\n\n舊的再改\n", "# 一\n\n新\n", "# 一\n\n舊\n"])
+    }
+
+    func testHistoryOfTheServer() async throws {
+        let vault = try XCTUnwrap(SyncService.vaultURL(from: "sync.example"))
+        XCTAssertEqual(
+            HistoryClient.address(vault, ["path": "a+b/貓 &.md", "version": "2"]).absoluteString,
+            "https://sync.example/v1/vaults/default/history?path=a%2Bb/%E8%B2%93%20%26.md&version=2")
+        let versions = HistoryClient.versions(from: [(5, "b", 50), (4, "b", 40), (3, nil, 30), (2, "a", 20), (1, "a", 10)])
+        XCTAssertEqual(versions.map(\.source), [.server(4), .server(1)])
+        let phone = [("c", 60.0), ("b", 41)].map {
+            NoteVersion(source: .phone(URL(filePath: "/" + $0.0)), date: Date(timeIntervalSince1970: $0.1), hash: $0.0)
+        }
+        XCTAssertEqual(Library.merged(phone: phone, server: versions).map(\.hash), ["c", "b", "a"])
+
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [StubProtocol.self]
+        let client = HistoryClient(vault: vault, token: "t", session: URLSession(configuration: configuration))
+        func failure(_ status: Int, _ body: String) async -> HistoryClient.Failure? {
+            StubProtocol.reply = (status, Data(body.utf8))
+            do { _ = try await client.versions(of: "a.md") } catch { return error as? HistoryClient.Failure }
+            return nil
+        }
+        for (status, body, expected) in [
+            (200, #"{"versions":[{"version":1,"sha256":null,"author":"sync","at":1,"size":null}]}"#, nil),
+            (200, "<html>", .unsupported), (404, "No such object", .unsupported), (401, "", .unauthorized), (500, "", .offline),
+        ] as [(Int, String, HistoryClient.Failure?)] {
+            let found = await failure(status, body)
+            XCTAssertEqual(found, expected, "\(status) \(body)")
+        }
+    }
+
     func testANoteDeletedElsewhereClosesUnlessItHasUnsavedText() async throws {
         try write("a", "a.md")
         library.open("a.md")
@@ -697,4 +782,18 @@ final class LibraryTests: XCTestCase {
             NoteGroup.groups(of: notes, pinned: ["5.md"], now: now).map(\.title),
             ["已釘選", "今天", "昨天", "過去 7 天", "過去 30 天", "10 月"])
     }
+}
+
+/// Answers every request with `reply`.
+private final class StubProtocol: URLProtocol {
+    nonisolated(unsafe) static var reply = (200, Data())
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        let response = HTTPURLResponse(url: request.url!, statusCode: Self.reply.0, httpVersion: nil, headerFields: nil)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Self.reply.1)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
 }

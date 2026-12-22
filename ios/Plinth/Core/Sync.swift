@@ -40,6 +40,12 @@ final class SyncService {
         token.isEmpty ? nil : Self.vaultURL(from: server)
     }
 
+    /// Reads the history of notes; `nil` as long as sync is not set up.
+    var client: HistoryClient? { vault.map { HistoryClient(vault: $0, token: token) } }
+
+    /// Whether the server has the notes of this phone.
+    static var hasSynced: Bool { UserDefaults.standard.object(forKey: "syncedAt") != nil }
+
     static func vaultURL(from text: String) -> URL? {
         var text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return nil }
@@ -96,7 +102,12 @@ final class SyncService {
             state = .running
             if !isComposing { library.document?.save() }
             scheduled?.cancel()
+            let start = Date.now
             let outcome = await VaultClient(vault: vault, token: token).sync()
+            if outcome.error == nil {
+                let trashed = Trash.items()
+                Vault.locked { LocalVersions.prune(syncedAt: start, trashed: trashed) }
+            }
             if outcome.localChanged { await library.reload() }
             if (server, token) == (self.server, self.token) { finish(outcome) } else { runAgain = true }
         } while runAgain

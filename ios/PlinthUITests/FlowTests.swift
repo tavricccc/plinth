@@ -222,6 +222,64 @@ final class FlowTests: XCTestCase {
         XCTAssertEqual(editor.value as? String, text)
     }
 
+    /// Changes the open note without knowing where its text is on screen.
+    private func replace(_ old: String, with new: String) {
+        app.buttons["更多"].firstMatch.tap()
+        app.buttons["尋找與取代"].tap()
+        settle()
+        app.typeText(old)
+        XCTAssertTrue(app.staticTexts["1/1"].waitForExistence(timeout: 5))
+        let field = app.textFields["find.replaceField"]
+        field.tap()
+        settle()
+        field.typeText(new)
+        app.buttons["find.replaceButton"].tap()
+        settle()
+        app.buttons["find.doneButton"].tap()
+        settle()
+    }
+
+    private func openHistory() {
+        app.buttons["更多"].firstMatch.tap()
+        app.buttons["版本紀錄"].tap()
+        XCTAssertTrue(app.navigationBars["版本紀錄"].waitForExistence(timeout: 5))
+        settle()
+    }
+
+    private func versions() -> XCUIElementQuery {
+        app.collectionViews.firstMatch.buttons.matching(NSPredicate(format: "label CONTAINS ':'"))
+    }
+
+    /// Without a server the phone has the versions, also the text from before the first change.
+    func testHistoryOnThePhone() {
+        launch("--gestures", "--theme", "night")
+        openNote("格式總覽")
+        let editor = app.textViews["editor"]
+        let old = editor.value as? String ?? ""
+        replace("第一段", with: "開頭")
+        let new = editor.value as? String ?? ""
+        XCTAssertTrue(new.contains("開頭"))
+
+        openHistory()
+        capture("65-history")
+        XCTAssertEqual(versions().count, 2)
+        XCTAssertTrue(versions().element(boundBy: 0).label.contains("目前版本"))
+        versions().element(boundBy: 1).tap()
+        XCTAssertTrue(app.staticTexts["第一段"].waitForExistence(timeout: 5))
+        capture("66-earlier-version")
+        app.buttons["還原這個版本"].tap()
+        XCTAssertTrue(app.staticTexts["已還原"].waitForExistence(timeout: 5))
+        XCTAssertEqual(editor.value as? String, old)
+        capture("67-restored")
+        openHistory()
+        XCTAssertEqual(versions().count, 3)
+        app.buttons["完成"].tap()
+        settle()
+        app.buttons["復原"].firstMatch.tap()
+        settle()
+        XCTAssertEqual(editor.value as? String, new)
+    }
+
     func testFilesOutsideOfTheLibrary() {
         launch()
         XCTAssertTrue(app.buttons["採訪逐字稿"].waitForExistence(timeout: 20))
@@ -820,6 +878,26 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(app.buttons["來自代理"].waitForExistence(timeout: 10))
         capture("41-from-agent")
         let found = try await agent("search_notes", ["query": "黑貓踩過去"])
-        XCTAssertTrue(found.contains("第三章 雨夜"), found)
+        // The examples stay on the phone until they are changed.
+        XCTAssertFalse(found.contains("第三章 雨夜"), found)
+
+        // The versions that the server keeps can be read and brought back.
+        openNote("來自代理")
+        let editor = app.textViews["editor"]
+        replace("哈囉", with: "再見")
+        for _ in 0..<20 {
+            if try await agent("read_note", ["path": "來自代理.md"]).contains("再見") { break }
+            try await Task.sleep(for: .seconds(1))
+        }
+        openHistory()
+        XCTAssertTrue(versions().element(boundBy: 1).waitForExistence(timeout: 10))
+        capture("42-history-from-the-server")
+        XCTAssertEqual(versions().count, 2)
+        XCTAssertFalse(app.staticTexts["只在這支手機"].exists)
+        versions().element(boundBy: 1).tap()
+        XCTAssertTrue(app.staticTexts["哈囉"].waitForExistence(timeout: 10))
+        app.buttons["還原這個版本"].tap()
+        settle()
+        XCTAssertTrue((editor.value as? String ?? "").contains("哈囉"))
     }
 }

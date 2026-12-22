@@ -418,6 +418,7 @@ final class Library {
                 let (text, format) = try old.map(TextFormat.decode) ?? ("", TextFormat())
                 let new = try change(text).map(format.encode)
                 try Vault.put(new, at: path)
+                if let new { LocalVersions.add(new, of: path) }
                 return (old, new)
             }
             open?.reload()
@@ -724,7 +725,10 @@ final class Library {
 
     func purge(_ item: Trash.Item) {
         attempt("無法刪除") {
-            try Vault.locked { try Trash.remove(item) }
+            try Vault.locked {
+                try Trash.remove(item)
+                LocalVersions.forget(item.path, before: item.deleted)
+            }
             changed()
         }
     }
@@ -750,6 +754,7 @@ final class Library {
             let notes = notes.map(\.id)
             let plan = Links.changes(in: notes, of: notes, moved)
             try Vault.move(path, to: target)
+            LocalVersions.move(path, to: target)
             for (note, data) in plan { try Vault.write(data, to: moved(note)) }
         }
         if let document {
@@ -792,6 +797,7 @@ final class Library {
             } else {
                 try Vault.move(path, to: target)
             }
+            LocalVersions.move(path, to: target)
             for (note, data) in others { try Vault.write(data, to: note) }
             return target
         }

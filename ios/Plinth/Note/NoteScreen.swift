@@ -24,6 +24,7 @@ struct NoteScreen: View {
     @State private var target: Int?
     /// The versions of this note to choose from.
     @State private var versions: Vault.Versions?
+    @State private var showsHistory = false
     /// The text view does not know about what SwiftUI puts above it.
     @State private var bannerHeight: CGFloat = 0
     /// Picture on the whole screen.
@@ -113,6 +114,7 @@ struct NoteScreen: View {
             NotePicker(title: "移到哪則筆記", excluded: document.path, pick: send)
         }
         .sheet(item: $versions) { VersionsView(versions: $0, shown: document.path) }
+        .sheet(isPresented: $showsHistory) { HistoryView(document: document, restore: restore) }
         .sheet(isPresented: $isMoving) { MoveSheet(items: [document.path]) }
         .alert("重新命名", isPresented: $isRenaming) {
             RenameFields(name: Vault.stem(of: document.path)) { library.rename(document.path, to: $0) }
@@ -347,9 +349,17 @@ struct NoteScreen: View {
         }
         if !document.isLocal {
             Section {
+                Button("版本紀錄", systemImage: "clock.arrow.circlepath") {
+                    if document.save() { showsHistory = true }
+                }
                 NoteActions(path: document.path, rename: { isRenaming = true }, move: { isMoving = true })
             }
         }
+    }
+
+    private func restore(_ text: String) {
+        guard document.restore(text) else { return library.notice = .init(text: "無法還原這個版本") }
+        library.notice = .init(text: "已還原") { editor.textView.undoManager?.undo() }
     }
 
     /// The chosen blocks become a note of their own, with a link to it where they were.
