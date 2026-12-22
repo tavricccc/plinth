@@ -10,7 +10,7 @@ use crate::node::{Node, hstack, text, vstack};
 
 /// 声明式可交互列表行 Builder（零 `hovered: bool` 参数）。
 ///
-/// 通过 `.group(name)` 可与尾随子节点的 `.visible_on_hover(name)` / `.group_hover(name, ...)`
+/// 通过 `.group(name)` 可与尾随子节点的 `.group_hover(name, ...)`
 /// 联动；禁用态自动屏蔽悬停、焦点环、组悬停揭露与点击命中。
 pub struct ListItem<'a, A> {
     label: Cow<'a, str>,
@@ -66,7 +66,7 @@ impl<'a, A> ListItem<'a, A> {
         self
     }
 
-    /// 设置行尾动作或徽标节点（可结合 `.visible_on_hover(group)` 实现悬停显现按钮）。
+    /// 设置行尾动作或徽标节点。
     pub fn trailing(mut self, node: Node<'a, A>) -> Self {
         self.trailing = Some(node);
         self
@@ -96,7 +96,7 @@ impl<'a, A> ListItem<'a, A> {
         self
     }
 
-    /// 声明列表行悬停分组名，供子节点使用 `.group_hover(group, ...)` 或 `.visible_on_hover(group)`。
+    /// 声明列表行悬停分组名，供子节点使用 `.group_hover(group, ...)`。
     pub fn group(mut self, group: &'static str) -> Self {
         self.group = Some(group);
         self

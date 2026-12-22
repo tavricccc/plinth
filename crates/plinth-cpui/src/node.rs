@@ -712,8 +712,7 @@ impl<'a, A> Node<'a, A> {
         self
     }
 
-    /// 将本节点声明为交互分组 `name`，供子孙节点通过 [`Self::group_hover`] 或
-    /// [`Self::visible_on_hover`] 联动外观。
+    /// 将本节点声明为交互分组 `name`，供子孙节点通过 [`Self::group_hover`] 联动外观。
     pub fn group(mut self, name: &'static str) -> Self {
         self.ensure_interaction().group = Some(name);
         self

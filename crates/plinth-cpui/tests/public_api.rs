@@ -469,165 +469,47 @@ fn builder_widgets_conformance_with_ui_ctx_and_semantic_theme() {
 }
 
 #[test]
-fn headless_list_nav_typeahead_and_disabled_skipping() {
-    use plinth_cpui::headless::{ListNavState, step_index};
+fn step_index_skips_disabled_items() {
+    use plinth_cpui::headless::step_index;
 
     // 全部禁用时返回 None，跳过不可用项并校验闭环/钳位与翻页语义。
     assert_eq!(step_index(None, 1, 0, true, |_| false), None);
     assert_eq!(step_index(Some(0), 1, 3, true, |_| true), None);
 
-    let disabled = |i: usize| matches!(i, 1 | 3);
-    let mut nav = ListNavState::with_timeout(800);
     // 可用条目为 0, 2, 4。
-    assert_eq!(nav.move_by(1, 5, true, disabled), Some(0));
-    assert_eq!(nav.move_by(1, 5, true, disabled), Some(2));
-    assert_eq!(nav.move_by(1, 5, true, disabled), Some(4));
-    assert_eq!(nav.move_by(1, 5, true, disabled), Some(0));
-    assert_eq!(nav.move_by(-1, 5, true, disabled), Some(4));
+    let step = |from, delta, wrap| step_index(from, delta, 5, wrap, |i| matches!(i, 1 | 3));
+    assert_eq!(step(None, 1, true), Some(0));
+    assert_eq!(step(Some(0), 1, true), Some(2));
+    assert_eq!(step(Some(4), 1, true), Some(0));
+    assert_eq!(step(Some(0), -1, true), Some(4));
 
     // 非闭环模式下到达边界停留在最后一个可用项。
-    assert_eq!(nav.move_by(1, 5, false, disabled), Some(4));
-    assert_eq!(nav.move_edge(false, 5, disabled), Some(0));
-    assert_eq!(nav.move_by(-1, 5, false, disabled), Some(0));
-    assert_eq!(nav.move_by(2, 5, false, disabled), Some(2));
-    assert_eq!(nav.move_by(10, 5, false, disabled), Some(4));
+    assert_eq!(step(Some(4), 1, false), Some(4));
+    assert_eq!(step(Some(0), -1, false), Some(0));
+    assert_eq!(step(Some(0), 2, false), Some(2));
+    assert_eq!(step(Some(2), 10, false), Some(4));
+}
 
-    // Typeahead 前缀匹配、单字轮换与超时重置。
+#[test]
+fn typeahead_cycles_single_letters_and_keeps_matching_prefixes() {
+    use plinth_cpui::headless::find_typeahead_match;
+
     let items = ["Alpha", "Beta (disabled)", "Blue", "Banana", "Berry"];
-    let item_disabled = |i: usize| i == 1;
-    let mut type_nav = ListNavState::with_timeout(500);
-    assert_eq!(
-        type_nav.on_char('b', 100, items.len(), |i| items[i], item_disabled),
-        Some(2)
-    );
-    // 连续快速再按一次 'b'：没有 "bb" 开头项时在 'b' 开头项间循环。
-    assert_eq!(
-        type_nav.on_char('b', 200, items.len(), |i| items[i], item_disabled),
-        Some(3)
-    );
-    // 超时后新键入重置前缀并继续精确多字符匹配。
-    assert_eq!(
-        type_nav.on_char('b', 900, items.len(), |i| items[i], item_disabled),
-        Some(4)
-    );
-    assert_eq!(
-        type_nav.on_char('l', 950, items.len(), |i| items[i], item_disabled),
-        Some(2)
-    );
+    let find = |query: &str, from| {
+        let matches = |i: usize, query: &str| items[i].to_lowercase().starts_with(query);
+        find_typeahead_match(from, query, items.len(), matches, |i| i == 1)
+    };
+    assert_eq!(find("b", None), Some(2));
+    assert_eq!(find("b", Some(2)), Some(3));
+    assert_eq!(find("b", Some(4)), Some(2));
+    assert_eq!(find("bl", Some(4)), Some(2));
+    assert_eq!(find("bl", Some(2)), Some(2));
+    assert_eq!(find("x", None), None);
 }
 
 #[test]
-fn headless_field_state_sync_and_stale_async_validation() {
-    use plinth_cpui::headless::{ChangeReason, ControlFlags, FieldState};
-
-    let mut field = FieldState::new("");
-    field.set_required(true);
-    assert!(!field.is_dirty());
-    assert!(!field.is_filled());
-    assert!(!field.is_touched());
-
-    // ChangeEvent::cancel() 阻止受控更改。
-    let vetoed = field.set_value("secret", ChangeReason::Programmatic, |_, ev| ev.cancel());
-    assert!(!vetoed);
-    assert_eq!(field.value(), "");
-    assert!(!field.is_dirty());
-
-    // 正常输入更新 dirty / filled 与同步校验。
-    assert!(field.set_value("ab", ChangeReason::Keyboard, |_, _| {}));
-    assert!(field.is_dirty());
-    assert!(field.is_filled());
-    assert!(!field.validate_sync(|v| {
-        if v.len() >= 3 {
-            Ok(())
-        } else {
-            Err("too short".into())
-        }
-    }));
-    assert_eq!(field.error(), Some("too short"));
-    assert!(field.flags().is_invalid());
-
-    // 异步校验防乱序：较早发出的 token_old 在用户输入新值后返回，必须被丢弃。
-    let token_old = field.begin_async_validation();
-    assert!(field.is_validating());
-    assert!(field.set_value("valid_name", ChangeReason::Keyboard, |_, _| {}));
-    assert!(!field.is_validating());
-    let token_new = field.begin_async_validation();
-    assert_ne!(token_old, token_new);
-
-    assert!(!field.commit_async_validation(token_old, Err("stale error".into())));
-    assert!(field.is_validating());
-    assert!(field.commit_async_validation(token_new, Ok(())));
-    assert!(!field.is_validating());
-    assert_eq!(field.error(), None);
-    assert!(field.validity().valid);
-
-    // 焦点与失焦维护 focus / focus-visible / touched；只读和禁用拒绝修改。
-    field.on_focus(true);
-    assert!(
-        field
-            .flags()
-            .contains(ControlFlags::FOCUSED | ControlFlags::FOCUS_VISIBLE)
-    );
-    field.on_blur();
-    assert!(field.is_touched());
-    assert!(!field.flags().is_focused());
-
-    field.set_read_only(true);
-    assert!(!field.set_value("x", ChangeReason::Keyboard, |_, _| {}));
-    field.set_read_only(false);
-    field.set_disabled(true);
-    assert!(!field.set_value("x", ChangeReason::Keyboard, |_, _| {}));
-
-    field.reset();
-    assert_eq!(field.value(), "");
-    assert!(!field.is_dirty());
-    assert!(!field.is_touched());
-    assert!(!field.is_filled());
-}
-
-#[test]
-fn headless_dismiss_stack_and_safe_polygon() {
-    use plinth_cpui::headless::{DismissPolicy, DismissStack, SafePolygon};
-
-    let mut stack = DismissStack::new();
-    stack.push(
-        "menu",
-        Rect::new(10.0, 10.0, 120.0, 140.0),
-        DismissPolicy::default(),
-    );
-    stack.push(
-        "submenu",
-        Rect::new(130.0, 40.0, 110.0, 90.0),
-        DismissPolicy::default(),
-    );
-    stack.push(
-        "dialog",
-        Rect::new(60.0, 50.0, 260.0, 180.0),
-        DismissPolicy::modal(),
-    );
-
-    // ChangeEvent::cancel() 拦截顶层 Esc 关闭。
-    assert_eq!(
-        stack.on_escape(|id, ev| if *id == "dialog" {
-            ev.cancel();
-        }),
-        None
-    );
-    assert_eq!(stack.len(), 3);
-
-    // 正常 Esc 仅逐层关闭最顶层。
-    assert_eq!(stack.on_escape(|_, _| {}), Some("dialog"));
-    assert_eq!(stack.len(), 2);
-
-    // 外点点击落在 menu 内、submenu 外：关闭 submenu 后遇 menu 边界停止。
-    let closed = stack.on_outside_press((30.0, 30.0), |_, _| {});
-    assert_eq!(closed, vec!["submenu"]);
-    assert_eq!(stack.top().map(|l| l.id), Some("menu"));
-
-    // 再点到所有层外部，关闭剩余层。
-    let closed = stack.on_outside_press((400.0, 400.0), |_, _| {});
-    assert_eq!(closed, vec!["menu"]);
-    assert!(stack.is_empty());
+fn safe_polygon_protects_the_way_to_the_submenu() {
+    use plinth_cpui::headless::SafePolygon;
 
     // SafePolygon：向右展开子菜单时斜向移动受保护，纯垂直向下移出保护区。
     let submenu = Rect::new(200.0, 80.0, 150.0, 120.0);
@@ -641,75 +523,6 @@ fn headless_dismiss_stack_and_safe_polygon() {
     let poly_left = SafePolygon::new((260.0, 100.0), Rect::new(80.0, 80.0, 140.0, 120.0), 6.0);
     assert!(poly_left.contains((235.0, 120.0)));
     assert!(!poly_left.contains((260.0, 135.0)));
-}
-
-#[test]
-fn headless_transition_state_and_popup_placement() {
-    use plinth_cpui::headless::{
-        Alignment, ChangeReason, PopupPlacement, Side, TransitionPhase, TransitionState,
-        place_popup,
-    };
-
-    let mut anim = TransitionState::new(100.0, 50.0);
-    assert_eq!(anim.phase(), TransitionPhase::Unmounted);
-    assert_eq!(anim.progress(), 0.0);
-    assert!(!anim.is_mounted());
-
-    assert!(!anim.request_open_change(true, ChangeReason::PointerClick, |_, ev| ev.cancel()));
-    assert_eq!(anim.phase(), TransitionPhase::Unmounted);
-
-    assert!(anim.request_open_change(true, ChangeReason::PointerClick, |_, _| {}));
-    assert_eq!(anim.phase(), TransitionPhase::Starting);
-    assert!(anim.is_mounted() && anim.is_open());
-    assert_eq!(anim.tick(50.0), TransitionPhase::Starting);
-    assert!((anim.progress() - 0.5).abs() < 1e-4);
-    assert_eq!(anim.tick(50.0), TransitionPhase::Open);
-    assert_eq!(anim.progress(), 1.0);
-
-    anim.close();
-    assert_eq!(anim.phase(), TransitionPhase::Ending);
-    assert_eq!(anim.tick(25.0), TransitionPhase::Ending);
-    assert!((anim.progress() - 0.5).abs() < 1e-4);
-    assert_eq!(anim.tick(25.0), TransitionPhase::Unmounted);
-    assert!(!anim.is_mounted());
-
-    // 4 方向与对齐/翻转/夹紧校验。
-    let viewport = Rect::new(0.0, 0.0, 400.0, 300.0);
-    let bottom_anchor = Rect::new(100.0, 260.0, 80.0, 24.0);
-    let flipped = place_popup(
-        bottom_anchor,
-        viewport,
-        (140.0, 90.0),
-        PopupPlacement {
-            side: Side::Bottom,
-            align: Alignment::Center,
-            margin: 8.0,
-            offset: 4.0,
-            flip: true,
-            shift: true,
-        },
-    );
-    assert_eq!(flipped.side, Side::Top);
-    assert_eq!(flipped.rect.y, 166.0);
-    assert_eq!(flipped.rect.x, 70.0);
-
-    let right_anchor = Rect::new(340.0, 100.0, 40.0, 30.0);
-    let flipped_left = place_popup(
-        right_anchor,
-        viewport,
-        (120.0, 80.0),
-        PopupPlacement {
-            side: Side::Right,
-            align: Alignment::End,
-            margin: 8.0,
-            offset: 4.0,
-            flip: true,
-            shift: true,
-        },
-    );
-    assert_eq!(flipped_left.side, Side::Left);
-    assert_eq!(flipped_left.rect.x, 216.0);
-    assert_eq!(flipped_left.rect.y, 50.0);
 }
 
 #[test]

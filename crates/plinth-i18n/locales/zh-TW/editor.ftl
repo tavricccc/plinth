@@ -104,7 +104,6 @@ editor-encoding-unencodable = 「{ $char }」無法以 { $encoding } 編碼儲�
 editor-file-no-path = 檔案尚無路徑
 editor-original-changed = 磁碟上的檔案在開啟後已被其他程式修改
 editor-large-identity = 檔案有多個硬連結或屬於其他使用者，儲存大檔案需取代原檔案，會中斷連結或改變擁有者
-editor-large-handed-save = 大檔案不能以管理員身分儲存
 editor-moved-while-saving = 檔案在儲存期間被移走
 editor-large-cannot-compare = 檔案過大，無法比較
 editor-large-utf8-only = 檔案過大，只能依 UTF-8 開啟
