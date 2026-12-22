@@ -1,6 +1,6 @@
 //! Document structure for reading mode, the outline and note metadata.
 
-use plinth_markdown::note_links::{embed_label, embedded_note};
+use plinth_markdown::note_links::{WIKI_TARGET, embed_label, embedded_note};
 use plinth_markdown::{Alert, Block, IMAGE_MARK, Inline, Style, parse, words};
 use serde::Serialize;
 
@@ -312,7 +312,7 @@ fn convert_inline(inline: &Inline) -> Vec<RenderedRun> {
             link: usize::from(style.link)
                 .checked_sub(1)
                 .and_then(|i| inline.links.get(i))
-                .cloned(),
+                .map(|url| url.strip_prefix(WIKI_TARGET).unwrap_or(url).to_owned()),
             image: None,
             embed: None,
         };
@@ -377,6 +377,15 @@ mod tests {
         };
         let at = items[0].task_utf16.expect("task position");
         assert_eq!(text.encode_utf16().nth(at), Some(u16::from(b'[')));
+    }
+
+    #[test]
+    fn links_to_notes_carry_nothing_but_their_target() {
+        let doc = parse_for_mobile("[[筆記#一|別名]]\n");
+        let RenderedBlock::Paragraph { runs } = &doc.blocks[0] else {
+            panic!("expected paragraph");
+        };
+        assert_eq!(runs[0].link.as_deref(), Some("筆記#一"));
     }
 
     #[test]
