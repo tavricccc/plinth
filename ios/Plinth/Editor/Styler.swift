@@ -35,7 +35,7 @@ struct Styler {
     /// Restyles the paragraphs in `range`. `isRevealed` tells whether the markers of a construct
     /// are shown.
     func apply(
-        to storage: NSTextStorage, range: NSRange, spans: [Span], isRevealed: (NSRange) -> Bool
+        to storage: NSTextStorage, range: NSRange, spans: SpanList, isRevealed: (NSRange) -> Bool
     ) {
         let text = storage.mutableString
         var range = text.paragraphRange(for: range)
@@ -45,7 +45,7 @@ struct Styler {
         }
         guard range.length > 0 else { return }
         // Spans are sorted by start, so one pass over both lists is enough.
-        var next = 0
+        var next = spans.firstIndex(endingAfter: range.location)
         var open: [Span] = []
 
         storage.beginEditing()
@@ -289,7 +289,7 @@ struct Styler {
             }
         case .hidden, .bullet, .ordered, .task:
             add(.collapsed, true)
-        case .alert, .heading, .codeBlock, .quote, .frontMatter, .rule, .table, .separator:
+        case .alert, .heading, .codeBlock, .quote, .frontMatter, .rule, .table, .separator, .unknown:
             break
         }
     }

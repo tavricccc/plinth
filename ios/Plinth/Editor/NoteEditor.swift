@@ -33,7 +33,7 @@ final class NoteEditor: NSObject {
 
     /// The text is no Markdown.
     var isPlain = false
-    private(set) var spans: [Span] = []
+    private(set) var spans: SpanList = []
     private let storage: NSTextStorage
     private let layout: MarkdownLayoutManager
     private(set) var theme = Theme.all[0]
@@ -72,7 +72,15 @@ final class NoteEditor: NSObject {
             self, selector: #selector(linkIconsChanged), name: LinkPreviews.changed, object: nil)
     }
 
-    var text: String { storage.string }
+    var text: String {
+        if let known { return known }
+        let text = storage.mutableString.contiguous
+        known = text
+        return text
+    }
+    /// The text since it last changed. The one of the text view is read letter by letter, which takes
+    /// longer than all the rest of a keystroke in a long note.
+    private var known: String?
     var selection: NSRange { textView.selectedRange }
 
     private var styler: Styler {
@@ -139,12 +147,12 @@ final class NoteEditor: NSObject {
     /// Pictures depend on the width.
     func widthChanged() {
         blocks.layoutChanged()
-        if spans.contains(where: { $0.kind == .image || $0.kind == .table }) { restyle() }
+        if spans.has(.image) || spans.has(.table) { restyle() }
     }
 
     /// Notes came, went or have another name.
     func embedsChanged() {
-        guard spans.contains(where: { $0.kind == .embed }) else { return }
+        guard spans.has(.embed) else { return }
         Task { [weak self] in
             // Styling waits while characters are being composed.
             while self?.pending != nil { try? await Task.sleep(for: .milliseconds(200)) }
@@ -235,7 +243,7 @@ final class NoteEditor: NSObject {
     }
 
     func removeImage(_ span: Span) {
-        guard span.kind == .image, spans.contains(span) else { return }
+        guard isCurrent(span) else { return }
         if blocks.all.contains(where: { $0.start == span.start && $0.end == span.end }),
             let edit = PlinthCore.deleteBlocks(text, at: [span.start])
         {
@@ -246,9 +254,12 @@ final class NoteEditor: NSObject {
         }
     }
 
+    /// Whether the picture at `span` is still there.
+    func isCurrent(_ span: Span) -> Bool { span.kind == .image && spans.touching(span.range).contains(span) }
+
     /// Address of the picture at `span`, or `nil` if the text has changed since.
     func imageLink(_ span: Span) -> String? {
-        guard span.kind == .image, spans.contains(span) else { return nil }
+        guard isCurrent(span) else { return nil }
         return storage.mutableString.substring(with: span.extra)
     }
 
@@ -287,7 +298,7 @@ final class NoteEditor: NSObject {
         let caret = selection
         let line = storage.mutableString.paragraphRange(for: NSRange(location: caret.location, length: 0))
         showFormatting(
-            spans.filter { span in
+            spans.touching(line).filter { span in
                 switch span.kind {
                 case .heading, .quote, .alert, .bullet, .ordered, .task:
                     NSLocationInRange(span.start, line) || NSIntersectionRange(span.range, line).length > 0
@@ -393,13 +404,7 @@ final class NoteEditor: NSObject {
         spans = isPlain ? [] : PlinthCore.spans(text)
 
         // Spans before and after the change are the same; only those between need new styling.
-        let limit = min(old.count, spans.count)
-        var head = 0
-        while head < limit, old[head] == spans[head] { head += 1 }
-        var tail = 0
-        while tail < limit - head,
-            old[old.count - 1 - tail].shifted(by: delta) == spans[spans.count - 1 - tail]
-        { tail += 1 }
+        let (head, tail) = spans.unchanged(since: old, delta: delta)
 
         /// Where a range from before the change is now.
         func moved(_ range: NSRange) -> NSRange {
@@ -459,7 +464,8 @@ final class NoteEditor: NSObject {
     /// Downloads pictures on the web and shows them once they are there. One that fails is not tried
     /// again as long as the note is open.
     private func loadRemotePictures(in range: NSRange) {
-        for span in spans where span.kind == .image && NSIntersectionRange(span.range, range).length > 0 {
+        guard spans.has(.image) else { return }
+        for span in spans.touching(range) where span.kind == .image && NSIntersectionRange(span.range, range).length > 0 {
             let link = storage.mutableString.substring(with: span.extra)
             guard RemotePicture.address(link) != nil, RemotePicture.file(link) == nil,
                 requested.insert(link).inserted
@@ -499,7 +505,7 @@ final class NoteEditor: NSObject {
         var found: [NSRange] = []
         let line = content(of: caret.location)
         if WebLink(storage.mutableString.substring(with: line)) != nil { found.append(line) }
-        for span in spans {
+        for span in spans.touching(caret.location) {
             let construct: NSRange? = switch span.kind {
             case .marker: span.extra
             case .image, .rule, .table: span.range
@@ -587,15 +593,15 @@ final class NoteEditor: NSObject {
             if case .web(let link) = card { return link.url.absoluteString }
             if case .note = card, let span = embed(in: content(of: location)) { return address(of: span) }
         }
-        if let span = spans.first(where: { $0.kind == .embed && $0.start <= location && location <= $0.end }) {
+        let here = spans.touching(location).filter { $0.start <= location && location <= $0.end }
+        if let span = here.first(where: { $0.kind == .embed }) {
             return address(of: span)
         }
-        return spans.contains { $0.kind == .link && $0.start <= location && location <= $0.end }
-            ? PlinthCore.link(in: text, at: location) : nil
+        return here.contains { $0.kind == .link } ? PlinthCore.link(in: text, at: location) : nil
     }
 
     private func embed(in range: NSRange) -> Span? {
-        spans.first { $0.kind == .embed && NSIntersectionRange($0.range, range).length > 0 }
+        spans.touching(range).first { $0.kind == .embed && NSIntersectionRange($0.range, range).length > 0 }
     }
 
     private func address(of embed: Span) -> String? {
@@ -661,13 +667,19 @@ extension NoteEditor: UITextViewDelegate {
         guard textView.markedTextRange == nil else { return true }
         if new == "\n" { return !suggestions.accept() && !perform(.lineBreak) }
         let isBackspace = new.isEmpty && selection.length == 0 && NSMaxRange(range) == selection.location
-        if isBackspace, let picture = spans.first(where: {
+        if isBackspace, let picture = spans.touching(selection.location).first(where: {
             $0.kind == .image && $0.start < selection.location && selection.location <= $0.end
         }) {
             removeImage(picture)
             return false
         }
-        return !(isBackspace && perform(.delete))
+        // A mark is all that Backspace treats in its own way, and none ends with a letter.
+        return !(isBackspace && !isLetter(before: selection.location) && perform(.delete))
+    }
+
+    private func isLetter(before location: Int) -> Bool {
+        guard location > 0, let letter = UnicodeScalar(storage.mutableString.character(at: location - 1)) else { return false }
+        return CharacterSet.letters.contains(letter)
     }
 
     func textView(
@@ -686,6 +698,7 @@ extension NoteEditor: NSTextStorageDelegate {
     ) {
         guard mask.contains(.editedCharacters) else { return }
         MainActor.assumeIsolated {
+            known = nil
             blocks.textChanged()
             guard let earlier = pending else {
                 pending = (range, delta)
@@ -765,6 +778,26 @@ extension NoteEditor: NSLayoutManagerDelegate {
     }
 }
 
+private extension NSMutableString {
+    /// A copy in one piece of memory, which everything that reads it goes through at once.
+    var contiguous: String {
+        guard length > 0 else { return "" }
+        let count = length
+        let units = UnsafeMutablePointer<unichar>.allocate(capacity: count)
+        defer { units.deallocate() }
+        getCharacters(units, range: NSRange(location: 0, length: count))
+        guard let copy = CFStringCreateWithCharactersNoCopy(nil, units, count, kCFAllocatorNull) else { return self as String }
+        // Half of a pair, which is there for a moment at most, becomes a single letter as well.
+        return String(unsafeUninitializedCapacity: 3 * count) { buffer in
+            var used = 0
+            CFStringGetBytes(
+                copy, CFRange(location: 0, length: count), CFStringBuiltInEncodings.UTF8.rawValue, UInt8(ascii: "?"), false,
+                buffer.baseAddress, buffer.count, &used)
+            return used
+        }
+    }
+}
+
 private extension NSRange {
     mutating func formUnion(_ other: NSRange) { self = NSUnionRange(self, other) }
 }
@@ -772,13 +805,13 @@ private extension NSRange {
 extension NoteEditor {
     /// Give visible pictures their own hit targets so text selection doesn't steal long presses.
     func pictureFrames(in bounds: CGRect) -> [(Span, URL, CGRect)] {
-        guard storage.length > 0, spans.contains(where: { $0.kind == .image }) else { return [] }
+        guard storage.length > 0, spans.has(.image) else { return [] }
         let inset = textView.textContainerInset
         let rect = bounds.offsetBy(dx: -inset.left, dy: -inset.top)
         let glyphs = layout.glyphRange(forBoundingRect: rect, in: textView.textContainer)
         let visible = layout.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
         var frames: [(Span, URL, CGRect)] = []
-        for span in spans where span.kind == .image && NSIntersectionRange(span.range, visible).length > 0 {
+        for span in spans.touching(visible) where span.kind == .image && NSIntersectionRange(span.range, visible).length > 0 {
             guard span.end <= storage.length,
                 let line = storage.attribute(.line, at: span.start, effectiveRange: nil) as? LineStyle,
                 let picture = line.picture else { continue }

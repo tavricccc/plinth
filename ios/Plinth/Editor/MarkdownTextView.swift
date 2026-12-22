@@ -190,7 +190,7 @@ final class MarkdownTextView: UITextView {
                     if let image = UIImage(contentsOfFile: url.path) { UIPasteboard.general.image = image }
                 },
                 UIAction(title: "編輯連結") { [weak editor] _ in
-                    guard let editor, editor.spans.contains(span) else { return }
+                    guard let editor, editor.isCurrent(span) else { return }
                     editor.textView.becomeFirstResponder()
                     editor.textView.selectedRange = NSRange(location: span.b, length: 0)
                 },

@@ -32,7 +32,7 @@ final class Suggestions {
     /// Follows the caret.
     func update() {
         guard view.isFirstResponder, view.isEditable, view.selectedRange.length == 0,
-            !editor.state.isSelecting, !editor.spans.contains(where: isSource)
+            !editor.state.isSelecting, !editor.spans.touching(view.selectedRange.location).contains(where: isSource)
         else { return close() }
         let caret = view.selectedRange.location
         let text = view.textStorage.mutableString

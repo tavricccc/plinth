@@ -114,7 +114,7 @@ final class BlockController: NSObject {
         isSelecting = true
         selected = first.map { [$0.start] } ?? []
         withAnimation(.glide) { editor.state.isSelecting = true }
-        view.contentInset.bottom = 96
+        view.contentInset.bottom = barHeight + 12
         selectionChanged()
     }
 
@@ -158,9 +158,14 @@ final class BlockController: NSObject {
         return end
     }
 
+    /// How tall the bar or the panel is that floats at the bottom while blocks are chosen.
+    var barHeight: CGFloat = 84 {
+        didSet { if isSelecting, barHeight != oldValue { makeRoom() } }
+    }
+
     /// Room for what floats at the bottom, and the chosen block above it.
     private func makeRoom() {
-        view.contentInset.bottom = editor.state.showsFormat ? 260 : 96
+        view.contentInset.bottom = barHeight + 12
         guard let block = chosen.first else { return }
         // After the keyboard has gone.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [self] in
@@ -228,7 +233,7 @@ final class BlockController: NSObject {
         }
         let ranges = chosen.map(\.range)
         let perBlock = ranges.map { range in
-            editor.spans.filter { NSIntersectionRange($0.range, range).length > 0 }
+            editor.spans.touching(range).filter { NSIntersectionRange($0.range, range).length > 0 }
         }
         // Shown as active is what all of them have.
         var common = Set((perBlock.first ?? []).map(\.kind))
@@ -302,6 +307,8 @@ final class BlockController: NSObject {
             let line = editor.area(of: NSRange(location: paragraph.location, length: 1))
             if !isBlank, !line.isNull {
                 let center = CGPoint(x: view.pageFrame.maxX - PageMetrics.marks, y: line.midY)
+                // Most of what is typed leaves it where it is.
+                if !handle.isHidden, handle.alpha == 1, handle.center == center { return }
                 if handle.isHidden {
                     handle.center = center
                     handle.isHidden = false
