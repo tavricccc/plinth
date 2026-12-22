@@ -69,6 +69,7 @@ struct HistoryView: View {
             }
         }
         .tint(theme.ink)
+        .formSized()
         .task { await load() }
     }
 

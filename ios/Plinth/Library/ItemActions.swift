@@ -18,6 +18,79 @@ struct NoteActions: View {
     }
 }
 
+/// Actions of a folder, wherever it is shown.
+struct FolderActions<More: View>: View {
+    let path: String
+    @Binding var dialogs: ItemDialogs
+    @ViewBuilder let more: More
+    @Environment(Library.self) private var library
+
+    var body: some View {
+        Section {
+            Menu("圖示", systemImage: "square.on.circle") {
+                Picker("圖示", selection: Binding {
+                    library.icon(of: path)
+                } set: { icon in
+                    withAnimation(.quick) { library.setIcon(icon, of: path) }
+                }) {
+                    ForEach(FolderIcon.allCases) { Label($0.name, systemImage: $0.symbol).tag($0) }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            }
+        }
+        Button(path == Day.Part.diary.folder ? "寫今天的日記" : "在此新增筆記", systemImage: "square.and.pencil") {
+            if library.document != nil || library.tab != .home { library.open(folder: path) } else { library.folder = path }
+            library.create(in: path)
+        }
+        Button("新增子資料夾", systemImage: "folder.badge.plus") { dialogs.naming = path }
+        Button("重新命名", systemImage: "character.cursor.ibeam") { dialogs.renaming = path }
+        Button("移到⋯", systemImage: "arrow.turn.up.right") { dialogs.moving = [path] }
+        more
+        Section {
+            Button("刪除", systemImage: "trash", role: .destructive) { library.delete(notes: [], folders: [path]) }
+        }
+    }
+}
+
+/// What the actions of notes and folders ask for before they are done.
+struct ItemDialogs {
+    var renaming: String?
+    var moving: [String]?
+    /// Where a new folder is being named.
+    var naming: String?
+}
+
+extension View {
+    func itemDialogs(_ dialogs: Binding<ItemDialogs>, moved: @escaping () -> Void = {}) -> some View {
+        modifier(ItemDialogsModifier(dialogs: dialogs, moved: moved))
+    }
+}
+
+private struct ItemDialogsModifier: ViewModifier {
+    @Binding var dialogs: ItemDialogs
+    let moved: () -> Void
+    @Environment(Library.self) private var library
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(isPresented: Binding { dialogs.moving != nil } set: { if !$0 { dialogs.moving = nil } }) {
+                MoveSheet(items: dialogs.moving ?? [], done: moved)
+            }
+            .alert("重新命名", isPresented: Binding { dialogs.renaming != nil } set: { if !$0 { dialogs.renaming = nil } }) {
+                if let path = dialogs.renaming {
+                    let isFolder = library.folders.contains(path)
+                    RenameFields(name: isFolder ? (path as NSString).lastPathComponent : Vault.stem(of: path)) { name in
+                        if isFolder { library.renameFolder(path, to: name) } else { library.rename(path, to: name) }
+                    }
+                }
+            }
+            .alert("新增資料夾", isPresented: Binding { dialogs.naming != nil } set: { if !$0 { dialogs.naming = nil } }) {
+                NewFolderFields { [naming = dialogs.naming] in library.createFolder($0, in: naming) }
+            }
+    }
+}
+
 /// Text field and buttons of the rename dialogs.
 struct RenameFields: View {
     @State var name: String
@@ -114,6 +187,7 @@ struct FolderSheet: View {
         }
         .tint(theme.ink)
         .presentationDetents([.medium, .large])
+        .formSized()
     }
 
     private func place(_ path: String, name: String, depth: Int) -> some View {

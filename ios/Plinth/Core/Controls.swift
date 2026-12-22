@@ -14,6 +14,11 @@ struct PressStyle: ButtonStyle {
 }
 
 extension View {
+    /// Rises a little under the pointer of a trackpad or a mouse.
+    func lifts(radius: CGFloat = 18) -> some View {
+        contentShape(.hoverEffect, .rect(cornerRadius: radius)).hoverEffect(.lift)
+    }
+
     /// Centers this on the first line of the text beside it, in a stack that is aligned to that line.
     func besideFirstLine(of textSize: CGFloat) -> some View {
         alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + textSize * Rhythm.middle }

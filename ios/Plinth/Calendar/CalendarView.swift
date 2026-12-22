@@ -5,6 +5,7 @@ struct CalendarView: View {
     var zoom: Namespace.ID?
 
     @Environment(Library.self) private var library
+    @Environment(Desk.self) private var desk
     @Environment(\.theme) private var theme
     /// The past is above, so the screen begins further down, once.
     @State private var isAtStart = false
@@ -60,6 +61,7 @@ struct CalendarView: View {
                 }
                 .padding(.top, 6)
                 .padding(.bottom, 12)
+                .column()
             }
             .softTopEdge()
             .onAppear {
@@ -77,7 +79,7 @@ struct CalendarView: View {
             // The dates say where one is.
             ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
             ToolbarItem(placement: .topBarTrailing) {
-                Button("搜尋", systemImage: "magnifyingglass") { library.isSearching = true }
+                if !desk.hasSidebar { Button("搜尋", systemImage: "magnifyingglass") { library.search() } }
             }
         }
     }
@@ -100,6 +102,7 @@ struct CalendarView: View {
                         DayCard(day: day).zoomSource(Day.path(for: day.date), in: zoom).paperShadow(theme, radius: 12)
                     }
                     .buttonStyle(PressStyle())
+                    .lifts(radius: 12)
                     .accessibilityLabel(Day.title(of: day.date))
                 }
             }

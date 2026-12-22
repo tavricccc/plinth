@@ -63,10 +63,12 @@ struct InsertLabel: View {
     }
 }
 
-/// The three places of the app, and the button that adds something from anywhere.
+/// The three places of the app, unless they stand in the sidebar, and the button that adds something
+/// from anywhere.
 struct TabBar: View {
     /// What the screens above keep free for it at their end.
     static let height: CGFloat = 72
+    let showsPlaces: Bool
 
     @Environment(Library.self) private var library
     @Environment(Capture.self) private var capture
@@ -74,14 +76,16 @@ struct TabBar: View {
     @Namespace private var mark
 
     var body: some View {
-        FloatingBar {
-            HStack(spacing: 0) {
-                ForEach(Library.Tab.allCases, id: \.self, content: button)
+        FloatingBar(maxWidth: showsPlaces ? 520 : .infinity) {
+            if showsPlaces {
+                HStack(spacing: 0) {
+                    ForEach(Library.Tab.allCases, id: \.self, content: button)
+                }
+                .padding(4)
+                .floating(theme, radius: 29)
+                .accessibilityElement(children: .contain)
+                .accessibilityAddTraits(.isTabBar)
             }
-            .padding(4)
-            .floating(theme, radius: 29)
-            .accessibilityElement(children: .contain)
-            .accessibilityAddTraits(.isTabBar)
         } trailing: {
             Button { capture.open() } label: { PlusLabel() }
                 .buttonStyle(PressStyle(scale: 0.92))

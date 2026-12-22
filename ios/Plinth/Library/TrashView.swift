@@ -69,6 +69,7 @@ struct TrashView: View {
             }
         }
         .tint(theme.ink)
+        .formSized()
     }
 
     private func daysLeft(_ item: Trash.Item) -> Int {

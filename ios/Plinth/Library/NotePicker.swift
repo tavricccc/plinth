@@ -51,5 +51,6 @@ struct NotePicker: View {
         }
         .tint(theme.ink)
         .presentationDetents([.medium, .large])
+        .formSized()
     }
 }

@@ -3,21 +3,22 @@ import SwiftUI
 /// The first screen of a tab and those on top of it.
 struct TabScreens: View {
     let tab: Library.Tab
-    /// The open note is on top; otherwise it is shown elsewhere.
-    let showsNote: Bool
     @Environment(Library.self) private var library
     @Namespace private var zoom
 
-    private var path: Binding<[Library.Route]> {
-        Binding {
-            library.routes(in: tab).filter { showsNote || !isNote($0) }
-        } set: { routes in
-            guard tab == library.tab else { return }
-            library.show(showsNote ? routes : routes + library.routes.filter(isNote))
-        }
+    /// A screen and how many are below it. The search and notes from before can come back further up,
+    /// and a stack in which the same screen changes its place never comes to rest.
+    private struct Step: Hashable {
+        let depth: Int
+        let route: Library.Route
     }
 
-    private func isNote(_ route: Library.Route) -> Bool { if case .note = route { true } else { false } }
+    private var path: Binding<[Step]> {
+        Binding { library.routes(in: tab).enumerated().map { Step(depth: $0.offset, route: $0.element) } } set: { steps in
+            guard tab == library.tab else { return }
+            library.show(steps.map(\.route))
+        }
+    }
 
     var body: some View {
         NavigationStack(path: path) {
@@ -28,13 +29,17 @@ struct TabScreens: View {
                 case .tasks: TasksView()
                 }
             }
-            .navigationDestination(for: Library.Route.self) { route in
-                switch route {
-                case .folder(let path): LibraryView(folder: path, zoom: zoom).zooms(from: path, in: zoom)
-                case .search: SearchView()
-                case .note(let id):
-                    NoteDestination(document: library.document?.id == id ? library.document : nil, zoom: zoom).id(id)
+            .leadsToSidebar()
+            .navigationDestination(for: Step.self) { step in
+                Group {
+                    switch step.route {
+                    case .folder(let path): LibraryView(folder: path, zoom: zoom).zooms(from: path, in: zoom)
+                    case .search: SearchView()
+                    case .note(let id):
+                        NoteDestination(document: library.document?.id == id ? library.document : nil, zoom: zoom).id(id)
+                    }
                 }
+                .leadsToSidebar()
             }
         }
     }

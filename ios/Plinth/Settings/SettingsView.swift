@@ -82,6 +82,7 @@ struct SettingsView: View {
         .tint(theme.ink)
         .onAppear { (server, token) = (sync.server, sync.token) }
         .preferredColorScheme(appearance.colorScheme)
+        .formSized()
     }
 
     private var hasChanges: Bool { server != sync.server || token != sync.token }

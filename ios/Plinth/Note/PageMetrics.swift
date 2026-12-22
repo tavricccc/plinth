@@ -1,4 +1,4 @@
-import CoreGraphics
+import SwiftUI
 
 /// Measures of the sheet of paper that a note is written on.
 enum PageMetrics {
@@ -15,4 +15,9 @@ enum PageMetrics {
     static let marks: CGFloat = 13
     /// Space around the highlight of a block, which reaches over its mark.
     static let highlight: CGFloat = 3
+}
+
+extension View {
+    /// Rows that are read across, no wider than a page and in its place.
+    func column() -> some View { frame(maxWidth: PageMetrics.widest).frame(maxWidth: .infinity) }
 }

@@ -150,6 +150,51 @@ final class NoteEditor: NSObject {
         if spans.has(.image) || spans.has(.table) { restyle() }
     }
 
+    /// A line and how far below the top of the view it is.
+    struct Place {
+        let character: Int
+        let distance: CGFloat
+    }
+
+    /// What one is looking at: the line with the caret, or else the first one on screen.
+    var place: Place? {
+        guard storage.length > 0, textView.window != nil else { return nil }
+        let offset = textView.contentOffset.y
+        let top = offset + textView.adjustedContentInset.top
+        let bottom = offset + textView.bounds.height - textView.adjustedContentInset.bottom
+        if textView.isFirstResponder {
+            let caret = min(textView.selectedRange.location, storage.length - 1)
+            let line = line(at: caret)
+            if line.maxY > top, line.minY < bottom { return Place(character: caret, distance: line.minY - offset) }
+        }
+        guard top > 1 else { return nil }
+        let point = CGPoint(x: 1, y: top - textView.textContainerInset.top)
+        let first = layout.characterIndex(
+            for: point, in: textView.textContainer, fractionOfDistanceBetweenInsertionPoints: nil)
+        return Place(character: first, distance: line(at: first).minY - offset)
+    }
+
+    /// Brings it back after the lines broke elsewhere.
+    func show(_ place: Place) {
+        // The view only knows how long the text is now after all of it was laid out.
+        layout.ensureLayout(for: textView.textContainer)
+        textView.setNeedsLayout()
+        textView.layoutIfNeeded()
+        let line = line(at: min(place.character, storage.length - 1))
+        let insets = textView.adjustedContentInset
+        let distance = min(place.distance, textView.bounds.height - insets.bottom - line.height - 8)
+        let text = layout.usedRect(for: textView.textContainer).height
+        let height = max(textView.contentSize.height, text + textView.textContainerInset.top + textView.textContainerInset.bottom)
+        let end = max(-insets.top, height + insets.bottom - textView.bounds.height)
+        textView.contentOffset.y = min(max(line.minY - distance, -insets.top), end)
+    }
+
+    private func line(at character: Int) -> CGRect {
+        layout.ensureLayout(forCharacterRange: NSRange(location: 0, length: character + 1))
+        return layout.lineFragmentRect(forGlyphAt: layout.glyphIndexForCharacter(at: character), effectiveRange: nil)
+            .offsetBy(dx: 0, dy: textView.textContainerInset.top)
+    }
+
     /// Notes came, went or have another name.
     func embedsChanged() {
         guard spans.has(.embed) else { return }

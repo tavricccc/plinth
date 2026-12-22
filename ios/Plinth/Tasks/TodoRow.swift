@@ -54,7 +54,8 @@ struct TodoRow: View {
             .buttonStyle(.plain)
             .accessibilityLabel(todo.text)
         }
-        .contentShape(.contextMenuPreview, .rect(cornerRadius: 12))
+        .contentShape([.contextMenuPreview, .hoverEffect], .rect(cornerRadius: 12))
+        .hoverEffect(.highlight)
         .contextMenu { menu }
         .animation(.quick, value: todo.isDone)
     }

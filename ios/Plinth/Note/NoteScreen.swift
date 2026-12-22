@@ -15,6 +15,7 @@ struct NoteScreen: View {
     @Environment(Appearance.self) private var appearance
     @Environment(Capture.self) private var capture
     @Environment(Bars.self) private var bars
+    @Environment(Desk.self) private var desk
     @Environment(\.theme) private var theme
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -74,6 +75,32 @@ struct NoteScreen: View {
     }
 
     var body: some View {
+        asking
+            .photosPicker(
+                isPresented: $isPickingPhotos, selection: $photos, maxSelectionCount: 10, matching: .images)
+            .onChange(of: photos) { insertPhotos() }
+            .onChange(of: bars[state.showsFormat ? .format : .blocks], initial: true) { editor.blocks.barHeight = $1 }
+            .onChange(of: document.revision) {
+                if reading != nil { reading = readingNote }
+            }
+            .onChange(of: library.notes.map(\.id)) { editor.embedsChanged() }
+            .onChange(of: state.isEditing) { updateTitle() }
+            .onChange(of: desk.noteAction) { perform() }
+            .onChange(of: desk.isWide) { outline = nil }
+            .onChange(of: showsThoughts) {
+                editor.textView.resignFirstResponder()
+                editor.blocks.endSelection()
+            }
+            .onChange(of: document.path) { updateTitle() }
+            .onAppear {
+                updateTitle()
+                connect()
+            }
+            .onDisappear { document.save() }
+    }
+
+    /// The note, or what was jotted down on its day.
+    private var page: some View {
         ZStack {
             EditorView(
                 editor: editor, theme: theme, textSize: appearance.textSize,
@@ -104,7 +131,9 @@ struct NoteScreen: View {
         .background { theme.frameBg.color.ignoresSafeArea() }
         .animation(.quick, value: showsThoughts)
         .overlay(alignment: .bottom) { bar }
-        .overlay(alignment: .bottom) { selectionBar }
+        .overlay(alignment: .bottom) {
+            BlockBar(editor: editor, linksNotes: !document.isLocal, extract: extract) { isSending = true }
+        }
         .safeAreaInset(edge: .top, spacing: 0) {
             if let day {
                 WeekStrip(day: day).transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
@@ -114,69 +143,62 @@ struct NoteScreen: View {
             VStack(spacing: 0) { banner }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bannerHeight = $0 }
         }
-        .navigationTitle(document.name)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar { toolbar }
-        .environment(\.openPicture, { picture = $0 })
-        .showsPicture($picture)
-        .environment(\.openURL, OpenURLAction { follow($0.absoluteString); return .handled })
-        .sheet(item: $outline) { note in
-            OutlineView(note: note, mentions: library.mentions(of: document.path)) { heading in
-                outline = nil
-                if reading == nil { editor.scroll(to: heading.utf16Start) } else { target = heading.utf16Start }
-            } open: { path in
-                outline = nil
-                library.open(path)
+    }
+
+    /// The page with its bars, and the sheets that they open.
+    private var asking: some View {
+        page
+            .modifier(NoteInspector(
+                document: document, isShown: desk.hasOutline && !showsThoughts, select: show, open: { library.open($0) }))
+            .navigationTitle(document.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { toolbar }
+            .environment(\.openPicture, { picture = $0 })
+            .showsPicture($picture)
+            .environment(\.openURL, OpenURLAction { follow($0.absoluteString); return .handled })
+            .sheet(item: $outline) { note in
+                OutlineView(note: note, mentions: library.mentions(of: document.path)) { heading in
+                    outline = nil
+                    show(heading)
+                } open: { path in
+                    outline = nil
+                    library.open(path)
+                }
             }
-        }
-        .sheet(isPresented: $isSending) {
-            NotePicker(title: "移到哪則筆記", excluded: document.path, pick: send)
-        }
-        .sheet(item: $namesakes) { found in
-            NotePicker(title: "選擇筆記", candidates: found.paths) { library.open($0.id) }
-        }
-        .sheet(item: $versions) { VersionsView(versions: $0, shown: document.path) }
-        .sheet(isPresented: $showsProperties) {
-            if reading != nil { reading = readingNote }
-        } content: {
-            PropertiesView(document: document)
-        }
-        .sheet(isPresented: $showsHistory) { HistoryView(document: document, restore: restore) }
-        .sheet(isPresented: $isMoving) { MoveSheet(items: [document.path]) }
-        .alert("重新命名", isPresented: $isRenaming) {
-            RenameFields(name: Vault.stem(of: document.path)) { library.rename(document.path, to: $0) }
-        }
-        .photosPicker(
-            isPresented: $isPickingPhotos, selection: $photos, maxSelectionCount: 10, matching: .images)
-        .onChange(of: photos) { insertPhotos() }
-        .onChange(of: bars[state.showsFormat ? .format : .blocks], initial: true) { editor.blocks.barHeight = $1 }
-        .onChange(of: document.revision) {
-            if reading != nil { reading = readingNote }
-        }
-        .onChange(of: library.notes.map(\.id)) { editor.embedsChanged() }
-        .onChange(of: state.isEditing) { updateTitle() }
-        .onChange(of: showsThoughts) {
-            editor.textView.resignFirstResponder()
-            editor.blocks.endSelection()
-        }
-        .onChange(of: document.path) { updateTitle() }
-        .onAppear {
-            updateTitle()
-            editor.onOpenLink = { follow($0) }
-            editor.embed = { embed($0) }
-            editor.embedsChanged()
-            editor.onPasteImages = { images in if acceptsPhotos() { images.forEach(insert) } }
-            editor.onNotice = { text, undo in library.notice = .init(text: text, undo: undo) }
-            editor.suggestions.notes = { library.notes.filter { $0.id != document.path && !$0.isPage } }
-            editor.suggestions.link = { Links.markdown(to: $0, in: library.notes.map(\.id)) }
-            editor.suggestions.create = { name in
-                library.makeNote("# \(name)\n", named: name, in: folder)?.path
+            .sheet(isPresented: $isSending) {
+                NotePicker(title: "移到哪則筆記", excluded: document.path, pick: send)
             }
-            editor.textView.onOpenPicture = { picture = $0 }
-            editor.textView.onKeepPicture = document.isLocal ? nil : { keep($0) }
-            editor.textView.onPickPhoto = { if acceptsPhotos() { isPickingPhotos = true } }
+            .sheet(item: $namesakes) { found in
+                NotePicker(title: "選擇筆記", candidates: found.paths) { library.open($0.id) }
+            }
+            .sheet(item: $versions) { VersionsView(versions: $0, shown: document.path) }
+            .sheet(isPresented: $showsProperties) {
+                if reading != nil { reading = readingNote }
+            } content: {
+                PropertiesView(document: document)
+            }
+            .sheet(isPresented: $showsHistory) { HistoryView(document: document, restore: restore) }
+            .sheet(isPresented: $isMoving) { MoveSheet(items: [document.path]) }
+            .alert("重新命名", isPresented: $isRenaming) {
+                RenameFields(name: Vault.stem(of: document.path)) { library.rename(document.path, to: $0) }
+            }
+    }
+
+    /// What happens in the text reaches beyond it.
+    private func connect() {
+        editor.onOpenLink = { follow($0) }
+        editor.embed = { embed($0) }
+        editor.embedsChanged()
+        editor.onPasteImages = { images in if acceptsPhotos() { images.forEach(insert) } }
+        editor.onNotice = { text, undo in library.notice = .init(text: text, undo: undo) }
+        editor.suggestions.notes = { library.notes.filter { $0.id != document.path && !$0.isPage } }
+        editor.suggestions.link = { Links.markdown(to: $0, in: library.notes.map(\.id)) }
+        editor.suggestions.create = { name in
+            library.makeNote("# \(name)\n", named: name, in: folder)?.path
         }
-        .onDisappear { document.save() }
+        editor.textView.onOpenPicture = { picture = $0 }
+        editor.textView.onKeepPicture = document.isLocal ? nil : { keep($0) }
+        editor.textView.onPickPhoto = { if acceptsPhotos() { isPickingPhotos = true } }
     }
 
     private func updateTitle() {
@@ -184,6 +206,18 @@ struct NoteScreen: View {
         // A note without a name of its own gets that of its first line when it is closed.
         repeatsName = day != nil || document.isBlank || Vault.isUntitled(document.path)
             || document.suggestedName == Vault.stem(of: document.path)
+    }
+
+    private func show(_ heading: ParsedNote.Heading) {
+        if reading == nil { editor.scroll(to: heading.utf16Start) } else { target = heading.utf16Start }
+    }
+
+    /// Does what a shortcut asked for. Other notes may be below this one.
+    private func perform() {
+        guard let action = desk.noteAction, library.document === document else { return }
+        desk.noteAction = nil
+        if reading != nil { toggleReading() }
+        editor.textView.findInteraction?.presentFindNavigator(showingReplace: action == .replace)
     }
 
     // MARK: Bars
@@ -215,6 +249,14 @@ struct NoteScreen: View {
                     }
                 }
             }
+            // There is room for these, and with a keyboard on the desk one is always writing.
+            if desk.isWide {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    outlineButton
+                    ShareMenu(path: document.path) { editor.text }
+                    Menu("更多", systemImage: "ellipsis") { menu }
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 DoneButton { editor.textView.resignFirstResponder() }
             }
@@ -222,6 +264,7 @@ struct NoteScreen: View {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if let day { DayPickerButton(day: day) }
                 if !showsThoughts {
+                    if desk.isWide { outlineButton }
                     if document.isLocal {
                         Button("匯入", systemImage: "square.and.arrow.down") { library.addOpenFile() }
                     }
@@ -234,6 +277,12 @@ struct NoteScreen: View {
                 }
             }
         }
+    }
+
+    private var outlineButton: some View {
+        Button("大綱", systemImage: "list.bullet.indent") { desk.toggleOutline() }
+            .foregroundStyle(desk.hasOutline ? theme.accent.text.color : theme.ink)
+            .accessibilityAddTraits(desk.hasOutline ? .isSelected : [])
     }
 
     /// Undo and the button to add something, while nothing else is going on.
@@ -339,51 +388,6 @@ struct NoteScreen: View {
         }
     }
 
-    @ViewBuilder private var selectionBar: some View {
-        if state.isSelecting {
-            ZStack(alignment: .bottom) {
-                if state.showsFormat {
-                    FormatPanel(state: state) { editor.blocks.format($0) } close: { editor.blocks.endFormatting() }
-                        .padding(.bottom, 4).measured(as: .format, in: bars)
-                        .transition(barTransition)
-                } else {
-                    blockActions.padding(.bottom, 4).measured(as: .blocks, in: bars).transition(barTransition)
-                }
-            }
-            .padding(.horizontal, 10)
-            .frame(maxWidth: 520)
-            .transition(barTransition)
-        }
-    }
-
-    private var barTransition: AnyTransition {
-        reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity)
-    }
-
-    /// What can be done with the chosen blocks.
-    private var blockActions: some View {
-        HStack(spacing: 7) {
-            Button { editor.blocks.toggleFormat() } label: { ActionLabel(title: "格式") { LetterSymbol() } }
-                .buttonStyle(PressStyle(scale: 0.94))
-            // Links and pictures need a place in the library.
-            if !document.isLocal {
-                ActionTile(title: "變成筆記", symbol: "doc.badge.plus", action: extract)
-                ActionTile(title: "移到筆記", symbol: "arrow.turn.up.right") { isSending = true }
-            }
-            Menu {
-                Button("拷貝", systemImage: "doc.on.doc") { editor.blocks.copySelection() }
-                Button("剪下", systemImage: "scissors") { editor.blocks.cutSelection() }
-                Button("製作副本", systemImage: "plus.square.on.square") { editor.blocks.duplicateSelection() }
-            } label: {
-                ActionLabel(title: "更多", symbol: "ellipsis")
-            }
-            ActionTile(title: "刪除", symbol: "trash", isDestructive: true) { editor.blocks.deleteSelection() }
-        }
-        .disabled(state.selectedCount == 0)
-        .padding(9)
-        .floating(theme, radius: 24)
-    }
-
     @ViewBuilder private var menu: some View {
         Section {
             if reading == nil {
@@ -397,7 +401,9 @@ struct NoteScreen: View {
             }
         }
         Section {
-            Button("大綱", systemImage: "list.bullet.indent") { outline = PlinthCore.parse(editor.text) }
+            if !desk.isWide {
+                Button("大綱", systemImage: "list.bullet.indent") { outline = PlinthCore.parse(editor.text) }
+            }
             Button("屬性", systemImage: "tag") { showsProperties = true }
             if !document.isLocal {
                 Button("版本紀錄", systemImage: "clock.arrow.circlepath") {
