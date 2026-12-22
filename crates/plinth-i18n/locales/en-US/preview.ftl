@@ -58,6 +58,9 @@ preview-svg-missing-text-path = text on paths
 
 ## Markdown preview
 
+preview-markdown-embed-loading = Looking up note
+preview-markdown-embed-missing = Note not found
+preview-markdown-embed-choose = Several notes have this name, click to choose
 preview-markdown-image-alt = Image
 preview-markdown-diagram-expand = Show All
 preview-markdown-diagram-collapse = Show Less

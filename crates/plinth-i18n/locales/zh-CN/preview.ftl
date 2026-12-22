@@ -58,6 +58,9 @@ preview-svg-missing-text-path = 沿路径排列的文字
 
 ## Markdown 预览
 
+preview-markdown-embed-loading = 查找笔记中
+preview-markdown-embed-missing = 找不到笔记
+preview-markdown-embed-choose = 多篇笔记同名，点击选择
 preview-markdown-image-alt = 图片
 preview-markdown-diagram-expand = 展开全部
 preview-markdown-diagram-collapse = 收起

@@ -17,6 +17,7 @@ mod json;
 mod live;
 mod markdown;
 mod navigation;
+mod note_embeds;
 mod options;
 mod paste;
 #[cfg(any(target_os = "macos", windows))]

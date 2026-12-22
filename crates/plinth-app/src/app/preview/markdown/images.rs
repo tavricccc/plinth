@@ -132,6 +132,8 @@ pub(crate) struct ImagePool {
     slots: HashMap<PathBuf, ImageSlot>,
     /// 各图片在文件中写的地址，键同 `slots`：解码后的图片释放之后据此重新读取。
     urls: HashMap<PathBuf, String>,
+    /// The notes that `![[…]]` in the text names, by what is written there.
+    note_embeds: HashMap<String, plinth_typeset::NoteEmbed>,
     /// docx / EPUB 包中的内嵌图片内容，读取时直接取这里的数据，不读磁盘。
     embedded: HashMap<PathBuf, Arc<[u8]>>,
     /// 刚读取完成（或读取失败）的图片：只重排用到这些图片的块，无需整份重排。
@@ -177,6 +179,7 @@ impl ImagePool {
     pub(crate) fn forget(&mut self) {
         self.slots.clear();
         self.urls.clear();
+        self.note_embeds.clear();
         self.loaded.clear();
         self.loaded_since = None;
         self.loading_count = 0;
@@ -258,6 +261,7 @@ impl ImagePool {
             }
         }
         self.urls.clear();
+        self.note_embeds.clear();
         self.embedded.clear();
         self.loaded.clear();
         self.loaded_since = None;
@@ -845,13 +849,32 @@ impl App {
         let remote_images = self.config.markdown_remote_images != Some(false);
         let mut urls = Vec::new();
         collect_inline_images(&parsed.blocks, dark, &mut urls);
+        let mut notes = HashMap::new();
+        urls.retain(|(url, wiki)| {
+            let Some(name) = embedded_note(url).filter(|_| *wiki) else {
+                return true;
+            };
+            if !notes.contains_key(url) {
+                self.ensure_note_links();
+                notes.insert(url.clone(), self.note_embed(name));
+            }
+            false
+        });
+        let images = &mut self.preview.markdown.images;
+        if images.note_embeds != notes {
+            images.note_embeds = notes;
+            // A note that was added or renamed changes cards in blocks that were not edited.
+            images.version += 1;
+            let key = &mut self.preview.markdown.preprobed_key;
+            *key = key.map(|(doc, serial, _)| (doc, serial, images.version));
+        }
         if urls.is_empty() {
             return;
         }
 
         let deadline = web_time::Instant::now() + PREPROBE_BUDGET;
         let mut seen = HashSet::new();
-        for url in urls {
+        for (url, _) in urls {
             if is_remote(&url) || is_data_image(&url) {
                 continue;
             }
@@ -1054,21 +1077,22 @@ impl App {
 }
 
 /// 递归提取 Markdown AST 中所有行内图片地址（匹配当前深浅主题的 `<picture>` 来源）。
+/// Collects the addresses of all images, and whether each is written as `![[…]]`.
 fn collect_inline_images(
     blocks: &[plinth_preview::markdown::Block],
     dark: bool,
-    urls: &mut Vec<String>,
+    urls: &mut Vec<(String, bool)>,
 ) {
     use plinth_preview::markdown::Block;
 
-    let push_inline = |inline: &plinth_preview::markdown::Inline, out: &mut Vec<String>| {
+    let push_inline = |inline: &plinth_preview::markdown::Inline, out: &mut Vec<(String, bool)>| {
         for img in &inline.images {
             let url = match &img.dark {
                 Some(d) if dark => d,
                 _ => &img.url,
             };
             if !url.is_empty() {
-                out.push(url.clone());
+                out.push((url.clone(), img.wiki));
             }
         }
     };
@@ -1100,6 +1124,17 @@ fn collect_inline_images(
             Block::Code { .. } | Block::Math(..) | Block::Rule(_) => {}
         }
     }
+}
+
+/// Name of the note in the target of `![[…]]`; pictures and other files are none.
+fn embedded_note(target: &str) -> Option<&str> {
+    use crate::app::workspace::note_links::{Wiki, wiki_target};
+    let Wiki::Note(name, _) = wiki_target(target) else {
+        return None;
+    };
+    let path = Path::new(name);
+    let is_note = path.extension().is_none() || markdown::is_markdown(path);
+    (is_note && !name.contains([':', '?']) && !path.is_absolute()).then_some(name)
 }
 
 /// 网址图片的下载缓存目录，文件名为网址的哈希。
@@ -1399,6 +1434,10 @@ pub(super) fn load_downloaded(path: &Path) -> Result<Picture, String> {
 }
 
 impl plinth_typeset::ImageMetrics for ImagePool {
+    fn note_embed(&self, url: &str) -> Option<&plinth_typeset::NoteEmbed> {
+        self.note_embeds.get(url)
+    }
+
     fn image_status(&self, path: &Path) -> Option<plinth_typeset::ImageStatus> {
         self.slots.get(path).map(|slot| match slot {
             ImageSlot::Loading => plinth_typeset::ImageStatus::Loading,

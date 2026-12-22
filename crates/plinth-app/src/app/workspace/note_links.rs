@@ -69,12 +69,20 @@ impl Names {
         Self(names)
     }
 
-    /// Resolves a link without a folder from a note in `source_dir`: the nearest note wins.
-    pub(crate) fn resolve(&self, source_dir: &Path, name: &str) -> WikiResult<'_> {
+    /// A card needs the only note of that name, so that moving notes never makes it show another.
+    pub(crate) fn resolve_unique(&self, name: &str) -> WikiResult<'_> {
         match self.0.get(name).map(Vec::as_slice) {
             Some([path]) => WikiResult::Found(path),
-            Some(paths) => nearest_note(source_dir, paths),
+            Some(paths) => WikiResult::Ambiguous(paths),
             None => WikiResult::Missing,
+        }
+    }
+
+    /// Resolves a link without a folder from a note in `source_dir`: the nearest note wins.
+    pub(crate) fn resolve(&self, source_dir: &Path, name: &str) -> WikiResult<'_> {
+        match self.resolve_unique(name) {
+            WikiResult::Ambiguous(paths) => nearest_note(source_dir, paths),
+            result => result,
         }
     }
 }
@@ -102,6 +110,15 @@ impl Index {
 
     pub(crate) fn backlinks(&self, path: &Path) -> Option<&Backlinks> {
         self.incoming.get(path)
+    }
+
+    /// The note that `![[name]]` in the note `from` shows as a card.
+    pub(crate) fn resolve_embed(&self, root: &Path, from: &Path, name: &str) -> WikiResult<'_> {
+        if name.contains('/') {
+            self.resolve_wiki(root, from, name)
+        } else {
+            self.names.resolve_unique(name)
+        }
     }
 
     pub(crate) fn resolve_wiki(&self, root: &Path, from: &Path, name: &str) -> WikiResult<'_> {
@@ -414,6 +431,7 @@ impl App {
         {
             self.note_links.response = None;
             self.note_links.index = Some(Arc::new(index));
+            self.preview.markdown.preprobed_key = None;
             self.preview.markdown.links.clear();
             self.request_redraw();
             self.start_note_links();
