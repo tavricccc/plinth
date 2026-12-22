@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use plinth_render::FontSpec;
 
-/// Stored id for the default note font, the bundled GenSen Rounded.
+/// Stored id for the default note font, the bundled `GenSen Rounded`.
 pub(crate) const BUILTIN_NOTE_FONT_ID: &str = "";
 /// Stored id for the bundled Swei Inter.
 pub(crate) const SWEI_NOTE_FONT_ID: &str = "Swei Inter";
