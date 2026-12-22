@@ -4,8 +4,8 @@
 <dict>
     <key>UIAppFonts</key>
     <array>
-        <string>GenSenRounded2TW-R.otf</string>
-        <string>GenSenRounded2TW-B.otf</string>
+        <string>PlinthHanRounded-Regular.ttf</string>
+        <string>PlinthHanRounded-Bold.ttf</string>
         <string>SweiInter-Regular.ttf</string>
         <string>SweiInter-Bold.ttf</string>
     </array>

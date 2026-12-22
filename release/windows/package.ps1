@@ -30,7 +30,7 @@ New-Item -ItemType Directory -Force "$stage/icons" | Out-Null
 Copy-Item "$PSScriptRoot/icons/*.ico" "$stage/icons" -Force
 # The fonts of notes, shared with the iOS app; plinth reads them from fonts/.
 New-Item -ItemType Directory -Force "$stage/fonts" | Out-Null
-Copy-Item "$root/ios/Plinth/Resources/GenSenRounded2TW-R.otf", "$root/ios/Plinth/Resources/GenSenRounded2TW-B.otf", "$root/ios/Plinth/Resources/OFL-GenSen.txt", "$root/ios/Plinth/Resources/SweiInter-Regular.ttf", "$root/ios/Plinth/Resources/SweiInter-Bold.ttf", "$root/ios/Plinth/Resources/OFL.txt" "$stage/fonts" -Force
+Copy-Item "$root/release/windows/fonts/ResourceHanRoundedTW-Regular.ttf", "$root/release/windows/fonts/ResourceHanRoundedTW-Bold.ttf", "$root/release/windows/fonts/OFL-ResourceHanRounded.txt", "$root/ios/Plinth/Resources/SweiInter-Regular.ttf", "$root/ios/Plinth/Resources/SweiInter-Bold.ttf", "$root/ios/Plinth/Resources/OFL.txt" "$stage/fonts" -Force
 if ($Phase -eq 'portable') {
     $portable = "$bundle/portable"
     New-Item -ItemType Directory -Force $portable | Out-Null

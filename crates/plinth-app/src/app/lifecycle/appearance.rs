@@ -79,7 +79,17 @@ impl App {
         let (editor, mono_cjk) = if self.config.editor_font.is_some() {
             (configured_fonts(&self.config.editor_font), Vec::new())
         } else {
-            (themed(&fonts.mono, false), themed(&fonts.mono_cjk, false))
+            let mut cjk = themed(&fonts.mono_cjk, false);
+            if plinth_theme::is_sheet_theme_id(&theme.meta.id) {
+                // Chinese between code looks like the Chinese around it.
+                cjk.splice(
+                    0..0,
+                    crate::app::settings::note_font::resolve_note_font_specs(
+                        self.config.markdown_note_font.as_deref(),
+                    ),
+                );
+            }
+            (themed(&fonts.mono, false), cjk)
         };
         let ui = if self.config.ui_font.is_some() {
             configured_fonts(&self.config.ui_font)

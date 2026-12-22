@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use plinth_render::FontSpec;
 
-/// Stored id for the default note font, the bundled `GenSen Rounded`.
+/// Stored id for the default note font, the bundled `Resource Han Rounded`.
 pub(crate) const BUILTIN_NOTE_FONT_ID: &str = "";
 /// Stored id for the bundled Swei Inter.
 pub(crate) const SWEI_NOTE_FONT_ID: &str = "Swei Inter";
@@ -39,6 +39,7 @@ fn bundled_font(name: &str) -> Option<PathBuf> {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
     dirs.push(manifest.join("assets").join("fonts"));
     if let Some(root) = manifest.parent().and_then(Path::parent) {
+        dirs.push(root.join("release").join("windows").join("fonts"));
         dirs.push(root.join("ios").join("Plinth").join("Resources"));
     }
     dirs.into_iter()
@@ -62,7 +63,10 @@ pub(crate) fn resolve_note_font_specs(configured: Option<&str>) -> Vec<FontSpec>
         return Vec::new();
     }
     let bundled = if id == BUILTIN_NOTE_FONT_ID {
-        Some(("GenSenRounded2TW-R.otf", "GenSenRounded2 TW"))
+        Some((
+            "ResourceHanRoundedTW-Regular.ttf",
+            "Resource Han Rounded TW",
+        ))
     } else if id.eq_ignore_ascii_case(SWEI_NOTE_FONT_ID) {
         Some(("SweiInter-Regular.ttf", SWEI_NOTE_FONT_ID))
     } else {
@@ -100,7 +104,7 @@ mod tests {
         assert_eq!(named, vec![FontSpec::Name("Noto Serif TC".to_owned())]);
 
         for (id, file) in [
-            (BUILTIN_NOTE_FONT_ID, "GenSenRounded2TW-R.otf"),
+            (BUILTIN_NOTE_FONT_ID, "ResourceHanRoundedTW-Regular.ttf"),
             (SWEI_NOTE_FONT_ID, "SweiInter-Regular.ttf"),
         ] {
             let specs = resolve_note_font_specs(Some(id));

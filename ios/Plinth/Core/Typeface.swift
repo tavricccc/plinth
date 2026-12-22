@@ -12,12 +12,12 @@ struct Typeface: Equatable, Identifiable {
     /// Can write Chinese; otherwise the font of the system steps in for it.
     let isChinese: Bool
 
-    /// SF Pro Rounded, with GenSen Rounded for the Chinese that it lacks.
-    static let builtIn = Typeface(id: "", name: "圓體", regular: nil, bold: nil, isChinese: true)
+    /// SF Pro Rounded, with Resource Han Rounded for the Chinese that it lacks.
+    static let builtIn = Typeface(
+        id: "", name: "圓體", regular: "PlinthHanRounded-Regular", bold: "PlinthHanRounded-Bold", isChinese: true)
     static let swei = Typeface(
         id: "Swei Inter", name: "Swei Inter", regular: "SweiInter-Regular", bold: "SweiInter-Bold", isChinese: true)
     static let system = Typeface(id: "system", name: "系統字體", regular: nil, bold: nil, isChinese: true)
-
 
     /// The one in use. `Appearance` sets it, and `Theme.fonts` tells the views that it changed.
     static var current = builtIn
@@ -51,15 +51,21 @@ struct Typeface: Equatable, Identifiable {
             isChinese: isChinese)
     }
 
-    func font(_ size: CGFloat, bold isBold: Bool = false) -> UIFont {
-        if let font = faceName(bold: isBold).flatMap({ UIFont(name: $0, size: size) }) { return font }
-        let font = UIFont.systemFont(ofSize: size, weight: isBold ? .bold : .regular)
-        guard id == Self.builtIn.id, let round = font.fontDescriptor.withDesign(.rounded) else { return font }
-        let chinese = UIFontDescriptor(name: Self.roundChinese(bold: isBold), size: size)
-        return UIFont(descriptor: round.addingAttributes([.cascadeList: [chinese]]), size: size)
+    /// `isSlanted` leans the letters over, also those of a font without an italic face.
+    func font(_ size: CGFloat, bold isBold: Bool = false, slanted isSlanted: Bool = false) -> UIFont {
+        guard let face = faceName(bold: isBold), var descriptor = UIFont(name: face, size: size)?.fontDescriptor else {
+            let font = UIFont.systemFont(ofSize: size, weight: isBold ? .bold : .regular)
+            return isSlanted ? UIFont(descriptor: font.fontDescriptor.slanted, size: size) : font
+        }
+        if id == Self.builtIn.id {
+            // The letters come from the font of the system. As the first font it would put more space
+            // around Chinese punctuation.
+            let system = UIFont.systemFont(ofSize: size, weight: isBold ? .bold : .regular).fontDescriptor
+            let letters = system.withDesign(.rounded) ?? system
+            descriptor = descriptor.addingAttributes([.cascadeList: [isSlanted ? letters.slanted : letters]])
+        }
+        return UIFont(descriptor: isSlanted ? descriptor.slanted : descriptor, size: size)
     }
-
-    private static func roundChinese(bold isBold: Bool) -> String { isBold ? "GenSenRounded2TW-B" : "GenSenRounded2TW-R" }
 
     func faceName(bold isBold: Bool) -> String? { isBold ? bold ?? regular : regular }
 
@@ -71,12 +77,16 @@ struct Typeface: Equatable, Identifiable {
 
     /// Every family on the device, apart from those that came with the app or from the user.
     static func installed() -> [Typeface] {
-        let bundled = [swei.font(17), UIFont(name: roundChinese(bold: false), size: 17)].compactMap { $0?.familyName }
+        let bundled = [swei.font(17), builtIn.font(17)].map(\.familyName)
         let own = Set(FontFiles.families + bundled)
         return UIFont.familyNames.filter { !$0.hasPrefix(".") && !own.contains($0) }
             .compactMap(Typeface.init(family:))
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
+}
+
+private extension UIFontDescriptor {
+    var slanted: UIFontDescriptor { withMatrix(CGAffineTransform(a: 1, b: 0, c: 0.18, d: 1, tx: 0, ty: 0)) }
 }
 
 private extension UIFont {
@@ -152,7 +162,9 @@ extension Font {
 
     /// The font of notes in the interface, following the text size of the system.
     static func interface(_ size: CGFloat, bold: Bool = false, style: TextStyle = .body) -> Font {
-        if let name = Typeface.current.faceName(bold: bold) { return .custom(name, size: size, relativeTo: style) }
+        if Typeface.current != .builtIn, let name = Typeface.current.faceName(bold: bold) {
+            return .custom(name, size: size, relativeTo: style)
+        }
         return .document(UIFontMetrics(forTextStyle: style.ui).scaledValue(for: size), bold: bold)
     }
 }
