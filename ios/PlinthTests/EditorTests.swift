@@ -403,7 +403,7 @@ final class EditorTests: XCTestCase {
         XCTAssertEqual(found, "secret")
         XCTAssertEqual(matches[0].location, (text as NSString).range(of: "secret").location)
 
-        editor.textView.replaceAllOccurrences(ofQueryString: "secret", withText: "秘密", options: UITextSearchOptions())
+        editor.textView.replaceVisibleMatches(for: "secret", with: "秘密")
         let expected = "看到 秘密 了\n\n![secret](assets/secret.png)\n\n[連結](https://secret.example)\n\n%%secret%%"
         XCTAssertEqual(editor.text, expected)
         editor.textView.undoManager?.undo()
