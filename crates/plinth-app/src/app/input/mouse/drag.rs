@@ -75,6 +75,7 @@ impl App {
         self.pointer.mouse = (x, y);
         let plus = self.writing.area_bar_hits.plus;
         if plus.contains(x, y) != prev_pointer.is_some_and(|(px, py)| plus.contains(px, py))
+            || self.writing.capture.open
             || (self.calendar_shown()
                 && (self.layout.editor.contains(x, y)
                     || prev_pointer.is_some_and(|(px, py)| self.layout.editor.contains(px, py))))

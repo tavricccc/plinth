@@ -209,7 +209,7 @@ impl App {
     }
 
     /// 当前活动文档是否为 Markdown（含后台加载中按扩展名识别的情况）。
-    pub(in crate::app) fn active_is_markdown(&self) -> bool {
+    pub(crate) fn active_is_markdown(&self) -> bool {
         self.editor.active().is_some_and(|doc| {
             doc.preview_kind() == Some(plinth_editor::PreviewKind::Markdown)
                 || doc

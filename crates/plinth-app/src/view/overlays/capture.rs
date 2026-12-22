@@ -1,22 +1,101 @@
 //! Floating Quick Capture panel.
 
+use plinth_i18n::t;
 use plinth_markdown::daily::DateKey;
 use plinth_render::{FontKind, Frame, Rect};
 
 use crate::app::workspace::writing::capture::{
-    CaptureChoice, CaptureHits, CaptureMode, DayChipAction, TagChipAction,
+    CaptureChoice, CaptureHits, CaptureMode, DayChipAction, NoteStart, SHOWN_TEMPLATES,
+    TagChipAction,
 };
 use crate::app::workspace::writing::{local_today, to_simple_date};
 use crate::app::{App, Focus};
 use crate::icons::{self, UiIcon};
-use crate::theme::{R_FLOATING, R_TILE};
+use crate::theme::{R_FLOATING, R_TILE, RADIUS_ROW};
 use crate::view::writing::day_picker::draw_day_picker;
+use crate::view::writing::hairline;
 use crate::view::writing::paper::draw_floating;
 use crate::view::writing::tiles::{
-    draw_checkmark, draw_chip, draw_segment_button, measure_chip, measure_segment_button,
+    draw_checkmark, draw_chip, draw_divider, draw_segment_button, measure_chip,
+    measure_segment_button, truncate_to_width,
 };
 
-/// Draw the floating Quick Capture overlay (scrim + 560px card in the upper part of the page).
+/// Width of the part to write in.
+const MAIN_W: f32 = 560.0;
+/// Width of the list of new notes beside it.
+const SIDE_W: f32 = 204.0;
+const SIDE_ROW_H: f32 = 32.0;
+/// Height that the list needs: a blank note, some templates, the rest of them and the location.
+const SIDE_H: f32 = 20.0 + (SHOWN_TEMPLATES + 3) as f32 * SIDE_ROW_H + 10.0;
+
+/// What a note of its own can start from, with the label of each.
+fn note_starts(app: &App) -> Vec<(String, NoteStart)> {
+    let templates = &app.writing.capture.templates;
+    let mut starts = vec![(t!("capture-blank-note").to_owned(), NoteStart::Blank)];
+    starts.extend(
+        (templates.iter().take(SHOWN_TEMPLATES).enumerate())
+            .map(|(i, template)| (template.title.clone(), NoteStart::Template(i))),
+    );
+    if templates.len() > SHOWN_TEMPLATES {
+        starts.push((t!("capture-all-templates").to_owned(), NoteStart::More));
+    }
+    starts
+}
+
+fn start_icon(start: NoteStart) -> UiIcon {
+    match start {
+        NoteStart::Blank => UiIcon::FilePlus,
+        NoteStart::Template(_) => UiIcon::FileText,
+        NoteStart::More => UiIcon::Files,
+    }
+}
+
+fn draw_side_row(
+    app: &App,
+    frame: &mut Frame<'_>,
+    row: Rect,
+    icon: UiIcon,
+    label: &str,
+    opens_menu: bool,
+    clip: Rect,
+) {
+    let p = &app.palette;
+    let mouse = app.mouse();
+    if row.contains(mouse.0, mouse.1) {
+        frame.rect_clipped(row, p.ink_wash(), RADIUS_ROW, clip);
+    }
+    let cy = row.y + row.h * 0.5;
+    icons::ui(frame, icon, (row.x + 17.0, cy), 15.0, p.text_muted, clip);
+    let room = row.w - 34.0 - if opens_menu { 24.0 } else { 8.0 };
+    let fit = truncate_to_width(frame, FontKind::Ui, 13.0, label, room);
+    frame.text(
+        FontKind::Ui,
+        13.0,
+        row.x + 34.0,
+        cy + 4.5,
+        &fit,
+        p.text,
+        clip,
+    );
+    if opens_menu {
+        let at = (row.right() - 14.0, cy);
+        icons::chevron(frame, at, 5.5, icons::Direction::Down, p.text_muted, clip);
+    }
+}
+
+/// Where the new note goes.
+fn draw_folder_row(app: &App, frame: &mut Frame<'_>, row: Rect, clip: Rect) {
+    let folder = app.capture_target_folder();
+    let icon = if folder.is_empty() {
+        UiIcon::Home
+    } else {
+        UiIcon::Folder
+    };
+    let label = App::capture_folder_label(&folder);
+    draw_side_row(app, frame, row, icon, &label, true, clip);
+}
+
+/// Draw the floating Quick Capture overlay (scrim + card in the upper part of the page).
 pub(crate) fn draw_capture_overlay(app: &mut App, frame: &mut Frame<'_>) {
     if !app.writing.capture.open {
         return;
@@ -39,7 +118,6 @@ pub(crate) fn draw_capture_overlay(app: &mut App, frame: &mut Frame<'_>) {
         .map_or(1.0, |clock| clock.progress());
     frame.with_opacity(progress, |frame| frame.rect(window, p.paper_tokens().scrim));
 
-    let panel_w = 560.0_f32.min((content.w - 24.0).max(280.0));
     let mode = app.writing.capture.mode;
     let is_changing = app.writing.capture.is_changing();
     let is_empty = app.writing.capture.is_empty();
@@ -55,10 +133,23 @@ pub(crate) fn draw_capture_overlay(app: &mut App, frame: &mut Frame<'_>) {
     } else {
         84.0
     };
+    // Starting a note of its own stands beside the text, or below it in a narrow window.
+    let beside = !is_changing && content.w >= MAIN_W + SIDE_W + 48.0;
+    let below = !is_changing && !beside && mode == CaptureMode::Note;
+    let main_w = MAIN_W.min((content.w - 24.0).max(280.0));
+    let panel_w = main_w + if beside { SIDE_W } else { 0.0 };
+    let below_h = if below { 86.0 } else { 0.0 };
     let options_h = if has_options { 36.0 } else { 0.0 };
     let options_gap = if has_options { 10.0 } else { 0.0 };
     let bottom_h = 38.0;
-    let panel_h = 18.0 + field_h + options_gap + options_h + 12.0 + bottom_h + 12.0;
+    let mut panel_h = 18.0 + field_h + options_gap + options_h + 12.0 + bottom_h + below_h + 12.0;
+    let mut field_h = field_h;
+    if beside {
+        // The text takes the room that the list beside it needs anyway.
+        let more = (SIDE_H - panel_h).max(0.0);
+        panel_h += more;
+        field_h += more;
+    }
 
     // Desktop: anchored in the upper part of the page like a command palette (the phone's
     // bottom sheet sits under the thumb, which a pointer does not need); options grow downward.
@@ -75,6 +166,56 @@ pub(crate) fn draw_capture_overlay(app: &mut App, frame: &mut Frame<'_>) {
         panel,
         ..CaptureHits::default()
     };
+
+    let whole = panel;
+    let panel = Rect::new(whole.x, whole.y, main_w, whole.h);
+    let starts = note_starts(app);
+    if beside {
+        let side = Rect::new(panel.right(), whole.y, SIDE_W, whole.h);
+        let line = Rect::new(
+            side.x,
+            side.y + 14.0,
+            hairline(frame.scale()),
+            side.h - 28.0,
+        );
+        frame.rect_clipped(line, p.paper_tokens().border, 0.0, whole);
+        let (x, w) = (side.x + 8.0, side.w - 16.0);
+        for (i, (label, start)) in starts.iter().enumerate() {
+            let row = Rect::new(x, side.y + 10.0 + i as f32 * SIDE_ROW_H, w, SIDE_ROW_H);
+            draw_side_row(app, frame, row, start_icon(*start), label, false, whole);
+            hits.note_starts.push((row, *start));
+        }
+        let row = Rect::new(x, side.bottom() - 10.0 - SIDE_ROW_H, w, SIDE_ROW_H);
+        draw_divider(frame, &p, x + 8.0, row.y - 5.0, w - 16.0, whole);
+        draw_folder_row(app, frame, row, whole);
+        hits.folder_btn = row;
+    } else if below {
+        let y = panel.bottom() - 12.0 - below_h;
+        let mut x = panel.x + 12.0;
+        // The menu with every template has to fit, whatever else does not.
+        let menu_w = (starts.iter())
+            .find(|(_, start)| *start == NoteStart::More)
+            .map_or(0.0, |(label, _)| measure_chip(frame, label, false) + 8.0);
+        for (label, start) in &starts {
+            let w = measure_chip(frame, label, false);
+            let kept = if *start == NoteStart::More {
+                0.0
+            } else {
+                menu_w
+            };
+            if x + w + kept > panel.right() - 12.0 {
+                continue;
+            }
+            let r = Rect::new(x, y + 10.0, w, 30.0);
+            let hovered = r.contains(mouse.0, mouse.1);
+            draw_chip(frame, &p, accent, r, None, label, false, hovered, panel);
+            hits.note_starts.push((r, *start));
+            x += w + 8.0;
+        }
+        let row = Rect::new(panel.x + 12.0, y + 50.0, panel.w - 24.0, SIDE_ROW_H);
+        draw_folder_row(app, frame, row, panel);
+        hits.folder_btn = row;
+    }
 
     // 1. Input field.
     let field_rect = Rect::new(panel.x + 16.0, panel.y + 18.0, panel.w - 32.0, field_h);

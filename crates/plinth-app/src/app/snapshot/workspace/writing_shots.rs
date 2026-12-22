@@ -114,6 +114,15 @@ fn capture_redesign_screenshots() {
     paint(&mut app);
     shoot(&mut app, "05-quick-capture");
     app.close_capture();
+    app.open_capture(Some(CaptureMode::Note));
+    app.writing.capture.input = TextField::with_text("旅行清單", false);
+    paint(&mut app);
+    shoot(&mut app, "05-quick-capture-note");
+    app.open_capture_folder_menu();
+    paint(&mut app);
+    shoot(&mut app, "05-quick-capture-folder");
+    app.dismiss_popup();
+    app.close_capture();
 
     // 5. Note on floating paper sheet + Link Cards + Block Selection Floating Bar
     let note_path = root.join("格式總覽.md");
@@ -267,6 +276,63 @@ fn writing_capture_button_tracks_the_active_area() {
         assert_eq!(app.writing.area_bar_hits.plus.w, 0.0);
         app.close_capture();
     }
+}
+
+#[test]
+fn capture_panel_starts_notes_of_their_own() {
+    use crate::app::workspace::writing::capture::NoteStart;
+    let root = build_demo_notebook("capture-notes");
+    let mut app = new_demo_app(&root, false);
+    let diary = root.join("日記");
+    let count = |dir: &std::path::Path| std::fs::read_dir(dir).unwrap().count();
+    let press = |app: &mut App, start: NoteStart| {
+        let hits = &app.writing.capture.hits;
+        let (rect, _) = *hits.note_starts.iter().find(|(_, s)| *s == start).unwrap();
+        assert!(app.writing_mouse_down(
+            winit::event::MouseButton::Left,
+            rect.x + 10.0,
+            rect.y + 10.0
+        ));
+    };
+
+    // A blank note in the diary is a file of its own, and the draft stays.
+    app.open_capture(None);
+    app.writing.capture.input = TextField::with_text("還沒寫完", false);
+    app.writing.capture.folder = Some("日記".to_owned());
+    paint(&mut app);
+    let before = count(&diary);
+    press(&mut app, NoteStart::Blank);
+    assert_eq!(count(&diary), before + 1);
+    assert!(!app.writing.capture.open);
+    assert_eq!(app.state.capture_draft, "還沒寫完");
+    let opened = app.editor.active().and_then(|d| d.path.clone()).unwrap();
+    assert_eq!(opened.parent().unwrap().file_name().unwrap(), "日記");
+
+    // The button is there while a note is open, and a new folder can hold a template.
+    paint(&mut app);
+    assert!(app.writing.area_bar_hits.plus.w > 0.0);
+    app.open_capture(None);
+    assert_eq!(app.writing.capture.input.text(), "還沒寫完");
+    app.create_capture_folder("旅行").unwrap();
+    assert!(app.create_capture_folder("../外面").is_err());
+    let folder = app.capture_target_folder();
+    assert!(folder.ends_with("旅行"));
+    paint(&mut app);
+    let used = app.writing.capture.templates[1].clone();
+    press(&mut app, NoteStart::Template(1));
+    let path = app.editor.active().and_then(|d| d.path.clone()).unwrap();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), used.content);
+    assert_eq!(path.parent().unwrap().file_name().unwrap(), "旅行");
+    assert_eq!(app.templates()[0].id, used.id);
+
+    // Both are offered in a narrow window as well.
+    app.open_capture(Some(CaptureMode::Note));
+    crate::app::snapshot::tiny::resize(&mut app, (460.0, 720.0));
+    paint(&mut app);
+    let hits = &app.writing.capture.hits;
+    assert!(hits.note_starts.len() >= 2 && hits.folder_btn.w > 0.0);
+    assert!(hits.note_starts.iter().any(|(_, s)| *s == NoteStart::More));
+    shoot(&mut app, "05-quick-capture-narrow");
 }
 
 #[test]

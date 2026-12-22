@@ -366,11 +366,6 @@ pub fn sidebar(frame: &mut Frame<'_>, center: (f32, f32), open: bool, color: Col
     ui(frame, icon, center, 16.0, tint, clip);
 }
 
-/// 绘制写作侧栏顶部的书写/新建图标（MingCute `edit_2`）。
-pub fn compose_new(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
-    ui(frame, UiIcon::ComposeNew, center, 15.0, color, clip);
-}
-
 /// 绘制「分栏」图标（MingCute `columns_2`）。
 pub fn split(frame: &mut Frame<'_>, center: (f32, f32), color: Color, clip: Rect) {
     ui(frame, UiIcon::Columns2, center, 15.0, color, clip);

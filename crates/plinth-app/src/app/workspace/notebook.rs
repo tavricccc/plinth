@@ -37,7 +37,6 @@ pub(crate) enum SidebarTarget {
     Search,
     OutlineToggle,
     NewNote,
-    NewMenu,
     NewFolder,
     CollapseAll,
     TreeMenu,
@@ -68,7 +67,6 @@ pub(crate) struct Navigation {
     pub(crate) outline: Rect,
     pub(crate) explorer_bar: Rect,
     pub(crate) new_note: Rect,
-    pub(crate) new_menu: Rect,
     pub(crate) new_folder: Rect,
     pub(crate) collapse_all: Rect,
     pub(crate) tree_menu: Rect,
@@ -185,18 +183,7 @@ impl App {
                 } else {
                     TOP_BAR_END + 2.0
                 };
-                let create_w = if header_w > 64.0 { 30.0 } else { 0.0 };
-                let create_gap = if create_w > 0.0 { 6.0 } else { 0.0 };
-                nav.folder_menu = Rect::new(
-                    header_x,
-                    row1_y,
-                    (header_w - create_w - create_gap).max(0.0),
-                    30.0,
-                )
-                .intersect(side);
-                nav.new_menu =
-                    Rect::new(nav.folder_menu.right() + create_gap, row1_y, create_w, 30.0)
-                        .intersect(side);
+                nav.folder_menu = Rect::new(header_x, row1_y, header_w, 30.0).intersect(side);
 
                 let search_y = row1_y + 36.0;
                 nav.search = Rect::new(header_x, search_y, header_w, 30.0).intersect(side);
@@ -343,7 +330,6 @@ impl App {
                 SidebarTarget::FolderMenu,
                 Some(MenuTarget::NotebookWorkspaces { .. })
             ) | (SidebarTarget::TreeMenu, Some(MenuTarget::TreeTools))
-                | (SidebarTarget::NewMenu, Some(MenuTarget::SidebarNew))
         )
     }
 
@@ -556,9 +542,6 @@ impl App {
             if nav.folder_menu.contains(x, y) {
                 return Some(SidebarTarget::FolderMenu);
             }
-            if nav.new_menu.contains(x, y) {
-                return Some(SidebarTarget::NewMenu);
-            }
             if nav.footer.contains(x, y) {
                 return Some(SidebarTarget::FooterBg);
             }
@@ -725,10 +708,6 @@ impl App {
             SidebarTarget::MoreFolders => {
                 let button = self.panels.sidebar.navigation.more;
                 self.open_context_menu(MenuTarget::Project, menu_below(button));
-            }
-            SidebarTarget::NewMenu => {
-                let button = self.panels.sidebar.navigation.new_menu;
-                self.open_context_menu(MenuTarget::SidebarNew, menu_below(button));
             }
             SidebarTarget::PinnedItem(i) => {
                 let Some((path, is_dir)) = self

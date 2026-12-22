@@ -26,13 +26,13 @@ pub(crate) fn draw_area_bar(app: &mut App, frame: &mut Frame<'_>) {
     let mouse = app.mouse();
 
     if app.layout.window.w >= SIDEBAR_AUTO_HIDE_WIDTH {
-        // Keep the writing surface clear in the editor and when Home already has a primary action.
-        if !(app.calendar_shown()
-            || app.tasks_shown()
-            || (app.library_shown() && !app.library.cards.is_empty()))
-            || content.w < 128.0
-            || content.h < 140.0
-        {
+        // An empty Home has its own primary action, and only notes leave the corner free.
+        let shown = if app.library_shown() {
+            !app.library.cards.is_empty()
+        } else {
+            app.calendar_shown() || app.tasks_shown() || app.active_is_markdown()
+        };
+        if !shown || content.w < 128.0 || content.h < 140.0 {
             return;
         }
         let rect = Rect::new(content.right() - 72.0, content.bottom() - 72.0, 48.0, 48.0);

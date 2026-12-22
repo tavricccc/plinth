@@ -6,7 +6,7 @@ use super::*;
 use crate::keymap::Action;
 
 /// 把离屏界面的窗口改为 `size`（逻辑像素）并重新布局。
-fn resize(app: &mut App, size: (f32, f32)) {
+pub(super) fn resize(app: &mut App, size: (f32, f32)) {
     let background = app.palette.frame_bg;
     let renderer = Renderer::offscreen(size.0, size.1, SCALE, background, None, None).unwrap();
     app.frame.renderer = Some(renderer);

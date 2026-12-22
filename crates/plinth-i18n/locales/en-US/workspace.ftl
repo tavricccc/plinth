@@ -711,3 +711,7 @@ workspace-search-dialog-footer-select = Select
 workspace-search-dialog-footer-open = Open
 workspace-search-dialog-footer-new-tab = New tab
 workspace-search-dialog-footer-commands = Commands
+
+# Quick capture panel
+capture-blank-note = Blank note
+capture-all-templates = All templates…

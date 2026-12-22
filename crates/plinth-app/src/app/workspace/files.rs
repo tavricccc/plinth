@@ -931,6 +931,18 @@ impl App {
     /// 直接在 `dir` 中创建一篇空笔记（默认扩展名由 `files.defaultExtension` 决定）并在编辑区打开；
     /// `new_tab` 为 `true` 时保留已有标签页并新建标签页。
     pub(in crate::app) fn create_note_in_dir(&mut self, dir: PathBuf, new_tab: bool) -> bool {
+        self.create_note_with(dir, None, &[], new_tab)
+    }
+
+    /// Like [`Self::create_note_in_dir`], for a note named `stem` that already says `contents`. A
+    /// number is added when the name is taken.
+    pub(in crate::app) fn create_note_with(
+        &mut self,
+        dir: PathBuf,
+        stem: Option<&str>,
+        contents: &[u8],
+        new_tab: bool,
+    ) -> bool {
         let Some(root) = self.editor.root().map(Path::to_path_buf) else {
             return false;
         };
@@ -942,12 +954,13 @@ impl App {
                 return Err(io::Error::from(io::ErrorKind::PermissionDenied));
             }
             for n in 1..=1000 {
-                let name = if n == 1 {
-                    format!("untitled{default_ext}")
-                } else {
-                    format!("untitled-{n}{default_ext}")
+                let name = match (stem, n) {
+                    (Some(stem), 1) => format!("{stem}{default_ext}"),
+                    (Some(stem), _) => format!("{stem} {n}{default_ext}"),
+                    (None, 1) => format!("untitled{default_ext}"),
+                    (None, _) => format!("untitled-{n}{default_ext}"),
                 };
-                match plinth_editor::create_at(&root, &dir, &name, EntryKind::File, &[]) {
+                match plinth_editor::create_at(&root, &dir, &name, EntryKind::File, contents) {
                     Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
                     result => return result,
                 }

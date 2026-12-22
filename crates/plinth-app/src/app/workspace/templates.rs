@@ -60,9 +60,14 @@ impl App {
             .collect()
     }
 
+    /// Remembers that the template `id` was used, so that it comes first the next time.
+    pub(in crate::app) fn remember_template(&mut self, id: &str) {
+        self.update_state(|state| templates::remember(&mut state.recent_templates, id));
+    }
+
     /// Opens a new note made from `entry` and remembers that it was used.
     pub(in crate::app) fn new_file_from_entry(&mut self, entry: &TemplateEntry) {
-        self.update_state(|state| templates::remember(&mut state.recent_templates, &entry.id));
+        self.remember_template(&entry.id);
         self.new_file_from_template(&entry.content);
     }
 

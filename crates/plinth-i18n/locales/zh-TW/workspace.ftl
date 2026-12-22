@@ -582,3 +582,7 @@ workspace-search-dialog-footer-select = 選擇
 workspace-search-dialog-footer-open = 開啟
 workspace-search-dialog-footer-new-tab = 新分頁開啟
 workspace-search-dialog-footer-commands = 指令
+
+# Quick capture panel
+capture-blank-note = 空白筆記
+capture-all-templates = 所有範本…

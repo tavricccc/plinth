@@ -9,6 +9,8 @@ use plinth_render::Rect;
 use super::{
     WritingArea, WritingUndo, local_today, read_formatted, to_simple_date, write_with_undo,
 };
+use crate::app::input::context_menu::{MenuEntry, MenuTarget, menu_below};
+use crate::app::workspace::templates::TemplateEntry;
 use crate::app::{App, Focus};
 use crate::field::TextField;
 use crate::view::writing::day_picker::DayPickerHits;
@@ -45,6 +47,19 @@ pub(crate) enum CaptureChoice {
     Tags,
 }
 
+/// How many templates the panel shows before the rest goes into a menu.
+pub(crate) const SHOWN_TEMPLATES: usize = 3;
+
+/// What a note of its own starts from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NoteStart {
+    Blank,
+    /// Index into [`CaptureState::templates`].
+    Template(usize),
+    /// Opens the menu with every template.
+    More,
+}
+
 /// Interactive hit regions computed while painting `CapturePanel`.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct CaptureHits {
@@ -56,6 +71,8 @@ pub(crate) struct CaptureHits {
     pub tag_toggle: Rect,
     pub expand_btn: Rect,
     pub send_btn: Rect,
+    pub note_starts: Vec<(Rect, NoteStart)>,
+    pub folder_btn: Rect,
     pub day_chips: Vec<(Rect, DayChipAction)>,
     pub tag_chips: Vec<(Rect, TagChipAction)>,
     pub day_picker: DayPickerHits,
@@ -91,6 +108,12 @@ pub(crate) struct CaptureState {
     pub day_picker: Option<(i32, u32)>,
     pub new_tag_input: Option<TextField>,
     pub prev_focus: Option<Focus>,
+    /// Where new notes go, relative to the library; `None` is the folder on screen.
+    pub folder: Option<String>,
+    /// Folders offered by the location menu, the library itself first.
+    pub folders: Vec<String>,
+    /// Templates to start from, those used last first; read when the panel opens.
+    pub templates: Vec<TemplateEntry>,
     pub hits: CaptureHits,
 }
 
@@ -105,8 +128,12 @@ impl CaptureState {
 }
 
 impl App {
-    /// Current relative folder in Home view (empty string for workspace root or non-Home areas).
+    /// Folder that new notes go to, relative to the library (empty for the library itself): the one
+    /// chosen in the panel, or else the one on screen in Home.
     pub(crate) fn capture_target_folder(&self) -> String {
+        if let Some(folder) = &self.writing.capture.folder {
+            return folder.clone();
+        }
         if self.writing.area != WritingArea::Home || self.writing.area_active {
             return String::new();
         }
@@ -130,6 +157,7 @@ impl App {
     fn reveal_capture(&mut self) {
         if !self.writing.capture.open {
             self.writing.capture_motion = self.clock(std::time::Duration::from_millis(190));
+            self.writing.capture.templates = self.templates();
         }
         self.writing.capture.open = true;
     }
@@ -204,6 +232,7 @@ impl App {
             self.persist_capture_draft();
         }
         self.writing.capture.open = false;
+        self.writing.capture.folder = None;
         self.writing.capture.thought_day = None;
         self.writing.capture.choosing = None;
         self.writing.capture.day_picker = None;
@@ -344,18 +373,83 @@ impl App {
             root.join(&rel_folder)
         };
         let titled = titled_markdown(raw);
-        let first_line = raw
-            .lines()
-            .map(str::trim)
-            .find(|l| !l.is_empty())
-            .unwrap_or("未命名")
-            .trim_start_matches('#')
-            .trim();
-        let stem = sanitize_note_stem(first_line);
+        let stem = sanitize_note_stem(first_line(raw));
         let path = unique_md_path(&dir, &stem);
         let snap = write_with_undo(&path, &titled).ok()?;
         self.refresh_writing_index();
         Some((path, WritingUndo { files: vec![snap] }))
+    }
+
+    /// Start a note of its own, blank or from the template at `index`, and open it. Unlike sending
+    /// the panel, this never adds to today's diary, and what was being written stays as a draft.
+    pub(crate) fn start_note(&mut self, index: Option<usize>) {
+        let template = index.and_then(|i| self.writing.capture.templates.get(i).cloned());
+        let Some(root) = self.library_root().map(Path::to_path_buf) else {
+            return;
+        };
+        let dir = root.join(self.capture_target_folder());
+        self.close_capture();
+        self.writing.area_active = false;
+        let Some(template) = template else {
+            self.create_note_in_dir(dir, false);
+            return;
+        };
+        let stem = sanitize_note_stem(first_line(&template.content));
+        if self.create_note_with(dir, Some(&stem), template.content.as_bytes(), false) {
+            self.remember_template(&template.id);
+        }
+    }
+
+    /// Open the menu with every folder of the library, below the location button.
+    pub(crate) fn open_capture_folder_menu(&mut self) {
+        let Some(root) = self.library_root().map(Path::to_path_buf) else {
+            return;
+        };
+        self.writing.capture.folders = library_folders(&root);
+        let at = menu_below(self.writing.capture.hits.folder_btn);
+        self.open_context_menu(MenuTarget::CaptureFolder, at);
+    }
+
+    /// Entries of the location menu: the folders, then what can be created.
+    pub(crate) fn capture_folder_menu(&self) -> Vec<MenuEntry> {
+        use crate::app::input::context_menu::MenuCommand;
+        (0..self.writing.capture.folders.len())
+            .map(|i| MenuEntry::Item(MenuCommand::CaptureFolder(i), true))
+            .chain([
+                MenuEntry::Separator,
+                MenuEntry::Item(MenuCommand::NewFolder, true),
+                MenuEntry::Separator,
+                MenuEntry::Item(MenuCommand::NewManagedWorkspace, true),
+            ])
+            .collect()
+    }
+
+    /// Name of the folder `rel` as shown in the panel and its menu.
+    pub(crate) fn capture_folder_label(rel: &str) -> String {
+        if rel.is_empty() {
+            plinth_i18n::t!("workspace-library-home").to_owned()
+        } else {
+            rel.replace('/', " / ")
+        }
+    }
+
+    /// Create the folder `name` inside the chosen location and choose it.
+    pub(crate) fn create_capture_folder(&mut self, name: &str) -> std::io::Result<()> {
+        let Some(root) = self.library_root().map(Path::to_path_buf) else {
+            return Ok(());
+        };
+        let root = plinth_config::files::canonicalize(&root)?;
+        let parent = self.capture_target_folder();
+        let dir = plinth_config::files::canonicalize(&root.join(&parent))?;
+        let kind = plinth_editor::EntryKind::Dir;
+        let path = plinth_editor::create_at(&root, &dir, name.trim(), kind, &[])?;
+        if let Some(ws) = &mut self.editor.workspace {
+            ws.created(&path);
+        }
+        self.library_paths_changed(false, std::slice::from_ref(&path));
+        let rel = path.strip_prefix(&root).unwrap_or(&path);
+        self.writing.capture.folder = Some(rel.to_string_lossy().replace('\\', "/"));
+        Ok(())
     }
 
     /// Open the graphical day picker inside the capture panel.
@@ -380,6 +474,45 @@ pub(crate) fn titled_markdown(text: &str) -> String {
         Some((head, rest)) => format!("# {head}\n\n{}\n", rest.trim_start_matches('\n')),
         None => format!("# {trimmed}\n"),
     }
+}
+
+/// The first line with anything on it, without the marks of a heading.
+fn first_line(text: &str) -> &str {
+    text.lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or_default()
+        .trim_start_matches('#')
+        .trim()
+}
+
+/// Every folder below `root`, relative to it and by name, after the empty path of `root` itself.
+fn library_folders(root: &Path) -> Vec<String> {
+    let mut found = vec![String::new()];
+    let mut next = 0;
+    while next < found.len() {
+        let parent = found[next].clone();
+        next += 1;
+        let Ok(entries) = plinth_backend::fs::read_dir(&root.join(&parent)) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            if name.starts_with('.') || !plinth_backend::fs::is_dir(&path) {
+                continue;
+            }
+            found.push(if parent.is_empty() {
+                name.to_owned()
+            } else {
+                format!("{parent}/{name}")
+            });
+        }
+    }
+    found.sort_by_key(|rel| rel.to_lowercase());
+    found
 }
 
 fn sanitize_note_stem(raw: &str) -> String {

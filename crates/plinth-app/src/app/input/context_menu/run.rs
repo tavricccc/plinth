@@ -587,12 +587,28 @@ impl App {
                 }
                 _ => {}
             },
-            MenuTarget::SidebarNew => match command {
-                MenuCommand::DesktopAction(action) => self.run_desktop_menu_action(action),
-                MenuCommand::NewFolder => self.start_new_entry(true),
-                MenuCommand::NewManagedWorkspace => self.create_managed_workspace(),
+            MenuTarget::CaptureFolder => match command {
+                MenuCommand::CaptureFolder(i) => {
+                    self.writing.capture.folder = self.writing.capture.folders.get(i).cloned();
+                    self.focus = Focus::Capture;
+                    self.request_redraw();
+                }
+                MenuCommand::NewFolder => self.show_form_dialog(
+                    crate::app::dialog::FormKind::NewFolder,
+                    crate::app::TextField::default(),
+                    crate::layout::DialogPart::Branch,
+                ),
+                MenuCommand::NewManagedWorkspace => {
+                    self.close_capture();
+                    self.create_managed_workspace();
+                }
                 _ => {}
             },
+            MenuTarget::CaptureTemplate => {
+                if let MenuCommand::CaptureTemplate(i) = command {
+                    self.start_note(Some(i));
+                }
+            }
             MenuTarget::TreeTools => match command {
                 MenuCommand::NotebookOutline => self.show_outline(),
                 MenuCommand::NotebookNameOrder(_)

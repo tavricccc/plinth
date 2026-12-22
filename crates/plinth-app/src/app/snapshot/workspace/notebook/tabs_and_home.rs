@@ -142,7 +142,7 @@ fn writing_workspace_card_tabs_and_header_behavior() {
     // Sidebar places workspace switcher & new button above unified picker trigger.
     let nav = &app.panels.sidebar.navigation;
     assert_eq!(nav.files_tab, Rect::default());
-    assert!(nav.folder_menu.w > 0.0 && nav.new_menu.x > nav.folder_menu.right());
+    assert!(nav.folder_menu.w > 0.0);
     assert!(nav.search.y > nav.folder_menu.bottom());
     let search = nav.search;
     press(&mut app, search);
@@ -399,18 +399,6 @@ fn writing_sidebar_pins_and_workspace_switcher_management() {
     press(&mut app, pinned_head);
     paint(&mut app);
     assert_eq!(app.panels.sidebar.navigation.pinned_items.len(), 2);
-
-    // Compose button opens downward SidebarNew popup menu.
-    let new_menu = app.panels.sidebar.navigation.new_menu;
-    press(&mut app, new_menu);
-    paint(&mut app);
-    let menu = app
-        .overlays
-        .context_menu
-        .as_ref()
-        .expect("SidebarNew menu open");
-    assert_eq!(menu.target, MenuTarget::SidebarNew);
-    app.dismiss_popup();
 
     // Switcher right-click: active row disables Hide from List; pinning inactive sorts first; hiding leaves files intact.
     let trigger = app.panels.sidebar.navigation.folder_menu;

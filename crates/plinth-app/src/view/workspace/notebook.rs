@@ -126,21 +126,6 @@ pub(super) fn draw_workspace_header(app: &App, frame: &mut Frame<'_>) {
         );
     }
 
-    let new_menu = nav.new_menu;
-    if new_menu.w > 0.0 && new_menu.h > 0.0 {
-        let new_open = app.notebook_menu_open(SidebarTarget::NewMenu);
-        let new_hovered = app.shell_hovered(new_menu, clip);
-        draw_button(frame, p, new_menu, clip, new_hovered, new_open);
-        let color = if new_open || new_hovered {
-            p.text
-        } else {
-            p.chrome_icon()
-        };
-        icons::with_emphasized(new_open, || {
-            icons::compose_new(frame, center(new_menu), color, new_menu);
-        });
-    }
-
     let search = nav.search;
     if search.w > 0.0 && search.h > 0.0 {
         let hovered = app.shell_hovered(search, clip);

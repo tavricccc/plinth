@@ -6,7 +6,7 @@ use plinth_markdown::todos::Todo;
 use winit::event::MouseButton;
 use winit::keyboard::{Key, NamedKey};
 
-use super::capture::{CaptureChoice, CaptureMode, DayChipAction, TagChipAction};
+use super::capture::{CaptureChoice, CaptureMode, DayChipAction, NoteStart, TagChipAction};
 use super::{DayPartState, WritingArea, active_diary_day, from_simple_date, local_today};
 use crate::app::input::keyboard::KeyPress;
 use crate::app::{App, Focus};
@@ -177,6 +177,23 @@ impl App {
                 self.close_capture();
                 self.delete_writing_thought(&thought);
             }
+            return;
+        }
+        for (rect, start) in hits.note_starts {
+            if rect.contains(x, y) {
+                match start {
+                    NoteStart::Blank => self.start_note(None),
+                    NoteStart::Template(i) => self.start_note(Some(i)),
+                    NoteStart::More => self.open_context_menu(
+                        crate::app::input::context_menu::MenuTarget::CaptureTemplate,
+                        crate::app::input::context_menu::menu_below(rect),
+                    ),
+                }
+                return;
+            }
+        }
+        if hits.folder_btn.w > 0.0 && hits.folder_btn.contains(x, y) {
+            self.open_capture_folder_menu();
             return;
         }
         if hits.expand_btn.w > 0.0 && hits.expand_btn.contains(x, y) {
