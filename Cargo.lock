@@ -2234,6 +2234,7 @@ dependencies = [
  "plinth-config",
  "plinth-core",
  "plinth-markdown",
+ "plinth-preview",
  "plinth-theme",
  "serde",
  "serde_json",

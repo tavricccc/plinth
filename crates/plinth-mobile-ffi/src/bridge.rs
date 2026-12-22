@@ -8,10 +8,10 @@ use std::path::Path;
 use serde::Serialize;
 
 use crate::sync::{Reply, Request};
-use crate::{blocks, edit, markdown, properties, spans, sync, theme};
+use crate::{blocks, edit, export, markdown, properties, spans, sync, theme};
 
 /// Version of the interface in `plinth_mobile.h`.
-pub const ABI_VERSION: u32 = 7;
+pub const ABI_VERSION: u32 = 8;
 
 /// Bytes borrowed for the duration of a call. A null `ptr` means "absent".
 #[repr(C)]
@@ -445,6 +445,23 @@ pub unsafe extern "C" fn plinth_buffer_free(buffer: PlinthBuffer) {
         // SAFETY: `ptr` and `len` come from `Box::into_raw` in `PlinthBuffer::new`.
         drop(unsafe { Box::from_raw(slice) });
     }
+}
+
+/// Writes `text` as a file for other apps; see [`export::write`]. Returns whether it is written.
+///
+/// # Safety
+///
+/// The arguments are valid for the duration of the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plinth_export(
+    text: PlinthBytes,
+    title: PlinthBytes,
+    folder: PlinthBytes,
+    target: PlinthBytes,
+) -> bool {
+    // SAFETY: guaranteed by the caller.
+    let [text, title, folder, target] = unsafe { [text, title, folder, target].map(|b| b.text()) };
+    export::write(&text, &title, Path::new(&*folder), Path::new(&*target)).is_ok()
 }
 
 #[cfg(test)]

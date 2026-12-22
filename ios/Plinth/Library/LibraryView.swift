@@ -318,7 +318,9 @@ struct LibraryView: View {
     @ViewBuilder private func noteActions(_ note: Note) -> some View {
         NoteActions(path: note.id, rename: { renaming = note.id }, move: { moving = [note.id] })
         Section {
-            ShareLink("分享", item: Vault.url(note.id))
+            ShareMenu(path: note.id) {
+                (try? Vault.read(note.id)).flatMap { $0 }.map { String(decoding: $0, as: UTF8.self) }
+            }
             selectButton(note.id)
         }
     }

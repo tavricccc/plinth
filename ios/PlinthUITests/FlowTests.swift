@@ -341,6 +341,28 @@ final class FlowTests: XCTestCase {
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS '來自桌面'")).firstMatch.exists)
     }
 
+    func testSharing() {
+        launch("--properties", "--theme", "night")
+        openNote("雨夜")
+        for (format, file) in [("PDF", "雨夜.pdf"), ("圖片", "雨夜.png"), ("HTML", "雨夜.html"), ("Markdown", "雨夜.md")] {
+            app.buttons["更多"].firstMatch.tap()
+            app.buttons["分享"].tap()
+            XCTAssertTrue(app.buttons[format].waitForExistence(timeout: 5))
+            if format == "PDF" {
+                settle()
+                capture("70-share-menu")
+            }
+            app.buttons[format].tap()
+            let sheet = app.otherElements["ActivityListView"]
+            XCTAssertTrue(sheet.waitForExistence(timeout: 20), file)
+            settle()
+            capture("70-share-\(format == "圖片" ? "image" : format.lowercased())")
+            app.swipeDown(velocity: .fast)
+            if sheet.exists { app.buttons["header.closeButton"].firstMatch.tap() }
+            XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), file)
+        }
+    }
+
     func testFilesOutsideOfTheLibrary() {
         launch()
         XCTAssertTrue(app.buttons["採訪逐字稿"].waitForExistence(timeout: 20))

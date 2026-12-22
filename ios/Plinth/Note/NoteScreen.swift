@@ -363,7 +363,7 @@ struct NoteScreen: View {
                     editor.textView.findInteraction?.presentFindNavigator(showingReplace: true)
                 }
             }
-            ShareLink("分享", item: Vault.url(document.path))
+            ShareMenu(path: document.path) { editor.text }
         }
         if !document.isLocal {
             Section {

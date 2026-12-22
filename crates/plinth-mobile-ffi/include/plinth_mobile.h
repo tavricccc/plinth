@@ -57,6 +57,8 @@ PlinthBuffer plinth_link_at(PlinthBytes text, size_t at);
 PlinthBuffer plinth_properties(PlinthBytes text);
 /** JSON edit for a change given as JSON, or no result when it is not possible. */
 PlinthBuffer plinth_change_properties(PlinthBytes text, PlinthBytes change);
+/** Writes a note as HTML or Markdown, by the extension of `target`; see src/export.rs. */
+bool plinth_export(PlinthBytes text, PlinthBytes title, PlinthBytes folder, PlinthBytes target);
 PlinthBuffer plinth_themes(void);
 /** Merged text, or no result when both sides changed the same lines. */
 PlinthBuffer plinth_merge(PlinthBytes base, PlinthBytes ours, PlinthBytes theirs);

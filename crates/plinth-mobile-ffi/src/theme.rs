@@ -57,7 +57,7 @@ pub struct MobileTheme {
 }
 
 /// `#RRGGBBAA`.
-fn hex(c: Rgba) -> String {
+pub(crate) fn hex(c: Rgba) -> String {
     let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
     format!(
         "#{:02X}{:02X}{:02X}{:02X}",

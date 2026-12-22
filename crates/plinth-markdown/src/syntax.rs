@@ -113,6 +113,8 @@ pub struct RawInlineSyntax {
     pub maths: Vec<RawMathSpan>,
     /// 所有行内图片。
     pub images: Vec<RawImageSpan>,
+    /// 所有 `%%注释%%`，含两端的定界符。
+    pub comments: Vec<Range<usize>>,
 }
 
 struct OpenMark {
@@ -360,6 +362,10 @@ pub fn inspect_inline_syntax(text: &str, opts: ParseOptions) -> RawInlineSyntax 
         let i = code_ranges.partition_point(|r| r.end <= at);
         code_ranges.get(i).is_some_and(|r| r.contains(&at)) || super::mark::escaped(text, at)
     };
+
+    if eff.comments {
+        out.comments = super::comment::pairs(text, inside_code_or_escaped);
+    }
 
     if eff.highlight {
         for [open, close] in super::mark::pairs(text, inside_code_or_escaped) {

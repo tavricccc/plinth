@@ -94,6 +94,17 @@ enum PlinthCore {
         return withBytes(text) { text in withBytes(change) { plinth_change_properties(text, $0).decoded() } }
     }
 
+    /// Writes a page or, for a target that is not HTML, Markdown with its pictures beside it.
+    nonisolated static func export(_ text: String, title: String, from folder: URL, to target: URL) -> Bool {
+        withBytes(text) { text in
+            withBytes(title) { title in
+                withBytes(folder.path) { folder in
+                    withBytes(target.path) { plinth_export(text, title, folder, $0) }
+                }
+            }
+        }
+    }
+
     static func link(in text: String, at location: Int) -> String? {
         withBytes(text) { plinth_link_at($0, location).string() }
     }
