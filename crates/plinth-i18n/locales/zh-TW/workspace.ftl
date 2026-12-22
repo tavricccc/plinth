@@ -157,6 +157,7 @@ workspace-icloud-uploading = 正在上傳到 iCloud
 workspace-icloud-error = iCloud 同步遇到問題
 workspace-library-folder = 資料夾
 workspace-library-count = { $count } 篇
+workspace-library-items = { $count } 項
 workspace-library-blank = 空白筆記
 workspace-library-create-failed = 無法新增筆記：{ $error }
 workspace-library-loading = 正在讀取資料夾…

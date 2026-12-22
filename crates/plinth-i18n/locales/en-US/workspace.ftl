@@ -167,6 +167,11 @@ workspace-library-count =
         [1] 1 item
        *[other] { $count } items
     }
+workspace-library-items =
+    { $count ->
+        [1] 1 item
+       *[other] { $count } items
+    }
 workspace-library-blank = Blank note
 workspace-library-create-failed = Could not create the note: { $error }
 workspace-library-loading = Loading folder…

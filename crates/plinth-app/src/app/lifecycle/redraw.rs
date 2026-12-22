@@ -226,7 +226,15 @@ impl App {
                 } else {
                     0.0
                 };
-                let right_pad = crate::theme::SCROLLBAR_HIT + 4.0;
+                // The plus button floats over the note with its shadow, so its column is
+                // painted again instead of being moved.
+                let plus = self.writing.area_bar_hits.plus;
+                let plus_pad = if plus.w > 0.0 {
+                    cur.area.right() - plus.x + 28.0
+                } else {
+                    0.0
+                };
+                let right_pad = (crate::theme::SCROLLBAR_HIT + 4.0).max(plus_pad);
                 let split_x = (((cur.area.right() - right_pad) * cur.scale).floor() / cur.scale)
                     .clamp(cur.area.x, cur.area.right());
                 let scroll_w = (split_x - cur.area.x).max(0.0);

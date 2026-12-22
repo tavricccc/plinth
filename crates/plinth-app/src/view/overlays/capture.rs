@@ -44,7 +44,7 @@ fn note_starts(app: &App) -> Vec<(String, NoteStart)> {
 
 fn start_icon(start: NoteStart) -> UiIcon {
     match start {
-        NoteStart::Blank => UiIcon::FilePlus,
+        NoteStart::Blank => UiIcon::ComposeNew,
         NoteStart::Template(_) => UiIcon::FileText,
         NoteStart::More => UiIcon::Files,
     }

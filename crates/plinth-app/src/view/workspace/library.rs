@@ -496,7 +496,13 @@ fn card_label(card: &Card, today: DateKey) -> (String, String) {
             card.name.clone(),
             info.as_ref().map_or_else(
                 || t!("workspace-library-folder").into(),
-                |i| t!("workspace-library-count", count = i.count),
+                |i| {
+                    if i.notes {
+                        t!("workspace-library-count", count = i.count)
+                    } else {
+                        t!("workspace-library-items", count = i.count)
+                    }
+                },
             ),
         ),
         CardContent::TodayDiary(day) => (day.name_zh_tw(today), card.name.clone()),

@@ -157,6 +157,7 @@ workspace-icloud-uploading = 正在上传到 iCloud
 workspace-icloud-error = iCloud 同步遇到问题
 workspace-library-folder = 文件夹
 workspace-library-count = { $count } 篇
+workspace-library-items = { $count } 项
 workspace-library-blank = 空白笔记
 workspace-library-create-failed = 无法新建笔记：{ $error }
 workspace-library-loading = 正在读取文件夹…

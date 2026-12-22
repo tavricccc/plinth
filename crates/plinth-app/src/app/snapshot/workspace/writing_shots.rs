@@ -76,6 +76,14 @@ fn capture_redesign_screenshots() {
     std::fs::create_dir_all(&empty).unwrap();
     let mut cloud = new_demo_app(&empty, false);
     shoot(&mut cloud, "00-empty");
+    for (dark, theme) in [(false, "light"), (true, "dark")] {
+        let mut app = new_demo_app(&empty, dark);
+        app.open_settings();
+        for page in SettingsPage::ALL {
+            app.settings_show_page(page);
+            shoot(&mut app, &format!("settings-{page:?}-{theme}"));
+        }
+    }
     cloud.show_cloud_setup();
     paint(&mut cloud);
     shoot(&mut cloud, "00-server");

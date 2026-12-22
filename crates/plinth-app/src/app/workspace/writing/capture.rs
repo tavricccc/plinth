@@ -440,7 +440,7 @@ impl App {
         };
         let root = plinth_config::files::canonicalize(&root)?;
         let parent = self.capture_target_folder();
-        let dir = plinth_config::files::canonicalize(&root.join(&parent))?;
+        let dir = plinth_config::files::canonicalize(root.join(&parent))?;
         let kind = plinth_editor::EntryKind::Dir;
         let path = plinth_editor::create_at(&root, &dir, name.trim(), kind, &[])?;
         if let Some(ws) = &mut self.editor.workspace {
@@ -493,7 +493,7 @@ fn library_folders(root: &Path) -> Vec<String> {
     while next < found.len() {
         let parent = found[next].clone();
         next += 1;
-        let Ok(entries) = plinth_backend::fs::read_dir(&root.join(&parent)) else {
+        let Ok(entries) = plinth_backend::fs::read_dir(root.join(&parent)) else {
             continue;
         };
         for entry in entries.flatten() {

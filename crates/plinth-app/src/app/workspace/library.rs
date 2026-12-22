@@ -184,6 +184,8 @@ pub(crate) enum CardContent {
 #[derive(Clone)]
 pub(crate) struct FolderPreview {
     pub(crate) count: usize,
+    /// Whether there are notes in it, and not only pictures or other files.
+    pub(crate) notes: bool,
     /// 叠放的纸张最多三张，只预览最前面的一份文件。
     pub(crate) papers: usize,
     pub(crate) seeds: [u64; 3],
@@ -1290,6 +1292,7 @@ fn folder_preview(root: &Path, folder: &Path, show_hidden: bool) -> Option<Folde
     }
     files.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.path.cmp(&b.1.path)));
     let papers = files.len().min(3);
+    let notes = files.is_empty() || files.iter().any(|(_, entry)| is_markdown(&entry.path));
     let seeds = std::array::from_fn(|i| {
         files.get(i).map_or(1, |(_, entry)| {
             std::hash::BuildHasherDefault::<std::collections::hash_map::DefaultHasher>::default()
@@ -1302,6 +1305,7 @@ fn folder_preview(root: &Path, folder: &Path, show_hidden: bool) -> Option<Folde
         .map(|(_, entry)| Box::new(file_card(root, entry)));
     Some(FolderPreview {
         count,
+        notes,
         papers,
         seeds,
         front,
