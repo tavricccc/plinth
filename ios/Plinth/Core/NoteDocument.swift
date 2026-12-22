@@ -37,6 +37,7 @@ final class NoteDocument {
         self.access = access
         editor = NoteEditor()
         editor.folder = Vault.url(Vault.folder(of: path))
+        editor.isPlain = Vault.isPage(path)
         do {
             guard let data = try Vault.read(path) else { throw CocoaError(.fileReadNoSuchFile) }
             let (text, format) = try TextFormat.decode(data)
@@ -54,6 +55,8 @@ final class NoteDocument {
     var isDirty: Bool { isReadable && editor.text != saved }
     /// A file outside of the vault, which is edited in its place and not synced.
     var isLocal: Bool { Vault.isLocal(path) }
+    /// An HTML file, of which the text view only keeps the source.
+    var isPage: Bool { Vault.isPage(path) }
     /// Whether a word is being composed, for example with Zhuyin.
     var isComposing: Bool { editor.textView.markedTextRange != nil }
 

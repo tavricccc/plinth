@@ -221,9 +221,9 @@ final class Library {
     }
 
     /// Creates a note in `target`, or in the folder on screen, and opens it with the keyboard up. A
-    /// new note in the diary is the one of today.
-    func create(text: String = "# ", in target: String? = nil) {
-        if (target ?? folder ?? "") == Day.Part.diary.folder {
+    /// new note in the diary is the one of today, unless it has to be a note of its own.
+    func create(text: String = "# ", in target: String? = nil, onItsOwn: Bool = false) {
+        if !onItsOwn, (target ?? folder ?? "") == Day.Part.diary.folder {
             return writeDiary(adding: text == "# " ? "" : text)
         }
         guard close() else { return }
@@ -250,7 +250,7 @@ final class Library {
         }
         self.document = nil
         let isEmptyDay = Day.date(of: document.path) != nil && document.isBlank
-        guard document.problem == nil, !document.isLocal, isEmptyDay || Vault.isUntitled(document.path)
+        guard document.problem == nil, !document.isLocal, !document.isPage, isEmptyDay || Vault.isUntitled(document.path)
         else { return true }
         attempt("無法命名筆記") {
             if document.isBlank {
@@ -324,7 +324,7 @@ final class Library {
                 let path = try Vault.locked {
                     let path = Vault.freePath(
                         name ?? Vault.untitled,
-                        extension: Vault.isNote(url.path) ? url.pathExtension : "md",
+                        extension: Vault.isNote(url.path) || Vault.isPage(url.path) ? url.pathExtension : "md",
                         in: folder ?? "")
                     try Vault.write(data, to: path)
                     return path

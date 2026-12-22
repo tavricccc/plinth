@@ -2,6 +2,7 @@
 
 use std::ops::Range;
 
+use plinth_markdown::note_links::WIKI_TARGET;
 use plinth_markdown::{enter, format, paragraph, parse, task_markers};
 use serde::Serialize;
 
@@ -93,7 +94,12 @@ pub fn link_at(text: &str, at: usize) -> Option<String> {
     doc.links_with_ranges()
         .into_iter()
         .find(|(range, _)| range.start <= byte && byte <= range.end)
-        .map(|(_, target)| target.to_owned())
+        .map(|(_, target)| {
+            target
+                .strip_prefix(WIKI_TARGET)
+                .unwrap_or(target)
+                .to_owned()
+        })
 }
 
 /// Something that is being typed and can be completed from a list.
@@ -602,6 +608,7 @@ mod tests {
             link_at("見 [站](https://a.tw)", 3).as_deref(),
             Some("https://a.tw")
         );
+        assert_eq!(link_at("[[筆記|別名]]", 6).as_deref(), Some("筆記"));
         assert_eq!(link_at("沒有", 1), None);
     }
 

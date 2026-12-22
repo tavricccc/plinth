@@ -108,6 +108,45 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual("  - 一\n    - 二".dedented, "- 一\n  - 二")
     }
 
+    func testPagesAreListedButNeverWritten() async throws {
+        let html = "<title>報告</title>\r\n<style>p{}</style><p onclick='f()'>內容 <a href='b.html'>乙</a></p>\n- [ ] 不是待辦<script>秘密()</script>"
+        try write(html, "a/報告.html")
+        try write("[[報告]]", "甲.md")
+        await library.refresh()
+        let page = try XCTUnwrap(library.notes.first { $0.isPage })
+        XCTAssertEqual(page.name, "報告")
+        XCTAssertTrue(page.excerpt.hasPrefix("內容 乙"))
+        XCTAssertTrue(library.todos.isEmpty)
+        let hits = await library.search("秘密")
+        XCTAssertTrue(hits.isEmpty)
+        // Links by name mean notes.
+        XCTAssertNil(Links.resolve("報告", from: "甲.md", in: library.notes.map(\.id)))
+        XCTAssertEqual(Links.resolve("a/報告.html", from: "甲.md", in: library.notes.map(\.id)), "a/報告.html")
+
+        library.open("a/報告.html")
+        XCTAssertEqual(library.document?.isPage, true)
+        XCTAssertEqual(library.document?.editor.spans, [])
+        library.close()
+        XCTAssertEqual(read("a/報告.html"), html)
+        library.move("a/報告.html", to: "")
+        XCTAssertEqual(read("報告.html"), html)
+    }
+
+    func testEmbedsTakeTheOnlyNoteOfThatName() {
+        let notes = ["a/甲.md", "a/乙.md", "乙.md", "a/b/丙.md"]
+        XCTAssertEqual(Links.embed("甲", in: "", of: notes), .found("a/甲.md"))
+        XCTAssertEqual(Links.embed("甲.md#一", in: "x", of: notes), .found("a/甲.md"))
+        XCTAssertEqual(Links.embed("乙", in: "a", of: notes), .ambiguous(["a/乙.md", "乙.md"]))
+        XCTAssertEqual(Links.embed("a/乙", in: "", of: notes), .found("a/乙.md"))
+        XCTAssertEqual(Links.embed("./乙", in: "a", of: notes), .found("a/乙.md"))
+        XCTAssertEqual(Links.embed("../甲", in: "a/b", of: notes), .found("a/甲.md"))
+        XCTAssertEqual(Links.embed("../../../甲", in: "a/b", of: notes), .missing)
+        XCTAssertEqual(Links.embed("b/丙", in: "a", of: notes), .missing)
+        XCTAssertEqual(Links.embed("丁", in: "", of: notes), .missing)
+        XCTAssertEqual(Vault.path(of: Vault.url("a/b")), "a/b")
+        XCTAssertEqual(Vault.path(of: Vault.root), "")
+    }
+
     func testTasksOfAllNotesAreTickedOff() async throws {
         try write("\u{FEFF}# 題🐈\r\n\r\n- [ ] 買**貓砂**\r\n- [x] 好了\r\n- [ ] \r\n", "a.md")
         library.addTasks("澆花")
@@ -247,6 +286,44 @@ final class LibraryTests: XCTestCase {
 
         library.folder = nil
         XCTAssertEqual(capture.title(of: .note), "新筆記")
+    }
+
+    func testTemplatesKeepTheDraftAndTheChosenFolder() async throws {
+        UserDefaults.standard.removeObject(forKey: "recentTemplates")
+        try write("# 週會 {{date}}\n\n- [ ] 準備\n", "templates/週會.md")
+        try write("a", "工作/a.md")
+        await library.refresh()
+        XCTAssertEqual(library.todos, [])
+        XCTAssertEqual(Capture.templates.map(\.name).prefix(2), ["週會", "每日筆記"])
+
+        let capture = Capture(library: library)
+        capture.open(.note)
+        capture.text = "寫到一半"
+        capture.folder = "工作"
+        capture.start(from: try XCTUnwrap(Capture.templates.first { $0.name == "會議記錄" }))
+        XCTAssertFalse(capture.isOpen)
+        XCTAssertEqual(capture.text, "寫到一半")
+        XCTAssertEqual(library.document?.path, "工作/未命名.md")
+        XCTAssertEqual(library.document?.editor.text.hasPrefix("# 會議記錄 · \(Day.stamp(of: .now))\n"), true)
+        XCTAssertEqual(Capture.templates.first?.name, "會議記錄")
+        library.close()
+        XCTAssertNotNil(read("工作/會議記錄 · \(Day.stamp(of: .now)).md"))
+
+        // The next note goes into the folder on screen again, and what was chosen counts only once.
+        capture.open(.note)
+        XCTAssertEqual(capture.folder, "")
+        capture.folder = "工作"
+        capture.send()
+        XCTAssertEqual(read("工作/寫到一半.md"), "# 寫到一半\n")
+
+        // An empty note in the diary is a note of its own.
+        library.folder = "日記"
+        capture.open(.note)
+        capture.start(from: nil)
+        XCTAssertEqual(library.document?.path, "日記/未命名.md")
+        library.close()
+        XCTAssertNil(read("日記/未命名.md"))
+        XCTAssertEqual(read("templates/週會.md"), "# 週會 {{date}}\n\n- [ ] 準備\n")
     }
 
     func testShortcutsWriteWithoutOpeningTheApp() async throws {

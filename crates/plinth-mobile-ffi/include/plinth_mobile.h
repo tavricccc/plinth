@@ -36,6 +36,8 @@ void plinth_buffer_free(PlinthBuffer buffer);
 PlinthBuffer plinth_spans(PlinthBytes text);
 /** JSON: title, wordCount, frontmatter, headings, blocks. */
 PlinthBuffer plinth_parse(PlinthBytes text);
+/** The same for an HTML file as a static page: nothing in it runs or loads from the web. */
+PlinthBuffer plinth_parse_page(PlinthBytes html);
 /** JSON edit, or no result when the text view's default applies. */
 PlinthBuffer plinth_edit(PlinthBytes text, size_t start, size_t end, PlinthBytes command);
 /** JSON: start, end, depth, list for every block and list item. */
@@ -60,6 +62,9 @@ PlinthBuffer plinth_change_properties(PlinthBytes text, PlinthBytes change);
 /** Writes a note as HTML or Markdown, by the extension of `target`; see src/export.rs. */
 bool plinth_export(PlinthBytes text, PlinthBytes title, PlinthBytes folder, PlinthBytes target);
 PlinthBuffer plinth_themes(void);
+/** JSON: id, name, text of every template, filled in for `date`. `used` has the ids of those used
+    last, one on each line; they come first. */
+PlinthBuffer plinth_templates(PlinthBytes root, PlinthBytes used, PlinthBytes date);
 /** Merged text, or no result when both sides changed the same lines. */
 PlinthBuffer plinth_merge(PlinthBytes base, PlinthBytes ours, PlinthBytes theirs);
 

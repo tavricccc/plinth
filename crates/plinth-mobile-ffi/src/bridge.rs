@@ -8,10 +8,10 @@ use std::path::Path;
 use serde::Serialize;
 
 use crate::sync::{Reply, Request};
-use crate::{blocks, edit, export, markdown, properties, spans, sync, theme};
+use crate::{blocks, edit, export, markdown, properties, spans, sync, templates, theme};
 
 /// Version of the interface in `plinth_mobile.h`.
-pub const ABI_VERSION: u32 = 8;
+pub const ABI_VERSION: u32 = 10;
 
 /// Bytes borrowed for the duration of a call. A null `ptr` means "absent".
 #[repr(C)]
@@ -130,6 +130,18 @@ pub unsafe extern "C" fn plinth_parse(text: PlinthBytes) -> PlinthBuffer {
     // SAFETY: guaranteed by the caller.
     let text = unsafe { text.text() };
     PlinthBuffer::json(&markdown::parse_for_mobile(&text))
+}
+
+/// The HTML file `html` as a static page, in the form of [`plinth_parse`].
+///
+/// # Safety
+///
+/// `html` is valid for the duration of the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plinth_parse_page(html: PlinthBytes) -> PlinthBuffer {
+    // SAFETY: guaranteed by the caller.
+    let html = unsafe { html.text() };
+    PlinthBuffer::json(&markdown::parse_page_for_mobile(&html))
 }
 
 /// Plans an editing command as JSON; no result when the default behaviour applies.
@@ -327,6 +339,24 @@ pub unsafe extern "C" fn plinth_change_properties(
 #[unsafe(no_mangle)]
 pub extern "C" fn plinth_themes() -> PlinthBuffer {
     PlinthBuffer::json(&theme::mobile_themes())
+}
+
+/// Templates for new notes as JSON: the user's own in the library `root` and the built-in ones,
+/// filled in for `date` (`YYYY-MM-DD`). `used` has the ids of those used last, one on each line.
+///
+/// # Safety
+///
+/// All three texts are valid for the duration of the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plinth_templates(
+    root: PlinthBytes,
+    used: PlinthBytes,
+    date: PlinthBytes,
+) -> PlinthBuffer {
+    // SAFETY: guaranteed by the caller.
+    let (root, used, date) = unsafe { (root.text(), used.text(), date.text()) };
+    let used: Vec<String> = used.lines().map(str::to_owned).collect();
+    PlinthBuffer::json(&templates::templates(Path::new(&*root), &used, &date))
 }
 
 /// Three-way merge; no result when both sides changed the same lines.

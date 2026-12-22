@@ -4,7 +4,9 @@ import SwiftUI
 struct NotePicker: View {
     let title: String
     /// Path of a note that is left out.
-    let excluded: String
+    var excluded = ""
+    /// Paths of the notes to choose from; all if there are none.
+    var candidates: [String]?
     let pick: (Note) -> Void
 
     @Environment(Library.self) private var library
@@ -14,7 +16,8 @@ struct NotePicker: View {
 
     private var notes: [Note] {
         library.notes.filter { note in
-            note.id != excluded && (query.isEmpty || note.name.localizedStandardContains(query))
+            note.id != excluded && !note.isPage && candidates?.contains(note.id) != false
+                && (query.isEmpty || note.name.localizedStandardContains(query))
         }
     }
 

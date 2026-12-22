@@ -481,9 +481,7 @@ impl App {
         };
         self.editor.set_preview_default(kind, mode);
         let saved = match mode {
-            PreviewMode::Source if matches!(kind, PreviewKind::Mermaid | PreviewKind::Base) => {
-                Some("source")
-            }
+            PreviewMode::Source if opens_in_preview(kind) => Some("source"),
             PreviewMode::Source => None,
             PreviewMode::Split => Some("split"),
             PreviewMode::Preview => Some("preview"),
@@ -500,9 +498,8 @@ impl App {
         editor.apply_preview_defaults(|kind| {
             let saved = state.preview_modes.get(preview_key(kind));
             match (kind, saved.map(String::as_str)) {
-                (PreviewKind::Markdown, _)
-                | (PreviewKind::Mermaid | PreviewKind::Base, None)
-                | (_, Some("preview")) => PreviewMode::Preview,
+                (PreviewKind::Markdown, _) | (_, Some("preview")) => PreviewMode::Preview,
+                (kind, None) if opens_in_preview(kind) => PreviewMode::Preview,
                 (_, Some("split")) => PreviewMode::Split,
                 _ => PreviewMode::Source,
             }
@@ -537,6 +534,14 @@ pub(crate) struct PictureCache {
     pub(crate) base: Option<Pixels>,
 }
 
+/// Whether files of `kind` open in the preview until the user chooses another view.
+fn opens_in_preview(kind: PreviewKind) -> bool {
+    matches!(
+        kind,
+        PreviewKind::Mermaid | PreviewKind::Base | PreviewKind::Html
+    )
+}
+
 /// 返回 `state.json` 中记录种类 `kind` 显示方式的键。
 fn preview_key(kind: PreviewKind) -> &'static str {
     match kind {
@@ -546,6 +551,7 @@ fn preview_key(kind: PreviewKind) -> &'static str {
         PreviewKind::Json => "json",
         PreviewKind::Mermaid => "mermaid",
         PreviewKind::Base => "base",
+        PreviewKind::Html => "html",
     }
 }
 

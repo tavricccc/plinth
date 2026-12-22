@@ -12,6 +12,8 @@ struct Note: Identifiable, Hashable, Sendable {
 
     var name: String { Vault.displayName(of: id) }
     var folder: String { Vault.folder(of: id) }
+    /// An HTML file, which can be read but not written.
+    var isPage: Bool { Vault.isPage(id) }
 }
 
 /// One line of the miniature of a note.
@@ -129,7 +131,7 @@ actor NoteIndex {
                 }
                 continue
             }
-            guard !name.hasPrefix("."), Vault.isNote(path) else { continue }
+            guard !name.hasPrefix("."), Vault.isNote(path) || Vault.isPage(path) else { continue }
             let modified = attributes[.modificationDate] as? Date ?? .distantPast
             let size = (attributes[.size] as? NSNumber)?.intValue ?? 0
             if let known = entries[path], known.modified == modified, known.size == size {
@@ -137,12 +139,23 @@ actor NoteIndex {
             } else if let data = try? Data(contentsOf: Vault.url(raw)) {
                 let text = (try? TextFormat.decode(data).0) ?? String(decoding: data, as: UTF8.self)
                 let name = Vault.stem(of: path)
+                if Vault.isPage(path) {
+                    let blocks = PlinthCore.parse(page: text).blocks
+                    found[path] = Entry(
+                        modified: modified, size: size, text: blocks.map(\.plainText).joined(separator: "\n"),
+                        excerpt: Self.excerpt(of: blocks, name: name),
+                        lines: PreviewLine.lines(of: blocks, name: name, folder: Vault.folder(of: path)),
+                        links: [], todos: [], thoughts: [])
+                    continue
+                }
                 let blocks = PlinthCore.parse(String(text.prefix(3000))).blocks
                 found[path] = Entry(
                     modified: modified, size: size, text: text,
                     excerpt: Self.excerpt(of: blocks, name: name),
                     lines: PreviewLine.lines(of: blocks, name: name, folder: Vault.folder(of: path)),
-                    links: Links.targets(in: text), todos: Todo.all(in: text, of: path),
+                    links: Links.targets(in: text),
+                    // The checkboxes of a template are no tasks yet.
+                    todos: Vault.isTemplate(path) ? [] : Todo.all(in: text, of: path),
                     thoughts: Day.place(of: path)?.part == .thoughts ? Thought.all(in: text, of: path) : [])
             }
         }

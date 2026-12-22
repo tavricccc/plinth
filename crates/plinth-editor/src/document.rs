@@ -187,17 +187,20 @@ pub enum PreviewKind {
     Mermaid,
     /// Obsidian Bases database view (`.base`).
     Base,
+    /// Standalone HTML rendered as a read-only document.
+    Html,
 }
 
 impl PreviewKind {
     /// 全部种类。
-    pub const ALL: [PreviewKind; 6] = [
+    pub const ALL: [PreviewKind; 7] = [
         Self::Svg,
         Self::Markdown,
         Self::Table,
         Self::Json,
         Self::Mermaid,
         Self::Base,
+        Self::Html,
     ];
 
     /// 返回语言 `language` 的文本可以预览成哪一种；不能预览的语言返回 `None`。
@@ -209,6 +212,7 @@ impl PreviewKind {
             "json" => Some(PreviewKind::Json),
             "mermaid" => Some(PreviewKind::Mermaid),
             "base" => Some(PreviewKind::Base),
+            "html" => Some(PreviewKind::Html),
             _ => None,
         }
     }
@@ -240,8 +244,6 @@ pub enum Unsupported {
     DocxXml,
     /// EPUB 电子书：与 [`Unsupported::Docx`] 相同，显示转换成 Markdown 后排版的阅读视图。
     Epub,
-    /// 静态 HTML 文档：与 [`Unsupported::Docx`] 相同，剥离脚本后转换成 Markdown 排版的离线阅读视图。
-    Html,
     /// PDF（只在能预览 PDF 的平台上，见 `plinth_preview::pdf::supported`）：
     /// 编辑区逐页显示，由界面读取和渲染。
     Pdf,
@@ -254,11 +256,11 @@ pub enum Unsupported {
 }
 
 impl Unsupported {
-    /// 是否显示转换成 Markdown 后排版的阅读视图（docx、DocxXML、EPUB、静态 HTML）。
+    /// 是否显示转换成 Markdown 后排版的阅读视图（docx、DocxXML、EPUB）。
     pub fn reads_as_markdown(&self) -> bool {
         matches!(
             self,
-            Unsupported::Docx | Unsupported::DocxXml | Unsupported::Epub | Unsupported::Html
+            Unsupported::Docx | Unsupported::DocxXml | Unsupported::Epub
         )
     }
 }
@@ -285,7 +287,6 @@ impl std::fmt::Display for Unsupported {
             Unsupported::Docx => f.write_str(t!("editor-unsupported-docx")),
             Unsupported::DocxXml => f.write_str(t!("editor-unsupported-docxml")),
             Unsupported::Epub => f.write_str(t!("editor-unsupported-epub")),
-            Unsupported::Html => f.write_str("HTML"),
             Unsupported::Pdf => f.write_str(t!("editor-unsupported-pdf")),
             Unsupported::Binary(size) => {
                 f.write_str(&t!("editor-unsupported-binary", size = size_text(*size)))

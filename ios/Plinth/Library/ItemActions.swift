@@ -47,9 +47,6 @@ struct MoveSheet: View {
     var done: () -> Void = {}
 
     @Environment(Library.self) private var library
-    @Environment(\.theme) private var theme
-    @Environment(\.dismiss) private var dismiss
-    @State private var isNaming = false
 
     private var folders: [String] { items.filter(library.folders.contains) }
     private var notes: [String] { items.filter { !library.folders.contains($0) } }
@@ -60,6 +57,27 @@ struct MoveSheet: View {
             && (notes.contains { Vault.folder(of: $0) != target }
                 || folders.contains { library.canMove(folder: $0, to: target) })
     }
+
+    var body: some View {
+        FolderSheet(title: items.count == 1 ? "移到" : "移動 \(items.count) 個項目", accepts: accepts) { target in
+            library.move(notes: notes, folders: folders, to: target)
+            done()
+        }
+    }
+}
+
+/// Every folder, to choose one of them or a new one.
+struct FolderSheet: View {
+    let title: String
+    /// The folder that is chosen already, if there is one.
+    var current: String?
+    var accepts: (String) -> Bool = { _ in true }
+    let pick: (String) -> Void
+
+    @Environment(Library.self) private var library
+    @Environment(\.theme) private var theme
+    @Environment(\.dismiss) private var dismiss
+    @State private var isNaming = false
 
     var body: some View {
         NavigationStack {
@@ -77,7 +95,7 @@ struct MoveSheet: View {
             .softTopEdge()
             .scrollContentBackground(.hidden)
             .background(theme.frameBg.color.ignoresSafeArea())
-            .navigationTitle(items.count == 1 ? "移到" : "移動 \(items.count) 個項目")
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -89,7 +107,7 @@ struct MoveSheet: View {
             }
             .alert("新增資料夾", isPresented: $isNaming) {
                 NewFolderFields { name in
-                    if let path = library.createFolder(name) { move(to: path) }
+                    if let path = library.createFolder(name) { choose(path) }
                 }
             }
         }
@@ -98,13 +116,16 @@ struct MoveSheet: View {
     }
 
     private func place(_ path: String, name: String, depth: Int) -> some View {
-        Button { move(to: path) } label: {
+        Button { choose(path) } label: {
             HStack(spacing: 12) {
                 Image(systemName: path.isEmpty ? "house" : library.icon(of: path).symbol)
                     .foregroundStyle(path.isEmpty ? theme.ink : Hue.gray.symbol)
                     .frame(width: 26)
                 Text(name).foregroundStyle(theme.text.color).lineLimit(1)
                 Spacer()
+                if path == current {
+                    Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(theme.accent.text.color)
+                }
             }
             .font(.subheadline)
             .padding(.leading, CGFloat(max(0, depth - 1)) * 20)
@@ -112,11 +133,11 @@ struct MoveSheet: View {
         }
         .disabled(!accepts(path))
         .opacity(accepts(path) ? 1 : 0.4)
+        .accessibilityAddTraits(path == current ? .isSelected : [])
     }
 
-    private func move(to target: String) {
-        library.move(notes: notes, folders: folders, to: target)
+    private func choose(_ path: String) {
+        pick(path)
         dismiss()
-        done()
     }
 }

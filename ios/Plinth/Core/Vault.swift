@@ -13,6 +13,8 @@ enum Vault {
     static let lock = NSLock()
 
     static let noteExtensions: Set<String> = ["md", "markdown", "txt"]
+    /// Files that are shown as a page and not written here.
+    static let pageExtensions: Set<String> = ["html", "htm"]
     static let untitled = "未命名"
     private static let conflictMark = ".sync-conflict-"
 
@@ -22,9 +24,24 @@ enum Vault {
         isLocal(path) ? URL(filePath: path) : root.appending(path: path)
     }
 
+    /// Path of a folder in the vault; that of any other folder is empty.
+    static func path(of folder: URL) -> String {
+        let root = root.standardizedFileURL.path + "/"
+        let path = folder.standardizedFileURL.path
+        guard path.hasPrefix(root) else { return "" }
+        return path.dropFirst(root.count).precomposedStringWithCanonicalMapping
+    }
+
     static func isNote(_ path: String) -> Bool {
         noteExtensions.contains((path as NSString).pathExtension.lowercased())
     }
+
+    static func isPage(_ path: String) -> Bool {
+        pageExtensions.contains((path as NSString).pathExtension.lowercased())
+    }
+
+    /// Whether `path` is one of the user's own templates; see `crates/plinth-config/src/templates.rs`.
+    static func isTemplate(_ path: String) -> Bool { folder(of: path).lowercased() == "templates" }
 
     static func folder(of path: String) -> String { (path as NSString).deletingLastPathComponent }
 

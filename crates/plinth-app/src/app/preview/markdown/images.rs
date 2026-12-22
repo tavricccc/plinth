@@ -132,6 +132,8 @@ pub(crate) struct ImagePool {
     slots: HashMap<PathBuf, ImageSlot>,
     /// 各图片在文件中写的地址，键同 `slots`：解码后的图片释放之后据此重新读取。
     urls: HashMap<PathBuf, String>,
+    /// The notes that `![[…]]` in the text names, by what is written there.
+    note_embeds: HashMap<String, plinth_typeset::NoteEmbed>,
     /// docx / EPUB 包中的内嵌图片内容，读取时直接取这里的数据，不读磁盘。
     embedded: HashMap<PathBuf, Arc<[u8]>>,
     /// 刚读取完成（或读取失败）的图片：只重排用到这些图片的块，无需整份重排。
@@ -177,6 +179,7 @@ impl ImagePool {
     pub(crate) fn forget(&mut self) {
         self.slots.clear();
         self.urls.clear();
+        self.note_embeds.clear();
         self.loaded.clear();
         self.loaded_since = None;
         self.loading_count = 0;
@@ -258,6 +261,7 @@ impl ImagePool {
             }
         }
         self.urls.clear();
+        self.note_embeds.clear();
         self.embedded.clear();
         self.loaded.clear();
         self.loaded_since = None;
@@ -645,6 +649,13 @@ impl ImagePool {
 }
 
 impl App {
+    /// HTML previews load SVG images without resolving any nested file references.
+    fn markdown_allows_svg_file_references(&self) -> bool {
+        self.editor
+            .active()
+            .is_none_or(|doc| doc.preview_kind() != Some(PreviewKind::Html))
+    }
+
     /// 请求图片 `path`（文件中写的地址为 `url`）：尚未读取时交给后台仅探测尺寸，网址的图片先下载。
     pub(crate) fn request_markdown_image(&mut self, path: &Path, url: &str) {
         if self.preview.markdown.images.slots.contains_key(path) {
@@ -684,6 +695,7 @@ impl App {
         path: &Path,
         url: &str,
     ) -> impl FnOnce() -> Result<LoadedImage, String> + Send + 'static {
+        let svg_files = self.markdown_allows_svg_file_references();
         let path = path.to_path_buf();
         let data_url = is_data_image(url).then(|| url.to_owned());
         let remote = is_remote(url).then(|| url.to_owned());
@@ -714,7 +726,8 @@ impl App {
                     plinth_backend::fs::read_to_string(&path)
                         .map_err(|e| e.to_string())
                         .and_then(|text| {
-                            image::load_svg(&text, path.parent(), Some(system_glyphs()))
+                            let base = path.parent().filter(|_| svg_files);
+                            image::load_svg(&text, base, Some(system_glyphs()))
                         })
                         .map(|pic| LoadedImage::Full(Arc::new(pic), stamp))
                 }
@@ -733,6 +746,7 @@ impl App {
         path: &Path,
         url: &str,
     ) -> impl FnOnce() -> Result<Picture, String> + Send + 'static {
+        let svg_files = self.markdown_allows_svg_file_references();
         let path = path.to_path_buf();
         let data_url = is_data_image(url).then(|| url.to_owned());
         let remote = is_remote(url).then(|| url.to_owned());
@@ -756,7 +770,10 @@ impl App {
                 (Some(url), None) => download(url, &path).and_then(|()| load_downloaded(&path)),
                 (None, None) if image::is_svg(&path) => plinth_backend::fs::read_to_string(&path)
                     .map_err(|e| e.to_string())
-                    .and_then(|text| image::load_svg(&text, path.parent(), Some(system_glyphs()))),
+                    .and_then(|text| {
+                        let base = path.parent().filter(|_| svg_files);
+                        image::load_svg(&text, base, Some(system_glyphs()))
+                    }),
                 (None, None) => image::load(&path),
             }
         }
@@ -845,13 +862,32 @@ impl App {
         let remote_images = self.config.markdown_remote_images != Some(false);
         let mut urls = Vec::new();
         collect_inline_images(&parsed.blocks, dark, &mut urls);
+        let mut notes = HashMap::new();
+        urls.retain(|(url, wiki)| {
+            let Some(name) = markdown::note_links::embedded_note(url).filter(|_| *wiki) else {
+                return true;
+            };
+            if !notes.contains_key(url) {
+                self.ensure_note_links();
+                notes.insert(url.clone(), self.note_embed(name));
+            }
+            false
+        });
+        let images = &mut self.preview.markdown.images;
+        if images.note_embeds != notes {
+            images.note_embeds = notes;
+            // A note that was added or renamed changes cards in blocks that were not edited.
+            images.version += 1;
+            let key = &mut self.preview.markdown.preprobed_key;
+            *key = key.map(|(doc, serial, _)| (doc, serial, images.version));
+        }
         if urls.is_empty() {
             return;
         }
 
         let deadline = web_time::Instant::now() + PREPROBE_BUDGET;
         let mut seen = HashSet::new();
-        for url in urls {
+        for (url, _) in urls {
             if is_remote(&url) || is_data_image(&url) {
                 continue;
             }
@@ -1054,21 +1090,22 @@ impl App {
 }
 
 /// 递归提取 Markdown AST 中所有行内图片地址（匹配当前深浅主题的 `<picture>` 来源）。
+/// Collects the addresses of all images, and whether each is written as `![[…]]`.
 fn collect_inline_images(
     blocks: &[plinth_preview::markdown::Block],
     dark: bool,
-    urls: &mut Vec<String>,
+    urls: &mut Vec<(String, bool)>,
 ) {
     use plinth_preview::markdown::Block;
 
-    let push_inline = |inline: &plinth_preview::markdown::Inline, out: &mut Vec<String>| {
+    let push_inline = |inline: &plinth_preview::markdown::Inline, out: &mut Vec<(String, bool)>| {
         for img in &inline.images {
             let url = match &img.dark {
                 Some(d) if dark => d,
                 _ => &img.url,
             };
             if !url.is_empty() {
-                out.push(url.clone());
+                out.push((url.clone(), img.wiki));
             }
         }
     };
@@ -1399,6 +1436,10 @@ pub(super) fn load_downloaded(path: &Path) -> Result<Picture, String> {
 }
 
 impl plinth_typeset::ImageMetrics for ImagePool {
+    fn note_embed(&self, url: &str) -> Option<&plinth_typeset::NoteEmbed> {
+        self.note_embeds.get(url)
+    }
+
     fn image_status(&self, path: &Path) -> Option<plinth_typeset::ImageStatus> {
         self.slots.get(path).map(|slot| match slot {
             ImageSlot::Loading => plinth_typeset::ImageStatus::Loading,

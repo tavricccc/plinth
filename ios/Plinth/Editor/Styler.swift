@@ -9,6 +9,8 @@ struct Styler {
     var width: CGFloat
     /// Folder that relative image paths start from.
     var folder: URL
+    /// What `![[…]]` leads to.
+    var embed: (String) -> NoteEmbed
 
     /// Width of the line around letters that have no bold face, in percent of their size.
     private static let outline = -3.5
@@ -146,6 +148,17 @@ struct Styler {
         {
             line.card = .page
         }
+        var embed: NoteEmbed?
+        if line.marker == nil, line.quoteDepth == 0, line.code == nil,
+            let span = spans.first(where: { $0.kind == .embed && NSIntersectionRange($0.range, content).length > 0 }),
+            text.substring(with: content).hasPrefix("![["),
+            spans.contains(where: { $0.kind == .marker && $0.extra == content })
+        {
+            let note = self.embed(text.substring(with: span.extra))
+            embed = note
+            line.card = .note(note)
+            if note == .missing { color = theme.textMuted.ui }
+        }
         var link: WebLink?
         if line.card == nil, line.marker == nil, line.quoteDepth == 0, line.code == nil, content.length > 10,
             [Self.bracket, Self.h].contains(text.character(at: content.location)), !isRevealed(content)
@@ -161,7 +174,7 @@ struct Styler {
             tail = -36
             font = .document(link == nil ? size : size * 0.94, bold: true)
             isBold = true
-            if link?.isTitled == true { line.lift = (size * 0.62).rounded() }
+            if link?.isTitled == true || embed?.detail != nil && !isRevealed(content) { line.lift = (size * 0.62).rounded() }
         }
 
         let style = Self.paragraph(
@@ -188,7 +201,7 @@ struct Styler {
         if case .task(done: false) = line.marker { fadeTokens(in: content, of: storage) }
         for span in spans {
             let range = NSIntersectionRange(span.range, content)
-            if line.card != nil, span.kind == .link { continue }
+            if line.card != nil, [.link, .embed].contains(span.kind) { continue }
             if range.length > 0 { decorate(range, with: span, in: storage, isRevealed: isRevealed) }
         }
     }
@@ -223,6 +236,12 @@ struct Styler {
         case .link, .image:
             add(.underlineStyle, NSUnderlineStyle.single.rawValue)
             add(.underlineColor, theme.textDim.ui)
+        case .embed:
+            add(.underlineStyle, NSUnderlineStyle.single.rawValue)
+            add(.underlineColor, theme.textDim.ui)
+            if embed(storage.mutableString.substring(with: span.extra)) == .missing {
+                add(.foregroundColor, theme.textMuted.ui)
+            }
         case .math:
             changeFonts(in: range, of: storage) { font in
                 .monospacedSystemFont(ofSize: font.pointSize, weight: .regular)

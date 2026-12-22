@@ -8,5 +8,6 @@ pub mod markdown;
 pub mod properties;
 pub mod spans;
 pub mod sync;
+pub mod templates;
 pub mod theme;
 pub mod utf16;

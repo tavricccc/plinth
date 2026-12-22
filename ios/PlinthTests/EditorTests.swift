@@ -73,6 +73,29 @@ final class EditorTests: XCTestCase {
         XCTAssertEqual(editor.text, "甲![](a.png)乙丙")
     }
 
+    func testEmbeddedNotesAreCards() async throws {
+        let text = "![[工作/會議.md#結論|別名]]\n\n![[靈感]]\n\n![[沒有]]\n\n句中 ![[會議]] 和 [[會議]]\n\n尾"
+        let editor = editor(text)
+        editor.embed = { Links.embed($0, in: "", of: ["工作/會議.md", "a/靈感.md", "靈感.md"]) }
+        editor.embedsChanged()
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(visible(editor), "別名\n\n靈感\n\n沒有\n\n句中 會議 和 會議\n\n尾")
+
+        func card(at word: String) -> LineStyle.Card? {
+            let at = (text as NSString).range(of: word).location
+            return (editor.textView.textStorage.attribute(.line, at: at, effectiveRange: nil) as? LineStyle)?.card
+        }
+        XCTAssertEqual(card(at: "別名"), .note(.found("工作/會議.md")))
+        XCTAssertEqual(card(at: "靈感"), .note(.ambiguous(["a/靈感.md", "靈感.md"])))
+        XCTAssertEqual(card(at: "沒有"), .note(.missing))
+        XCTAssertNil(card(at: "句中"))
+        XCTAssertEqual(editor.link(at: 0).flatMap(NoteLink.embed), "工作/會議.md#結論")
+        let inline = (text as NSString).range(of: "![[會議]]").location + 4
+        XCTAssertEqual(editor.link(at: inline).flatMap(NoteLink.embed), "會議")
+        let link = (text as NSString).range(of: " [[會議]]").location + 4
+        XCTAssertEqual(editor.link(at: link), "會議")
+    }
+
     func testBlockMove() throws {
         let editor = editor("甲🐈\n\n乙\n")
         let blocks = PlinthCore.blocks(editor.text)

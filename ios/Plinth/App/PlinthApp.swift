@@ -89,7 +89,7 @@ private struct RootView: View {
                 } detail: {
                     NavigationStack {
                         if let document = library.document {
-                            NoteScreen(document: document).id(ObjectIdentifier(document))
+                            DocumentScreen(document: document).id(ObjectIdentifier(document))
                         } else {
                             theme.frameBg.color.ignoresSafeArea()
                         }
@@ -186,7 +186,7 @@ private struct NoteDestination: View {
     var body: some View {
         ZStack {
             if let document {
-                NoteScreen(document: document).id(ObjectIdentifier(document)).transition(.opacity)
+                DocumentScreen(document: document).id(ObjectIdentifier(document)).transition(.opacity)
             }
         }
         .zooms(from: source, in: zoom)

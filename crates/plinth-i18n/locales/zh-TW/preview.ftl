@@ -58,6 +58,9 @@ preview-svg-missing-text-path = 沿路徑排列的文字
 
 ## Markdown 預覽
 
+preview-markdown-embed-loading = 正在尋找筆記
+preview-markdown-embed-missing = 找不到筆記
+preview-markdown-embed-choose = 有多篇同名筆記，點一下選擇
 preview-markdown-image-alt = 圖片
 preview-markdown-diagram-expand = 展開全部
 preview-markdown-diagram-collapse = 收合
@@ -102,6 +105,7 @@ preview-table-sheet = 工作表 { $number }
 
 ## 在瀏覽器中開啟
 preview-browser-open = 在瀏覽器中開啟
+preview-html-static = 靜態 HTML 預覽
 preview-browser-unsaved = 已在瀏覽器中開啟；瀏覽器顯示上次儲存的內容，不含未儲存的修改
 preview-browser-failed = 無法開啟瀏覽器：{ $error }
 

@@ -1,6 +1,8 @@
 //! Document structure for reading mode, the outline and note metadata.
 
-use plinth_markdown::{Alert, Block, IMAGE_MARK, Inline, Style, parse, words};
+use plinth_markdown::from_html::parse_page;
+use plinth_markdown::note_links::{WIKI_TARGET, embed_label, embedded_note};
+use plinth_markdown::{Alert, Block, IMAGE_MARK, Inline, Markdown, Style, parse, words};
 use serde::Serialize;
 
 use crate::utf16::Utf16Index;
@@ -154,11 +156,33 @@ pub struct RenderedRun {
     pub link: Option<String>,
     /// Image URL; `text` is then the alternative text.
     pub image: Option<String>,
+    /// Target of `![[note]]`; `text` is then what its card is called.
+    pub embed: Option<String>,
 }
 
 /// Parses `text` into the structure shown outside the live editor.
 pub fn parse_for_mobile(text: &str) -> ParsedDocument {
-    let doc = parse(text);
+    document(text, &parse(text))
+}
+
+/// The HTML file `html` as a static page. Its positions are not those of the source.
+pub fn parse_page_for_mobile(html: &str) -> ParsedDocument {
+    let (text, page) = parse_page(html, is_beside_page);
+    document(&text, &page)
+}
+
+/// Whether `url` leads to a file next to the page or below it.
+fn is_beside_page(url: &str) -> bool {
+    let url = url.to_ascii_lowercase();
+    // `%2e`, `%2f` and `%5c` are `.`, `/` and `\`.
+    !url.starts_with('/')
+        && ![":", "\\", "%2e", "%2f", "%5c", "%3a"]
+            .iter()
+            .any(|part| url.contains(part))
+        && url.split('/').all(|part| part != "..")
+}
+
+fn document(text: &str, doc: &Markdown) -> ParsedDocument {
     let utf16 = Utf16Index::new(text);
 
     let frontmatter = doc
@@ -309,17 +333,30 @@ fn convert_inline(inline: &Inline) -> Vec<RenderedRun> {
             link: usize::from(style.link)
                 .checked_sub(1)
                 .and_then(|i| inline.links.get(i))
-                .cloned(),
+                .map(|url| url.strip_prefix(WIKI_TARGET).unwrap_or(url).to_owned()),
             image: None,
+            embed: None,
         };
         // Images are single placeholder characters: each becomes a run of its own.
         for (i, text) in inline.text[range].split(IMAGE_MARK).enumerate() {
             if i > 0
                 && let Some(image) = images.next()
             {
-                out.push(RenderedRun {
-                    image: Some(image.url.clone()),
-                    ..run(&image.alt)
+                out.push(if image.wiki && embedded_note(&image.url).is_some() {
+                    let is_named = !image.alt.is_empty() && image.alt != image.url;
+                    RenderedRun {
+                        embed: Some(image.url.clone()),
+                        ..run(if is_named {
+                            &image.alt
+                        } else {
+                            embed_label(&image.url)
+                        })
+                    }
+                } else {
+                    RenderedRun {
+                        image: Some(image.url.clone()),
+                        ..run(&image.alt)
+                    }
                 });
             }
             if !text.is_empty() {
@@ -361,6 +398,47 @@ mod tests {
         };
         let at = items[0].task_utf16.expect("task position");
         assert_eq!(text.encode_utf16().nth(at), Some(u16::from(b'[')));
+    }
+
+    #[test]
+    fn pages_only_show_pictures_beside_them() {
+        let doc = parse_page_for_mobile(
+            "<title>報告</title><p><img src='a/b.png'><img src='../c.png'><img src='%2e%2e/c.png'>\
+             <img src='//a.dev/d.png'><img src='https://a.dev/e.png'></p><script>f()</script>",
+        );
+        assert_eq!(doc.title, "報告");
+        let RenderedBlock::Paragraph { runs } = &doc.blocks[1] else {
+            panic!("expected paragraph");
+        };
+        let images: Vec<_> = runs.iter().filter_map(|run| run.image.as_deref()).collect();
+        assert_eq!(images, ["a/b.png"]);
+        assert_eq!(doc.blocks.len(), 2);
+    }
+
+    #[test]
+    fn links_to_notes_carry_nothing_but_their_target() {
+        let doc = parse_for_mobile("[[筆記#一|別名]]\n");
+        let RenderedBlock::Paragraph { runs } = &doc.blocks[0] else {
+            panic!("expected paragraph");
+        };
+        assert_eq!(runs[0].link.as_deref(), Some("筆記#一"));
+    }
+
+    #[test]
+    fn embedded_notes_are_told_from_pictures() {
+        let doc = parse_for_mobile("![[a/會議#結論]] ![[二.md|別名]] ![[圖.png]] ![[v1.2 計畫]]\n");
+        let RenderedBlock::Paragraph { runs } = &doc.blocks[0] else {
+            panic!("expected paragraph");
+        };
+        let found: Vec<_> = runs
+            .iter()
+            .filter(|run| run.embed.is_some() || run.image.is_some())
+            .map(|run| (run.text.as_str(), run.embed.as_deref()))
+            .collect();
+        assert_eq!(found[0], ("會議", Some("a/會議#結論")));
+        assert_eq!(found[1], ("別名", Some("二.md")));
+        assert_eq!(found[2].1, None);
+        assert_eq!(found[3], ("v1.2 計畫", Some("v1.2 計畫")));
     }
 
     #[test]

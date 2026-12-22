@@ -188,8 +188,6 @@ enum OpenedContent {
     DocxXml(Option<Stamp>),
     /// EPUB 电子书：只有修改时间，读取和转换另外做。
     Epub(Option<Stamp>),
-    /// 静态 HTML 文档：只有修改时间，离线读取和转换另外做。
-    Html(Option<Stamp>),
     /// PDF：只有修改时间，读取和渲染另外做。
     Pdf(Option<Stamp>),
     /// 文本，或者打不开的原因。
@@ -653,7 +651,6 @@ impl Document {
                     | Unsupported::Docx
                     | Unsupported::DocxXml
                     | Unsupported::Epub
-                    | Unsupported::Html
                     | Unsupported::Pdf
             )
         ) {
@@ -923,8 +920,6 @@ impl Document {
                 OpenedContent::DocxXml(mtime())
             } else if !as_text && plinth_preview::epub::is_epub(path) {
                 OpenedContent::Epub(mtime())
-            } else if !as_text && plinth_preview::html::is_html(path) {
-                OpenedContent::Html(mtime())
             } else if !as_text
                 && plinth_preview::pdf::supported()
                 && plinth_preview::pdf::is_pdf(path)
@@ -974,11 +969,6 @@ impl Document {
                 document.unsupported = Some(Unsupported::Epub);
                 document.disk_mtime = mtime;
             }
-            OpenedContent::Html(mtime) => {
-                document.readonly = true;
-                document.unsupported = Some(Unsupported::Html);
-                document.disk_mtime = mtime;
-            }
             OpenedContent::Pdf(mtime) => {
                 document.readonly = true;
                 document.unsupported = Some(Unsupported::Pdf);
@@ -1000,10 +990,15 @@ impl Document {
         if matches!(&loaded.text, Content::Large(_))
             && matches!(
                 PreviewKind::of(self.highlighter.language()),
-                Some(PreviewKind::Json | PreviewKind::Mermaid | PreviewKind::Base)
+                Some(
+                    PreviewKind::Json
+                        | PreviewKind::Mermaid
+                        | PreviewKind::Base
+                        | PreviewKind::Html
+                )
             )
         {
-            // 重载成分段读取的大文件后，不再提供 JSON 结构图。
+            // 重载成分段读取的大文件后，退回只能逐段显示的源码。
             self.diagram_preview = false;
             self.split = false;
         }

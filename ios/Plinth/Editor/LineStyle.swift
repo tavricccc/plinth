@@ -24,6 +24,8 @@ final class LineStyle: NSObject {
     enum Card: Equatable {
         /// Another note.
         case page
+        /// Another note, as `![[note]]`.
+        case note(NoteEmbed)
         case web(WebLink)
     }
 

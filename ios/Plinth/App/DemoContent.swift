@@ -12,7 +12,7 @@ enum DemoContent {
                 try? files.removeItem(at: folder.appending(path: name))
             }
         }
-        for key in ["listMode", "folder", "folderTints", "folderIcons", "pinned", "theme", "textSize", "typeface", "accent", "draft", "syncServer", "syncedAt", "localFiles"] {
+        for key in ["listMode", "folder", "folderTints", "folderIcons", "pinned", "theme", "textSize", "typeface", "accent", "draft", "syncServer", "syncedAt", "localFiles", "recentTemplates"] {
             UserDefaults.standard.removeObject(forKey: key)
         }
         if let i = arguments.firstIndex(of: "--theme"), i + 1 < arguments.count {
@@ -50,6 +50,31 @@ enum DemoContent {
 
                 """
             try? Vault.write(Data(text.utf8), to: "雨夜.md")
+        }
+        if arguments.contains("--embeds") {
+            let text = "# 首頁\n\n![[會議紀錄]]\n\n![[工作/會議紀錄#結論|星期三的會議]]\n\n![[靈感]]\n\n![[還沒寫的]]\n\n"
+                + "![[讀書筆記]]\n\n句子裡的 ![[會議紀錄]] 和 [[會議紀錄]]。\n"
+            for (path, text) in [
+                "首頁.md": text, "工作/會議紀錄.md": "# 會議紀錄\n\n## 結論\n", "讀書筆記.md": "# 讀書筆記\n",
+                "靈感.md": "一\n", "工作/靈感.md": "二\n",
+            ] { try? Vault.write(Data(text.utf8), to: path) }
+        }
+        if arguments.contains("--page") {
+            let html = """
+                <!doctype html><html><head><title>旅行計畫</title><style>body { color: red }</style>
+                <script>document.title = "script ran"</script></head>
+                <body onload="alert('ran')"><h1>旅行計畫</h1>
+                <p>下週出發，<strong>記得帶護照</strong>。看 <a href="行李.html">行李清單</a> 或
+                <a href="javascript:alert('ran')">危險連結</a>。</p>
+                <table><tr><th>日期</th><th>城市</th></tr><tr><td>5/1</td><td>京都</td></tr>
+                <tr><td>5/3</td><td>奈良</td></tr></table>
+                <ul><li>機票</li><li>住宿</li></ul><img src="assets/night.png" alt="月亮" onerror="alert('ran')">
+                <iframe src="https://example.com">frame</iframe>
+                <form action="https://example.com"><button onclick="alert('ran')">送出</button></form>
+                <script>document.write("<p>script ran</p>")</script></body></html>
+                """
+            try? Vault.write(Data(html.utf8), to: "旅行計畫.html")
+            try? Vault.write(Data("<title>行李</title><p>牙刷</p>".utf8), to: "行李.html")
         }
         if arguments.contains("--versions") {
             try? Vault.write(Data("# 會議\n\n改到星期三下午。\n".utf8), to: "會議.md")

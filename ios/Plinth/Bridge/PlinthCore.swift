@@ -75,6 +75,11 @@ enum PlinthCore {
         return withBytes(text) { plinth_parse($0).decoded(using: decoder) } ?? ParsedNote()
     }
 
+    /// The HTML file `html` as a static page: nothing in it runs or loads from the web.
+    static func parse(page html: String) -> ParsedNote {
+        withBytes(html) { plinth_parse_page($0).decoded() } ?? ParsedNote()
+    }
+
     /// Plans `command`, or returns `nil` when the text view should do what it does by default.
     static func edit(_ text: String, selection: NSRange, command: Command) -> TextEdit? {
         withBytes(text) { text in
@@ -111,6 +116,15 @@ enum PlinthCore {
 
     static func themes() -> [Theme] {
         plinth_themes().decoded() ?? []
+    }
+
+    /// Every template for new notes, those in `used` first.
+    static func templates(used: [String]) -> [NoteTemplate] {
+        withBytes(Vault.root.path) { root in
+            withBytes(used.joined(separator: "\n")) { used in
+                withBytes(Day.stamp(of: .now)) { plinth_templates(root, used, $0).decoded() }
+            }
+        } ?? []
     }
 
     /// Three-way merge, or `nil` when both sides changed the same lines.
@@ -169,7 +183,7 @@ struct Span: Equatable {
     enum Kind: UInt32 {
         case heading = 1, strong, emphasis, strike, highlight, code, link, math, image
         case codeBlock, quote, frontMatter, rule, table, taskDone, separator, alert
-        case marker = 20, hidden, bullet, ordered, task
+        case marker = 20, hidden, bullet, ordered, task, embed
     }
 
     var kind: Kind
@@ -180,14 +194,14 @@ struct Span: Equatable {
 
     var range: NSRange { NSRange(location: start, length: end - start) }
 
-    /// `a` and `b` as a range; only meaningful for `marker` and `image`.
+    /// `a` and `b` as a range; only meaningful for `marker`, `image` and `embed`.
     var extra: NSRange { NSRange(location: a, length: b - a) }
 
     func shifted(by delta: Int) -> Span {
         var copy = self
         copy.start += delta
         copy.end += delta
-        if kind == .marker || kind == .image {
+        if [.marker, .image, .embed].contains(kind) {
             copy.a += delta
             copy.b += delta
         }
@@ -222,6 +236,11 @@ struct TextEdit: Decodable {
     func applied(to old: String) -> String {
         (old as NSString).replacingCharacters(in: NSRange(location: start, length: end - start), with: text)
     }
+}
+
+/// The start of a new note, filled in for today.
+struct NoteTemplate: Decodable, Identifiable {
+    let id, name, text: String
 }
 
 /// Something that is being typed and can be completed from a list.
@@ -319,6 +338,8 @@ struct Run: Decodable {
     var math: Bool
     var link: String?
     var image: ImageReference?
+    /// Target of `![[note]]`, which stands as a card.
+    var embed: String?
 }
 
 /// Associate repeated image URLs with their individual positions in document order.

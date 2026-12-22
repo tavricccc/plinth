@@ -15,6 +15,35 @@ pub fn is_web(target: &str) -> bool {
     })
 }
 
+/// Name of the note in the target of `![[…]]`; pictures and other files are none.
+pub fn embedded_note(target: &str) -> Option<&str> {
+    let name = target.split('#').next().unwrap_or_default().trim();
+    let file = name.rsplit('/').next().unwrap_or_default();
+    // `v1.2 plan` and `2026.12.22` are names, not files of some other kind.
+    let is_other_file = file.rsplit_once('.').is_some_and(|(_, kind)| {
+        kind.len() <= 5
+            && kind.bytes().all(|b| b.is_ascii_alphanumeric())
+            && kind.bytes().any(|b| b.is_ascii_alphabetic())
+            && !crate::is_markdown(std::path::Path::new(file))
+    });
+    (!file.is_empty() && !is_other_file && !name.starts_with('/') && !name.contains([':', '?']))
+        .then_some(name)
+}
+
+/// What the card of `![[target]]` or `![[target|label]]` is called, given what is in the brackets.
+pub fn embed_label(inner: &str) -> &str {
+    let (target, label) = inner.split_once('|').unwrap_or((inner, ""));
+    if !label.trim().is_empty() {
+        return label.trim();
+    }
+    let name = target.split('#').next().unwrap_or_default().trim();
+    let file = name.rsplit('/').next().unwrap_or_default();
+    match file.rsplit_once('.') {
+        Some((stem, _)) if crate::is_markdown(std::path::Path::new(file)) => stem,
+        _ => file,
+    }
+}
+
 /// 链接目标的解释规则由源码语法决定。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LinkSyntax {

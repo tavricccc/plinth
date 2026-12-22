@@ -701,7 +701,124 @@ final class FlowTests: XCTestCase {
         XCTAssertEqual((app.textViews["editor"].value as? String)?.hasSuffix("a good idea indeed\n"), true)
     }
 
+    func testPage() { page() }
+
+    func testPageInTheDark() { page("--theme", "night") }
+
+    private func page(_ theme: String...) {
+        let suffix = theme.isEmpty ? "" : "-dark"
+        app.launchArguments = ["--demo", "--page", "-AppleLanguages", "(zh-Hant)", "-AppleLocale", "zh_TW"] + theme
+        app.launch()
+        let card = app.buttons["旅行計畫"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 20))
+        for _ in 0..<4 where !card.isHittable { app.swipeUp() }
+        settle()
+        capture("200-page-card" + suffix)
+        card.tap()
+        XCTAssertTrue(app.staticTexts["旅行計畫"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["原始碼"].waitForExistence(timeout: 5))
+        settle()
+        capture("201-page" + suffix)
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+        XCTAssertEqual(app.webViews.count, 0)
+        XCTAssertFalse(app.staticTexts["script ran"].exists)
+
+        app.buttons["原始碼"].tap()
+        let source = app.textViews["source"]
+        XCTAssertTrue(source.waitForExistence(timeout: 5))
+        XCTAssertEqual((source.value as? String)?.contains("document.write"), true)
+        settle()
+        capture("202-source" + suffix)
+        app.buttons["預覽"].tap()
+        XCTAssertTrue(app.buttons["原始碼"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.textViews["source"].exists)
+    }
+
+    func testEmbeddedNotes() { embeddedNotes() }
+
+    func testEmbeddedNotesInTheDark() { embeddedNotes("--theme", "night") }
+
+    private func embeddedNotes(_ theme: String...) {
+        let suffix = theme.isEmpty ? "" : "-dark"
+        app.launchArguments =
+            ["--demo", "--embeds", "-AppleLanguages", "(zh-Hant)", "-AppleLocale", "zh_TW"] + theme
+        app.launch()
+        XCTAssertTrue(app.buttons["首頁"].firstMatch.waitForExistence(timeout: 20))
+        openNote("首頁")
+        capture("190-embeds" + suffix)
+        app.buttons["閱讀"].tap()
+        settle()
+        capture("191-embeds-reading" + suffix)
+
+        XCTAssertEqual(app.buttons["還沒寫的"].value as? String, "找不到這則筆記")
+        app.buttons["還沒寫的"].tap()
+        XCTAssertTrue(app.staticTexts["找不到「還沒寫的」"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons["靈感"].value as? String, "有 2 則同名筆記")
+        app.buttons["靈感"].tap()
+        XCTAssertTrue(app.staticTexts["選擇筆記"].waitForExistence(timeout: 5))
+        settle()
+        capture("192-same-name" + suffix)
+        app.buttons["取消"].firstMatch.tap()
+        settle()
+        app.buttons["會議紀錄"].firstMatch.tap()
+        XCTAssertTrue(app.textViews["editor"].waitForExistence(timeout: 5))
+        settle()
+        XCTAssertEqual((app.textViews["editor"].value as? String)?.contains("結論"), true)
+        capture("193-opened" + suffix)
+    }
+
     /// The icon on the home screen leads straight to the keyboard.
+    func testTemplatesAndPlace() { templatesAndPlace() }
+
+    func testTemplatesAndPlaceInTheDark() { templatesAndPlace("--theme", "night") }
+
+    private func templatesAndPlace(_ theme: String...) {
+        let suffix = theme.isEmpty ? "" : "-dark"
+        app.launchArguments = ["--demo", "-AppleLanguages", "(zh-Hant)", "-AppleLocale", "zh_TW"] + theme
+        app.launch()
+        app.buttons["新增"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
+        app.buttons["新筆記"].tap()
+        app.typeText("half a thought")
+        settle()
+        capture("180-note-panel" + suffix)
+        app.buttons["範本"].tap()
+        XCTAssertTrue(app.buttons["空白筆記"].waitForExistence(timeout: 5))
+        // The keyboard stays.
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
+        settle()
+        capture("181-templates" + suffix)
+
+        let place = app.buttons["儲存位置"]
+        XCTAssertEqual(place.value as? String, "主頁")
+        place.tap()
+        XCTAssertTrue(app.buttons["新增資料夾"].waitForExistence(timeout: 5))
+        settle()
+        capture("182-places" + suffix)
+        app.buttons["新增資料夾"].tap()
+        app.typeText("Work")
+        app.alerts.buttons["新增"].tap()
+        settle()
+        XCTAssertEqual(place.value as? String, "Work")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        capture("183-new-place" + suffix)
+
+        app.buttons["每週回顧"].tap()
+        let editor = app.textViews["editor"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        settle()
+        XCTAssertEqual((editor.value as? String)?.contains("每週回顧"), true)
+        capture("184-from-a-template" + suffix)
+        back()
+        XCTAssertTrue(app.buttons["Work"].firstMatch.waitForExistence(timeout: 5))
+        app.buttons["新增"].tap()
+        XCTAssertTrue(app.buttons["新筆記"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textViews["隨手記"].exists || app.textFields["隨手記"].exists)
+        let draft = app.descendants(matching: .any).matching(NSPredicate(format: "value == 'half a thought'")).firstMatch
+        XCTAssertTrue(draft.exists)
+        capture("185-draft-kept" + suffix)
+    }
+
     func testIconOfTheApp() {
         launch()
         XCTAssertTrue(app.buttons["新增"].waitForExistence(timeout: 20))
