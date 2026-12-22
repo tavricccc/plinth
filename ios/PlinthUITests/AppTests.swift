@@ -27,7 +27,8 @@ final class AppTests: FlowTestCase {
         app.buttons["主頁"].firstMatch.tap()
         settle()
         openNote("格式總覽")
-        app.textViews["editor"].coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.17)).tap()
+        // Right of the middle there is no link to follow, however wide the page is.
+        app.textViews["editor"].coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.17)).tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
         settle()
         capture("21-editor-dark")
