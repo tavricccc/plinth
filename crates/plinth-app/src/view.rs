@@ -413,6 +413,9 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     draw_window_controls(app, frame);
     draw_status(app, frame);
     draw_island_corners(app, frame);
+    // What floats over the page stays under the sidebar sheet, the pickers and the dialogs.
+    workspace::area_bar::draw_area_bar(app, frame);
+    draw_writing_notice(app, frame);
     if app.panels.sidebar.peek && !app.sidebar_open() && app.layout.sidebar.right() > 0.0 {
         let s = app.layout.sidebar;
         if app.writing_workspace() {
@@ -504,30 +507,6 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     draw_tab_drag(app, frame);
     workspace::library::draw_card_drag(app, frame);
 
-    // Writing-mode narrow area bar, bottom undo toast, and floating Quick Capture panel.
-    workspace::area_bar::draw_area_bar(app, frame);
-    if let Some(notice) = app.writing.notice.clone() {
-        let content = if app.layout.editor.w > 0.0 {
-            app.layout.editor
-        } else {
-            app.layout.window
-        };
-        let clearance = if app.writing.area_bar_hits.bar.w > 0.0 {
-            64.0
-        } else {
-            0.0
-        };
-        let hit = writing::notice::draw_notice(frame, &app.palette, content, clearance, &notice);
-        let mouse = app.mouse();
-        if let Some(live) = app.writing.notice.as_mut() {
-            live.hovered = hit.pill.contains(mouse.0, mouse.1);
-            if live.is_expired(std::time::Instant::now()) {
-                app.writing.clear_notice();
-            } else {
-                app.writing.notice_hit = hit;
-            }
-        }
-    }
     overlays::capture::draw_capture_overlay(app, frame);
 
     // 设置浮层盖住整个窗口（侧栏、编辑区、状态栏）；绘制后直接返回，不再绘制主界面的悬停提示。
@@ -571,6 +550,38 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     }
     // 鼠标在其他窗格上时，提示按那个窗格的标签和按钮写。
     app.in_hovered_pane(|app| draw_tooltip(app, frame));
+}
+
+/// Draw the notice of the writing area above the floating buttons, and record where it can be pressed.
+fn draw_writing_notice(app: &mut App, frame: &mut Frame<'_>) {
+    app.writing.notice_hit = Default::default();
+    let Some(notice) = app.writing.notice.clone() else {
+        return;
+    };
+    let content = if app.layout.editor.w > 0.0 {
+        app.layout.editor
+    } else {
+        app.layout.window
+    };
+    // The pill is as wide as the page only in a narrow window, where it would touch the area bar.
+    let clearance = if app.writing.area_bar_hits.tabs[0].0.w > 0.0 {
+        64.0
+    } else {
+        0.0
+    };
+    let opacity = if app.motion_shown() {
+        notice.opacity(std::time::Instant::now())
+    } else {
+        1.0
+    };
+    let mouse = app.page_mouse();
+    let p = &app.palette;
+    let hit = frame.with_opacity(opacity, |frame| {
+        writing::notice::draw_notice(frame, p, content, clearance, &notice, mouse)
+    });
+    if !notice.is_leaving() {
+        app.writing.notice_hit = hit;
+    }
 }
 
 /// 绘制正在显示或淡出的右上角提示条，并记录卡片与按钮的命中区域。

@@ -13,7 +13,7 @@ use crate::app::workspace::writing::capture::CaptureMode;
 use crate::app::workspace::writing::{FolderIcon, WritingArea, local_today};
 use crate::field::TextField;
 
-fn build_demo_notebook(name: &str) -> PathBuf {
+pub(super) fn build_demo_notebook(name: &str) -> PathBuf {
     let base = sample_folder(name);
     let root = base.join("我的筆記");
     std::fs::create_dir_all(&root).unwrap();
@@ -33,7 +33,7 @@ fn shot_hue() -> Hue {
         .unwrap_or(Hue::Blue)
 }
 
-fn new_demo_app(root: &Path, dark: bool) -> App {
+pub(super) fn new_demo_app(root: &Path, dark: bool) -> App {
     let mut app = blank_app(dark);
     app.panels.sidebar.legacy_chrome = false;
     app.config.ui_animations = Some(false);
@@ -431,7 +431,7 @@ fn day_controls_stay_outside_the_editor_and_take_pointer_input() {
         hits.part_thoughts,
     ] {
         assert_eq!(
-            app.day_cursor(r.x + 4.0, r.y + 4.0),
+            app.writing_cursor(r.x + 4.0, r.y + 4.0),
             Some(CursorIcon::Pointer)
         );
     }
@@ -447,12 +447,15 @@ fn day_controls_stay_outside_the_editor_and_take_pointer_input() {
     click(&mut app, switch);
     assert_eq!(app.writing.day.hits.part_thoughts, switch);
     assert_eq!(
-        app.day_cursor(header.x + 5.0, header.bottom() + 12.0),
+        app.writing_cursor(header.x + 5.0, header.bottom() + 12.0),
         Some(CursorIcon::Default)
     );
     let diary = app.writing.day.hits.part_diary;
     click(&mut app, diary);
-    assert_eq!(app.day_cursor(header.x + 5.0, header.bottom() + 12.0), None);
+    assert_eq!(
+        app.writing_cursor(header.x + 5.0, header.bottom() + 12.0),
+        None
+    );
 }
 
 #[test]

@@ -200,8 +200,15 @@ impl App {
             self.close_sidebar_sheet();
             return;
         }
+        if matches!(event.logical_key, Key::Named(NamedKey::Escape))
+            && self.focus == Focus::Editor
+            && self.writing.day.day_picker.take().is_some()
+        {
+            return;
+        }
 
         match self.focus {
+            Focus::Editor if self.area_page_shown() => self.on_key_area_page(event),
             Focus::Editor => self.on_key_editor(event, cmd),
             Focus::Search | Focus::Replace => self.on_key_search(event, base, cmd),
             Focus::Prompt => self.on_key_prompt(event, base, cmd),
@@ -231,6 +238,7 @@ impl App {
     /// 返回当前焦点对应的键位上下文，键位表按它划分适用范围。
     pub(crate) fn key_context(&self) -> Context {
         match self.focus {
+            Focus::Editor if self.area_page_shown() => Context::Other,
             Focus::Editor if self.markdown_keys() => Context::Markdown,
             Focus::Editor => Context::Editor,
             Focus::Search => Context::Find,
@@ -1188,6 +1196,9 @@ impl App {
                     self.ime.field_preedit = text;
                     self.ime.preedit.clear();
                 } else {
+                    if self.area_page_shown() {
+                        return;
+                    }
                     // 尚未在预览上点击就开始组字时，预览同样显示光标和组字文字。
                     if !text.is_empty() && self.focus == Focus::Editor && self.markdown_live() {
                         self.start_live_editing();
@@ -1207,6 +1218,7 @@ impl App {
                     focus if focus.is_field() || self.has_seamless_popover() => {
                         self.edit_field(|field| field.insert(&text))
                     }
+                    Focus::Editor if self.area_page_shown() => {}
                     Focus::Editor if self.diff_edit_text(&text) => {}
                     Focus::Editor => self.insert_typed_text(text),
                     _ => {}
@@ -1245,6 +1257,7 @@ impl App {
             return true;
         }
         match self.focus {
+            Focus::Editor if self.area_page_shown() => false,
             Focus::Editor => self.editor.active().is_some_and(|doc| {
                 let diff = doc.diff.as_deref();
                 doc.edits_text() || diff.is_some_and(|v| v.editing || v.read_caret().is_some())

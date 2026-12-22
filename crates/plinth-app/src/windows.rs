@@ -25,8 +25,19 @@ use windows_sys::Win32::UI::Shell::{
     SHFileOperationW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    SPI_GETWHEELSCROLLCHARS, SPI_GETWHEELSCROLLLINES, SystemParametersInfoW,
+    SPI_GETCLIENTAREAANIMATION, SPI_GETWHEELSCROLLCHARS, SPI_GETWHEELSCROLLLINES,
+    SystemParametersInfoW,
 };
+
+/// 系统设置「辅助功能 › 视觉效果 › 动画效果」是否开启；读取失败时视为开启。
+#[allow(unsafe_code)] // SystemParametersInfoW
+pub fn client_area_animation() -> bool {
+    let mut on: i32 = 1;
+    // SAFETY: 该项设置向 `pvparam` 指向的位置写入一个 `BOOL`，`on` 在调用期间有效。
+    let ok =
+        unsafe { SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, (&raw mut on).cast(), 0) };
+    ok == 0 || on != 0
+}
 
 /// 系统设置中鼠标滚轮一格滚动的行数（竖直）和字符数（横向）。
 ///

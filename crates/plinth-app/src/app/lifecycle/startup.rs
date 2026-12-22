@@ -152,6 +152,7 @@ impl App {
                 bar_card: Default::default(),
                 dialog_card: Default::default(),
                 alert_card: Default::default(),
+                capture_card: Default::default(),
                 module_fx: Default::default(),
                 fold_motion: None,
                 diff_fold: None,

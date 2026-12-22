@@ -494,6 +494,7 @@ impl App {
     }
 
     pub(in crate::app) fn browse_library_folder(&mut self, folder: PathBuf, focus: Focus) {
+        self.leave_area_page();
         self.remember_workspace_visit();
         if self.notebook_sidebar() && focus == Focus::Editor {
             self.reveal_path(&folder);

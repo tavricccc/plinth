@@ -75,31 +75,66 @@ pub(crate) struct DayPickerHits {
     pub days: Vec<(Rect, SimpleDate)>,
 }
 
+impl DayPickerHits {
+    pub(crate) fn buttons(&self) -> impl Iterator<Item = Rect> {
+        let days = self.days.iter().map(|(rect, _)| *rect);
+        [self.prev_month, self.next_month].into_iter().chain(days)
+    }
+}
+
+const WIDTH: f32 = 320.0;
+const PAD: f32 = 12.0;
+const HEADER_H: f32 = 32.0;
+const WEEK_H: f32 = 24.0;
+const CELL: f32 = (WIDTH - PAD * 2.0) / 7.0;
+
+/// Empty cells before the first of the month, and rows needed for all its days.
+fn month_grid((year, month): (i32, u32)) -> (usize, usize) {
+    let lead = SimpleDate::new(year, month, 1).weekday_sun0() as usize;
+    let days = SimpleDate::days_in_month(year, month) as usize;
+    (lead, (lead + days).div_ceil(7))
+}
+
+/// The place of a picker that starts at `x`: below `anchor`, or above it when there is no room, and
+/// always inside `within`.
+pub(crate) fn day_picker_bounds(x: f32, anchor: Rect, within: Rect, showing: (i32, u32)) -> Rect {
+    const GAP: f32 = 8.0;
+    const MARGIN: f32 = 12.0;
+    let h = PAD + HEADER_H + WEEK_H + month_grid(showing).1 as f32 * CELL + PAD;
+    let lowest = within.bottom() - MARGIN - h;
+    let below = anchor.bottom() + GAP;
+    let above = anchor.y - GAP - h;
+    let y = if below <= lowest || above < within.y + MARGIN {
+        below.min(lowest)
+    } else {
+        above
+    };
+    Rect::new(
+        x.min(within.right() - MARGIN - WIDTH)
+            .max(within.x + MARGIN),
+        y.max(within.y + MARGIN),
+        WIDTH,
+        h,
+    )
+}
+
 const WEEKDAYS_ZH: [&str; 7] = ["日", "一", "二", "三", "四", "五", "六"];
 
-/// Draw a 320px wide graphical month popover anchored at `origin` (`(x, y)`).
+/// Draw a graphical month popover in `bounds` (see [`day_picker_bounds`]).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_day_picker(
     frame: &mut Frame<'_>,
     p: &Palette,
     accent: Accent,
-    origin: (f32, f32),
+    bounds: Rect,
     showing: (i32, u32),
     today: SimpleDate,
     selected: Option<SimpleDate>,
     hovered: Option<(f32, f32)>,
 ) -> DayPickerHits {
-    let w = 320.0;
-    let pad = 12.0;
-    let header_h = 32.0;
-    let week_h = 24.0;
-    let cell = (w - pad * 2.0) / 7.0;
-    let first = SimpleDate::new(showing.0, showing.1, 1);
-    let lead = first.weekday_sun0() as usize;
+    let (pad, cell) = (PAD, CELL);
+    let (lead, _) = month_grid(showing);
     let total_days = SimpleDate::days_in_month(showing.0, showing.1) as usize;
-    let rows = (lead + total_days).div_ceil(7);
-    let h = pad + header_h + week_h + rows as f32 * cell + pad;
-    let bounds = Rect::new(origin.0, origin.1, w, h);
 
     draw_floating(frame, p, bounds, R_FLOATING);
 
@@ -135,7 +170,7 @@ pub(crate) fn draw_day_picker(
         );
     }
 
-    let week_y = bounds.y + pad + header_h;
+    let week_y = bounds.y + pad + HEADER_H;
     for (i, label) in WEEKDAYS_ZH.iter().enumerate() {
         let cx = bounds.x + pad + (i as f32 + 0.5) * cell;
         let tw = frame.measure(FontKind::Ui, 11.0, label);
@@ -150,7 +185,7 @@ pub(crate) fn draw_day_picker(
         );
     }
 
-    let grid_y = week_y + week_h;
+    let grid_y = week_y + WEEK_H;
     let mut days = Vec::with_capacity(total_days);
     for d in 1..=total_days {
         let slot = lead + (d - 1);

@@ -53,11 +53,11 @@ pub(super) const VIEW_SLIDE: Duration = TAB_SLIDE;
 /// macOS 系统开关的动画约为 0.2 秒；此处的开关更小，滑动距离更短，因此时长略短。
 pub(super) const SWITCH_SLIDE: Duration = TAB_SLIDE;
 /// 位置浮窗（定义、用法、书签）出现的动画时长（取自调参）：浮窗从名字一侧滑出并淡入。
-pub(super) const POPUP_IN: Duration = Duration::from_millis(150);
+pub(crate) const POPUP_IN: Duration = Duration::from_millis(150);
 /// 提示条连续触发时先淡出再重新出现的动画时长（取自调参）。
 pub(in crate::app) const NOTICE_REENTER: Duration = Duration::from_millis(220);
 /// 位置浮窗消失的动画时长（取自调参）：短于 [`POPUP_IN`]，浮窗在原位置淡出。
-pub(super) const POPUP_OUT: Duration = Duration::from_millis(110);
+pub(crate) const POPUP_OUT: Duration = Duration::from_millis(110);
 /// 可编辑的预览重排后各块滑到新位置、新显示的标记淡入的时长，取 [`TREE_ANIMATION`]。
 pub(crate) const MARKDOWN_MOTION: Duration = TREE_ANIMATION;
 /// PDF 预览与图片预览缩放、PDF 缩略图栏滑入滑出的时长，取 [`TREE_ANIMATION`]。
@@ -144,6 +144,8 @@ pub enum Card {
     Dialog,
     /// 窗口内绘制的提示框（平台没有系统提示框时使用）。
     Alert,
+    /// 快速记录面板。
+    Capture,
 }
 
 impl Card {
@@ -152,6 +154,7 @@ impl Card {
         match self {
             Card::Picker | Card::Bar => crate::theme::RADIUS_BAR,
             Card::Dialog | Card::Alert => crate::theme::RADIUS_CARD,
+            Card::Capture => crate::theme::R_FLOATING,
         }
     }
 }
@@ -285,6 +288,7 @@ impl App {
             Card::Bar => &mut self.motion.bar_card,
             Card::Dialog => &mut self.motion.dialog_card,
             Card::Alert => &mut self.motion.alert_card,
+            Card::Capture => &mut self.motion.capture_card,
         }
     }
 
@@ -315,10 +319,26 @@ impl App {
 
     /// 是否播放过渡动画：以设置（`ui.animations`）为准，没有设置时跟随系统的「减弱动态效果」。
     ///
-    /// 系统的设置只在 macOS 上读取，测试中视为未开启，使结果不随运行测试的机器变化。
+    /// 测试中视为系统没有开启，使结果不随运行测试的机器变化。
     pub(crate) fn animations_on(&self) -> bool {
         let reduced = !cfg!(test) && system_reduces_motion();
         self.config.ui_animations.unwrap_or(!reduced)
+    }
+
+    /// Whether something that follows the time by itself, without a [`Clock`], should move: there is a
+    /// window and animations are on.
+    pub(crate) fn motion_shown(&self) -> bool {
+        self.window.handle.is_some() && self.animations_on()
+    }
+
+    /// Whether the notice of the writing area is appearing or going away.
+    fn writing_notice_fading(&self) -> bool {
+        self.motion_shown()
+            && self
+                .writing
+                .notice
+                .as_ref()
+                .is_some_and(|notice| notice.opacity(Instant::now()) < 1.0)
     }
 
     /// 清除已经结束的动画。
@@ -347,7 +367,6 @@ impl App {
         {
             self.writing.page_motion = None;
         }
-        settle(&mut self.writing.capture_motion, |clock| *clock);
         self.library.settle_animations();
         settle(&mut self.panels.global.field_motion, |m| m.2);
         settle(&mut self.panels.global.motion, |m| m.clock);
@@ -379,6 +398,7 @@ impl App {
         self.motion.bar_card.settle();
         self.motion.dialog_card.settle();
         self.motion.alert_card.settle();
+        self.motion.capture_card.settle();
         if self.settings.motion.is_none() {
             self.settings.cache = None;
             if settings_closing && let Some(renderer) = &mut self.frame.renderer {
@@ -469,7 +489,6 @@ impl App {
                     .any(|(badge, status)| badge.w > 0.0 && badge.h > 0.0 && status.transferring())
                 && self.animations_on())
             || self.writing.page_motion.is_some()
-            || self.writing.capture_motion.is_some()
             || self.library.animating()
             || (self.library_shown() && self.library.loading_visual() && self.animations_on())
             || self.panels.tree.labels.moving()
@@ -509,6 +528,8 @@ impl App {
             || self.motion.bar_card.motion.is_some()
             || self.motion.dialog_card.motion.is_some()
             || self.motion.alert_card.motion.is_some()
+            || self.motion.capture_card.motion.is_some()
+            || self.writing_notice_fading()
             || self.settings.segment_slide.is_some()
             || self.settings.switch_slide.is_some()
             || self.settings.key_slide.is_some()
@@ -668,13 +689,17 @@ impl Default for Blink {
     }
 }
 
-/// 系统是否开启了「减弱动态效果」；没有读取该设置的平台上为否。
+/// 系统是否开启了「减弱动态效果」（Windows 上是关闭「动画效果」）；没有读取该设置的平台上为否。
 fn system_reduces_motion() -> bool {
     #[cfg(target_os = "macos")]
     {
         crate::macos::reduce_motion()
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    {
+        !crate::windows::client_area_animation()
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
     {
         false
     }
@@ -690,6 +715,8 @@ pub(crate) struct Motions {
     pub(crate) dialog_card: animation::CardFx,
     /// 窗口内绘制的提示框出现、消失的动画。
     pub(crate) alert_card: animation::CardFx,
+    /// 快速记录面板出现、消失的动画。
+    pub(crate) capture_card: animation::CardFx,
     /// 开关 Git、终端模块时，视图切换器中的「提交」一段、状态栏的终端开关和分支名
     /// 出现、消失的动画。
     pub(crate) module_fx: animation::ModuleFx,

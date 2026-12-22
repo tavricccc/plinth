@@ -696,6 +696,19 @@ impl App {
             self.request_redraw();
         }
 
+        let on_pill = self.pointer.cursor_inside
+            && (self.writing.notice_hit.pill).contains(self.pointer.mouse.0, self.pointer.mouse.1);
+        if let Some(notice) = &mut self.writing.notice {
+            if on_pill {
+                notice.hold(now);
+            }
+            if now >= notice.until() {
+                self.writing.notice = None;
+                self.writing.notice_undo = None;
+                self.request_redraw();
+            }
+        }
+
         if self.settings.copied.is_some_and(|(_, until)| now >= until) {
             self.settings.copied = None;
             self.request_redraw();
@@ -705,6 +718,11 @@ impl App {
             self.status.until,
             self.notice.until,
             self.settings.copied.map(|(_, until)| until),
+            // Wakes for the start of the fade as well, whose frames follow by themselves.
+            (self.writing.notice.as_ref()).map(|notice| match notice.until() - POPUP_OUT {
+                fade if now < fade => fade,
+                _ => notice.until(),
+            }),
             self.touch_tick(now),
         ]
         .into_iter()

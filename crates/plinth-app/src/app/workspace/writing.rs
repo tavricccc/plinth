@@ -218,6 +218,13 @@ pub(crate) struct AreaBarHits {
     pub plus: Rect,
 }
 
+impl AreaBarHits {
+    pub(crate) fn buttons(&self) -> impl Iterator<Item = Rect> {
+        let tabs = self.tabs.iter().map(|(rect, _)| *rect);
+        std::iter::once(self.plus).chain(tabs)
+    }
+}
+
 /// Calendar timeline view state and interactive hits.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct CalendarState {
@@ -237,6 +244,22 @@ pub(crate) struct CalendarHits {
     pub add_task_days: Vec<(Rect, DateKey)>,
     pub todo_boxes: Vec<(Rect, Todo)>,
     pub todo_rows: Vec<(Rect, Todo)>,
+}
+
+impl CalendarHits {
+    /// Everything that can be pressed, what lies on top first.
+    pub(crate) fn buttons(&self) -> impl Iterator<Item = Rect> {
+        std::iter::once(self.day_picker_btn)
+            .chain(rects(&self.add_task_days))
+            .chain(rects(&self.todo_boxes))
+            .chain(rects(&self.todo_rows))
+            .chain(self.open_days.iter().map(|(rect, ..)| *rect))
+    }
+}
+
+/// The rectangles of a list of hits.
+pub(crate) fn rects<T>(hits: &[(Rect, T)]) -> impl Iterator<Item = Rect> {
+    hits.iter().map(|(rect, _)| *rect)
 }
 
 /// Tasks view state (filtering, recently ticked, inline editing, keyboard cursor).
@@ -259,6 +282,17 @@ pub(crate) struct TasksHits {
     pub tag_chips: Vec<(Rect, Option<String>)>,
     pub todo_boxes: Vec<(Rect, Todo)>,
     pub todo_rows: Vec<(Rect, Todo)>,
+    /// The text of the todo being edited in place.
+    pub editor: Rect,
+}
+
+impl TasksHits {
+    pub(crate) fn buttons(&self) -> impl Iterator<Item = Rect> {
+        std::iter::once(self.open_inbox_btn)
+            .chain(rects(&self.tag_chips))
+            .chain(rects(&self.todo_boxes))
+            .chain(rects(&self.todo_rows))
+    }
 }
 
 /// Height of the week and the date above the todos of a day.
@@ -328,6 +362,26 @@ pub(crate) struct DayViewHits {
     pub todo_max_scroll: f32,
 }
 
+impl DayViewHits {
+    /// Everything that can be pressed, what lies on top first.
+    pub(crate) fn buttons(&self) -> impl Iterator<Item = Rect> {
+        [
+            self.prev_week,
+            self.next_week,
+            self.day_picker_btn,
+            self.part_diary,
+            self.part_thoughts,
+            self.add_task_btn,
+        ]
+        .into_iter()
+        .chain(rects(&self.week_days))
+        .chain(rects(&self.todo_boxes))
+        .chain(rects(&self.todo_rows))
+        .chain(rects(&self.links))
+        .chain(rects(&self.thoughts))
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum WritingPage {
     Area(WritingArea),
@@ -353,7 +407,6 @@ pub(crate) struct WritingState {
     pub page_motion: Option<super::library::FolderTransition>,
     pub card_origin: Option<(f32, f32)>,
     pub card_snapshot: Option<plinth_render::Snapshot>,
-    pub capture_motion: Option<crate::app::Clock>,
     pub area_bar_hits: AreaBarHits,
     pub link_previews: crate::app::workspace::link_previews::LinkPreviewCache,
     pub link_card_hits: Vec<crate::view::preview::markdown::link_cards::LinkCardHit>,
@@ -365,8 +418,11 @@ impl WritingState {
         self.notice_undo = undo;
     }
 
+    /// Let the notice go: it fades out and no longer takes clicks.
     pub(crate) fn clear_notice(&mut self) {
-        self.notice = None;
+        if let Some(notice) = &mut self.notice {
+            notice.leave();
+        }
         self.notice_undo = None;
         self.notice_hit = NoticeHit::default();
     }
@@ -536,6 +592,23 @@ impl App {
             && self.writing.area == WritingArea::Tasks
     }
 
+    /// Whether Calendar or Tasks covers the main pane. The document that was open before stays the
+    /// active one behind it, and must not take keys, text or commands meanwhile.
+    pub(crate) fn area_page_shown(&self) -> bool {
+        self.calendar_shown() || self.tasks_shown()
+    }
+
+    /// Leave Calendar or Tasks for whatever is about to be shown in the main pane.
+    pub(crate) fn leave_area_page(&mut self) {
+        if !self.writing.area_active {
+            return;
+        }
+        self.commit_inline_task_edit();
+        self.writing.area_active = false;
+        self.writing.tasks.ticked.clear();
+        self.writing.calendar.day_picker = None;
+    }
+
     pub(crate) fn day_header_todos(&self, day: DateKey, today: DateKey) -> Vec<Todo> {
         let diary = day_path(day, DayPart::Diary);
         let mut tasks = plinth_markdown::todos::due_on(
@@ -567,7 +640,7 @@ impl App {
     pub(crate) fn track_writing_page(&mut self) {
         let page = if !self.writing_workspace() || self.library_root().is_none() {
             None
-        } else if self.calendar_shown() || self.tasks_shown() {
+        } else if self.area_page_shown() {
             Some(WritingPage::Area(self.writing.area))
         } else if self.library_shown() {
             Some(WritingPage::Area(WritingArea::Home))
@@ -612,8 +685,8 @@ impl App {
     /// Switch to one of the three top-level writing areas (`主頁 / 日曆 / 待辦`).
     pub(crate) fn go_writing_area(&mut self, area: WritingArea) {
         if self.writing.area == WritingArea::Tasks && area != WritingArea::Tasks {
+            self.commit_inline_task_edit();
             self.writing.tasks.ticked.clear();
-            self.writing.tasks.editing = None;
         }
         self.cleanup_fresh_empty_diary();
         self.writing.area = area;
@@ -647,7 +720,7 @@ impl App {
             return;
         };
         self.cleanup_fresh_empty_diary();
-        self.writing.area_active = false;
+        self.leave_area_page();
         self.writing.day.part = part.into();
         self.writing.day.week_offset = 0;
         self.writing.day.thoughts_scroll = 0.0;

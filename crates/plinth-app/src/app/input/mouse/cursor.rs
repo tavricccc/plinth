@@ -1,13 +1,14 @@
 //! 悬停目标映射、每帧悬停刷新与系统鼠标指针样式更新。
 
 use super::*;
+use crate::app::workspace::writing::input::WritingSpot;
 
 impl App {
     /// 返回窗口坐标 (`x`, `y`)（逻辑像素）处的悬停目标。
     pub(in crate::app) fn hover_at(&self, x: f32, y: f32) -> Hover {
         let l = &self.layout;
-        // 窗口内的菜单位于最上层，打开期间下方的部件不产生悬停。
-        if self.popup().is_some() {
+        // 窗口内的菜单位于最上层，快速记录面板的遮罩盖住整个窗口：打开期间下方的部件不产生悬停。
+        if self.popup().is_some() || self.writing.capture.open {
             return Hover::None;
         }
 
@@ -164,42 +165,12 @@ impl App {
         self.in_hovered_pane(Self::place_cursor_icon);
     }
 
-    pub(crate) fn day_cursor(&self, x: f32, y: f32) -> Option<CursorIcon> {
-        let header = self.layout.day_header;
-        if header.h == 0.0 || !(header.contains(x, y) || self.layout.editor.contains(x, y)) {
-            return None;
-        }
-        let day = &self.writing.day;
-        let hit = |r: &plinth_render::Rect| r.w > 0.0 && r.contains(x, y);
-        let h = &day.hits;
-        let picker = &day.day_picker_hits;
-        let clickable = if day.day_picker.is_some() {
-            hit(&picker.prev_month)
-                || hit(&picker.next_month)
-                || picker.days.iter().any(|(r, _)| hit(r))
-        } else if header.contains(x, y) {
-            [
-                &h.prev_week,
-                &h.next_week,
-                &h.day_picker_btn,
-                &h.part_diary,
-                &h.part_thoughts,
-                &h.add_task_btn,
-            ]
-            .into_iter()
-            .any(hit)
-                || h.week_days.iter().any(|(r, _)| hit(r))
-                || h.todo_rows.iter().chain(&h.todo_boxes).any(|(r, _)| hit(r))
-        } else if day.part == crate::app::workspace::writing::DayPartState::Thoughts {
-            h.todo_rows.iter().chain(&h.todo_boxes).any(|(r, _)| hit(r))
-                || h.thoughts.iter().any(|(r, _)| hit(r))
-        } else {
-            return None;
-        };
-        Some(if clickable {
-            CursorIcon::Pointer
-        } else {
-            CursorIcon::Default
+    /// The pointer over the pages of the writing area and what floats there; `None` elsewhere.
+    pub(crate) fn writing_cursor(&self, x: f32, y: f32) -> Option<CursorIcon> {
+        self.writing_spot(x, y).map(|spot| match spot {
+            WritingSpot::Button(_) => CursorIcon::Pointer,
+            WritingSpot::Field => CursorIcon::Text,
+            WritingSpot::Blank => CursorIcon::Default,
         })
     }
 
@@ -216,12 +187,10 @@ impl App {
             self.set_cursor_icon(icon);
             return;
         }
-        if !self.settings.open
-            && self.popup().is_none()
-            && !self.has_active_drag()
-            && self.writing.area_bar_hits.plus.contains(x, y)
+        if !self.has_active_drag()
+            && let Some(icon) = self.writing_cursor(x, y)
         {
-            self.set_cursor_icon(CursorIcon::Pointer);
+            self.set_cursor_icon(icon);
             return;
         }
         // 位于全屏查看的图片上时，工具栏按钮处显示手形指针，其余位置显示表示可拖动的抓手指针；
@@ -323,10 +292,6 @@ impl App {
             return;
         }
 
-        if let Some(icon) = self.day_cursor(x, y) {
-            self.set_cursor_icon(icon);
-            return;
-        }
         if self
             .link_tooltip_at(x, y)
             .is_some_and(|card| card.contains(x, y))

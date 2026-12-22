@@ -104,6 +104,7 @@ impl App {
                 Focus::Setting => self.settings_live_font(),
                 Focus::SettingsSearch => self.settings_search_changed(),
                 Focus::BaseSearch => self.base_search_changed(),
+                Focus::Capture => self.persist_capture_draft(),
                 // 筛选后列表变短，滚动位置回到顶部。
                 Focus::KeySearch => {
                     self.settings.scroll = 0.0;

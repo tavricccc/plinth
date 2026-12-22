@@ -1,8 +1,9 @@
 //! Mouse, keyboard, and scroll event handling for the writing areas (`Calendar`, `Tasks`,
 //! `DayView`, `AreaBar`, `CapturePanel`, and `WritingNotice`).
 
-use plinth_markdown::daily::DayPart;
+use plinth_markdown::daily::{DateKey, DayPart};
 use plinth_markdown::todos::Todo;
+use plinth_render::Rect;
 use winit::event::MouseButton;
 use winit::keyboard::{Key, NamedKey};
 
@@ -11,8 +12,148 @@ use super::{DayPartState, WritingArea, active_diary_day, from_simple_date, local
 use crate::app::input::keyboard::KeyPress;
 use crate::app::{App, Focus};
 use crate::field::TextField;
+use crate::view::writing::day_picker::{DayPickerHits, SimpleDate};
+
+/// What the pointer is on, on a page of the writing area or one of the parts that float over it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum WritingSpot {
+    /// Something that can be pressed.
+    Button(Rect),
+    /// Text that can be written in.
+    Field,
+    /// Neither, and nothing underneath gets the pointer.
+    Blank,
+}
+
+/// What a press did to a day picker.
+enum PickerPress {
+    /// The picker was not open.
+    Closed,
+    /// It turned a page, or closed because the press was beside it.
+    Handled,
+    Day(DateKey),
+}
+
+fn press_day_picker(
+    showing: &mut Option<(i32, u32)>,
+    hits: &DayPickerHits,
+    x: f32,
+    y: f32,
+) -> PickerPress {
+    let Some((year, month)) = *showing else {
+        return PickerPress::Closed;
+    };
+    let first = SimpleDate::new(year, month, 1);
+    if !hits.bounds.contains(x, y) {
+        *showing = None;
+    } else if hits.prev_month.contains(x, y) {
+        *showing = Some(first.prev_month());
+    } else if hits.next_month.contains(x, y) {
+        *showing = Some(first.next_month());
+    } else if let Some((_, day)) = hits.days.iter().find(|(rect, _)| rect.contains(x, y)) {
+        *showing = None;
+        if let Some(date) = from_simple_date(*day) {
+            return PickerPress::Day(date);
+        }
+    }
+    PickerPress::Handled
+}
 
 impl App {
+    /// Whether something above the pages of the writing area and their floating buttons is at this
+    /// point, so that presses, scrolling and the hover belong to it.
+    pub(crate) fn writing_covered(&self, x: f32, y: f32) -> bool {
+        self.overlay_covers(x, y)
+            || self.overlays.picker.open
+            || self.over_corner_card(x, y)
+            || self.resize_edge_at(x, y).is_some()
+            || self.layout.search.contains(x, y)
+            || self.layout.doc_outline_toggle.contains(x, y)
+            || (self.panels.sidebar.visible && self.layout.splitter.contains(x, y))
+            || (self.panels.sidebar.peek
+                && !self.sidebar_open()
+                && self.layout.sidebar.contains(x, y))
+    }
+
+    /// Where the pages of the writing area see the pointer: far away while something is above them.
+    pub(crate) fn page_mouse(&self) -> (f32, f32) {
+        let (x, y) = self.mouse();
+        if self.writing.capture.open || self.dragging() || self.writing_covered(x, y) {
+            (f32::MIN, f32::MIN)
+        } else {
+            (x, y)
+        }
+    }
+
+    /// What of the writing area is at this point; `None` when it belongs to anything else, the text
+    /// of a note included.
+    pub(crate) fn writing_spot(&self, x: f32, y: f32) -> Option<WritingSpot> {
+        let writing = &self.writing;
+        let among = |mut rects: Box<dyn Iterator<Item = Rect> + '_>| {
+            rects
+                .find(|rect| rect.contains(x, y))
+                .map_or(WritingSpot::Blank, WritingSpot::Button)
+        };
+        if writing.capture.open {
+            if self.overlay_covers(x, y) {
+                return None;
+            }
+            let hits = &writing.capture.hits;
+            if writing.capture.day_picker.is_some() && hits.day_picker.bounds.contains(x, y) {
+                return Some(among(Box::new(hits.day_picker.buttons())));
+            }
+            return Some(match among(Box::new(hits.buttons())) {
+                WritingSpot::Blank
+                    if hits.field.contains(x, y) || hits.tag_field.contains(x, y) =>
+                {
+                    WritingSpot::Field
+                }
+                spot => spot,
+            });
+        }
+        if !self.writing_workspace() || self.writing_covered(x, y) {
+            return None;
+        }
+        if writing.notice.is_some() && writing.notice_hit.pill.contains(x, y) {
+            return Some(among(Box::new(writing.notice_hit.undo.into_iter())));
+        }
+        if let spot @ WritingSpot::Button(_) = among(Box::new(writing.area_bar_hits.buttons())) {
+            return Some(spot);
+        }
+        let in_editor = self.layout.editor.contains(x, y);
+        let (picker, picker_hits) = if self.calendar_shown() {
+            (
+                writing.calendar.day_picker,
+                &writing.calendar.day_picker_hits,
+            )
+        } else {
+            (writing.day.day_picker, &writing.day.day_picker_hits)
+        };
+        if picker.is_some() && picker_hits.bounds.contains(x, y) {
+            return Some(among(Box::new(picker_hits.buttons())));
+        }
+        if self.calendar_shown() {
+            return in_editor.then(|| among(Box::new(writing.calendar.hits.buttons())));
+        }
+        if self.tasks_shown() {
+            let hits = &writing.tasks.hits;
+            return in_editor.then(|| {
+                if hits.editor.contains(x, y) {
+                    WritingSpot::Field
+                } else {
+                    among(Box::new(hits.buttons()))
+                }
+            });
+        }
+        let header = self.layout.day_header;
+        if header.h > 0.0
+            && (header.contains(x, y) || (in_editor && writing.day.part == DayPartState::Thoughts))
+        {
+            return Some(among(Box::new(writing.day.hits.buttons())));
+        }
+        None
+    }
+
     /// Intercept mouse clicks belonging to writing overlays or area views.
     ///
     /// Returns `true` when the event was handled.
@@ -28,6 +169,9 @@ impl App {
             }
             self.click_capture(x, y);
             return true;
+        }
+        if self.writing_covered(x, y) {
+            return false;
         }
 
         // 2. Bottom undo toast pill (`WritingNotice`).
@@ -128,35 +272,15 @@ impl App {
     fn click_capture(&mut self, x: f32, y: f32) {
         let hits = self.writing.capture.hits.clone();
 
-        // DayPicker popover inside capture panel.
-        if let Some((year, month)) = self.writing.capture.day_picker {
-            if hits.day_picker.bounds.contains(x, y) {
-                if hits.day_picker.prev_month.contains(x, y) {
-                    let prev = crate::view::writing::day_picker::SimpleDate::new(year, month, 1)
-                        .prev_month();
-                    self.writing.capture.day_picker = Some(prev);
-                } else if hits.day_picker.next_month.contains(x, y) {
-                    let next = crate::view::writing::day_picker::SimpleDate::new(year, month, 1)
-                        .next_month();
-                    self.writing.capture.day_picker = Some(next);
-                } else {
-                    for (r, d) in hits.day_picker.days {
-                        if r.contains(x, y) {
-                            if let Some(date) = from_simple_date(d) {
-                                self.writing.capture.day = Some(date);
-                            }
-                            self.writing.capture.day_picker = None;
-                            self.writing.capture.choosing = None;
-                            break;
-                        }
-                    }
-                }
-                self.request_redraw();
-                return;
+        // DayPicker popover over the panel.
+        match press_day_picker(&mut self.writing.capture.day_picker, &hits.day_picker, x, y) {
+            PickerPress::Closed => {}
+            PickerPress::Handled => return self.request_redraw(),
+            PickerPress::Day(date) => {
+                self.writing.capture.day = Some(date);
+                self.writing.capture.choosing = None;
+                return self.request_redraw();
             }
-            self.writing.capture.day_picker = None;
-            self.request_redraw();
-            return;
         }
 
         // Clicking scrim closes the panel.
@@ -197,10 +321,7 @@ impl App {
         }
         for (rect, mode) in hits.modes {
             if rect.w > 0.0 && rect.contains(x, y) {
-                self.writing.capture.mode = mode;
-                self.writing.capture.choosing = None;
-                self.writing.capture.new_tag_input = None;
-                self.request_redraw();
+                self.set_capture_mode(mode);
                 return;
             }
         }
@@ -273,38 +394,30 @@ impl App {
             }
         }
         self.focus = Focus::Capture;
+        if self.writing.capture.new_tag_input.is_some() {
+            if !hits.tag_field.contains(x, y) {
+                // Back to the text, and the click lands in it.
+                self.writing.capture.new_tag_input = None;
+            }
+            self.click_field(x, y);
+        } else if hits.field.contains(x, y) {
+            self.click_field(x, y);
+        }
         self.request_redraw();
     }
 
     fn click_calendar(&mut self, x: f32, y: f32) -> bool {
-        let picker_hits = self.writing.calendar.day_picker_hits.clone();
-        if let Some((year, month)) = self.writing.calendar.day_picker {
-            if picker_hits.bounds.contains(x, y) {
-                if picker_hits.prev_month.contains(x, y) {
-                    let prev = crate::view::writing::day_picker::SimpleDate::new(year, month, 1)
-                        .prev_month();
-                    self.writing.calendar.day_picker = Some(prev);
-                } else if picker_hits.next_month.contains(x, y) {
-                    let next = crate::view::writing::day_picker::SimpleDate::new(year, month, 1)
-                        .next_month();
-                    self.writing.calendar.day_picker = Some(next);
-                } else {
-                    for (r, d) in picker_hits.days {
-                        if r.contains(x, y) {
-                            self.writing.calendar.day_picker = None;
-                            if let Some(date) = from_simple_date(d) {
-                                self.open_day(date, DayPart::Diary, true);
-                            }
-                            return true;
-                        }
-                    }
-                }
+        let calendar = &mut self.writing.calendar;
+        match press_day_picker(&mut calendar.day_picker, &calendar.day_picker_hits, x, y) {
+            PickerPress::Closed => {}
+            PickerPress::Handled => {
                 self.request_redraw();
                 return true;
             }
-            self.writing.calendar.day_picker = None;
-            self.request_redraw();
-            return true;
+            PickerPress::Day(date) => {
+                self.open_day(date, DayPart::Diary, true);
+                return true;
+            }
         }
 
         let hits = self.writing.calendar.hits.clone();
@@ -343,9 +456,17 @@ impl App {
 
     fn click_tasks(&mut self, x: f32, y: f32) -> bool {
         let hits = self.writing.tasks.hits.clone();
+        if self.writing.tasks.editing.is_some() {
+            if hits.editor.contains(x, y) {
+                self.focus = Focus::TaskInline;
+                self.click_field(x, y);
+                self.request_redraw();
+                return true;
+            }
+            self.commit_inline_task_edit();
+        }
         if hits.open_inbox_btn.w > 0.0 && hits.open_inbox_btn.contains(x, y) {
             if let Some(root) = self.library_root().map(|p| p.to_path_buf()) {
-                self.writing.area_active = false;
                 self.open_path(&root.join(plinth_markdown::todos::TODO_INBOX));
             }
             return true;
@@ -383,9 +504,6 @@ impl App {
                 return true;
             }
         }
-        if self.writing.tasks.editing.is_some() {
-            self.commit_inline_task_edit();
-        }
         true
     }
 
@@ -393,34 +511,17 @@ impl App {
         let Some(day) = active_diary_day(self) else {
             return false;
         };
-        let picker_hits = self.writing.day.day_picker_hits.clone();
-        if let Some((year, month)) = self.writing.day.day_picker {
-            if picker_hits.bounds.contains(x, y) {
-                if picker_hits.prev_month.contains(x, y) {
-                    let prev = crate::view::writing::day_picker::SimpleDate::new(year, month, 1)
-                        .prev_month();
-                    self.writing.day.day_picker = Some(prev);
-                } else if picker_hits.next_month.contains(x, y) {
-                    let next = crate::view::writing::day_picker::SimpleDate::new(year, month, 1)
-                        .next_month();
-                    self.writing.day.day_picker = Some(next);
-                } else {
-                    for (r, d) in picker_hits.days {
-                        if r.contains(x, y) {
-                            self.writing.day.day_picker = None;
-                            if let Some(date) = from_simple_date(d) {
-                                self.open_day(date, self.writing.day.part.into(), false);
-                            }
-                            return true;
-                        }
-                    }
-                }
+        let state = &mut self.writing.day;
+        match press_day_picker(&mut state.day_picker, &state.day_picker_hits, x, y) {
+            PickerPress::Closed => {}
+            PickerPress::Handled => {
                 self.request_redraw();
                 return true;
             }
-            self.writing.day.day_picker = None;
-            self.request_redraw();
-            return true;
+            PickerPress::Day(date) => {
+                self.open_day(date, self.writing.day.part.into(), false);
+                return true;
+            }
         }
 
         let hits = self.writing.day.hits.clone();
@@ -500,23 +601,15 @@ impl App {
     /// Keyboard handler while [`Focus::Capture`] is active.
     pub(in crate::app) fn on_key_capture(&mut self, event: &KeyPress, base: &str, cmd: bool) {
         if cmd && !self.writing.capture.is_changing() {
-            match base {
-                "1" => {
-                    self.writing.capture.mode = CaptureMode::Thoughts;
-                    self.request_redraw();
-                    return;
-                }
-                "2" => {
-                    self.writing.capture.mode = CaptureMode::Task;
-                    self.request_redraw();
-                    return;
-                }
-                "3" => {
-                    self.writing.capture.mode = CaptureMode::Note;
-                    self.request_redraw();
-                    return;
-                }
-                _ => {}
+            let mode = match base {
+                "1" => Some(CaptureMode::Thoughts),
+                "2" => Some(CaptureMode::Task),
+                "3" => Some(CaptureMode::Note),
+                _ => None,
+            };
+            if let Some(mode) = mode {
+                self.set_capture_mode(mode);
+                return;
             }
         }
 
@@ -548,7 +641,9 @@ impl App {
 
         match &event.logical_key {
             Key::Named(NamedKey::Escape) => {
-                self.close_capture();
+                if !self.close_capture_options() {
+                    self.close_capture();
+                }
             }
             Key::Named(NamedKey::Enter) => {
                 if self.pointer.modifiers.shift_key()
@@ -567,7 +662,6 @@ impl App {
             }
             _ => {
                 self.on_key_field(event, base, cmd);
-                self.persist_capture_draft();
             }
         }
     }
@@ -589,6 +683,41 @@ impl App {
         }
     }
 
+    /// Keyboard handler while Calendar or Tasks is on screen and nothing in it is being written.
+    pub(in crate::app) fn on_key_area_page(&mut self, event: &KeyPress) {
+        let tasks = self.tasks_shown();
+        let (scroll, max) = if tasks {
+            let tasks = &self.writing.tasks;
+            (tasks.scroll, tasks.max_scroll)
+        } else {
+            let calendar = &self.writing.calendar;
+            (calendar.scroll, calendar.max_scroll)
+        };
+        let page = (self.layout.editor.h - 48.0).max(48.0);
+        let to = match &event.logical_key {
+            Key::Named(NamedKey::Escape) => {
+                if self.writing.calendar.day_picker.take().is_some() {
+                    self.request_redraw();
+                }
+                return;
+            }
+            Key::Named(NamedKey::ArrowUp) => scroll - 48.0,
+            Key::Named(NamedKey::ArrowDown) => scroll + 48.0,
+            Key::Named(NamedKey::PageUp) => scroll - page,
+            Key::Named(NamedKey::PageDown | NamedKey::Space) => scroll + page,
+            Key::Named(NamedKey::Home) => 0.0,
+            Key::Named(NamedKey::End) => max,
+            _ => return,
+        }
+        .clamp(0.0, max);
+        if tasks {
+            self.writing.tasks.scroll = to;
+        } else {
+            self.writing.calendar.scroll = to;
+        }
+        self.request_redraw();
+    }
+
     pub(crate) fn commit_inline_task_edit(&mut self) {
         let Some((todo, field)) = self.writing.tasks.editing.take() else {
             return;
@@ -605,6 +734,17 @@ impl App {
 
     /// Handle vertical scroll wheel inside Calendar, Tasks, or Day Thoughts views.
     pub(crate) fn writing_scroll(&mut self, x: f32, y: f32, dy: f32) -> bool {
+        if self.writing.capture.open && !self.overlay_covers(x, y) {
+            let capture = &mut self.writing.capture;
+            if capture.hits.field.contains(x, y) {
+                capture.input.view.scroll = (capture.input.view.scroll - dy).max(0.0);
+                self.request_redraw();
+            }
+            return true;
+        }
+        if !self.writing_workspace() || self.writing_covered(x, y) {
+            return false;
+        }
         let day = &mut self.writing.day;
         if self.layout.day_header.contains(x, y) && day.hits.todo_clip.contains(x, y) {
             day.todo_scroll = (day.todo_scroll - dy).clamp(0.0, day.hits.todo_max_scroll);

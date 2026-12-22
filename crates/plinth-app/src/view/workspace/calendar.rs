@@ -11,8 +11,9 @@ use crate::app::App;
 use crate::app::workspace::writing::{CalendarHits, TODO_ROW_H, local_today, to_simple_date};
 use crate::icons::{self, UiIcon};
 use crate::theme::{PAPER_MAX_WIDTH, R_CARD, R_CHIP, R_DAYCARD, R_PILL};
+use crate::view::workspace::area_bar::BOTTOM_ROOM;
 use crate::view::writing::bold_text;
-use crate::view::writing::day_picker::draw_day_picker;
+use crate::view::writing::day_picker::{day_picker_bounds, draw_day_picker};
 use crate::view::writing::paper::{draw_paper, draw_paper_with_blur};
 use crate::view::writing::tiles::{
     draw_add_task_button, draw_add_todo_row, draw_divider, draw_time_label, draw_todo_box,
@@ -30,7 +31,7 @@ pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
     }
     let p = app.palette;
     let accent = app.active_accent();
-    let mouse = app.mouse();
+    let mouse = app.page_mouse();
     let today = local_today();
 
     frame.rect(area, p.editor_bg);
@@ -206,6 +207,9 @@ pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
         let diary_card = Rect::new(inner_x, y, inner_w, diary_h);
         if diary_card.bottom() >= body.y && diary_card.y <= body.bottom() {
             draw_paper(frame, &p, diary_card, R_CARD, p.editor_bg);
+            if diary_card.contains(mouse.0, mouse.1) {
+                frame.rect_clipped(diary_card, p.ink_wash(), R_CARD, diary_card);
+            }
             icons::ui(
                 frame,
                 UiIcon::BookClosed,
@@ -246,6 +250,9 @@ pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
             let t_card = Rect::new(inner_x, y, inner_w, card_h);
             if t_card.bottom() >= body.y && t_card.y <= body.bottom() {
                 draw_paper(frame, &p, t_card, R_CARD, p.editor_bg);
+                if t_card.contains(mouse.0, mouse.1) {
+                    frame.rect_clipped(t_card, p.ink_wash(), R_CARD, t_card);
+                }
                 icons::ui(
                     frame,
                     UiIcon::Pencil,
@@ -351,7 +358,14 @@ pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
                 dy += day_h;
                 continue;
             }
-            let title_row = Rect::new(inner_x, dy, inner_w - 36.0, 26.0);
+            let title_row = Rect {
+                h: 27.0,
+                ..todo_row_rect(inner_x, dy, inner_w)
+            };
+            let title_hovered = title_row.contains(mouse.0, mouse.1);
+            if title_hovered {
+                frame.rect_clipped(title_row, p.ink_wash(), 8.0, body);
+            }
             let date_name = day.name_zh_tw(today);
             let name_w =
                 bold_text(frame, 14.0, inner_x, dy + 18.0, &date_name, p.text, body) - inner_x;
@@ -374,7 +388,7 @@ pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
             let plus_cx = inner_x + inner_w - 11.0;
             let plus_cy = dy + 13.0;
             let plus_hit = Rect::new(plus_cx - 15.0, plus_cy - 15.0, 30.0, 30.0);
-            if Rect::new(inner_x, dy - 4.0, inner_w + 5.0, 34.0).contains(mouse.0, mouse.1) {
+            if title_hovered || plus_hit.contains(mouse.0, mouse.1) {
                 draw_add_task_button(
                     frame,
                     &p,
@@ -382,8 +396,8 @@ pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
                     plus_hit.contains(mouse.0, mouse.1),
                     body,
                 );
-                hits.add_task_days.push((plus_hit, day));
             }
+            hits.add_task_days.push((plus_hit, day));
 
             draw_divider(frame, &p, inner_x, dy + 28.0, inner_w, body);
 
@@ -422,9 +436,16 @@ pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
             dy += day_h;
         }
 
-        let total_content = (dy - (body.y - scroll)) + 60.0;
+        let total_content = (dy - (body.y - scroll)) + BOTTOM_ROOM;
         app.writing.calendar.max_scroll = (total_content - body.h).max(0.0);
     });
+
+    // The page may have become shorter; what was beyond its end comes back on the next frame.
+    let calendar = &mut app.writing.calendar;
+    if calendar.scroll > calendar.max_scroll {
+        calendar.scroll = calendar.max_scroll;
+        app.request_redraw();
+    }
 
     // The way to any other day stays in the corner, over what scrolls beneath it.
     let picker_btn = Rect::new(inner_x + inner_w - 30.0, area.y + 18.0, 30.0, 30.0);
@@ -441,17 +462,17 @@ pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
     // Optional DayPicker popover below its button.
     app.writing.calendar.day_picker_hits = Default::default();
     if let Some((year, month)) = app.writing.calendar.day_picker {
-        let ox = (picker_btn.right() - 320.0).max(area.x + 12.0);
-        let oy = picker_btn.bottom() + 8.0;
+        let x = picker_btn.right() - 320.0;
+        let bounds = day_picker_bounds(x, picker_btn, area, (year, month));
         app.writing.calendar.day_picker_hits = draw_day_picker(
             frame,
             &p,
             accent,
-            (ox, oy),
+            bounds,
             (year, month),
             to_simple_date(today),
             None,
-            Some(mouse),
+            Some(app.mouse()),
         );
     }
 

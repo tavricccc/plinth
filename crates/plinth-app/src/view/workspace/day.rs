@@ -11,8 +11,9 @@ use crate::app::workspace::writing::{
 };
 use crate::icons::{self, Direction, UiIcon};
 use crate::theme::{PAPER_MAX_WIDTH, R_CHIP};
+use crate::view::workspace::area_bar::BOTTOM_ROOM;
 use crate::view::workspace::calendar::{draw_compact_todo_row, todo_row_rect};
-use crate::view::writing::day_picker::draw_day_picker;
+use crate::view::writing::day_picker::{day_picker_bounds, draw_day_picker};
 use crate::view::writing::tiles::{
     draw_add_todo_row, draw_empty_message, draw_segment_button, draw_time_label,
     measure_segment_button,
@@ -42,7 +43,7 @@ pub(crate) fn draw_day_chrome(app: &mut App, frame: &mut Frame<'_>) {
     }
     let p = app.palette;
     let accent = app.active_accent();
-    let mouse = app.mouse();
+    let mouse = app.page_mouse();
     let today = local_today();
 
     let strip_w = PAPER_MAX_WIDTH.min((area.w - 32.0).max(0.0));
@@ -304,7 +305,7 @@ pub(crate) fn draw_day_chrome(app: &mut App, frame: &mut Frame<'_>) {
                     }
                     y += row_h + 18.0;
                 }
-                let total = (y + scroll) - body.y + 80.0;
+                let total = (y + scroll) - body.y + BOTTOM_ROOM;
                 app.writing.day.thoughts_max_scroll = (total - body.h).max(0.0);
             }
         });
@@ -317,17 +318,17 @@ pub(crate) fn draw_day_chrome(app: &mut App, frame: &mut Frame<'_>) {
         .min(app.writing.day.thoughts_max_scroll);
     // Optional DayPicker popover below the date.
     if let Some((year, month)) = app.writing.day.day_picker {
-        let ox = col_x.min(area.right() - 332.0).max(area.x + 12.0);
-        let oy = picker_btn.bottom() + 8.0;
+        let within = Rect::new(area.x, area.y, area.w, body.bottom() - area.y);
+        let bounds = day_picker_bounds(col_x, picker_btn, within, (year, month));
         app.writing.day.day_picker_hits = draw_day_picker(
             frame,
             &p,
             accent,
-            (ox, oy),
+            bounds,
             (year, month),
             to_simple_date(today),
             Some(to_simple_date(day)),
-            Some(mouse),
+            Some(app.mouse()),
         );
     }
 

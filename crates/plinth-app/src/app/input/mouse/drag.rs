@@ -73,13 +73,8 @@ impl App {
         let prev_top = self.pointer.mouse.1 <= TOP_BAR_END + 12.0;
         let prev_header_tools = self.closed_header_tools_present();
         self.pointer.mouse = (x, y);
-        let plus = self.writing.area_bar_hits.plus;
-        if plus.contains(x, y) != prev_pointer.is_some_and(|(px, py)| plus.contains(px, py))
-            || self.writing.capture.open
-            || (self.calendar_shown()
-                && (self.layout.editor.contains(x, y)
-                    || prev_pointer.is_some_and(|(px, py)| self.layout.editor.contains(px, py))))
-        {
+        // The writing area draws its own hover: only another spot needs another frame.
+        if self.writing_spot(x, y) != prev_pointer.and_then(|(px, py)| self.writing_spot(px, py)) {
             self.request_redraw();
         }
         if self.markdown_focus() && (y <= TOP_BAR_END + 12.0) != prev_top {

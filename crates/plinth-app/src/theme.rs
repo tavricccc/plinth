@@ -536,8 +536,6 @@ pub const RADIUS_SELECTION: f32 = 4.0;
 pub const R_CARD: f32 = 18.0;
 /// Floating bars and capture panel corner radius.
 pub const R_FLOATING: f32 = 20.0;
-/// Action tile and `ThemePicker` swatch corner radius.
-pub const R_TILE: f32 = 12.0;
 /// Chip, `SegmentButton`, and link card corner radius.
 pub const R_CHIP: f32 = 12.0;
 /// Calendar past day card corner radius.

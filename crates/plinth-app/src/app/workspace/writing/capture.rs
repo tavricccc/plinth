@@ -7,7 +7,8 @@ use plinth_markdown::todos::Todo;
 use plinth_render::Rect;
 
 use super::{
-    WritingUndo, active_diary_day, local_today, read_formatted, to_simple_date, write_with_undo,
+    WritingUndo, active_diary_day, local_today, read_formatted, rects, to_simple_date,
+    write_with_undo,
 };
 use crate::app::workspace::templates::TemplateEntry;
 use crate::app::{App, Focus};
@@ -63,6 +64,8 @@ pub(crate) enum NoteStart {
 pub(crate) struct CaptureHits {
     pub panel: Rect,
     pub field: Rect,
+    /// The field that names a new tag, while it is shown.
+    pub tag_field: Rect,
     pub modes: [(Rect, CaptureMode); 3],
     pub delete_btn: Rect,
     pub day_toggle: Rect,
@@ -73,6 +76,23 @@ pub(crate) struct CaptureHits {
     pub day_chips: Vec<(Rect, DayChipAction)>,
     pub tag_chips: Vec<(Rect, TagChipAction)>,
     pub day_picker: DayPickerHits,
+}
+
+impl CaptureHits {
+    pub(crate) fn buttons(&self) -> impl Iterator<Item = Rect> {
+        [
+            self.delete_btn,
+            self.day_toggle,
+            self.tag_toggle,
+            self.expand_btn,
+            self.send_btn,
+        ]
+        .into_iter()
+        .chain(rects(&self.modes))
+        .chain(rects(&self.note_starts))
+        .chain(rects(&self.day_chips))
+        .chain(rects(&self.tag_chips))
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -114,10 +134,6 @@ impl CaptureState {
     pub(crate) fn is_changing(&self) -> bool {
         self.editing_todo.is_some() || self.editing_thought.is_some()
     }
-
-    pub(crate) fn is_empty(&self) -> bool {
-        self.input.text().trim().is_empty()
-    }
 }
 
 impl App {
@@ -150,7 +166,6 @@ impl App {
 
     fn reveal_capture(&mut self) {
         if !self.writing.capture.open {
-            self.writing.capture_motion = self.clock(std::time::Duration::from_millis(190));
             self.writing.capture.templates = self.templates();
         }
         self.writing.capture.open = true;
@@ -166,6 +181,10 @@ impl App {
             {
                 self.writing.capture.input = TextField::with_text(&self.state.capture_draft, true);
             }
+        }
+        if !self.writing.capture.input.is_multiline() {
+            let text = self.writing.capture.input.text().to_owned();
+            self.writing.capture.input = TextField::with_text(&text, true);
         }
         self.writing.capture.mode = mode.unwrap_or(if self.tasks_shown() {
             CaptureMode::Task
@@ -218,7 +237,6 @@ impl App {
 
     /// Close the quick capture panel, preserving unsent draft text.
     pub(crate) fn close_capture(&mut self) {
-        self.writing.capture_motion = None;
         let was_changing = self.writing.capture.is_changing();
         if !was_changing {
             self.persist_capture_draft();
@@ -291,7 +309,7 @@ impl App {
             return;
         };
 
-        self.writing.capture.input = TextField::default();
+        self.writing.capture.input = TextField::with_text("", true);
         self.update_state(|s| s.capture_draft.clear());
 
         if goes_on {
@@ -335,7 +353,6 @@ impl App {
             }
             self.open_today_diary();
         } else if let Some((path, _)) = self.create_note_from_capture(&text) {
-            self.writing.area_active = false;
             self.open_path(&path);
         }
         self.writing.capture.input = TextField::default();
@@ -381,11 +398,26 @@ impl App {
         };
         let dir = root.join(self.capture_target_folder());
         self.close_capture();
-        self.writing.area_active = false;
         let stem = sanitize_note_stem(first_line(&template.content));
         if self.create_note_with(dir, Some(&stem), template.content.as_bytes(), false) {
             self.remember_template(&template.id);
         }
+    }
+
+    /// Switch what is being written, back to its text.
+    pub(crate) fn set_capture_mode(&mut self, mode: CaptureMode) {
+        self.writing.capture.mode = mode;
+        self.close_capture_options();
+    }
+
+    /// Close whatever is open inside the panel; false when nothing was.
+    pub(crate) fn close_capture_options(&mut self) -> bool {
+        let capture = &mut self.writing.capture;
+        let open = capture.day_picker.take().is_some()
+            | capture.new_tag_input.take().is_some()
+            | capture.choosing.take().is_some();
+        self.request_redraw();
+        open
     }
 
     /// Open the graphical day picker inside the capture panel.

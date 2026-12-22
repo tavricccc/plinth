@@ -240,8 +240,19 @@ pub(crate) fn draw_area_field(
     let view = &field.view;
     let band = |row: u32| Rect::new(area.x, top + row as f32 * AREA_LINE, area.w, AREA_LINE);
 
+    // 界面字体按统一的界面基线绘制，其他字体按自身的度量在行内垂直居中。
+    let line_text = |frame: &mut Frame<'_>, line: Rect, text: &str, color: Color| {
+        if font == FontKind::Ui {
+            ui_text(frame, app, area.x, line, text, color, area);
+        } else {
+            let metrics = frame.metrics(font, size);
+            let baseline = line.y + (line.h + metrics.ascent - metrics.descent) / 2.0;
+            frame.text(font, size, area.x, baseline, text, color, area);
+        }
+    };
+
     if display.is_empty() {
-        ui_text(frame, app, area.x, band(0), placeholder, p.text_dim, area);
+        line_text(frame, band(0), placeholder, p.text_dim);
         // 光标与输入文字后的位置相同，位于文字起点，不向左越出文字区域。
         if focused && app.blink.visible {
             draw_field_caret(frame, p, area.x, band(0), area.inset(-3.0, 0.0));
@@ -287,13 +298,7 @@ pub(crate) fn draw_area_field(
         let segment = display[start..end].trim_end_matches('\n');
         let line = band(r as u32);
         if line.bottom() > area.y && line.y < area.bottom() {
-            if font == FontKind::Mono {
-                let metrics = frame.metrics(font, size);
-                let baseline = line.y + (line.h + metrics.ascent - metrics.descent) / 2.0;
-                frame.text(font, size, area.x, baseline, segment, color, area);
-            } else {
-                ui_text(frame, app, area.x, line, segment, color, area);
-            }
+            line_text(frame, line, segment, color);
         }
     }
 

@@ -295,6 +295,7 @@ impl App {
             return true;
         }
 
+        self.leave_area_page();
         let was_start_home = self.is_start_home();
         let writing = self.writing_workspace();
         if writing {
@@ -728,6 +729,7 @@ impl App {
             return;
         }
         let index = self.editor.bring(index);
+        self.leave_area_page();
 
         if self.editor.active != Some(index) {
             self.auto_save_active();
@@ -824,6 +826,7 @@ impl App {
         {
             return;
         }
+        self.leave_area_page();
         self.auto_save_active();
         let replace_here = self.writing_workspace()
             || self
@@ -860,6 +863,7 @@ impl App {
 
     /// 按纯 `.md` 模板内容新建未命名笔记。
     pub(in crate::app) fn new_file_from_template(&mut self, content: &str) {
+        self.leave_area_page();
         self.auto_save_active();
         let replaceable = self
             .writing_workspace()
@@ -992,6 +996,7 @@ impl App {
 
     /// 打开一个新的空标签页（不新建磁盘文件，由编辑区显示快捷入口）。
     pub(in crate::app) fn new_tab(&mut self) {
+        self.leave_area_page();
         self.auto_save_active();
         self.editor.new_empty_tab(t!("workspace-new-tab"));
         self.focus = Focus::Editor;

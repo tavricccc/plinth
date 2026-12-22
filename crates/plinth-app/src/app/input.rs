@@ -347,7 +347,7 @@ use plinth_editor::{Command, EntryKind, FoldCommand, PreviewKind, PreviewMode};
 use plinth_preview::markdown::paragraph::Kind;
 
 use crate::field::TextField;
-use crate::keymap::{Action, Context};
+use crate::keymap::{Action, Context, Group};
 use crate::layout::{PanelButton, SearchButton, SettingsPage, SidebarView};
 
 impl App {
@@ -363,6 +363,14 @@ impl App {
         }
         if let Some(done) = self.diff_edit_action(action) {
             return done;
+        }
+        // The capture panel covers the window: what opens somewhere else closes it, and its draft stays.
+        if self.writing.capture.open
+            && (matches!(action.group(), Group::Search | Group::File)
+                || matches!(action, Settings | KeyboardShortcuts | ReleaseNotes))
+            && !matches!(action, QuickCapture | Save | SaveAll)
+        {
+            self.close_capture();
         }
 
         let editing = |app: &mut App, command: Command| {
@@ -910,6 +918,12 @@ impl App {
     /// 命令当前是否可用：属于某个模块的命令只在模块开着时可用。
     pub(in crate::app) fn action_available(&self, action: Action) -> bool {
         if !action.available_in_build() {
+            return false;
+        }
+        if self.area_page_shown()
+            && (self.focus == Focus::TaskInline && action.shows_open_document()
+                || self.focus == Focus::Editor && action.needs_open_document())
+        {
             return false;
         }
         match action {

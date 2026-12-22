@@ -106,6 +106,25 @@ pub(crate) fn measure_chip(frame: &mut Frame<'_>, title: &str, has_icon: bool) -
     (24.0 + icon_w + text_w).max(40.0)
 }
 
+/// Place chips of `widths` one after the other in rows as wide as `room`: the x and the row of each,
+/// and the number of rows.
+pub(crate) fn flow_chips(widths: &[f32], room: f32) -> (Vec<(f32, usize)>, usize) {
+    const GAP: f32 = 8.0;
+    let (mut x, mut row) = (0.0, 0);
+    let places = widths
+        .iter()
+        .map(|w| {
+            if x > 0.0 && x + w > room {
+                (x, row) = (0.0, row + 1);
+            }
+            let place = (x, row);
+            x += w + GAP;
+            place
+        })
+        .collect();
+    (places, if widths.is_empty() { 0 } else { row + 1 })
+}
+
 /// Draw a selectable `Chip` (tag filter, date choice, capture option).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_chip(

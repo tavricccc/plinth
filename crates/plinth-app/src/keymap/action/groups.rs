@@ -262,6 +262,57 @@ impl Action {
         }
     }
 
+    /// Whether the command works on the document in the main pane, and so has nothing to work on
+    /// while Calendar or Tasks is shown there.
+    pub fn needs_open_document(self) -> bool {
+        matches!(self.group(), Group::Edit | Group::Writing) || self.shows_open_document()
+    }
+
+    /// The part of [`Self::needs_open_document`] that would move the focus to the document, or
+    /// change its file or its pane.
+    pub fn shows_open_document(self) -> bool {
+        use Action::*;
+        matches!(
+            self,
+            Find | Replace
+                | FindNext
+                | FindPrevious
+                | GoToSymbol
+                | GoToLine
+                | SaveAs
+                | DuplicateFile
+                | MoveFile
+                | RenameFile
+                | DeleteFile
+                | DeleteFilePermanently
+                | LocalHistory
+                | NewNoteFromSelection
+                | MoveTabToWindow
+                | CloseTab
+                | ExportPdf
+                | ExportHtml
+                | ExportImage
+                | ExportMarkdown
+                | ExportDocx
+                | ExportEpub
+                | ExportLatex
+                | ExportRtf
+                | ExportLastSettings
+                | Print
+                | CopyActivePath
+                | RevealActiveFile
+                | TogglePreview
+                | ToggleReadOnly
+                | SplitRight
+                | SplitDown
+                | MoveToSplitRight
+                | MoveToSplitDown
+                | Unsplit
+                | NextPane
+                | PreviousPane
+        )
+    }
+
     /// 是否在设置「快捷键」页中列出（彻底隐藏 IDE / 代码编辑器与内部杂项命令）。
     pub fn in_shortcuts_page(self) -> bool {
         use Action::*;
