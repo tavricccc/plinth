@@ -1,6 +1,5 @@
 //! 执行菜单里选中的命令，以及几个命令共用的动作（复制路径、改名、删除、在目录中查找）。
 
-use plinth_editor::panes::Axis;
 use plinth_i18n::t;
 
 use super::*;
@@ -47,6 +46,7 @@ impl App {
             },
             MenuTarget::DocumentMore => match command {
                 MenuCommand::DesktopAction(action) => self.run_desktop_menu_action(action),
+                MenuCommand::ClosePane => self.close_note(),
                 MenuCommand::LayoutPreset(preset) => self.apply_layout_preset(preset),
                 MenuCommand::ContentWidth(None) => self.set_markdown_content_width(None),
                 MenuCommand::ContentWidth(Some(i)) => {
@@ -189,7 +189,6 @@ impl App {
                 }
                 _ => {}
             },
-            MenuTarget::Tab(id) => self.run_tab_command(command, id),
             MenuTarget::SearchResult(path, m, version, replacement) => {
                 let global = &self.panels.global;
                 if matches!(command, MenuCommand::ReplaceResult(_))
@@ -566,18 +565,6 @@ impl App {
                 MenuCommand::OpenInNewWindow => self.open_sync_folder_in_new_window(index),
                 _ => {}
             },
-            MenuTarget::TabList => match command {
-                MenuCommand::ShowTab(i) => self.activate_tab(i),
-                MenuCommand::CloseOthers
-                | MenuCommand::CloseRight
-                | MenuCommand::CloseSaved
-                | MenuCommand::CloseAll => {
-                    if let Some(active) = self.editor.active {
-                        self.run_tab_batch_close(active, command);
-                    }
-                }
-                _ => {}
-            },
             MenuTarget::CaptureTemplate => {
                 if let MenuCommand::CaptureTemplate(i) = command {
                     self.start_note(i);
@@ -700,117 +687,6 @@ impl App {
             MenuCommand::CopyHtml => self.copy_as_html(),
             _ => {}
         }
-    }
-
-    fn run_tab_batch_close(&mut self, index: usize, command: MenuCommand) {
-        let docs = self.editor.tabs();
-        let Some(doc) = docs.get(index) else {
-            return;
-        };
-        let ids = tab_batch_close_ids(docs, index, index, doc.id, command);
-        self.close_tabs(ids);
-    }
-
-    fn run_tab_command(&mut self, command: MenuCommand, id: DocumentId) {
-        let Some(index) = self
-            .editor
-            .index_of(id)
-            .filter(|&i| i < self.editor.tab_count())
-        else {
-            return;
-        };
-        let docs = self.editor.tabs();
-        let path = docs[index].path.clone();
-
-        // 右键点在多选的标签上：关闭、关闭其他作用于选中的各个标签，关闭左侧、右侧以选中的
-        // 最左、最右一个为界。
-        let selection = self.tab_selection();
-        let (first, last) = self.tab_span(id, index);
-        if selection.len() > 1 && selection.contains(&id) {
-            match command {
-                MenuCommand::Close => {
-                    let closable = selection
-                        .into_iter()
-                        .filter(|tab_id| {
-                            self.editor
-                                .document(*tab_id)
-                                .is_some_and(|d| !d.is_pinned())
-                        })
-                        .collect();
-                    return self.close_tabs(closable);
-                }
-                MenuCommand::CloseOthers => {
-                    let ids = docs
-                        .iter()
-                        .filter(|d| !d.is_pinned())
-                        .map(|d| d.id)
-                        .filter(|d| !selection.contains(d))
-                        .collect();
-                    return self.close_tabs(ids);
-                }
-                _ => {}
-            }
-        }
-
-        match command {
-            MenuCommand::PinTab(pin) => self.set_tab_pinned(id, pin),
-            MenuCommand::Close => {
-                if !docs[index].is_pinned() {
-                    self.close_tab(index);
-                }
-            }
-            MenuCommand::SplitRight | MenuCommand::SplitDown => {
-                self.activate_tab(index);
-                let down = command == MenuCommand::SplitDown;
-                self.split_editor(if down { Axis::Column } else { Axis::Row });
-            }
-            MenuCommand::MoveToSplitRight | MenuCommand::MoveToSplitDown => {
-                self.activate_tab(index);
-                let down = command == MenuCommand::MoveToSplitDown;
-                self.move_to_split(if down { Axis::Column } else { Axis::Row });
-            }
-            MenuCommand::MoveTabToWindow => {
-                self.activate_tab(index);
-                self.move_active_to_new_window();
-            }
-            MenuCommand::ReadOnly(on) => self.set_read_only(id, on),
-            MenuCommand::CloseOthers
-            | MenuCommand::CloseRight
-            | MenuCommand::CloseLeft
-            | MenuCommand::CloseSaved
-            | MenuCommand::CloseAll => {
-                self.close_tabs(tab_batch_close_ids(docs, first, last, id, command));
-            }
-            MenuCommand::CopyPath | MenuCommand::CopyRelativePath => {
-                if let Some(path) = path {
-                    self.copy_path(&path, command == MenuCommand::CopyRelativePath);
-                }
-            }
-            MenuCommand::Reveal => {
-                if let Some(path) = path {
-                    self.reveal_in_file_manager(&path);
-                }
-            }
-            MenuCommand::RevealInTree => {
-                if let Some(path) = path {
-                    self.show_files();
-                    self.reveal_path(&path);
-                }
-            }
-            _ => {}
-        }
-    }
-
-    /// 右键点在第 `index` 个标签（文档 `id`）上时，菜单作用的标签范围：它在多选的选区里时是
-    /// 选中的最左、最右一个的下标，否则只是它自己。
-    pub(super) fn tab_span(&self, id: DocumentId, index: usize) -> (usize, usize) {
-        let selection = self.tab_selection();
-        if selection.len() < 2 || !selection.contains(&id) {
-            return (index, index);
-        }
-        let indices = selection.iter().filter_map(|&id| self.editor.index_of(id));
-        let (first, last) = indices.fold((index, index), |(a, b), i| (a.min(i), b.max(i)));
-        (first, last)
     }
 
     /// 文件树里选中的文件（不含目录），按显示顺序。
@@ -1276,17 +1152,6 @@ impl App {
             return;
         }
 
-        let reopen_home = self.writing_workspace()
-            && self.library_root().is_some()
-            && self.editor.documents.iter().any(|d| {
-                !d.is_dirty()
-                    && d.reading != Some(plinth_editor::Reading::Library)
-                    && d.path.as_ref().is_some_and(|p| {
-                        deleted
-                            .iter()
-                            .any(|(q, c)| p.starts_with(q) || p.starts_with(c))
-                    })
-            });
         let ids: Vec<DocumentId> = self
             .editor
             .documents
@@ -1302,9 +1167,6 @@ impl App {
             .map(|d| d.id)
             .collect();
         self.close_documents(&ids);
-        if reopen_home && self.editor.documents.is_empty() {
-            self.ensure_default_home_tab();
-        }
 
         // 选中原位置上的下一行，便于继续用 `⌘⌫` 连续删除。
         let mut pruned_pins = false;
@@ -1404,45 +1266,4 @@ fn tree_tool_of(command: MenuCommand) -> Option<TreeTool> {
 /// 返回复制路径时给出的文字。
 fn path_to_copy(path: &Path) -> String {
     path.to_string_lossy().into_owned()
-}
-
-fn tab_batch_close_ids(
-    docs: &[plinth_editor::Document],
-    first: usize,
-    last: usize,
-    id: DocumentId,
-    command: MenuCommand,
-) -> Vec<DocumentId> {
-    match command {
-        MenuCommand::CloseOthers => docs
-            .iter()
-            .filter(|d| !d.is_pinned() && d.id != id)
-            .map(|d| d.id)
-            .collect(),
-        MenuCommand::CloseRight => docs
-            .get(last + 1..)
-            .unwrap_or(&[])
-            .iter()
-            .filter(|d| !d.is_pinned())
-            .map(|d| d.id)
-            .collect(),
-        MenuCommand::CloseLeft => docs
-            .get(..first)
-            .unwrap_or(&[])
-            .iter()
-            .filter(|d| !d.is_pinned())
-            .map(|d| d.id)
-            .collect(),
-        MenuCommand::CloseSaved => docs
-            .iter()
-            .filter(|d| !d.is_pinned() && !d.is_dirty())
-            .map(|d| d.id)
-            .collect(),
-        MenuCommand::CloseAll => docs
-            .iter()
-            .filter(|d| !d.is_pinned())
-            .map(|d| d.id)
-            .collect(),
-        _ => Vec::new(),
-    }
 }

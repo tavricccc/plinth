@@ -45,7 +45,7 @@ pub(super) fn draw_view_tabs(app: &App, frame: &mut Frame<'_>) {
         last.0.right() - first.0.x + 4.0,
         first.0.h + 4.0,
     );
-    frame.rect_clipped(track, p.hover, RADIUS_TAB, clip);
+    frame.rect_clipped(track, p.hover, RADIUS_ROW, clip);
     let track_bg = over(crate::view::workspace_sidebar_bg(app), p.hover);
     let (raised, edge) = segment_colors(p, track_bg);
 
@@ -679,17 +679,17 @@ fn draw_results(app: &mut App, frame: &mut Frame<'_>, parts: &PanelParts) {
             let fill = if selected_card {
                 p.sidebar_selected()
             } else if hovered_file == Some(f) {
-                p.tab_strip_hover()
+                p.row_hover()
             } else {
                 rest_card
             };
-            frame.rect_clipped(card, fill, RADIUS_TAB, area);
+            frame.rect_clipped(card, fill, RADIUS_ROW, area);
             let outline = icons::rounded_outline(
                 card.x + 0.5,
                 card.y + 0.5,
                 (card.w - 1.0).max(0.0),
                 (card.h - 1.0).max(0.0),
-                (RADIUS_TAB - 0.5).max(1.0),
+                (RADIUS_ROW - 0.5).max(1.0),
             );
             frame.stroke(&outline, 1.0, p.chrome_border(), area);
             if selected_card {
@@ -787,7 +787,7 @@ fn draw_result_row(
         if is_selected {
             Some(p.sidebar_selected())
         } else if hovered {
-            Some(p.tab_strip_hover())
+            Some(p.row_hover())
         } else {
             None
         }

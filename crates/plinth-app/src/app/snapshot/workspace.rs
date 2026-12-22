@@ -1,4 +1,4 @@
-//! 打开的目录与文件的测试：快速打开、全局搜索、侧栏与文件树、拖放、标签栏、现场的保存与
+//! 打开的目录与文件的测试：快速打开、全局搜索、侧栏与文件树、拖放、现场的保存与
 //! 恢复、目录监视。
 
 use super::*;
@@ -13,13 +13,13 @@ mod notebook;
 pub(super) mod outline;
 mod panes;
 pub(super) mod picker;
+mod pictures;
 pub(super) mod recent;
 pub(super) mod search;
 pub(super) mod selection;
 pub(super) mod session;
 mod startup;
-pub(super) mod tab_selection;
-pub(super) mod tabs;
+mod switcher;
 pub(super) mod tree;
 mod tree_drag;
 pub(super) mod watch;

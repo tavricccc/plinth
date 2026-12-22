@@ -776,7 +776,7 @@ pub(super) fn draw_status(app: &mut App, frame: &mut Frame<'_>) {
     );
 
     // 图片、SVG 预览：依次显示图片大小（像素）、文件大小、格式，以及 SVG 中未能绘制的特性。
-    // 切换源代码与预览的按钮在标签栏右端（`Layout::preview`）。
+    // 切换源代码与预览的按钮在标题行右端（`Layout::preview`）。
     draw_group(
         frame,
         app,

@@ -260,19 +260,9 @@ impl App {
             }
             DeletedAction::Close => {
                 if dirty {
-                    self.request_close(crate::app::CloseRequest::Tabs(vec![id]));
+                    self.request_close(crate::app::CloseRequest::Documents(vec![id]));
                 } else {
-                    let reopen_home = self.writing_workspace()
-                        && self.library_root().is_some()
-                        && self
-                            .editor
-                            .document(id)
-                            .is_some_and(|d| d.reading != Some(plinth_editor::Reading::Library));
                     self.close_documents(&[id]);
-                    if reopen_home && self.editor.documents.is_empty() {
-                        self.ensure_default_home_tab();
-                        self.relayout();
-                    }
                 }
             }
         }

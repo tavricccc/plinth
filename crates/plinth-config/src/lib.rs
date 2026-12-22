@@ -22,8 +22,8 @@ pub use config::{
     FileTreeVisibility, FocusMode, FolderDrop, FrontMatterExport, FrontMatterView, IconStyle,
     LayoutPreset, LinkClickBehavior, LinkUpdatePolicy, MathAlign, OutlineSide, PdfPageSize,
     RenderWhitespace, Saved, StartupBehavior, StatusBarDateFormat, StatusBarMode,
-    SyncConflictPolicy, TabBarMode, TabStyle, TextDirection, TextWidth, ThemeChoice,
-    TrashDestination, TreeMenuStyle, UiDensity, UpdateChannel, WordCountUnit, config_path,
+    SyncConflictPolicy, TextDirection, TextWidth, ThemeChoice, TrashDestination, TreeMenuStyle,
+    UiDensity, UpdateChannel, WordCountUnit, config_path,
 };
 pub use export_presets::{ExportPreset, ExportPresets, export_presets_path};
 pub use font::{FontRequest, font_list, resolve_font, resolve_font_list};

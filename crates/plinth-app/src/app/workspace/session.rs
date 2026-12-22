@@ -205,16 +205,6 @@ impl App {
             self.restore_group(session.as_ref());
         }
         self.watch_extra_folders();
-        let library_tabs: Vec<_> = self
-            .editor
-            .documents
-            .iter()
-            .filter(|doc| doc.reading == Some(plinth_editor::Reading::Library))
-            .map(|doc| doc.id)
-            .collect();
-        if !library_tabs.is_empty() {
-            self.close_documents(&library_tabs);
-        }
         let restored = restore_tabs_with(
             &mut self.editor,
             session.as_ref(),
@@ -237,7 +227,6 @@ impl App {
             self.focus = Focus::Editor;
             self.note_recent_file();
         }
-        self.ensure_default_home_tab();
         self.register_opened_workspace(&root);
         if self.writing_workspace() {
             self.refresh_writing_index();
@@ -289,16 +278,6 @@ impl App {
     /// 同 [`Self::close_folder_now`]，但不清除 `state.last`：macOS 上关闭窗口（应用留在程序坞里）
     /// 时用，之后退出仍要在下次启动时回到该目录。
     pub(in crate::app) fn close_folder_keeping_last(&mut self) {
-        let library_tabs: Vec<_> = self
-            .editor
-            .documents
-            .iter()
-            .filter(|doc| doc.reading == Some(plinth_editor::Reading::Library))
-            .map(|doc| doc.id)
-            .collect();
-        if !library_tabs.is_empty() {
-            self.close_documents(&library_tabs);
-        }
         self.editor.workspace = None;
         // 标签都关了，没有要备份的：放开这个目录的备份锁（见 `release_folder_lock`）。
         self.release_folder_lock();
@@ -453,18 +432,15 @@ impl App {
         let mut tabs = Vec::new();
         let mut active = None;
         let mut slots = Vec::new();
-        let mut pinned_tabs = Vec::new();
-        for (i, doc) in self.editor.documents.iter().enumerate() {
-            let Some(tab) = self.session_tab(doc) else {
+        // 最久没用的在前，下次打开时后台文档的次序不变（见 `Editor::recent`）。
+        for id in self.editor.recent().into_iter().rev() {
+            let Some(tab) = self.editor.document(id).and_then(|d| self.session_tab(d)) else {
                 continue;
             };
-            if self.editor.active == Some(i) {
+            if self.editor.active().is_some_and(|d| d.id == id) {
                 active = Some(tabs.len());
             }
-            if doc.is_pinned() {
-                pinned_tabs.push(tabs.len());
-            }
-            slots.push((doc.id, tabs.len()));
+            slots.push((id, tabs.len()));
             tabs.push(tab);
         }
         let panes = self.session_panes(&slots);
@@ -569,7 +545,6 @@ impl App {
                 manual_sort,
                 manual_orders,
                 pinned_notes,
-                pinned_tabs,
                 window,
                 panes,
             };
@@ -632,14 +607,6 @@ impl App {
         self.link
             .shared
             .request(crate::plinth::Request::NewWindow(folder));
-    }
-
-    pub(in crate::app) fn move_active_to_new_window(&mut self) {
-        if let (Some(key), Some(doc)) = (self.link.key, self.editor.active()) {
-            self.link
-                .shared
-                .request(crate::plinth::Request::MoveTabToWindow(key, doc.id));
-        }
     }
 
     /// 在新窗口中打开最近列表中的第 `index` 个目录（项目菜单里按住 `⌥`、开始页上按住 `⌥` 单击）。

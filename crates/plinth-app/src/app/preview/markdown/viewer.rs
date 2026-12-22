@@ -593,7 +593,7 @@ impl App {
     /// 处理全屏查看时在 `(x, y)`（窗口坐标）按下左键：按在工具栏按钮上时执行该按钮；图片灯箱中
     /// 点击背景遮罩关闭，双击图片在适应与 1:1 / 2x 间切换，其余位置开始拖动平移。
     ///
-    /// 返回是否已处理；按在查看区域以外（标签栏、侧栏）时返回 `false`，由调用方按常规处理。
+    /// 返回是否已处理；按在查看区域以外（标题行、侧栏）时返回 `false`，由调用方按常规处理。
     pub(crate) fn diagram_view_mouse_down(&mut self, x: f32, y: f32) -> bool {
         let (tool, is_image, on_chrome, outside_image) = {
             let Some(view) = self.preview.markdown.diagram.as_ref() else {

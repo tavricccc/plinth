@@ -94,11 +94,15 @@ impl Config {
     pub(super) const RETIRED: &[&str] = &["terminal", "attribution"];
 
     /// 已经移除的单项设置，处理方式同 [`Config::RETIRED`]：图片固定存放在库内的 `assets`，
-    /// 链接固定写相对路径。
+    /// 链接固定写相对路径；编辑区不再有标签栏。
     const RETIRED_KEYS: &[&str] = &[
         "markdown.imageFolder",
         "markdown.imageInsertAction",
         "markdown.imagePathStyle",
+        "ui.persistentTabs",
+        "ui.tabBarMode",
+        "ui.tabStyle",
+        "tree.previewOnClick",
     ];
 
     const FILES: &[Field<Self>] = &[
@@ -301,27 +305,10 @@ impl Config {
     const UI: &[Field<Self>] = &[
         string_field!("font", ui_font),
         bool_field!("animations", ui_animations),
-        bool_field!("persistentTabs", ui_persistent_tabs),
         enum_field!("layoutPreset", ui_layout_preset, LayoutPreset, |name| t!(
             "config-layout-preset-invalid",
             name = name
         )),
-        enum_field!("tabBarMode", ui_tab_bar_mode, TabBarMode, |name| t!(
-            "config-tab-bar-mode-invalid",
-            name = name
-        )),
-        Field {
-            key: "tabStyle",
-            read: |config, value, name, problems| match value.as_str() {
-                Some("joined" | "inside") => config.ui_tab_style = Some(TabStyle::Joined),
-                Some("pill") => config.ui_tab_style = Some(TabStyle::Pill),
-                _ => {
-                    config.ui_tab_style = None;
-                    problems.push(t!("config-tab-style-invalid", name = name));
-                }
-            },
-            write: |config| config.ui_tab_style.map(|v| Json::String(v.name().into())),
-        },
         enum_field!("iconStyle", ui_icon_style, IconStyle, |name| t!(
             "config-icon-style-invalid",
             name = name
@@ -448,7 +435,6 @@ impl Config {
     const TREE: &[Field<Self>] = &[
         bool_field!("confirmDragAndDrop", confirm_drag_and_drop),
         bool_field!("compactFolders", compact_folders),
-        bool_field!("previewOnClick", preview_on_click),
     ];
 
     /// `markdown` 一节。

@@ -159,24 +159,14 @@ impl Palette {
         }
     }
 
-    /// 返回未选中标签悬停时的胶囊底色，叠在 `secondary_bg` 之上。
-    pub(crate) fn tab_strip_hover(&self) -> Color {
+    /// 返回列表行等悬停时的浅底色，叠在 `secondary_bg` 之上。
+    pub(crate) fn row_hover(&self) -> Color {
         let ink = if self.dark {
             Color::hex(0xFFFFFF)
         } else {
             Color::hex(0x000000)
         };
         ink.alpha(if self.dark { 0.06 } else { 0.045 })
-    }
-
-    /// 返回未选中标签之间的竖线分隔符颜色，叠在 `tab_strip_bg` 之上。
-    pub(crate) fn tab_strip_divider(&self) -> Color {
-        let ink = if self.dark {
-            Color::hex(0xFFFFFF)
-        } else {
-            Color::hex(0x000000)
-        };
-        ink.alpha(if self.dark { 0.075 } else { 0.065 })
     }
 
     /// 侧栏列表在失焦或按钮处于激活态时的克制中性底色（基于透明墨色叠加，在 `frame_bg` 上不过分抢眼）。
@@ -194,7 +184,7 @@ impl Palette {
         self.accent_fill.alpha(if self.dark { 0.28 } else { 0.14 })
     }
 
-    /// 贴边纸面、活页标签、状态栏分隔线与空侧栏描边使用的极淡 `1 px` 轮廓色。
+    /// 贴边纸面、状态栏分隔线与空侧栏描边使用的极淡 `1 px` 轮廓色。
     pub(crate) fn chrome_border(&self) -> Color {
         let ink = if self.dark {
             Color::hex(0xFFFFFF)
@@ -204,7 +194,7 @@ impl Palette {
         ink.alpha(if self.dark { 0.09 } else { 0.07 })
     }
 
-    /// 浮起主编辑卡片与胶囊活页标签外沿的极淡 `1 px` 轮廓色。
+    /// 浮起主编辑卡片外沿的极淡 `1 px` 轮廓色。
     pub(crate) fn floating_card_border(&self) -> Color {
         let ink = if self.dark {
             Color::hex(0xFFFFFF)
@@ -403,7 +393,7 @@ pub const LINE_HEIGHT_RATIO: f32 = 20.0 / 13.0;
 /// 界面上每处文字都用这里的值，不直接使用上方的默认常量。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ViewFonts {
-    /// 界面字体（文件树、标签、状态栏）。
+    /// 界面字体（文件树、标题、状态栏）。
     pub ui: f32,
     /// 界面的次要文字（路径、说明、快捷键提示）。
     pub ui_small: f32,
@@ -448,14 +438,12 @@ impl Default for ViewFonts {
 }
 
 // 区域尺寸（逻辑像素）：按三档字号下的界面比例调参得出。
-/// 顶栏高度：红绿灯、侧栏开关和标签都在这一行（对齐 Obsidian `--header-height: 40px`）。
+/// 顶栏高度：红绿灯、侧栏开关和标题都在这一行（对齐 Obsidian `--header-height: 40px`）。
 pub const TOP_BAR: f32 = 40.0;
 /// 窗口边缘到侧栏、编辑区的留白；采用贴边紧凑线框布局。
 pub const ISLAND_MARGIN: f32 = 0.0;
 /// 顶栏下边缘的纵坐标：卡片上方的留白加顶栏高度。
 pub const TOP_BAR_END: f32 = ISLAND_MARGIN + TOP_BAR;
-/// 外置标签栏模式（连体 / 胶囊）下顶栏下边缘的纵坐标：紧凑收敛至 `36 px`。
-pub const OUTER_TAB_BAR_END: f32 = 36.0;
 /// 侧栏开关按钮宽度：与单行按钮同宽（`28 × 28 px`）。
 pub const SIDEBAR_TRIGGER_W: f32 = BUTTON;
 /// The gap between the sidebar switch and what comes after it in the header (logical pixels).
@@ -486,24 +474,17 @@ pub const FOCUS_DIM: f32 = 0.35;
 pub const TREE_ROW: f32 = 24.0;
 /// 文件树每一级缩进的宽度。
 pub const TREE_INDENT: f32 = 16.0;
-/// 标签的高度，与侧栏「文件 / 搜索 / 提交」分段控件的底槽
-/// 同高（每段 22，上下各留 2）。
-pub const TAB_HEIGHT: f32 = 26.0;
-/// 标签之间的间距。
-pub const TAB_GAP: f32 = 4.0;
-/// 第一个文件标签离标签栏左边的距离（逻辑像素），与标签上下的留白相同。
-pub const TAB_INSET: f32 = (TOP_BAR - TAB_HEIGHT) / 2.0;
-/// 标签的最大宽度。
-///
-/// 标签宽度贴合文件名，文件名更长时截短；所有标签放不下时横向滚动。
-pub const TAB_WIDTH_MAX: f32 = 180.0;
-/// 标签的最小宽度：文件名很短时也不窄于该宽度，留出足够的点击范围。
-pub const TAB_WIDTH_MIN: f32 = 80.0;
+/// 分段控件底槽的高度（每段 22，上下各留 2）。
+pub const SEGMENT_HEIGHT: f32 = 26.0;
+/// 顶栏中相邻部件之间的间距。
+pub const HEAD_GAP: f32 = 4.0;
+/// 顶栏内容离左边的距离（逻辑像素），与分段控件上下的留白相同。
+pub const HEAD_INSET: f32 = (TOP_BAR - SEGMENT_HEIGHT) / 2.0;
 /// 查找条、跳转条（单行）的高度。
 pub const BAR_HEIGHT: f32 = 36.0;
 
 // 按钮尺寸：只有 `BUTTON`、`BUTTON_SMALL` 和 `TOGGLE_W`（宽度）三种，圆角均为 `RADIUS_ROW`。
-/// 顶栏上的按钮（侧栏开关、「文件 / 搜索」、新建标签）和设置卡片的关闭按钮。
+/// 顶栏上的按钮（侧栏开关、「文件 / 搜索」）和设置卡片的关闭按钮。
 pub const BUTTON: f32 = 28.0;
 /// 工具栏、查找条、列表行上的图标按钮。
 pub const BUTTON_SMALL: f32 = 24.0;
@@ -516,8 +497,6 @@ pub const BUTTON_GAP: f32 = 2.0;
 // 圆角半径（逻辑像素）
 /// 列表行和按钮的圆角半径。
 pub const RADIUS_ROW: f32 = 8.0;
-/// 标签的圆角半径，与侧栏分段控件的底槽相同。
-pub const RADIUS_TAB: f32 = RADIUS_ROW;
 /// 菜单、悬停提示、改动卡片这类贴着内容弹出的小浮层的圆角半径。
 pub const RADIUS_POPUP: f32 = RADIUS_ROW + 4.0;
 /// 查找条、跳转条、右上角的提醒这类浮动单行条的圆角半径。

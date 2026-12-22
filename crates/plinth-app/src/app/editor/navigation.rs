@@ -51,13 +51,18 @@ pub struct Navigation {
 }
 
 impl Navigation {
-    /// 是否还能向前（`forward` 为 `true`）或向后移动一项。
-    pub(in crate::app) fn can_go(&self, forward: bool) -> bool {
-        if forward {
-            self.current + 1 < self.spots.len()
+    /// 向前（`forward` 为 `true`）或向后一项的下标，没有时返回 `None`。
+    ///
+    /// `left` 为 `true` 时光标已不在当前项所指的文档里，目标就是当前项。
+    fn target(&self, forward: bool, left: bool) -> Option<usize> {
+        let target = if left {
+            Some(self.current)
+        } else if forward {
+            Some(self.current + 1)
         } else {
-            self.current > 0
-        }
+            self.current.checked_sub(1)
+        };
+        target.filter(|&target| target < self.spots.len())
     }
 
     /// 清空全部历史。
@@ -149,18 +154,15 @@ impl App {
     pub(in crate::app) fn navigate(&mut self, forward: bool) {
         self.track_navigation();
 
-        while self.jumps.navigation.can_go(forward) {
-            let target = if forward {
-                self.jumps.navigation.current + 1
-            } else {
-                self.jumps.navigation.current - 1
-            };
+        // 笔记都关上了，停在开始页或目录页：后退先回到刚离开的那一处。
+        let left = !forward && self.editor.active().is_none();
+        while let Some(target) = self.jumps.navigation.target(forward, left) {
             let spot = self.jumps.navigation.spots[target].clone();
 
             if !self.show_spot(&spot) {
                 self.jumps.navigation.spots.remove(target);
-                if target < self.jumps.navigation.current {
-                    self.jumps.navigation.current -= 1;
+                if target <= self.jumps.navigation.current {
+                    self.jumps.navigation.current = self.jumps.navigation.current.saturating_sub(1);
                 }
                 continue;
             }
@@ -187,7 +189,7 @@ impl App {
         });
 
         match (index, &spot.path) {
-            (Some(index), _) => self.activate_tab(index),
+            (Some(index), _) => self.show_document(index),
             (None, Some(path)) if self.may_be_file(path) => self.open_path(path),
             _ => return false,
         }

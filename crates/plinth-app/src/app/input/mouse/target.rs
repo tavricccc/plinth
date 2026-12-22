@@ -1,43 +1,8 @@
 //! 鼠标位置的目标判断：点击与悬停共用的目标判断、悬停高亮和指针样式。
 
 use super::*;
-use crate::app::input::{HeaderAction, HeaderHit};
 
 impl App {
-    /// Keeps the target under the pointer before the header is laid out again, so a button that
-    /// slides under the pointer cannot take the hover and the click.
-    pub(super) fn track_header_hit(&mut self, x: f32, y: f32) {
-        if let Some(hit) = self.pointer.header_hit {
-            if (x - hit.origin.0).hypot(y - hit.origin.1) <= self.repeat_slop() {
-                return;
-            }
-            self.pointer.header_hit = None;
-        }
-        let fx = &self.motion.module_fx;
-        if !fx.closed_header_tools.moving()
-            || self.has_active_drag()
-            || self.settings.open
-            || self.overlays.form_dialog.is_some()
-            || self.overlays.alert.is_some()
-            || self.overlays.picker.open
-        {
-            return;
-        }
-        let action = match self.hover_at(x, y) {
-            Hover::NewTab => Some(HeaderAction::NewTab),
-            Hover::Tab(i, false) => self.editor.documents.get(i).map(|doc| HeaderAction::Tab {
-                index: i,
-                id: doc.id,
-                offset: x - self.tabs.view.x,
-            }),
-            _ => None,
-        };
-        self.pointer.header_hit = action.map(|action| HeaderHit {
-            origin: (x, y),
-            action,
-        });
-    }
-
     /// 返回窗口坐标 (`x`, `y`)（逻辑像素）处最上层的可交互目标。
     ///
     /// 悬停（[`App::hover_at`]）与左键按下（[`App::on_mouse_down`]）都以此为准。判断顺序与绘制
@@ -195,14 +160,6 @@ impl App {
         if l.app_menu_button.contains(x, y) {
             return Target::AppMenuButton;
         }
-        if (x, y) == self.pointer.mouse
-            && let Some(action) = self.header_action()
-        {
-            return match action {
-                HeaderAction::NewTab => Target::NewTab,
-                HeaderAction::Tab { index, .. } => Target::Tab(index, false),
-            };
-        }
         if self.sidebar_button_shown() && l.sidebar_button.contains(x, y) {
             return Target::SidebarButton;
         }
@@ -214,12 +171,6 @@ impl App {
                 .position(|r| r.contains(x, y))
         {
             return Target::WorkspaceHistory(index == 1);
-        }
-        if self.tabs.new_tab.contains(x, y) {
-            return Target::NewTab;
-        }
-        if self.tabs.list.is_some_and(|r| r.contains(x, y)) {
-            return Target::TabList;
         }
         // 切换到不可预览的文件后，三段切换收起的动画过程中不响应点击。
         if l.preview.contains(x, y) && self.preview_switch_available() {
@@ -251,12 +202,6 @@ impl App {
         }
         if let Some(index) = hit(&self.hits.crumbs, x, y) {
             return Target::Crumb(index);
-        }
-        if l.view_header.contains(x, y) {
-            return Target::Blocked;
-        }
-        if let Some((index, on_close)) = self.tab_at(x, y) {
-            return Target::Tab(index, on_close);
         }
         if let Some(&(_, row, action)) = self
             .hits
@@ -652,12 +597,9 @@ pub(super) enum Target {
     Library(crate::app::workspace::library::LibraryTarget),
     Json(crate::app::preview::json::Target),
     Base(crate::app::preview::base::Target),
-    NewTab,
-    /// 标签栏无法容纳全部标签时显示在最右端的「⌄」。
-    TabList,
-    /// 标签栏右端「源代码 / 分栏 / 预览」三段切换中的一段。
+    /// 标题行右端「源代码 / 分栏 / 预览」三段切换中的一段。
     Preview(plinth_editor::PreviewMode),
-    /// 标签栏右端「在浏览器中打开」。
+    /// 标题行右端「在浏览器中打开」。
     Browser,
     /// 文档操作按钮（`⋯`）。
     DocAction(crate::app::workspace::doc_chrome::DocActionButton),
@@ -683,8 +625,6 @@ pub(super) enum Target {
     MarkdownImage(crate::app::preview::markdown::resize::ImageAt),
     /// 可编辑的预览中左侧块级手柄，参数为本帧 `blocks.hits` 下标。
     BlockHandle(usize),
-    /// 标签，参数为标签下标与是否位于关闭按钮上。
-    Tab(usize, bool),
     /// 状态栏路径中的一段，参数为段号（从 0 起）。
     Crumb(usize),
     /// 状态栏右侧的一项。

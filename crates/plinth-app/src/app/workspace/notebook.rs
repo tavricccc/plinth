@@ -107,7 +107,7 @@ fn normalize_library_entry(root: &Path, canon_root: Option<&Path>, path: &Path) 
 }
 
 impl App {
-    /// Local writing windows use one document instead of a tab strip.
+    /// Writing windows, as opposed to the plain editor chrome some tests keep.
     pub(crate) fn writing_workspace(&self) -> bool {
         #[cfg(test)]
         if self.panels.sidebar.legacy_chrome {

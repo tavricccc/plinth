@@ -68,7 +68,9 @@ fn retired_sections_are_ignored_quietly() {
 /// 已移除的图片目录设置还在旧配置里时不提示。
 #[test]
 fn retired_keys_are_ignored_quietly() {
-    let text = r#"{"markdown": {"imageFolder": "media", "imagePathStyle": "absolute"}}"#;
+    let text = r#"{"markdown": {"imageFolder": "media", "imagePathStyle": "absolute"},
+        "ui": {"persistentTabs": true, "tabBarMode": "always", "tabStyle": "pill"},
+        "tree": {"previewOnClick": true}}"#;
     let (config, problems) = Config::parse(text);
     assert_eq!(config, Config::default());
     assert!(problems.is_empty(), "{problems:?}");
@@ -85,10 +87,7 @@ fn round_trips_through_json() {
         ui_native_title_bar: Some(true),
         ui_menu_button: Some(false),
         ui_animations: Some(false),
-        ui_persistent_tabs: Some(true),
         ui_layout_preset: Some(LayoutPreset::Workbench),
-        ui_tab_bar_mode: Some(TabBarMode::Always),
-        ui_tab_style: Some(TabStyle::Pill),
         ui_icon_style: Some(IconStyle::Filled),
         ui_hide_markdown_extension: Some(true),
         ui_tree_menu_style: Some(TreeMenuStyle::NoteFirst),
@@ -212,7 +211,6 @@ fn round_trips_through_json() {
         update_channel: Some(UpdateChannel::Beta),
         confirm_drag_and_drop: Some(false),
         compact_folders: Some(false),
-        preview_on_click: Some(true),
         drop_folder: Some(FolderDrop::Add),
         system_proxy: Some(false),
         network_proxy: Some("http://127.0.0.1:7890".to_owned()),
@@ -270,14 +268,6 @@ fn round_trips_through_json() {
         "{}",
         odd.to_json()
     );
-
-    let (legacy, problems) = Config::parse(r#"{"ui": {"tabStyle": "inside"}}"#);
-    assert!(problems.is_empty(), "{problems:?}");
-    assert_eq!(legacy.ui_tab_style, Some(TabStyle::Joined));
-
-    let (invalid, problems) = Config::parse(r#"{"ui": {"tabStyle": "bogus"}}"#);
-    assert_eq!(problems.len(), 1, "{problems:?}");
-    assert_eq!(invalid.ui_tab_style, None);
 }
 
 #[test]

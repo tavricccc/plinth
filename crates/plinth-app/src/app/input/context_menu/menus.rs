@@ -1,4 +1,4 @@
-//! 各个菜单有哪些项：状态栏、文件树、标签、编辑区、差异、日志、提交视图、项目、格式化工具。
+//! 各个菜单有哪些项：状态栏、文件树、编辑区、差异、日志、提交视图、项目、格式化工具。
 
 use plinth_editor::Encoding;
 use plinth_i18n::t;
@@ -127,13 +127,7 @@ pub fn tree_menu(kind: Option<EntryKind>, can_paste: bool) -> Vec<MenuEntry> {
     use MenuEntry::{Item, Separator};
 
     let mut menu = Vec::new();
-    if kind == Some(EntryKind::File) {
-        menu.extend([
-            Item(OpenInNewTab, true),
-            Item(OpenInNewWindow, true),
-            Separator,
-        ]);
-    } else if kind == Some(EntryKind::Dir) {
+    if kind.is_some() {
         menu.extend([Item(OpenInNewWindow, true), Separator]);
     }
     menu.extend([
@@ -188,48 +182,6 @@ pub fn tree_selection_menu(files: usize) -> Vec<MenuEntry> {
         Item(Delete, true),
     ]);
     menu
-}
-
-/// 返回标签栏菜单的菜单项：右键点的是第 `first` 到第 `last` 个标签（从 0 起，只点了一个标签时
-/// 两者相同；多选时是选中的最左、最右一个），其中 `selected` 个是菜单作用的（多选时选中的
-/// 个数，否则是 1），共 `count` 个。
-///
-/// `has_path` 表示该文档有路径，`in_workspace` 表示该文档在已打开的目录内，`any_saved`
-/// 表示是否有没有未保存修改的标签。
-pub fn tab_menu(
-    (first, last): (usize, usize),
-    selected: usize,
-    count: usize,
-    has_path: bool,
-    in_workspace: bool,
-    any_saved: bool,
-    pinned: bool,
-) -> Vec<MenuEntry> {
-    use MenuCommand::*;
-    use MenuEntry::{Item, Separator};
-
-    vec![
-        Item(PinTab(!pinned), true),
-        Separator,
-        Item(Close, !pinned),
-        Item(CloseOthers, selected < count),
-        Item(CloseLeft, first > 0),
-        Item(CloseRight, last + 1 < count),
-        Item(CloseSaved, any_saved),
-        Item(CloseAll, true),
-        Separator,
-        Item(SplitRight, true),
-        Item(SplitDown, true),
-        Item(MoveToSplitRight, count > 1),
-        Item(MoveToSplitDown, count > 1),
-        Item(MoveTabToWindow, true),
-        Separator,
-        Item(CopyPath, has_path),
-        Item(CopyRelativePath, in_workspace),
-        Separator,
-        Item(Reveal, has_path),
-        Item(RevealInTree, in_workspace),
-    ]
 }
 
 /// 返回全局搜索结果里一行的菜单项：打开；文件行是复制路径、复制相对路径、在文件树中显示，

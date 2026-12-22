@@ -29,14 +29,6 @@ impl App {
                 plinth_config::LayoutPreset::Document => 1,
                 plinth_config::LayoutPreset::Workbench => 2,
             },
-            Setting::TabBarMode => match self.effective_tab_bar_mode() {
-                plinth_config::TabBarMode::MultiOnly => 0,
-                plinth_config::TabBarMode::Always => 1,
-            },
-            Setting::TabStyle => plinth_config::TabStyle::ALL
-                .iter()
-                .position(|&s| s == self.effective_tab_style())
-                .unwrap_or(0),
             Setting::IconStyle => plinth_config::IconStyle::ALL
                 .iter()
                 .position(|&s| s == self.effective_icon_style())
@@ -188,16 +180,6 @@ impl App {
                 ];
                 if let Some(&preset) = presets.get(index) {
                     self.apply_layout_preset(preset);
-                }
-            }
-            Setting::TabBarMode => {
-                if let Some(&choice) = plinth_config::TabBarMode::ALL.get(index) {
-                    self.set_tab_bar_mode(choice);
-                }
-            }
-            Setting::TabStyle => {
-                if let Some(&choice) = plinth_config::TabStyle::ALL.get(index) {
-                    self.set_tab_style(choice);
                 }
             }
             Setting::IconStyle => {

@@ -9,8 +9,7 @@ use std::io::Read;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, mpsc};
 
-use plinth_editor::{DirEntry, EntryKind, Reading, list_dir};
-use plinth_i18n::t;
+use plinth_editor::{DirEntry, EntryKind, list_dir};
 use plinth_preview::markdown::{self, Align, Block, IMAGE_MARK, is_markdown};
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -449,11 +448,7 @@ impl App {
     }
 
     pub(crate) fn library_shown(&self) -> bool {
-        self.library_root().is_some()
-            && self
-                .editor
-                .active()
-                .is_none_or(|d| d.reading == Some(Reading::Library))
+        self.library_root().is_some() && self.editor.active().is_none()
     }
 
     pub(crate) fn library_home_button(&self) -> Rect {
@@ -473,19 +468,7 @@ impl App {
         .intersect(self.layout.sidebar)
     }
 
-    /// 写作工作区中还没有打开任何标签时，默认打开一个「主页」标签（`Reading::Library`）。
-    pub(crate) fn ensure_default_home_tab(&mut self) {
-        if !self.writing_workspace()
-            || self.library_root().is_none()
-            || !self.editor.documents.is_empty()
-        {
-            return;
-        }
-        self.editor
-            .show_reading(t!("workspace-library-home"), Reading::Library);
-    }
-
-    /// 回到笔记库根目录。写作窗口先保存并关闭当前笔记。
+    /// 回到笔记库根目录，当前笔记先保存，留在后台。
     pub(in crate::app) fn browse_library(&mut self) {
         let Some(root) = self.library_root().map(Path::to_path_buf) else {
             return;
@@ -501,41 +484,10 @@ impl App {
         }
         let was_shown = self.library_shown();
         self.set_library_folder(folder, was_shown);
-        if !self.library_shown() || (self.writing_workspace() && self.editor.active().is_none()) {
-            let tab = self
-                .editor
-                .tabs()
-                .iter()
-                .position(|d| d.reading == Some(Reading::Library));
-            let old_placeholder = self
-                .editor
-                .active
-                .filter(|&i| i < self.editor.tab_count())
-                .and_then(|i| {
-                    let d = &self.editor.documents[i];
-                    (d.reading == Some(Reading::NewTab)).then_some(d.id)
-                });
-            if let Some(index) = tab {
-                self.activate_tab(index);
-                if let Some(drop_id) = old_placeholder {
-                    self.discard_tab(drop_id);
-                }
-            } else {
-                self.auto_save_active();
-                let replaceable = self
-                    .writing_workspace()
-                    .then(|| self.replaceable_active_tab())
-                    .flatten();
-                let count = self.editor.tab_count();
-                let index = self
-                    .editor
-                    .show_reading(t!("workspace-library-home"), Reading::Library);
-                if let Some((old_idx, _)) = replaceable
-                    && self.editor.tab_count() > count
-                {
-                    self.replace_preview_tab(old_idx, index);
-                }
-            }
+        if !was_shown {
+            self.auto_save_active();
+            self.editor.active = None;
+            self.release_background();
         }
         self.focus = focus;
         self.outline_source_changed();
@@ -621,7 +573,7 @@ impl App {
             self.open_day(today, plinth_markdown::daily::DayPart::Diary, true);
             return;
         }
-        let _ = self.create_note_in_dir(dir, false);
+        let _ = self.create_note_in_dir(dir);
     }
 
     /// 切换目录时保留展开状态，再次选中当前目录时只切换侧栏的展开状态。

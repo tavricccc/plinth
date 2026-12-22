@@ -56,7 +56,7 @@ pub(crate) fn system_glyphs() -> Arc<dyn svg::Glyphs> {
 }
 
 impl App {
-    /// 当前标签是本机磁盘上的网页文件时返回它的路径（标签栏右端显示「在浏览器中打开」）。
+    /// 当前标签是本机磁盘上的网页文件时返回它的路径（标题行右端显示「在浏览器中打开」）。
     pub(crate) fn browser_page(&self) -> Option<&Path> {
         let doc = self.editor.active()?;
         if doc.unsupported.is_some() || doc.title.is_some() {
@@ -84,7 +84,7 @@ impl App {
         }
     }
 
-    /// 当前标签换成 `mode` 显示（标签栏右端的三段切换）。
+    /// 当前标签换成 `mode` 显示（标题行右端的三段切换）。
     pub(in crate::app) fn set_preview_mode(&mut self, mode: PreviewMode) {
         // 换了显示方式，键盘先回到文字（只看预览时本来就对着预览）。
         self.preview.markdown.focused = false;

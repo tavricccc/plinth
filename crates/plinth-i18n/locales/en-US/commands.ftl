@@ -33,19 +33,15 @@ cmd-export-epub = Export as EPUB (Pandoc)…
 cmd-export-latex = Export as LaTeX (Pandoc)…
 cmd-export-rtf = Export as RTF (Pandoc)…
 cmd-clean-unused-images = Clean Up Unused Local Images…
-cmd-close-tab = Close Tab
-cmd-close-other-tabs = Close Other Tabs
-cmd-close-all-tabs = Close All Tabs
-cmd-reopen-closed = Reopen Closed Tab
+cmd-close-tab = Close Note
+cmd-reopen-closed = Reopen Closed Note
+cmd-switch-note = Switch Recent Notes
+cmd-switch-note-back = Switch Recent Notes Backward
 cmd-split-right = Split Right
 cmd-split-down = Split Down
-cmd-move-to-split-right = Move to New Split Right
-cmd-move-to-split-down = Move to New Split Below
 cmd-unsplit = Join All Splits
 cmd-next-pane = Next Split
 cmd-previous-pane = Previous Split
-cmd-next-tab = Next Tab
-cmd-previous-tab = Previous Tab
 cmd-close-folder = Close Folder
 cmd-close-window = Close Window
 cmd-copy-path = Copy Path
@@ -192,7 +188,7 @@ cmd-markdown-source-mode = Toggle Source Mode
 ## Command feedback
 
 cmd-no-selected-file = No file selected
-cmd-no-file-for-tab = The current tab has no file
+cmd-no-file-for-tab = This note has not been saved to a file yet
 cmd-chord-unassigned = { $keys } isn’t assigned to any command
 cmd-chord-pending = { $key } was pressed. Press the second key…
 cmd-one-off-no-new-window = Can’t open a new window from a temporary window
@@ -206,7 +202,7 @@ cmd-cli-usage =
       plinth .                Open the current folder
       plinth file:line[:col]  Open a file and go to that line
       plinth -                Read standard input (e.g. cargo build 2>&1 | plinth -)
-      -w, --wait            Exit after all of the files’ tabs are closed (e.g. git config core.editor "plinth -w")
+      -w, --wait            Exit after all of the files are closed (e.g. git config core.editor "plinth -w")
       -n, --new-instance    Start a separate process instead of handing off to the running Plinth
       -h, --help            Show this help
       -v, --version         Show the version
@@ -241,8 +237,6 @@ cmd-always-on-top = Toggle Always on Top
 cmd-markdown-toggle-task = Task List
 cmd-markdown-preserve-line-breaks = Toggle Visible Line Breaks
 
-cmd-move-tab-to-window = Move Tab to New Window
-cmd-open-in-new-tab = Open in New Tab
 cmd-reopen-with-encoding = Reopen with Encoding
 cmd-save-with-encoding = Save with Encoding
 cmd-toggle-hide-markdown-syntax = Toggle Hide Markdown Syntax

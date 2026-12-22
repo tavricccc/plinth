@@ -421,6 +421,7 @@ impl ApplicationHandler<UserEvent> for App {
                     self.taps.clear();
                     self.cancel_touch();
                     self.set_recording(false);
+                    self.cancel_switch();
                 }
 
                 if focused {
@@ -457,6 +458,7 @@ impl ApplicationHandler<UserEvent> for App {
             }
             WindowEvent::ModifiersChanged(modifiers) => {
                 self.pointer.modifiers = modifiers.state();
+                self.switcher_modifiers();
                 // 拖动文件树项时按下、松开 `⌥` 在移动与复制之间切换，放置目标和拖动卡片随之更新。
                 if self.tree_dragging().is_some() {
                     let (x, y) = self.pointer.mouse;
@@ -827,7 +829,7 @@ impl App {
 
         earliest(&mut wake, self.backup_tick(now));
 
-        earliest(&mut wake, self.tab_drag_tick(now));
+        earliest(&mut wake, self.switcher_tick(now));
 
         earliest(&mut wake, self.changes_tick(now));
 

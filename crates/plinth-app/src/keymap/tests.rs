@@ -105,6 +105,13 @@ fn custom_keys_replace_the_default_and_take_the_key() {
         "highlightWord",
         "clearWordHighlights",
         "copyAbsoluteReference",
+        "nextTab",
+        "previousTab",
+        "closeOtherTabs",
+        "closeAllTabs",
+        "moveTabToWindow",
+        "moveToSplitRight",
+        "moveToSplitDown",
         "copyKeyPath",
         "focusSidebar",
     ];

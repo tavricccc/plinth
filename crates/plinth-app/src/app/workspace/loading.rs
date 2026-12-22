@@ -230,29 +230,12 @@ impl App {
         path: &Path,
         then: impl FnOnce(&mut App) + 'static,
     ) {
-        self.open_then(path, false, then);
-    }
-
-    /// 同 [`Self::open_path_then`]，启用预览标签时在预览标签中打开（见 [`App::preview_path`]）。
-    pub(in crate::app) fn preview_path_then(
-        &mut self,
-        path: &Path,
-        then: impl FnOnce(&mut App) + 'static,
-    ) {
-        self.open_then(path, self.preview_on_click(), then);
-    }
-
-    pub(in crate::app) fn open_then_with(
-        &mut self,
-        path: &Path,
-        preview: bool,
-        force_new_tab: bool,
-        then: impl FnOnce(&mut App) + 'static,
-    ) {
         let from = self.editor.active().map(|d| d.id);
-        if !self.open_file_with(path, preview, force_new_tab) {
+        if self.is_folder(path) {
+            self.open_folder(path);
             return;
         }
+        self.open_file(path);
         let switched = self.editor.active().map(|d| d.id) != from;
         self.when_loaded(move |app| {
             then(app);
@@ -260,10 +243,6 @@ impl App {
                 app.scroll.glide = None;
             }
         });
-    }
-
-    fn open_then(&mut self, path: &Path, preview: bool, then: impl FnOnce(&mut App) + 'static) {
-        self.open_then_with(path, preview, false, then);
     }
 
     /// 标签 `id` 正在读取时读了多少（0 到 1）；不在读或还不知道文件大小时为 `None`。

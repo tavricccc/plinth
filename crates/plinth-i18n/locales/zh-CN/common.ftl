@@ -11,7 +11,6 @@ common-reveal-in-folder = { $platform ->
     [windows] 在文件资源管理器中显示
    *[other] 在目录中显示
 }
-common-close = 关闭
 common-close-dialog-first = 请先关闭当前对话框
 
 ## 移到废纸篓

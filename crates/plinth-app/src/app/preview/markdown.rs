@@ -218,7 +218,7 @@ pub(crate) struct MarkdownPreview {
     pub(crate) math_popover: Option<seamless::MathPopover>,
     /// 正文链接的检查结果。
     pub(crate) links: links::LinkChecks,
-    /// 右键点击的本地图片文件，供菜单「在新标签中打开图片」使用。
+    /// 右键点击的本地图片文件，供菜单「打开图片」使用。
     pub(crate) menu_picture: Option<PathBuf>,
     pub(crate) menu_link: Option<(String, String)>,
     /// 右键点击的图片，供菜单「图片大小」使用。

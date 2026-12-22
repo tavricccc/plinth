@@ -27,7 +27,7 @@ workspace-sidebar-search = 搜索
 workspace-outline-title = 大纲
 workspace-outline-off = 大纲已在设置中关闭
 workspace-outline-no-file = 打开文件后在此显示大纲
-workspace-outline-unsupported = 当前标签页无大纲
+workspace-outline-unsupported = 这个文件没有大纲
 workspace-outline-too-large = 文件过大，不显示大纲
 workspace-outline-reading = 正在读取目录…
 workspace-outline-no-bookmarks = 此 PDF 没有书签
@@ -63,7 +63,7 @@ workspace-tree-drag-copy = 复制 { $name }
 ## 打开目录
 
 workspace-open-folder-where = 要在何处打开「{ $name }」？
-workspace-open-folder-where-detail = 在此窗口中打开将关闭「{ $current }」及其标签页。
+workspace-open-folder-where-detail = 在此窗口中打开会先关闭“{ $current }”。
 workspace-open-folder-this-window = 此窗口
 workspace-open-folder-new-window = 新窗口
 
@@ -302,7 +302,6 @@ workspace-tip-diff-inline = 单栏
 workspace-tip-diff-side-by-side = 并排
 workspace-tip-expand-unchanged = 展开
 workspace-tip-collapse-unchanged = 收起
-workspace-tip-all-tabs = 全部标签
 
 ## 状态栏
 
@@ -415,12 +414,12 @@ workspace-watch-limit = 「{ $name }」中的目录过多，无法实时监视�
 workspace-deleted-on-disk = 「{ $name }」已从磁盘上删除，未自动保存；重新创建
 workspace-deleted-banner = 「{ $name }」已从磁盘删除
 workspace-deleted-recreate = 重新创建
-workspace-deleted-close = 关闭标签
+workspace-deleted-close = 关闭笔记
 workspace-deleted-recreate-title = 重新创建「{ $name }」？
-workspace-deleted-recreate-detail = 该文件或所在目录已从磁盘上移除，是否按当前标签中的内容重新创建？
+workspace-deleted-recreate-detail = 该文件或所在文件夹已从磁盘上移除，是否用当前的内容重新创建？
 workspace-deleted-recreate-confirm = 重新创建文件
 workspace-deleted-tabs = { $names } 已从磁盘删除
-workspace-save-as-dirty-elsewhere = 无法另存为「{ $name }」：该文件在另一个标签页中有未保存的修改
+workspace-save-as-dirty-elsewhere = 无法另存为“{ $name }”：该文件已打开，而且有未保存的修改
 workspace-save-conflict = 无法保存「{ $name }」：文件已被其他程序修改，请先选择要保留的版本
 workspace-save-failed = 无法保存「{ $name }」：{ $error }
 workspace-notice-save-as = 另存为…
@@ -436,7 +435,7 @@ workspace-jump-list-recent = 最近打开的目录
 workspace-jump-list-recent-files = 最近打开的文件
 workspace-reloaded = 已重新加载 { $names }
 workspace-links-updated = 已同步更新 { $files } 篇笔记中的 { $links } 处链接
-workspace-disk-conflicts = { $names } 已被其他程序修改，与未保存的修改冲突，请切换到对应的标签页选择要保留的版本
+workspace-disk-conflicts = { $names } 已被其他程序修改，与未保存的修改冲突，请打开后选择要保留的版本
 
 ## 关闭
 
@@ -448,7 +447,7 @@ workspace-close-more-files = ……还有 { $count } 个文件
 workspace-close-save-many = 要保存对以下 { $count } 个文件的修改吗？
 workspace-close-save-all = 全部保存
 workspace-close-dont-save = 不保存
-workspace-reopen-tab-none = 无可重新打开的标签页
+workspace-reopen-tab-none = 没有可以重新打开的笔记
 
 ## 提示和窗口
 
@@ -473,7 +472,6 @@ workspace-search-show-more = 显示其余 { $count } 个匹配项
 workspace-tree-name-ascending = 名称升序
 workspace-tree-name-descending = 名称降序
 workspace-tree-show-hidden = 显示隐藏文件
-workspace-notebook-new-tab = 新建标签页
 workspace-notebook-flat-empty = 此文件夹中还没有笔记
 workspace-notebook-time-just-now = 刚刚
 workspace-notebook-time-minutes = { $count } 分钟前
@@ -508,7 +506,6 @@ workspace-prompt-copied-limited = 已复制 { $count } 个文本文件，已达�
 
 workspace-tree-modified-order = 按修改时间从新到旧
 workspace-tree-manual-order = 手动排序
-workspace-new-tab = 新标签页
 workspace-recent-cleared = 已清空最近打开的文件与目录
 workspace-local-history-placeholder = 按时间或内容片段筛选本地版本快照…
 workspace-local-history-empty = 当前文档暂无本地历史版本（每次保存时自动记录）
@@ -571,7 +568,6 @@ workspace-search-dialog-current-doc = 当前文档
 workspace-search-dialog-copied-path = 已复制路径：{ $path }
 workspace-search-dialog-footer-select = 选择
 workspace-search-dialog-footer-open = 打开
-workspace-search-dialog-footer-new-tab = 新标签页打开
 
 # Quick capture panel
 todo-add = 新增待办

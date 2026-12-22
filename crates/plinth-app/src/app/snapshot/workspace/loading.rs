@@ -55,7 +55,7 @@ fn a_jump_waits_for_its_tab_and_is_dropped_when_the_tab_closes() {
     // （例如 `plinth a.rs:10 b.rs:20` 中 `a.rs` 的跳转）。
     let load = open_unloaded(&mut app, &second);
     app.jump_to(30, 0, 0);
-    app.activate_tab(other);
+    app.show_document(other);
     deliver(&mut app, load);
     let index = tab_of(&app, &second).unwrap();
     assert!(!app.editor.documents[index].is_pending());
@@ -63,20 +63,20 @@ fn a_jump_waits_for_its_tab_and_is_dropped_when_the_tab_closes() {
     assert_eq!(app.editor.active, Some(other));
     assert_eq!(app.editor.active().unwrap().selection.head, 0);
     assert_eq!(app.disk.loads.then.len(), 1);
-    app.activate_tab(index);
+    app.show_document(index);
     app.run_when_loaded();
     let doc = app.editor.active().unwrap();
     assert_eq!(doc.text().pos_to_line_col(doc.selection.head), (30, 0));
     assert!(app.disk.loads.then.is_empty());
 
     // 关掉以后读好：什么也不做。
-    app.close_tab(index);
+    app.close_document(index);
     let third = dir.join("third.txt");
     std::fs::write(&third, numbered(50)).unwrap();
     let load = open_unloaded(&mut app, &third);
     app.jump_to(30, 0, 0);
     let index = app.editor.active.unwrap();
-    app.close_tab(index);
+    app.close_document(index);
     deliver(&mut app, load);
     assert!(tab_of(&app, &third).is_none());
     assert!(app.disk.loads.then.is_empty());

@@ -23,8 +23,8 @@ fn closing_the_stdin_tab_stops_reading() {
     app.poll_stdin();
     assert_eq!(app.editor.documents[0].text().line_count(), 2);
 
-    // 关闭标签后 `poll_stdin` 丢弃接收端，发送端再发送会返回错误，后台线程据此退出。
-    app.remove_tabs(&[id]);
+    // 关闭文档后 `poll_stdin` 丢弃接收端，发送端再发送会返回错误，后台线程据此退出。
+    app.close_documents(&[id]);
     let _ = send.send(Piece::Text("two\n".to_owned()));
     app.poll_stdin();
     assert!(app.one_off.stdin.is_none());

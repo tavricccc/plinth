@@ -13,11 +13,10 @@ impl App {
         }
 
         // 拖动滚动条时鼠标会经过文件树的行和编辑区，悬停保持在这根滚动条上，下方的内容不高亮。
-        // 拖动文件树中的项或标签时没有悬停目标；文件树中高亮的是放置目标目录，而不是鼠标所在的行。
+        // 拖动文件树中的项时没有悬停目标；文件树中高亮的是放置目标目录，而不是鼠标所在的行。
         match self.pointer.drag {
             Drag::Scrollbar { bar, .. } => return Hover::Scrollbar(bar),
             _ if self.tree_dragging().is_some()
-                || self.tab_dragging()
                 || self.library.card_drag.as_ref().is_some_and(|d| d.started) =>
             {
                 return Hover::None;
@@ -86,8 +85,6 @@ impl App {
             Target::Library(target) => Hover::Library(target),
             Target::Json(target) => Hover::Json(target),
             Target::Base(target) => Hover::Base(target),
-            Target::NewTab => Hover::NewTab,
-            Target::TabList => Hover::TabList,
             Target::Preview(mode) => Hover::Preview(mode),
             Target::Browser => Hover::Browser,
             Target::DocAction(button) => Hover::DocAction(button),
@@ -102,7 +99,6 @@ impl App {
             Target::BlockHandle(_) => Hover::BlockHandle,
             Target::MarkdownText(None) | Target::PdfThumb(_) | Target::Picture => Hover::None,
             Target::PdfTool(tool) => Hover::PdfTool(tool),
-            Target::Tab(index, on_close) => Hover::Tab(index, on_close),
             Target::Crumb(index) => Hover::Crumb(index),
             Target::Status(item) => Hover::Status(item),
             Target::TreeDisclosure(row) => Hover::TreeRow(row),

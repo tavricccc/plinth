@@ -5,11 +5,10 @@ use super::*;
 use crate::app::scroll::set_scroll_line;
 
 impl App {
-    /// 是否有非全屏查看器的拖动正在进行（分隔条、滚动条、文件树、标签或笔记库卡片）。
+    /// 是否有非全屏查看器的拖动正在进行（分隔条、滚动条、文件树或笔记库卡片）。
     pub(super) fn has_active_drag(&self) -> bool {
         self.pointer.drag != Drag::None
             || self.panels.tree.drag.is_some()
-            || self.tabs.drag.is_some()
             || self.library.has_card_drag()
     }
 
@@ -83,26 +82,15 @@ impl App {
         let header_changed = self.closed_header_tools_present() != prev_header_tools;
         if header_changed {
             self.track_modules();
-            self.pointer.header_hit = None;
-        }
-        // The pointer may start the animation over empty space and reach the button afterwards.
-        if header_changed || prev_pointer != Some((x, y)) {
-            self.track_header_hit(x, y);
-        }
-        if header_changed {
             self.relayout();
             self.request_redraw();
         }
         self.update_scrollbar_hover(x, y);
         self.track_pdf_tools(x, y);
 
-        // 鼠标离开顶栏时解除关闭标签期间锁定的宽度，标签重新排布。
-        if y >= self.layout.top_bar.bottom().max(TOP_BAR_END)
-            && self.tabs.width_lock.take().is_some()
-        {
-            self.request_redraw();
+        if self.switcher_mouse_move(x, y) {
+            return;
         }
-
         // 窗口内的提示框和菜单位于最上层，打开期间只有它们响应悬停。
         if self.alert_mouse_move(prev_pointer, (x, y), modality_flipped)
             || self.popup_mouse_move(x, y)
@@ -155,7 +143,7 @@ impl App {
         }
 
         // 鼠标位于全屏查看的图上或正在拖动图时，被遮住的部件不响应悬停；
-        // 正在拖动侧栏分隔条、滚动条、标签等外部部件时不截断拖动。
+        // 正在拖动侧栏分隔条、滚动条等外部部件时不截断拖动。
         if !self.has_active_drag() && self.diagram_view_mouse_move(x, y) {
             return;
         }
@@ -166,9 +154,6 @@ impl App {
         }
         if self.library.has_card_drag() {
             self.drag_library_card(x, y);
-        }
-        if self.tabs.drag.is_some() {
-            self.drag_tab((x, y));
         }
 
         if self.pointer.drag == Drag::None {

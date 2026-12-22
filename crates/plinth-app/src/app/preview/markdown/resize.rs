@@ -358,7 +358,7 @@ impl App {
             let Some(index) = self.editor.documents.iter().position(|d| d.id == id) else {
                 return;
             };
-            self.activate_tab(index);
+            self.show_document(index);
         }
         let (doc_dir, root, text, rope_len) = {
             let Some(doc) = self.editor.active() else {

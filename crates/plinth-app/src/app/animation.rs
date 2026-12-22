@@ -1,6 +1,6 @@
 //! 动画共用的时钟。
 //!
-//! 侧栏开关、目录展开收起、代码折叠展开、`⌘P` 面板高度变化和标签滑动都用 [`Clock`] 计算进度；
+//! 侧栏开关、目录展开收起、代码折叠展开、`⌘P` 面板高度变化都用 [`Clock`] 计算进度；
 //! 设置浮层、`⌘P` 面板和跳转条等输入条的出现、消失使用同一条曲线（[`dialog_curve`]、
 //! [`CardFx`]）。动画结束后由 [`App::settle_animations`] 统一清除。
 //! 文件树工具栏的收起动画目标随宽度连续变化，不使用时钟，见 `tool_fold.rs`；
@@ -28,8 +28,8 @@ pub(super) const DIFF_PULSE: Duration = Duration::from_millis(600);
 pub(super) const FOLD_ANIMATION: Duration = TREE_ANIMATION;
 /// `⌘P` 面板高度变化的动画时长，取 [`TREE_ANIMATION`]。
 pub(super) const PICKER_ANIMATION: Duration = TREE_ANIMATION;
-/// 标签滑动的动画时长（取自调参）：用于为拖动中的标签让位，以及松开后标签移到目标位置。
-pub(super) const TAB_SLIDE: Duration = Duration::from_millis(150);
+/// 选中段、开关圆钮滑到新位置的动画时长（取自调参）。
+pub(super) const SLIDE: Duration = Duration::from_millis(150);
 /// 元素消失时内容淡出的时长。
 ///
 /// 取自调参：内容先在原宽度内淡出，之后宽度收起，收起途中不显示被部分裁去的文字或图标。
@@ -46,12 +46,12 @@ pub(super) const DETAILS_FADE: Duration = Duration::from_millis(120);
 ///
 /// 取自调参：取 1.2 秒时，滚动结束后仍能看清被标出的目标，底色也不会长时间停留。
 pub(super) const TOC_FLASH: Duration = Duration::from_millis(1200);
-/// 切换侧栏视图时，视图切换中选中段滑到新位置的时长，取 [`TAB_SLIDE`]。
-pub(super) const VIEW_SLIDE: Duration = TAB_SLIDE;
-/// 设置中开关切换时圆钮滑动、底色渐变的时长，取 [`TAB_SLIDE`]。
+/// 切换侧栏视图时，视图切换中选中段滑到新位置的时长，取 [`SLIDE`]。
+pub(super) const VIEW_SLIDE: Duration = SLIDE;
+/// 设置中开关切换时圆钮滑动、底色渐变的时长，取 [`SLIDE`]。
 ///
 /// macOS 系统开关的动画约为 0.2 秒；此处的开关更小，滑动距离更短，因此时长略短。
-pub(super) const SWITCH_SLIDE: Duration = TAB_SLIDE;
+pub(super) const SWITCH_SLIDE: Duration = SLIDE;
 /// 位置浮窗（定义、用法、书签）出现的动画时长（取自调参）：浮窗从名字一侧滑出并淡入。
 pub(crate) const POPUP_IN: Duration = Duration::from_millis(150);
 /// 提示条连续触发时先淡出再重新出现的动画时长（取自调参）。
@@ -438,9 +438,6 @@ impl App {
             self.motion.caret_glide.set(caret);
         }
         self.show_update_notice();
-        self.tabs.slides.retain(|s| !s.clock.done());
-        self.tabs.closing.retain(|g| !g.clock.done());
-        self.tabs.opening.retain(|(_, c)| !c.done());
         self.status.motion.settle();
         self.preview.markdown.blocks.fx.settle();
     }
@@ -533,9 +530,6 @@ impl App {
             || self.settings.segment_slide.is_some()
             || self.settings.switch_slide.is_some()
             || self.settings.key_slide.is_some()
-            || !self.tabs.slides.is_empty()
-            || !self.tabs.closing.is_empty()
-            || !self.tabs.opening.is_empty()
             || self.motion.module_fx.moving()
             || self.motion.tool_fold.moving()
             || self.scrollbars_animating()

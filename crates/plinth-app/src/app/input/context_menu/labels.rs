@@ -147,7 +147,6 @@ impl App {
                 MenuLabel::plain(t!("cmd-open-selected"))
             }
             MenuCommand::GroupFolder(i, j) => self.group_folder_label(i, j),
-            MenuCommand::ShowTab(i) => self.tab_list_label(i),
             MenuCommand::CaptureTemplate(i) => {
                 let template = self.writing.capture.templates.get(i);
                 MenuLabel::plain(template.map_or("", |t| &t.title))
@@ -263,26 +262,6 @@ impl App {
                     MenuLabel::plain(command.label())
                 }
             }
-        }
-    }
-
-    /// 返回标签列表第 `i` 项的菜单文字。
-    ///
-    /// 标题为标签上的名字；存在同名标签时，标题下方以小字显示标签栏所标的上级目录，
-    /// 用于区分同名文件。完整路径显示在悬停提示中（主目录显示为 `~`）。
-    fn tab_list_label(&self, i: usize) -> MenuLabel {
-        let docs = &self.editor.documents;
-        let Some(doc) = docs.get(i) else {
-            return MenuLabel::plain("");
-        };
-        MenuLabel {
-            title: doc.name().into_owned(),
-            detail: None,
-            subtitle: crate::app::workspace::tab_names::tab_folder(docs, i),
-            tooltip: doc
-                .path
-                .as_deref()
-                .map(|p| plinth_editor::display_path(p, None)),
         }
     }
 }

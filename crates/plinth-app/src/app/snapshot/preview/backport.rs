@@ -37,7 +37,7 @@ fn markdown_link_with_a_line_returns_to_the_source_on_close() {
     settle(&mut app);
     app.open_path(&target);
     settle(&mut app);
-    app.activate_tab(app.editor.index_of(source).unwrap());
+    app.show_document(app.editor.index_of(source).unwrap());
     app.hits.markdown_links = vec![(plinth_render::Rect::default(), "target.md:3".into())];
     app.open_markdown_link(0);
     settle(&mut app);
@@ -45,7 +45,7 @@ fn markdown_link_with_a_line_returns_to_the_source_on_close() {
     assert_eq!(doc.path, Some(plinth_editor::canonical_path(&target)));
     assert_eq!(doc.text().line_of(doc.selection.head), 2);
     let id = doc.id;
-    app.close_tabs(vec![id]);
+    app.request_close(crate::app::CloseRequest::Documents(vec![id]));
     assert_eq!(app.editor.active().unwrap().id, source);
     std::fs::remove_dir_all(dir).unwrap();
 }

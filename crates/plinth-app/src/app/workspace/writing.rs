@@ -549,13 +549,10 @@ pub(crate) fn diary_day_of(path: &Path) -> Option<DateKey> {
 }
 
 impl App {
-    /// Title of document `index` for its tab and breadcrumb: area pages take the area's name and
+    /// Title of document `index` at the top of its pane: area pages take the area's name and
     /// diary notes read as dates (`12月16日`) instead of their file stamps.
-    pub(crate) fn tab_title(&self, index: usize) -> std::borrow::Cow<'_, str> {
+    pub(crate) fn document_title(&self, index: usize) -> std::borrow::Cow<'_, str> {
         use std::borrow::Cow;
-        let Some(doc) = self.editor.documents.get(index) else {
-            return Cow::Borrowed("");
-        };
         if self.editor.active == Some(index) {
             if self.calendar_shown() {
                 return Cow::Borrowed("日曆");
@@ -564,9 +561,15 @@ impl App {
                 return Cow::Borrowed("待辦");
             }
         }
-        if doc.reading == Some(plinth_editor::Reading::Library) {
-            return Cow::Borrowed(plinth_i18n::t!("workspace-library-home"));
-        }
+        self.note_title(index)
+    }
+
+    /// Title of note `index` in lists, whatever page is open over it.
+    pub(crate) fn note_title(&self, index: usize) -> std::borrow::Cow<'_, str> {
+        use std::borrow::Cow;
+        let Some(doc) = self.editor.documents.get(index) else {
+            return Cow::Borrowed("");
+        };
         if let Some(day) = doc.path.as_deref().and_then(diary_day_of) {
             return Cow::Owned(day.name_zh_tw(local_today()));
         }

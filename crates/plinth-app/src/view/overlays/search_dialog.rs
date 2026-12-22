@@ -89,7 +89,7 @@ fn draw_search_bar(
             .icon_size(6.5)
             .hover_color(p.text)
             .build(ctx)
-            .bg(p.tab_strip_hover())
+            .bg(p.row_hover())
             .hover(|s| s.bg(p.hover))
             .rounded(cr.h * 0.5);
         let clear_hits = crate::ui::render_with_input(frame, ctx.basis, cr, btn, clear_input);
@@ -569,15 +569,9 @@ fn draw_footer(app: &App, frame: &mut Frame<'_>, footer: Rect) {
         0.0,
         footer,
     );
-    let new_tab = if cfg!(target_os = "macos") {
-        "⌘↵"
-    } else {
-        "Ctrl+↵"
-    };
     let hints = [
         ("↑↓", t!("workspace-search-dialog-footer-select")),
         ("↵", t!("workspace-search-dialog-footer-open")),
-        (new_tab, t!("workspace-search-dialog-footer-new-tab")),
     ];
     let mut row = crate::ui::hstack::<()>()
         .w(footer.w)
@@ -596,7 +590,7 @@ fn draw_footer(app: &App, frame: &mut Frame<'_>, footer: Rect) {
         let cap = crate::ui::widgets::Keycap::new(key)
             .small()
             .px(4.0)
-            .bg(p.tab_strip_hover())
+            .bg(p.row_hover())
             .build(ctx);
         let pair = crate::ui::hstack()
             .gap(5.0)

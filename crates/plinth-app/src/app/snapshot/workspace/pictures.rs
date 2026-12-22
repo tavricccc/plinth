@@ -1,11 +1,6 @@
-//! 标签栏的测试：宽度与横向滚动、拖动调整顺序、多选与关闭，图片和 SVG 的预览标签，以及
-//! 网页的「在浏览器中打开」按钮。
+//! 图片文件的预览：后台解码、磁盘上替换后重新解码、损坏时说明原因。
 
 use super::*;
-
-fn tab_rect(app: &App, index: usize) -> Rect {
-    app.hits.tabs.iter().find(|h| h.index == index).unwrap().tab
-}
 
 #[test]
 fn images_open_as_previews_decoded_in_the_background() {
@@ -17,7 +12,7 @@ fn images_open_as_previews_decoded_in_the_background() {
     )
     .unwrap();
     let mut app = app_with(&path, false);
-    // 标签先打开，图片在后台解码（小图在返回前可能已完成解码）。
+    // 文档先打开，图片在后台解码（小图在返回前可能已完成解码）。
     assert!(matches!(
         app.editor.active().unwrap().picture,
         Some(plinth_editor::PictureState::Loading | plinth_editor::PictureState::Ready(_))
@@ -67,7 +62,7 @@ fn images_open_as_previews_decoded_in_the_background() {
         Some(plinth_editor::Unsupported::Unreadable(r)) if r.contains("无法解码")
     ));
 
-    // 切换到其他标签：缩放后的缓存图不保留。
+    // 切换到其他文档：缩放后的缓存图不保留。
     app.new_file();
     paint(&mut app);
     assert!(app.preview.picture_cache.is_none());
@@ -112,89 +107,4 @@ fn image_bytes_16() -> Vec<u8> {
     chunk(&mut out, b"IDAT", &z);
     chunk(&mut out, b"IEND", &[]);
     out
-}
-
-#[test]
-fn pinned_tabs_stay_left_survive_closes_and_persist_in_session() {
-    let dir = sample_folder("tabs-pinned");
-    std::fs::write(dir.join("a.md"), "a").unwrap();
-    std::fs::write(dir.join("b.md"), "b").unwrap();
-    std::fs::write(dir.join("c.md"), "c").unwrap();
-    std::fs::write(dir.join("d.md"), "d").unwrap();
-    let dir = plinth_config::files::canonicalize(&dir).unwrap();
-    let (a, b, c, d) = (
-        dir.join("a.md"),
-        dir.join("b.md"),
-        dir.join("c.md"),
-        dir.join("d.md"),
-    );
-
-    let mut app = blank_app(true);
-    app.open_path(&dir);
-    app.open_file(&a, false);
-    app.open_file(&b, false);
-    app.open_file(&c, false);
-    paint(&mut app);
-
-    let tab_names = |app: &App| -> Vec<String> {
-        app.editor
-            .tabs()
-            .iter()
-            .map(|doc| doc.name().into_owned())
-            .collect()
-    };
-    assert_eq!(tab_names(&app), ["a.md", "b.md", "c.md"]);
-
-    // Pinning the third tab (`c.md`) moves it to the front of the tab strip.
-    let c_id = app.editor.documents[2].id;
-    app.set_tab_pinned(c_id, true);
-    paint(&mut app);
-    assert_eq!(tab_names(&app), ["c.md", "a.md", "b.md"]);
-    assert!(app.editor.documents[0].is_pinned());
-    assert!(!app.editor.documents[1].is_pinned());
-
-    // Batch close actions (Action::CloseAllTabs, CloseOtherTabs, CloseLeft, CloseSaved) skip pinned tabs.
-    app.activate_tab(0);
-    app.run_action(crate::keymap::Action::CloseTab);
-    assert_eq!(tab_names(&app), ["c.md", "a.md", "b.md"]);
-    app.run_action(crate::keymap::Action::CloseAllTabs);
-    assert_eq!(tab_names(&app), ["c.md"]);
-
-    // In writing mode (`replaceable_active_tab`), a clean pinned tab is NOT replaced when opening another file.
-    app.panels.sidebar.legacy_chrome = false;
-    app.activate_tab(0);
-    assert!(app.replaceable_active_tab().is_none());
-    app.panels.sidebar.legacy_chrome = true;
-
-    // Middle-click on pinned tab does not close it.
-    app.open_file(&d, false);
-    paint(&mut app);
-    assert_eq!(tab_names(&app), ["c.md", "d.md"]);
-    let pin_tab_rect = tab_rect(&app, 0);
-    app.on_mouse_move(pin_tab_rect.x + 12.0, pin_tab_rect.y + 8.0);
-    app.on_mouse_down(MouseButton::Middle);
-    app.on_mouse_up(MouseButton::Middle);
-    assert_eq!(tab_names(&app), ["c.md", "d.md"]);
-
-    // Pinned tabs round-trip through state.json Session & restore_tabs_with.
-    app.remember_session();
-    let session = app.state.session_for(&dir).unwrap().clone();
-    assert_eq!(session.pinned_tabs, vec![0]);
-    let mut restored = plinth_editor::Editor::default();
-    let _ = crate::app::restore_tabs_with(&mut restored, Some(&session), None, true);
-    assert_eq!(restored.tabs().len(), 2);
-    assert!(restored.documents[0].is_pinned());
-    assert!(!restored.documents[1].is_pinned());
-
-    // Clicking the pin icon in the tab's right action slot unpins it.
-    let close_rect = app.hits.tabs.iter().find(|h| h.index == 0).unwrap().close;
-    app.on_mouse_move(
-        close_rect.x + close_rect.w * 0.5,
-        close_rect.y + close_rect.h * 0.5,
-    );
-    app.on_mouse_down(MouseButton::Left);
-    app.on_mouse_up(MouseButton::Left);
-    assert!(!app.editor.documents[0].is_pinned());
-
-    let _ = std::fs::remove_dir_all(&dir);
 }

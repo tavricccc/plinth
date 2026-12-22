@@ -1,14 +1,13 @@
-//! 随切换标签等状态变化而出现、消失的界面元素及其动画。
+//! 随切换笔记等状态变化而出现、消失的界面元素及其动画。
 //!
-//! 涉及标签栏右端「源代码 / 分栏 / 预览」三个按钮（仅可预览的文件显示）、「在浏览器中打开」
-//! 按钮和收起侧栏时顶部的导航按钮。触发变化的来源很多（切换目录、切换标签、改变窗口），因此
+//! 涉及标题行右端「源代码 / 分栏 / 预览」三个按钮（仅可预览的文件显示）、「在浏览器中打开」
+//! 按钮和收起侧栏时顶部的导航按钮。触发变化的来源很多（切换目录、切换笔记、改变窗口），因此
 //! [`App::track_modules`] 在每帧绘制前与上一帧比较：新出现的元素淡入并展开，消失的元素淡出并
 //! 收起，相邻元素随之滑动。
 
 use super::*;
 
-/// 模块里的东西出现、消失的时长（经验值）：和侧栏开关差不多，比标签滑动慢一点，挪开的距离
-/// 也比标签大。
+/// 模块里的东西出现、消失的时长（经验值）：和侧栏开关差不多，略慢一点。
 pub(in crate::app) const MODULE_FADE: Duration = Duration::from_millis(180);
 
 /// 界面元素的显示状态及其出现、消失动画。
@@ -83,11 +82,11 @@ pub struct ModuleFx {
     /// Off-screen tests draw the module animations at this point in time.
     #[cfg(test)]
     pub(in crate::app) test_elapsed: Option<Duration>,
-    /// 标签栏右端「源代码 / 分栏 / 预览」三个按钮的显示状态。
+    /// 标题行右端「源代码 / 分栏 / 预览」三个按钮的显示状态。
     pub preview: Presence,
     /// 最近一帧绘制时三个按钮中选中的模式，供切换到不可预览的文件后按钮收起的动画使用。
     pub preview_mode: Option<plinth_editor::PreviewMode>,
-    /// 标签栏右端「在浏览器中打开」按钮的显示状态。
+    /// 标题行右端「在浏览器中打开」按钮的显示状态。
     pub browser: Presence,
     /// 单文档收起侧栏时顶部 `[ ◧ ] [ ← ] [ → ]` 三个导航按钮的悬停显隐状态。
     pub closed_header_tools: Presence,
@@ -118,15 +117,11 @@ impl App {
         let (mx, my) = self.pointer.mouse;
         let sb_x = self.layout.sidebar_button.x;
         let expanded = self.motion.module_fx.closed_header_tools.shown;
-        // Hidden tools show only left of the switch's centre, so they never push away the plus
-        // beside a short title.
+        // Hidden tools show only left of the switch's centre, so they do not push the title away
+        // when the pointer only passes by.
         let trigger_right = sb_x + SIDEBAR_TRIGGER_W * 0.5;
         let hot_right = if !expanded {
             trigger_right
-        } else if self.tab_strip_shown() {
-            // The tabs moved right by this much; the zone grows with them, so the pointer can
-            // follow a clipped first tab without hiding the tools again.
-            trigger_right + SIDEBAR_TRIGGER_W + SIDEBAR_TRIGGER_GAP
         } else {
             sb_x + SIDEBAR_TRIGGER_W + SIDEBAR_TRIGGER_GAP + 62.0 + 18.0
         };
@@ -138,12 +133,11 @@ impl App {
             && mx <= hot_right.min(self.layout.window.right());
         let over_tool = self.pointer.cursor_inside
             && (self.layout.sidebar_button.contains(mx, my)
-                || (!self.tab_strip_shown()
-                    && self
-                        .hits
-                        .workspace_history
-                        .iter()
-                        .any(|r| r.contains(mx, my))));
+                || self
+                    .hits
+                    .workspace_history
+                    .iter()
+                    .any(|r| r.contains(mx, my)));
         in_top_left || over_tool
     }
 
@@ -197,9 +191,6 @@ impl App {
         fx.preview.track(preview, clock);
         fx.browser.track(browser, clock);
         fx.closed_header_tools.track(header_tools, clock);
-        if !fx.closed_header_tools.moving() {
-            self.pointer.header_hit = None;
-        }
         if !preview && !fx.preview.moving() {
             fx.preview_mode = None;
         }

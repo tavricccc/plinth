@@ -38,8 +38,6 @@ impl App {
         let images = old.markdown_remote_images != new.markdown_remote_images;
         let writing_focus = old.markdown_focus != new.markdown_focus;
         let hide_outline = old.outline != new.outline && new.outline == Some(false);
-        let stop_preview_tabs =
-            old.preview_on_click != new.preview_on_click && new.preview_on_click == Some(false);
         let compact = old.compact_folders != new.compact_folders;
         let file_excludes =
             old.files_exclude != new.files_exclude || old.files_visibility != new.files_visibility;
@@ -97,9 +95,6 @@ impl App {
         }
         if hide_outline {
             self.outline_disabled();
-        }
-        if stop_preview_tabs {
-            self.preview_tab = None;
         }
         if compact {
             self.apply_compact_folders();

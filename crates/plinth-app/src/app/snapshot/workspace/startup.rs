@@ -67,11 +67,7 @@ fn startup_behavior_controls_launch_targets_and_default_folder() {
         Some(&backup),
     );
     assert!(home_app.editor.documents.is_empty());
-    home_app.ensure_default_home_tab();
-    assert_eq!(
-        home_app.editor.active().and_then(|d| d.reading.as_ref()),
-        Some(&plinth_editor::Reading::Library)
-    );
+    assert!(home_app.library_shown());
 
     // 3. RestoreFolders: reopens folder without saved file tabs, leaving Home when no dirty backup exists.
     let restore_folders_cfg = Config {
@@ -90,14 +86,7 @@ fn startup_behavior_controls_launch_targets_and_default_folder() {
     );
     assert_eq!(folders_only.editor.root(), Some(canon_ws.as_path()));
     assert!(folders_only.editor.documents.is_empty());
-    folders_only.ensure_default_home_tab();
-    assert_eq!(
-        folders_only
-            .editor
-            .active()
-            .and_then(|d| d.reading.as_ref()),
-        Some(&plinth_editor::Reading::Library)
-    );
+    assert!(folders_only.library_shown());
 
     // RestoreFolders still restores hot-exit untitled backups when present.
     let mut dirty_app = app_with(&canon_note, false);

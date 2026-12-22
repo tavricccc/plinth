@@ -1,4 +1,4 @@
-//! 右键菜单与关闭标签的测试：文件树和标签栏菜单的目标与菜单项、重命名同步已打开文档、
+//! 右键菜单与关闭标签的测试：文件树菜单的目标与菜单项、重命名同步已打开文档、
 //! 删除后标签的取舍、有未保存修改时的保存提示。
 
 use super::*;
@@ -15,7 +15,7 @@ fn closing_unsaved_tabs_asks_save_discard_or_cancel() {
     app.run(Command::Insert("// x\n".into()));
 
     // 取消：标签和修改都保留。
-    app.close_tab(0);
+    app.close_document(0);
     assert_eq!(app.editor.documents.len(), 1);
     assert_eq!(app.closing.prompt.as_ref().unwrap().dirty.len(), 1);
     app.answer_save_prompt(SaveChoice::Cancel);
@@ -23,7 +23,7 @@ fn closing_unsaved_tabs_asks_save_discard_or_cancel() {
     assert!(app.editor.active().unwrap().is_dirty());
 
     // 不保存：关闭标签，磁盘上的文件保持原样。
-    app.close_tab(0);
+    app.close_document(0);
     app.answer_save_prompt(SaveChoice::Discard);
     assert!(app.editor.documents.is_empty());
     assert_eq!(std::fs::read_to_string(&main).unwrap(), original);
@@ -39,7 +39,7 @@ fn closing_unsaved_tabs_asks_save_discard_or_cancel() {
 
     // 保存：先保存，再关闭。
     app.run(Command::Insert("// y\n".into()));
-    app.close_tab(0);
+    app.close_document(0);
     app.answer_save_prompt(SaveChoice::Save);
     assert!(app.editor.documents.is_empty());
     assert!(std::fs::read_to_string(&main).unwrap().contains("// y"));
@@ -48,7 +48,7 @@ fn closing_unsaved_tabs_asks_save_discard_or_cancel() {
     app.new_file();
     app.run(Command::Insert("draft".into()));
     let id = app.editor.active().unwrap().id;
-    app.close_tab(0);
+    app.close_document(0);
     app.answer_save_prompt(SaveChoice::Save);
     assert!(app.closing.continuation.is_some());
     app.on_picked(Pick::SaveAs(id), None);
@@ -56,7 +56,7 @@ fn closing_unsaved_tabs_asks_save_discard_or_cancel() {
     assert_eq!(app.editor.documents.len(), 1);
 
     // 再次关闭并这次选定保存位置：文件写入磁盘，标签关闭。
-    app.close_tab(0);
+    app.close_document(0);
     app.answer_save_prompt(SaveChoice::Save);
     let draft = root.join("draft.txt");
     app.on_picked(Pick::SaveAs(id), Some(draft.clone()));
@@ -70,7 +70,7 @@ fn closing_unsaved_tabs_asks_save_discard_or_cancel() {
     app.open_path(&main);
     app.run(Command::Insert("2".into()));
     let ids: Vec<_> = app.editor.documents.iter().map(|d| d.id).collect();
-    app.close_tabs(ids);
+    app.request_close(crate::app::CloseRequest::Documents(ids));
     assert_eq!(app.editor.documents.len(), 2);
     assert_eq!(app.closing.prompt.as_ref().unwrap().dirty.len(), 2);
     // 提示框已显示时再请求关闭，不会再次询问。
@@ -432,73 +432,6 @@ fn delete_from_the_tree_closes_clean_tabs_and_keeps_dirty_ones() {
     // 焦点在文件树时按 ⌘⌫ 走同一流程；根目录本身不能删除。
     app.ask_delete(&root);
     assert!(root.is_dir());
-
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn tab_context_menu_closes_others_right_and_saved() {
-    let dir = search_folder("ctx-tabs");
-    let mut app = app_with(&dir, false);
-    app.open_path(&dir.join("src/main.rs"));
-    app.open_path(&dir.join("src/config.rs"));
-    app.open_path(&dir.join("Cargo.toml"));
-    app.new_file();
-    paint(&mut app);
-    let names = |app: &App| -> Vec<String> {
-        app.editor
-            .documents
-            .iter()
-            .map(|d| d.name().into_owned())
-            .collect()
-    };
-    let tab = |app: &App, i: usize| {
-        let rect = app.hits.tabs.iter().find(|h| h.index == i).unwrap().tab;
-        (rect.x + 20.0, rect.y + rect.h / 2.0)
-    };
-
-    // 未命名的标签：与路径相关的菜单项都置灰。
-    let at = tab(&app, 3);
-    right_click(&mut app, at);
-    let commands = menu_commands(&app);
-    assert!(commands.contains(&(MenuCommand::CopyPath, false)));
-    assert!(commands.contains(&(MenuCommand::CloseRight, false)));
-    app.run_menu_command(MenuCommand::CopyPath);
-    assert!(app.clipboard.copied.is_none());
-
-    // 在 `config.rs` 上「关闭右侧」：右侧的两个标签关闭。
-    let at = tab(&app, 1);
-    right_click(&mut app, at);
-    app.run_menu_command(MenuCommand::CloseRight);
-    assert_eq!(names(&app), ["main.rs", "config.rs"]);
-
-    // 有未保存修改的标签不会被「关闭其他」直接关闭，而是弹出保存提示。
-    app.activate_tab(0);
-    app.run(Command::Insert("// x\n".into()));
-    paint(&mut app);
-    let at = tab(&app, 1);
-    right_click(&mut app, at);
-    app.run_menu_command(MenuCommand::CloseOthers);
-    assert_eq!(names(&app), ["main.rs", "config.rs"]);
-    assert_eq!(app.closing.prompt.as_ref().unwrap().dirty.len(), 1);
-    app.answer_save_prompt(SaveChoice::Cancel);
-
-    // 「关闭已保存」只保留有未保存修改的标签。
-    paint(&mut app);
-    let at = tab(&app, 0);
-    right_click(&mut app, at);
-    app.run_menu_command(MenuCommand::CloseSaved);
-    assert_eq!(names(&app), ["main.rs"]);
-
-    // 「在文件树中显示」：侧栏切回文件树，并选中该文件。
-    app.set_sidebar_view(SidebarView::Search);
-    paint(&mut app);
-    let at = tab(&app, 0);
-    right_click(&mut app, at);
-    app.run_menu_command(MenuCommand::RevealInTree);
-    assert_eq!(app.panels.sidebar.view, SidebarView::Files);
-    let ws = app.editor.workspace.as_ref().unwrap();
-    assert_eq!(ws.selected_entry().unwrap().name, "main.rs");
 
     let _ = std::fs::remove_dir_all(&dir);
 }

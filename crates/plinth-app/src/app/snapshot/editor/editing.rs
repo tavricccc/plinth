@@ -62,7 +62,7 @@ fn auto_save_writes_on_switching_tabs_and_leaving_the_window() {
     // 开启自动保存：切换离开时保存，且不在状态栏提示。
     app.config.auto_save = Some(plinth_config::AutoSave::OnFocusChange);
     app.status.message = None;
-    app.activate_tab(a_index.unwrap());
+    app.show_document(a_index.unwrap());
     app.run(Command::Insert("y".into()));
     app.open_path(&b);
     assert!(read(&a).starts_with("xy"), "{}", read(&a));

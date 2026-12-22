@@ -187,35 +187,6 @@ impl App {
         true
     }
 
-    /// `⌘↵`：在新标签页中打开当前选中的文档，并自动展开多标签栏；其他条目沿用普通回车。
-    pub(in crate::app) fn picker_accept_in_new_tab(&mut self) {
-        if !self.product_search_dialog() {
-            self.picker_accept();
-            return;
-        }
-        if let Some(index) = self.picker_selected_file()
-            && let Some(path) = self.overlays.picker.index.absolute(index)
-        {
-            let goto = self.overlays.picker.goto.take();
-            self.close_picker();
-            let already_open = self
-                .editor
-                .documents
-                .iter()
-                .any(|d| d.path.as_deref() == Some(path.as_path()));
-            if !already_open && !self.editor.documents.is_empty() {
-                self.new_tab();
-            }
-            self.open_path_then(&path, move |app| {
-                if let Some(goto) = goto {
-                    app.goto_line(&goto);
-                }
-            });
-            return;
-        }
-        self.picker_accept();
-    }
-
     /// 返回文件夹选择下拉气泡在当前弹框上的几何区域。
     pub(crate) fn search_dialog_folder_popover_rect(&self, card: Rect, anchor_x: f32) -> Rect {
         use crate::layout::{FOLDER_POPOVER_HEADER_H, FOLDER_POPOVER_ROW_H};

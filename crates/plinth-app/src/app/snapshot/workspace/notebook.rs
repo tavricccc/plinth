@@ -1,8 +1,7 @@
 use super::*;
 
 mod attachments;
-mod header_hover;
-mod tabs_and_home;
+mod header;
 
 #[test]
 fn notebook_links_resolve_targets_without_a_backlinks_footer() {
@@ -127,8 +126,9 @@ fn notebook_saves_within_one_second_and_flushes_the_latest_edit_before_switching
 
     app.run(Command::Insert("before switching\n".into()));
     app.open_path(&mint);
-    assert!(app.editor.document(tea_id).is_none());
-    assert_eq!(app.editor.documents.len(), 1);
+    app.wait_for_saves();
+    // The note left behind stays open in the background, already saved.
+    assert!(!app.editor.document(tea_id).unwrap().is_dirty());
     assert_eq!(
         app.editor.active().unwrap().path.as_deref(),
         Some(mint.as_path())
@@ -214,7 +214,7 @@ fn notebook_switch_prompts_to_save_when_auto_save_is_off() {
 
     // 关闭含有未保存修改的标签时提示确认：取消保留、放弃不写盘、保存则写回磁盘。
     let tea_idx = app.editor.index_of(tea_id).unwrap();
-    app.close_tab(tea_idx);
+    app.close_document(tea_idx);
     assert!(app.closing.prompt.is_some());
     app.answer_save_prompt(SaveChoice::Cancel);
     assert!(app.closing.prompt.is_none());
@@ -222,7 +222,7 @@ fn notebook_switch_prompts_to_save_when_auto_save_is_off() {
     assert_eq!(std::fs::read_to_string(&tea).unwrap(), original_tea);
 
     let tea_idx = app.editor.index_of(tea_id).unwrap();
-    app.close_tab(tea_idx);
+    app.close_document(tea_idx);
     assert!(app.closing.prompt.is_some());
     app.answer_save_prompt(SaveChoice::Save);
     app.wait_for_saves();

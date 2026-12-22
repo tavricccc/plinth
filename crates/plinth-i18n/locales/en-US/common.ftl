@@ -11,7 +11,6 @@ common-reveal-in-folder = { $platform ->
     [windows] Reveal in File Explorer
    *[other] Show in Folder
 }
-common-close = Close
 common-close-dialog-first = Close the open dialog first
 
 ## Move to Trash

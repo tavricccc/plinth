@@ -20,7 +20,7 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoopClosed, EventLoop
 use winit::window::WindowId;
 
 use plinth_config::State;
-use plinth_editor::{DocumentId, Editor};
+use plinth_editor::Editor;
 
 use crate::app::{App, UserEvent};
 use crate::bench::Bench;
@@ -91,26 +91,8 @@ pub enum Request {
     ///
     /// 带的是文件时，在开着它所属目录的窗口或新窗口里打开该文件，不当作目录打开。
     NewWindow(Option<PathBuf>),
-    /// 在无侧栏、无标签栏的纯净独立窗口中打开单个文件（双击文件时触发）。
+    /// 在无侧栏的纯净独立窗口中打开单个文件（双击文件时触发）。
     OpenStandaloneFile(PathBuf),
-    /// Move a document into an empty window, with its undo history.
-    MoveTabToWindow(WindowKey, DocumentId),
-    /// Detach one or more dragged tabs from a window into a standalone new window.
-    DetachTabsToWindow {
-        from: WindowKey,
-        docs: Vec<DocumentId>,
-        active: DocumentId,
-        position: Option<(i32, i32)>,
-        copy: bool,
-    },
-    /// Transfer or copy one or more dragged tabs from one existing window to another.
-    TransferTabsToWindow {
-        from: WindowKey,
-        to: WindowKey,
-        docs: Vec<DocumentId>,
-        active: DocumentId,
-        copy: bool,
-    },
     /// Open or raise the app-wide settings window, optionally on a specific page.
     OpenSettings(WindowKey, Option<SettingsPage>),
     /// Open release notes in a document window rather than a preferences tab.
@@ -190,19 +172,8 @@ pub struct Shared {
     pub update: RefCell<Option<String>>,
     /// 应用内更新的状态。
     pub update_state: RefCell<UpdateState>,
-    /// 各非隐藏工作区窗口在屏幕物理像素坐标系下的外框矩形与标签栏区域，用于跨窗口拖放标签判定。
-    pub bounds: RefCell<Vec<WindowBounds>>,
     /// 最近一次从应用内 Markdown 文档复制到剪贴板的文本及源文件路径，用于跨文档粘贴时重算相对路径。
     pub copied_markdown_source: RefCell<Option<(Vec<String>, PathBuf)>>,
-}
-
-/// 窗口在屏幕物理像素坐标系下的外框与标签栏区域。
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct WindowBounds {
-    pub key: WindowKey,
-    pub outer: (f64, f64, f64, f64),
-    pub tabs: (f64, f64, f64, f64),
-    pub scale: f64,
 }
 
 impl Shared {
@@ -260,29 +231,6 @@ impl Shared {
     /// 记录请求 `request`，由 [`Plinth`] 在处理完当前事件后执行。
     pub fn request(&self, request: Request) {
         self.requests.borrow_mut().push(request);
-    }
-
-    /// 返回包含屏幕物理坐标 `pos` 且不是 `except` 的窗口及是否命中其标签栏。
-    pub fn window_at_screen(
-        &self,
-        (x, y): (f64, f64),
-        except: WindowKey,
-    ) -> Option<(WindowKey, bool)> {
-        let margin = 8.0;
-        let bounds = self.bounds.borrow();
-        let hit = bounds.iter().rev().find(|b| {
-            b.key != except
-                && x >= b.outer.0
-                && x <= b.outer.0 + b.outer.2
-                && y >= b.outer.1
-                && y <= b.outer.1 + b.outer.3
-        })?;
-        let m = margin * hit.scale;
-        let in_tabs = x >= hit.tabs.0
-            && x <= hit.tabs.0 + hit.tabs.2
-            && y >= hit.tabs.1 - m
-            && y <= hit.tabs.1 + hit.tabs.3 + m;
-        Some((hit.key, in_tabs))
     }
 }
 
@@ -681,12 +629,6 @@ impl Plinth {
             let fresh = roots().map(|(key, root)| (key, root.to_path_buf()));
             *self.shared.roots.borrow_mut() = fresh.collect();
         }
-        let bounds: Vec<WindowBounds> = self
-            .windows
-            .iter()
-            .filter_map(|slot| slot.app.window_bounds())
-            .collect();
-        *self.shared.bounds.borrow_mut() = bounds;
     }
 
     /// 在处理完事件后执行窗口记录的请求；返回 `true` 时结束事件循环。
@@ -712,29 +654,6 @@ impl Plinth {
                     }
                     Request::OpenStandaloneFile(path) => {
                         self.open_standalone_file(event_loop, path, false);
-                    }
-                    Request::MoveTabToWindow(from, id) => {
-                        self.move_tab_to_new_window(event_loop, from, id);
-                    }
-                    Request::DetachTabsToWindow {
-                        from,
-                        docs,
-                        active,
-                        position,
-                        copy,
-                    } => {
-                        self.detach_tabs_to_new_window(
-                            event_loop, from, &docs, active, position, copy,
-                        );
-                    }
-                    Request::TransferTabsToWindow {
-                        from,
-                        to,
-                        docs,
-                        active,
-                        copy,
-                    } => {
-                        self.transfer_tabs_between_windows(from, to, &docs, active, copy);
                     }
                     Request::OpenSettings(from, page) => {
                         let recreate_wayland = self.settings.as_ref().is_some_and(|slot| {
@@ -961,7 +880,7 @@ impl Plinth {
     }
 
     /// 选出打开 `targets` 的窗口：有目录的切到开着它的窗口；只有文件的，交给开着它所在目录的
-    /// 窗口，否则查找是否属于已记录的工作区；没有时交给当前窗口（在新标签里打开），不打开文件
+    /// 窗口，否则查找是否属于已记录的工作区；没有时交给当前窗口，不打开文件
     /// 所在的目录；没有目标时是当前窗口。
     ///
     /// 都没有时，有停在开始页上的空窗口就用它，在里面打开目录；否则返回 `Err(目录)`，由调用方
@@ -1093,25 +1012,6 @@ impl Plinth {
         cascade: bool,
         restore_saved_files: bool,
     ) -> Option<WindowKey> {
-        self.new_window_at(
-            event_loop,
-            folder,
-            token,
-            cascade,
-            None,
-            restore_saved_files,
-        )
-    }
-
-    fn new_window_at(
-        &mut self,
-        event_loop: &ActiveEventLoop,
-        folder: Option<PathBuf>,
-        token: Option<String>,
-        cascade: bool,
-        explicit_position: Option<(f64, f64)>,
-        restore_saved_files: bool,
-    ) -> Option<WindowKey> {
         let folder = folder.map(|f| plinth_config::files::canonicalize(&f).unwrap_or(f));
         if let Some(key) = folder
             .as_ref()
@@ -1170,9 +1070,7 @@ impl Plinth {
         let from = self.active_key().and_then(|key| {
             let slot = self.windows.iter().find(|s| s.key == key)?;
             let app = &slot.app;
-            let from = explicit_position
-                .map(|pos| (pos, app.window_bounds().map_or(1.0, |b| b.scale)))
-                .or_else(|| app.cascade_from().filter(|_| cascade));
+            let from = app.cascade_from().filter(|_| cascade);
             Some((app.config.clone(), from, app.shared_glyphs()))
         });
         let (config, cascade, glyphs) = from.unwrap_or_default();
@@ -1203,95 +1101,6 @@ impl Plinth {
         let created = app.window_id().is_some();
         self.refresh_shared();
         created.then_some(key)
-    }
-
-    fn move_tab_to_new_window(
-        &mut self,
-        event_loop: &ActiveEventLoop,
-        from: WindowKey,
-        id: DocumentId,
-    ) {
-        let eligible = self.by_key(from).is_some_and(|app| {
-            app.editor
-                .active()
-                .is_some_and(|doc| doc.id == id && !doc.is_pending() && !app.saving(id))
-        });
-        if !eligible {
-            return;
-        }
-        let Some(to) = self.new_window(event_loop, None, None, true) else {
-            return;
-        };
-        if to != from
-            && self
-                .by_key(to)
-                .is_some_and(|app| app.editor.documents.is_empty())
-            && let Some(doc) = self
-                .by_key(from)
-                .and_then(|app| app.take_tab_for_window(id))
-            && let Some(app) = self.by_key(to)
-        {
-            app.receive_tab_from_window(doc);
-        }
-    }
-
-    fn detach_tabs_to_new_window(
-        &mut self,
-        event_loop: &ActiveEventLoop,
-        from: WindowKey,
-        docs: &[DocumentId],
-        active: DocumentId,
-        position: Option<(i32, i32)>,
-        copy: bool,
-    ) {
-        let has_eligible = self.by_key(from).is_some_and(|app| {
-            docs.iter().any(|&id| {
-                app.editor
-                    .document(id)
-                    .is_some_and(|d| !d.is_pending() && !app.saving(id))
-            })
-        });
-        if !has_eligible {
-            return;
-        }
-        let pos = position.map(|(x, y)| (f64::from(x), f64::from(y)));
-        let Some(to) = self.new_window_at(event_loop, None, None, true, pos, false) else {
-            return;
-        };
-        if to != from {
-            self.transfer_tabs_between_windows(from, to, docs, active, copy);
-        }
-    }
-
-    /// 把 `from` 窗口的 `docs`（保持原顺序）转移或复制到 `to` 窗口，并激活对应的标签。
-    pub(crate) fn transfer_tabs_between_windows(
-        &mut self,
-        from: WindowKey,
-        to: WindowKey,
-        docs: &[DocumentId],
-        active: DocumentId,
-        copy: bool,
-    ) {
-        if from == to || self.by_key(to).is_none_or(|app| app.window.hidden) {
-            return;
-        }
-        let mut moved = Vec::with_capacity(docs.len());
-        if let Some(src) = self.by_key(from) {
-            for &id in docs {
-                if let Some(item) = src.take_or_copy_tab_for_window(id, copy) {
-                    moved.push((id == active, item));
-                }
-            }
-        }
-        if moved.is_empty() {
-            return;
-        }
-        if let Some(dst) = self.by_key(to) {
-            dst.receive_transferred_tabs(moved);
-            dst.raise();
-        }
-        self.active = Some(to);
-        self.refresh_shared();
     }
 
     /// 退出时记下其他窗口开着的目录（`State::others`），下次启动时各开一个窗口；当前窗口的是

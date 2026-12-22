@@ -386,12 +386,13 @@ impl App {
                     l.text.w = (l.text.w - w).max(0.0);
                 }
             } else {
-                let x = if outline_right {
-                    (l.editor.right() - 40.0).max(l.editor.x)
-                } else {
-                    l.editor.x + 12.0
-                };
-                l.doc_outline_toggle = Rect::new(x, l.editor.y + 10.0, 28.0, 28.0);
+                // 与 `⋯` 同一行，紧挨在它左边。
+                let more = l.doc_actions;
+                if more.w > 0.0 && more.x - more.w - BUTTON_GAP - l.head.x >= more.w {
+                    let x = more.x - BUTTON_GAP - more.w;
+                    l.doc_outline_toggle = Rect::new(x, more.y, more.w, more.h);
+                    l.head.w = l.head.w.min((x - BUTTON_GAP - l.head.x).max(0.0));
+                }
             }
             return;
         }
@@ -737,12 +738,7 @@ impl App {
         o.pending = None;
         o.anchor_tops.replace(None);
         o.kind = OutlineKind::Symbols;
-        if library_active
-            || matches!(
-                doc.reading,
-                Some(plinth_editor::Reading::Library | plinth_editor::Reading::NewTab)
-            )
-        {
+        if library_active {
             self.apply_outline(Some(id), Vec::new(), Some(OutlineEmpty::NoFile));
             return;
         }

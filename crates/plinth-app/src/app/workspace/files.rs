@@ -1,4 +1,4 @@
-//! 文件的打开与保存、标签的切换与多选，以及无法打开的文件在编辑区给出的操作。
+//! 文件的打开与保存、文档的切换，以及无法打开的文件在编辑区给出的操作。
 //!
 //! 系统文件面板由 [`Pick`] 描述用途，[`App::pick`] 弹出，选择结果经事件循环回到
 //! [`App::on_picked`]。保存有界面线程与后台两条路径，后台保存见 `background_save.rs`。
@@ -23,6 +23,9 @@ pub(crate) use naming::suggested_markdown_stem;
 
 /// 写作窗口从第一次修改计时；其他窗口在「停止输入后」从最后一次修改计时。
 const AUTO_SAVE_DELAY: Duration = Duration::from_secs(1);
+
+/// 不在任何窗格里显示、没有未保存修改的文档最多留多少个（个，经验值），超出时关掉最久没用的。
+const MAX_BACKGROUND: usize = 30;
 
 /// 自动保存的时机（见 [`App::auto_save_tick`]）。
 #[derive(Debug, Default)]
@@ -99,120 +102,15 @@ pub enum PlaceholderAction {
     ShowSource,
     /// 阅读标签的内容未能取回时，在浏览器中查看。
     OpenInBrowser,
-    /// 空标签页上新建笔记。
-    NewNote,
-    /// 空标签页上打开文件或目录。
-    OpenFile,
-    /// 空标签页上快速打开文件。
-    QuickOpen,
-    /// 空标签页上浏览笔记库主页。
-    BrowseLibrary,
-}
-
-/// 一个标签在标签栏上的位置，绘制时记录，点击时使用。
-#[derive(Debug, Clone, Copy)]
-pub struct TabHit {
-    /// 标签在 `documents` 中的下标。
-    pub index: usize,
-    /// 标签的矩形（窗口坐标，逻辑像素）。
-    pub tab: Rect,
-    /// 关闭按钮的矩形（窗口坐标，逻辑像素）。
-    pub close: Rect,
-}
-
-/// 标签栏的滚动位置，以及绘制时记录的几何信息，供点击和滚轮使用。
-#[derive(Debug, Default)]
-pub struct TabBar {
-    /// 标签的可见范围；放不下全部标签时，右侧为新建按钮和「⌄」留出位置。
-    pub view: Rect,
-    /// 新建按钮的矩形。
-    pub new_tab: Rect,
-    /// 放不下全部标签时最右端的「⌄」按钮，点击后列出全部标签；放得下时为 `None`。
-    pub list: Option<Rect>,
-    /// 全部标签排开的总宽度（逻辑像素）。
-    pub content: f32,
-    /// 每个标签的宽度（逻辑像素），顺序与标签一致。
-    pub widths: Vec<f32>,
-    /// 用鼠标关闭标签时锁定的宽度：关掉的标签的下标和宽度。
-    ///
-    /// 标签宽度贴合文件名，关掉一个以后右边的标签移过来，它的关闭按钮一般不在鼠标下面。锁定期间
-    /// 移到该下标上的标签暂用被关闭标签的宽度，关闭按钮正好在鼠标下面，可以继续关闭；
-    /// 鼠标离开顶栏后解除。
-    pub width_lock: Option<(usize, f32)>,
-    /// 横向滚动位置（逻辑像素）。
-    pub scroll: f32,
-    /// 上次滚入可见范围的标签。
-    ///
-    /// 当前标签变化时才自动滚动，避免打断手动滚动；刚打开的标签展开完成后才记入。
-    pub revealed: Option<DocumentId>,
-    /// 按住的标签的拖动状态。
-    pub drag: Option<TabDrag>,
-    /// 正在滑动的标签。
-    pub slides: Vec<TabSlide>,
-    /// 刚关掉、正在原地淡出的标签（右边的标签同时滑过来补上它的位置）。
-    pub closing: Vec<TabGhost>,
-    /// 上一帧有哪些标签（`None`：还没画过）：多出来的一个是刚打开的，从零宽过渡到原宽并淡入。
-    pub known: Option<Vec<DocumentId>>,
-    /// 刚打开、正在展开的标签。
-    pub opening: Vec<(DocumentId, crate::app::animation::Clock)>,
-    /// `⌘` 单击、`⇧` 单击选中的各个标签。
-    ///
-    /// 当前标签在其中、且不止一个时才算多选（见
-    /// `App::tab_selection`）：通过其他方式切换到别的标签后不再计入。
-    pub marked: Vec<DocumentId>,
-    /// 按 `⇧` 扩展选区时的起点。
-    pub anchor: Option<DocumentId>,
-}
-
-/// 刚关闭的一个标签：内容在原位淡出，之后宽度收起，右侧的标签滑入（`App::animate_tab_close`）。
-#[derive(Debug, Clone)]
-pub struct TabGhost {
-    /// 原来的左边在全部标签里的横坐标（从第一个标签的左边起算，逻辑像素）。
-    pub left: f32,
-    /// 原来的宽度。
-    pub width: f32,
-    /// 标签上的名字。
-    pub name: String,
-    /// 画图标用的文件名。
-    pub icon: String,
-    /// 关掉时是当前标签（凸起的底色跟着淡出）。
-    pub active: bool,
-    /// 内容淡出的时钟。
-    pub fade: crate::app::animation::Clock,
-    /// 宽度收起的时钟，在 `fade` 结束时开始。
-    pub clock: crate::app::animation::Clock,
-}
-
-impl TabBar {
-    /// 返回最大横向滚动位置（逻辑像素）：全部标签的总宽度超出可见范围的部分。
-    pub fn max_scroll(&self) -> f32 {
-        (self.content - self.view.w).max(0.0)
-    }
 }
 
 impl App {
-    /// 返回坐标 (`x`, `y`) 处的标签下标，以及该点是否在该标签的关闭按钮上。
-    ///
-    /// 不在任何标签上时返回 `None`。关闭按钮的判定范围向四周各扩大 2 逻辑像素。
-    pub(in crate::app) fn tab_at(&self, x: f32, y: f32) -> Option<(usize, bool)> {
-        if !self.tabs.view.contains(x, y) {
-            return None;
-        }
-
-        // 被拖动的标签最后绘制、压在其他标签之上，因此从后向前查找，先判断被拖动的标签。
-        let hit = self.hits.tabs.iter().rev().find(|h| h.tab.contains(x, y))?;
-        let on_close =
-            hit.close.w > 0.0 && hit.close.h > 0.0 && hit.close.inset(-2.0, -2.0).contains(x, y);
-        Some((hit.index, on_close))
-    }
-
     /// 打开文件或目录 `path`（拖入窗口的，或在「打开」面板中选择的）。
     ///
-    /// 文件总会打开一个标签，无法打开的在编辑区中说明原因；只打开该文件，还没有打开目录时
-    /// 不把它所在的目录当作项目打开（那可能是「下载」或主目录）。目录见 [`Self::open_folder`]。
-    /// 文件在预览标签中时，该标签成为普通标签。
+    /// 无法打开的文件在编辑区中说明原因；只打开该文件，还没有打开目录时不把它所在的目录当作
+    /// 项目打开（那可能是「下载」或主目录）。目录见 [`Self::open_folder`]。
     pub(crate) fn open_path(&mut self, path: &Path) {
-        self.open_file(path, false);
+        self.open_file(path);
     }
 
     /// 从窗口外打开了文件 `path`（命令行、文件管理器、程序坞、拖入、「打开」面板）：记入最近
@@ -223,36 +121,6 @@ impl App {
             return;
         }
         self.remember_recent_file(&path);
-    }
-
-    /// 在预览标签中打开文件 `path`。
-    ///
-    /// 文件已打开时切换到其标签；否则替换现有的预览标签，没有预览标签时新建一个。
-    pub(in crate::app) fn preview_path(&mut self, path: &Path) {
-        self.open_file(path, true);
-    }
-
-    /// 设置中是否启用了预览标签（`tree.previewOnClick`）。
-    pub(in crate::app) fn preview_on_click(&self) -> bool {
-        self.config.preview_on_click == Some(true)
-    }
-
-    /// 返回预览标签的序号；未启用预览标签、预览标签已关闭或已修改时为 `None`。
-    ///
-    /// 修改过（有可撤销或重做的修改）的预览标签成为普通标签，撤销修改后仍是普通标签。
-    pub(crate) fn preview_index(&self) -> Option<usize> {
-        let id = self.preview_tab.filter(|_| self.preview_on_click())?;
-        let index = self.editor.index_of(id)?;
-        let doc = &self.editor.documents[index];
-        (!doc.is_pinned() && !doc.history.has_changes()).then_some(index)
-    }
-
-    /// 第 `index` 个标签是预览标签时，使其成为普通标签。
-    pub(in crate::app) fn keep_tab(&mut self, index: usize) {
-        if self.preview_index() == Some(index) {
-            self.preview_tab = None;
-            self.request_redraw();
-        }
     }
 
     /// 返回 `path` 作为操作目标时的目录：目录取它自己，文件取所在的目录。
@@ -279,145 +147,21 @@ impl App {
         plinth_backend::fs::exists(path)
     }
 
-    /// 打开文件或目录 `path`；`preview` 为真时在预览标签中打开文件（见 [`Self::preview_path`]）。
-    pub(in crate::app) fn open_file(&mut self, path: &Path, preview: bool) -> bool {
-        self.open_file_with(path, preview, false)
-    }
-
-    pub(in crate::app) fn open_file_with(
-        &mut self,
-        path: &Path,
-        preview: bool,
-        force_new_tab: bool,
-    ) -> bool {
+    /// 打开文件或目录 `path`：文件显示在前台窗格，原来的文档留在后台。
+    pub(in crate::app) fn open_file(&mut self, path: &Path) {
         if self.is_folder(path) {
             self.open_folder(path);
-            return true;
+            return;
         }
 
         self.leave_area_page();
         let was_start_home = self.is_start_home();
-        let writing = self.writing_workspace();
-        if writing {
-            self.auto_save_active();
-            let canonical = plinth_editor::canonical_path(path);
-            let already_in_pane = self
-                .editor
-                .tabs()
-                .iter()
-                .any(|doc| doc.path.as_deref() == Some(canonical.as_path()));
-            let replaceable = (!force_new_tab)
-                .then(|| self.replaceable_active_tab())
-                .flatten();
-            let placeholder_to_drop = (!force_new_tab && already_in_pane)
-                .then(|| {
-                    self.editor
-                        .active
-                        .filter(|&i| i < self.editor.tab_count())
-                        .and_then(|i| {
-                            let doc = &self.editor.documents[i];
-                            matches!(
-                                doc.reading,
-                                Some(
-                                    plinth_editor::Reading::NewTab
-                                        | plinth_editor::Reading::Library
-                                )
-                            )
-                            .then_some(doc.id)
-                        })
-                })
-                .flatten();
-            self.preview_tab = None;
-            let count = self.editor.tab_count();
-            let index = self.editor.open_tab(path);
-            let id = self.editor.documents[index].id;
-            if already_in_pane {
-                if let Some(drop_id) = placeholder_to_drop
-                    && drop_id != id
-                {
-                    self.discard_tab(drop_id);
-                }
-            } else if let Some((old_idx, _)) = replaceable
-                && self.editor.tab_count() > count
-            {
-                self.replace_preview_tab(old_idx, index);
-            }
-            self.load_active_in_background();
-            self.focus = Focus::Editor;
-            self.note_recent_file();
-            if was_start_home && self.state.sidebar_outline && self.outline_view_available() {
-                self.restore_sidebar_view();
-                if self.editor.workspace.is_none() && self.active_is_markdown() {
-                    self.panels.sidebar.visible = true;
-                    self.panels.sidebar.motion = None;
-                }
-            }
-            self.relayout();
-            self.reveal_active();
-            self.announce_readonly();
-            self.ensure_caret_visible();
-            self.reset_blink();
-            self.remember_workspace_visit();
-            self.prepare_previews_after_switch(None);
-            self.request_redraw();
-            return true;
-        }
-
-        let multi_tab = force_new_tab;
-        let pristine_untitled = (!force_new_tab)
-            .then(|| {
-                let canonical = plinth_editor::canonical_path(path);
-                let already_open = self
-                    .editor
-                    .documents
-                    .iter()
-                    .any(|doc| doc.path.as_ref() == Some(&canonical));
-                (!already_open)
-                    .then(|| {
-                        self.editor.active.filter(|&i| {
-                            let doc = &self.editor.documents[i];
-                            doc.path.is_none()
-                                && !doc.is_dirty()
-                                && !doc.is_pinned()
-                                && doc.text().rope().is_some_and(|r| r.len_chars() == 0)
-                                && doc.reading.is_none()
-                        })
-                    })
-                    .flatten()
-            })
-            .flatten();
-        let replace = if pristine_untitled.is_some() {
-            pristine_untitled
-        } else {
-            self.preview_index()
-        };
-        if !preview && pristine_untitled.is_none() && replace.is_none() {
-            self.preview_tab = None;
-        }
-        let _ = multi_tab;
         self.auto_save_active();
-        let count = self.editor.tab_count();
-        let index = self.editor.open_tab(path);
-        let id = self.editor.documents[index].id;
-        if let Some(old) = pristine_untitled
-            && self.editor.tab_count() > count
-        {
-            self.replace_preview_tab(old, index);
-        } else if !preview {
-            // 以其他方式打开预览标签中的文件时，该标签成为普通标签。
-            if self.preview_tab == Some(id) {
-                self.preview_tab = None;
-            }
-        } else if self.editor.tab_count() > count {
-            if let Some(old) = replace {
-                self.replace_preview_tab(old, index);
-            }
-            self.preview_tab = Some(id);
-        }
+        self.editor.open_tab(path);
         self.load_active_in_background();
-
         self.focus = Focus::Editor;
         self.note_recent_file();
+        self.release_background();
         if was_start_home && self.state.sidebar_outline && self.outline_view_available() {
             self.restore_sidebar_view();
             if self.editor.workspace.is_none() && self.active_is_markdown() {
@@ -433,23 +177,16 @@ impl App {
         self.remember_workspace_visit();
         self.prepare_previews_after_switch(None);
         self.request_redraw();
-        true
     }
 
-    /// 返回当前窗格中可在原地导航替换的活动标签（下标、文档编号）：空标签页、笔记库主页
-    /// 或无未保存修改的文档。
-    pub(in crate::app) fn replaceable_active_tab(&self) -> Option<(usize, DocumentId)> {
-        let index = self
-            .editor
-            .active
-            .filter(|&i| i < self.editor.tab_count())?;
-        let doc = &self.editor.documents[index];
-        let replaceable = !doc.is_pinned()
-            && (matches!(
-                doc.reading,
-                Some(plinth_editor::Reading::NewTab | plinth_editor::Reading::Library)
-            ) || !doc.is_dirty());
-        replaceable.then_some((index, doc.id))
+    /// 关掉后台里很久没用的文档，长时间使用时内存不会一直增加；未保存的一律留着
+    /// （见 [`plinth_editor::Editor::release_old`]）。
+    pub(in crate::app) fn release_background(&mut self) {
+        let saving = &self.disk.saves.running;
+        let released = (self.editor).release_old(MAX_BACKGROUND, |doc| saving.contains(&doc.id));
+        for doc in released {
+            self.forget_document(doc.id);
+        }
     }
 
     pub(in crate::app) fn flush_writing_document(&mut self, id: DocumentId) -> bool {
@@ -470,21 +207,6 @@ impl App {
         }
         // The regular save path reports I/O errors without stealing focus on conflicts.
         !doc.is_dirty() || self.write_document(id, None, true)
-    }
-
-    /// 用新打开的第 `new` 个标签替换预览标签（第 `old` 个）：新标签移到原位置，原标签关闭，
-    /// 不播放动画，不记入最近关闭的标签。
-    pub(in crate::app) fn replace_preview_tab(&mut self, old: usize, new: usize) {
-        let id = self.editor.documents[new].id;
-        let replaced = self.editor.documents[old].id;
-        self.editor.move_document(new, old);
-        // 标签栏将新标签视为原标签，不播放打开动画。
-        if let Some(known) = &mut self.tabs.known
-            && let Some(slot) = known.iter_mut().find(|k| **k == replaced)
-        {
-            *slot = id;
-        }
-        self.discard_tab(replaced);
     }
 
     /// 在 `from`（文件或目录）移到 `to` 之后，同步更新各处的记录。
@@ -523,7 +245,7 @@ impl App {
             self.update_state(|state| state.recent_files.iter_mut().for_each(relocate));
         }
         self.history.closed.iter_mut().for_each(|entry| {
-            if let super::ClosedTabContent::File(path) = &mut entry.content {
+            if let super::ClosedContent::File(path) = &mut entry.content {
                 relocate(path);
             }
         });
@@ -573,40 +295,6 @@ impl App {
         self.request_redraw();
     }
 
-    /// Pin or unpin tab `id`, keeping pinned tabs grouped at the left of the active pane.
-    pub(in crate::app) fn set_tab_pinned(&mut self, id: DocumentId, pinned: bool) {
-        let Some(index) = self
-            .editor
-            .index_of(id)
-            .filter(|&i| i < self.editor.tab_count())
-        else {
-            return;
-        };
-        if self.editor.documents[index].is_pinned() == pinned {
-            return;
-        }
-        if pinned && self.preview_tab == Some(id) {
-            self.preview_tab = None;
-        }
-        let pinned_before = self.editor.tabs().iter().filter(|d| d.is_pinned()).count();
-        self.editor.documents[index].set_pinned(pinned);
-        let target = if pinned {
-            pinned_before
-        } else {
-            pinned_before.saturating_sub(1)
-        };
-        if index != target {
-            self.editor.move_document(index, target);
-        }
-        self.tabs.widths.clear();
-        if self.tabs.revealed == Some(id) {
-            self.tabs.revealed = None;
-        }
-        self.remember_session();
-        self.relayout();
-        self.request_redraw();
-    }
-
     /// 把窗口里的全部标签设为只读（`on`）或恢复，并记入会话。
     pub(in crate::app) fn set_read_only_all(&mut self, on: bool) {
         self.editor.set_all_locked(on);
@@ -632,27 +320,8 @@ impl App {
         self.editor.active().is_some_and(|d| d.shows_text())
     }
 
-    /// 执行无法打开的文件或空标签页在编辑区中的按钮操作 `action`。
+    /// 执行无法打开的文件或空窗格在编辑区中的按钮操作 `action`。
     pub(in crate::app) fn run_placeholder_action(&mut self, action: PlaceholderAction) {
-        match action {
-            PlaceholderAction::NewNote => {
-                self.new_file();
-                return;
-            }
-            PlaceholderAction::OpenFile => {
-                self.pick(Pick::Open);
-                return;
-            }
-            PlaceholderAction::QuickOpen => {
-                self.run_action(crate::keymap::Action::QuickOpen);
-                return;
-            }
-            PlaceholderAction::BrowseLibrary => {
-                self.browse_library();
-                return;
-            }
-            _ => {}
-        }
         let Some(index) = self.editor.active else {
             return;
         };
@@ -687,11 +356,7 @@ impl App {
                 }
             }
             PlaceholderAction::Reveal => self.reveal_in_file_manager(&path),
-            PlaceholderAction::OpenInBrowser
-            | PlaceholderAction::NewNote
-            | PlaceholderAction::OpenFile
-            | PlaceholderAction::QuickOpen
-            | PlaceholderAction::BrowseLibrary => {}
+            PlaceholderAction::OpenInBrowser => {}
         }
 
         self.relayout();
@@ -712,137 +377,39 @@ impl App {
         }
     }
 
-    /// 在标签栏最右端的「⌄」下方弹出标签列表，菜单右端与按钮对齐；选择一项即切换到该标签。
-    pub(in crate::app) fn open_tab_list_menu(&mut self) {
-        use crate::app::input::context_menu::{MenuButton, MenuTarget, menu_below};
-        let Some(list) = self.tabs.list else {
-            return;
-        };
-        let (_, y) = menu_below(list);
-        self.open_button_menu(MenuButton::TabList, MenuTarget::TabList, (list.right(), y));
-    }
-
-    /// 切换到第 `index` 个文档；它只在其他窗格里打开时先成为前台窗格的标签。下标超出范围时不
-    /// 处理。
-    pub(in crate::app) fn activate_tab(&mut self, index: usize) {
+    /// 在前台窗格显示第 `index` 个文档；下标超出范围时不处理。
+    pub(in crate::app) fn show_document(&mut self, index: usize) {
         if index >= self.editor.documents.len() {
             return;
         }
-        let index = self.editor.bring(index);
         self.leave_area_page();
-
         if self.editor.active != Some(index) {
             self.auto_save_active();
         }
-        self.editor.active = Some(index);
+        self.editor.activate(index);
         self.load_active_in_background();
         self.focus = Focus::Editor;
         self.note_recent_file();
+        self.release_background();
         self.relayout();
         self.reveal_active();
+        self.remember_workspace_visit();
         self.prepare_previews_after_switch(None);
         self.request_redraw();
     }
 
-    /// 返回选中的标签，按标签顺序排列：多选时是 `TabBar::marked` 中仍然打开的标签，否则只含当前
-    /// 标签；没有标签时为空。
-    pub(crate) fn tab_selection(&self) -> Vec<DocumentId> {
-        let active = self.editor.active().map(|d| d.id);
-        let marked = &self.tabs.marked;
-        if marked.len() > 1 && active.is_some_and(|a| marked.contains(&a)) {
-            return self
-                .editor
-                .documents
-                .iter()
-                .map(|d| d.id)
-                .filter(|id| marked.contains(id))
-                .collect();
-        }
-        active.into_iter().collect()
-    }
-
-    /// 是否选中了不止一个标签。
-    pub(crate) fn tabs_multi_selected(&self) -> bool {
-        self.tab_selection().len() > 1
-    }
-
-    /// 把第 `index` 个标签加入或移出选区（`⌘` 单击）；加入时切到它，移出的是当前标签时切到选区里
-    /// 剩下的最后一个。
-    ///
-    /// 只剩一个时不移出。
-    pub(in crate::app) fn toggle_tab_selected(&mut self, index: usize) {
-        let Some(id) = self.editor.documents.get(index).map(|d| d.id) else {
-            return;
-        };
-        let mut marked = self.tab_selection();
-        self.tabs.anchor = Some(id);
-        if let Some(at) = marked.iter().position(|m| *m == id) {
-            if marked.len() == 1 {
-                return;
-            }
-            marked.remove(at);
-            let active = self.editor.active().map(|d| d.id);
-            let next = marked.last().copied();
-            self.tabs.marked = marked;
-            if active == Some(id)
-                && let Some(next) = next.and_then(|n| self.editor.index_of(n))
-            {
-                self.activate_tab(next);
-            }
-        } else {
-            marked.push(id);
-            self.tabs.marked = marked;
-            self.activate_tab(index);
-        }
-        self.request_redraw();
-    }
-
-    /// 选中从扩展选区的起点（没有时是当前标签）到第 `index` 个之间的标签（`⇧` 单击），切到第
-    /// `index` 个。
-    pub(in crate::app) fn select_tab_range(&mut self, index: usize) {
-        let docs = &self.editor.documents;
-        if index >= docs.len() {
-            return;
-        }
-        let from = self
-            .tabs
-            .anchor
-            .and_then(|a| self.editor.index_of(a))
-            .or(self.editor.active)
-            .unwrap_or(index);
-        self.tabs.anchor = Some(docs[from].id);
-        self.tabs.marked = docs[from.min(index)..=from.max(index)]
-            .iter()
-            .map(|d| d.id)
-            .collect();
-        self.activate_tab(index);
-    }
-
-    /// 新建未命名笔记，直接在排版视图里放好光标；写作工作区下优先在当前目录建文件并替换可复用标签。
+    /// 新建未命名笔记，直接在排版视图里放好光标；写作工作区下优先在当前目录建文件。
     pub(in crate::app) fn new_file(&mut self) {
         if self.writing_workspace()
             && let Some(dir) = self.current_note_dir()
-            && self.create_note_in_dir(dir, false)
+            && self.create_note_in_dir(dir)
         {
             return;
         }
         self.leave_area_page();
         self.auto_save_active();
-        let replace_here = self.writing_workspace()
-            || self
-                .editor
-                .active()
-                .is_some_and(|d| d.reading == Some(plinth_editor::Reading::NewTab));
-        let replaceable = replace_here
-            .then(|| self.replaceable_active_tab())
-            .flatten();
-        let count = self.editor.tab_count();
-        let index = self.editor.new_untitled_note();
-        if let Some((old_idx, _)) = replaceable
-            && self.editor.tab_count() > count
-        {
-            self.replace_preview_tab(old_idx, index);
-        }
+        self.editor.new_untitled_note();
+        self.release_background();
         if self.config.markdown_new_doc_default_h1 == Some(true)
             && self.active_is_markdown()
             && self
@@ -865,17 +432,8 @@ impl App {
     pub(in crate::app) fn new_file_from_template(&mut self, content: &str) {
         self.leave_area_page();
         self.auto_save_active();
-        let replaceable = self
-            .writing_workspace()
-            .then(|| self.replaceable_active_tab())
-            .flatten();
-        let count = self.editor.tab_count();
-        let index = self.editor.new_untitled_note();
-        if let Some((old_idx, _)) = replaceable
-            && self.editor.tab_count() > count
-        {
-            self.replace_preview_tab(old_idx, index);
-        }
+        self.editor.new_untitled_note();
+        self.release_background();
         if !content.is_empty() {
             self.run_source_edit(plinth_editor::Command::Insert(content.to_owned()));
             if let Some(doc) = self.editor.active_mut() {
@@ -930,10 +488,9 @@ impl App {
         Some(root_canon)
     }
 
-    /// 直接在 `dir` 中创建一篇空笔记（默认扩展名由 `files.defaultExtension` 决定）并在编辑区打开；
-    /// `new_tab` 为 `true` 时保留已有标签页并新建标签页。
-    pub(in crate::app) fn create_note_in_dir(&mut self, dir: PathBuf, new_tab: bool) -> bool {
-        self.create_note_with(dir, None, &[], new_tab)
+    /// 直接在 `dir` 中创建一篇空笔记（默认扩展名由 `files.defaultExtension` 决定）并在编辑区打开。
+    pub(in crate::app) fn create_note_in_dir(&mut self, dir: PathBuf) -> bool {
+        self.create_note_with(dir, None, &[])
     }
 
     /// Like [`Self::create_note_in_dir`], for a note named `stem` that already says `contents`. A
@@ -943,7 +500,6 @@ impl App {
         dir: PathBuf,
         stem: Option<&str>,
         contents: &[u8],
-        new_tab: bool,
     ) -> bool {
         let Some(root) = self.editor.root().map(Path::to_path_buf) else {
             return false;
@@ -976,7 +532,7 @@ impl App {
                 }
                 self.picker_touched(vec![path.clone()]);
                 self.library_paths_changed(false, std::slice::from_ref(&path));
-                self.open_then_with(&path, false, new_tab, |app| {
+                self.open_path_then(&path, |app| {
                     if app.markdown_live() {
                         app.start_live_editing();
                         app.reset_blink();
@@ -991,31 +547,6 @@ impl App {
                 ));
                 false
             }
-        }
-    }
-
-    /// 打开一个新的空标签页（不新建磁盘文件，由编辑区显示快捷入口）。
-    pub(in crate::app) fn new_tab(&mut self) {
-        self.leave_area_page();
-        self.auto_save_active();
-        self.editor.new_empty_tab(t!("workspace-new-tab"));
-        self.focus = Focus::Editor;
-        self.relayout();
-        self.prepare_previews_after_switch(None);
-        self.request_redraw();
-    }
-
-    /// 循环切换标签：`forward` 为 `true` 时切到下一个，否则切到上一个；到两端后绕回。
-    pub(in crate::app) fn cycle_tab(&mut self, forward: bool) {
-        let n = self.editor.tab_count();
-
-        if n > 0 {
-            let current = self.editor.active.unwrap_or(0);
-            self.activate_tab(if forward {
-                (current + 1) % n
-            } else {
-                (current + n - 1) % n
-            });
         }
     }
 
@@ -1181,7 +712,7 @@ impl App {
     }
 
     /// 开启「自动保存」时，在切换离开之前保存当前文档。
-    pub(super) fn auto_save_active(&mut self) {
+    pub(in crate::app) fn auto_save_active(&mut self) {
         if let Some(id) = self.editor.active().map(|d| d.id) {
             self.auto_save(&[id]);
         }
@@ -1320,12 +851,12 @@ impl App {
         };
         let saved_as = to.is_some();
         // 所有保存都经过这里：磁盘上的文件已被其他程序修改、用户还没选择保留哪一边时不写，
-        // 切到该标签，由冲突卡片决定。关闭时选「保存」、保存时格式化期间才发现冲突，都在这里拦下。
+        // 切到该文档，由冲突卡片决定。关闭时选「保存」、保存时格式化期间才发现冲突，都在这里拦下。
         if !saved_as && doc.check_overwrite() {
             drop(lock);
             let name = doc.name().into_owned();
             if let Some(index) = self.editor.index_of(id) {
-                self.activate_tab(index);
+                self.show_document(index);
             }
             self.notify(
                 NoticeKind::Error,

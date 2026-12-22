@@ -106,14 +106,12 @@ impl App {
                 SaveWithEncoding => doc.is_some_and(|d| d.encoding.writable()),
                 ReopenWithEncoding => doc.is_some_and(|d| d.path.is_some()),
                 ReloadAll => self.editor.documents.iter().any(|d| d.path.is_some()),
-                MoveTabToWindow => doc.is_some_and(|d| !d.is_pending() && !self.saving(d.id)),
                 RenameFile | DeleteFile => self.shortcut_target().is_some(),
                 ReopenClosed => !self.history.closed.is_empty(),
                 CloseFolder => self.editor.root().is_some(),
                 RevealActiveFile | CopyActivePath | CopyRelativePath | CopyReference => {
                     doc.is_some_and(|doc| doc.path.is_some())
                 }
-                PreviousTab | NextTab => self.editor.tab_count() > 1,
                 SplitRight | SplitDown => doc.is_some(),
                 Unsplit => self.editor.panes.is_split(),
                 ToggleDiffLayout => doc.is_some_and(|doc| doc.diff.is_some()),

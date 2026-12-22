@@ -27,7 +27,7 @@ workspace-sidebar-search = 搜尋
 workspace-outline-title = 大綱
 workspace-outline-off = 大綱已在設定中關閉
 workspace-outline-no-file = 開啟檔案後在此顯示大綱
-workspace-outline-unsupported = 目前分頁無大綱
+workspace-outline-unsupported = 這個檔案沒有大綱
 workspace-outline-too-large = 檔案過大，不顯示大綱
 workspace-outline-reading = 正在讀取目錄…
 workspace-outline-no-bookmarks = 此 PDF 沒有書籤
@@ -63,7 +63,7 @@ workspace-tree-drag-copy = 複製 { $name }
 ## 開啟資料夾
 
 workspace-open-folder-where = 要在何處開啟「{ $name }」？
-workspace-open-folder-where-detail = 在此視窗中開啟將關閉「{ $current }」及其分頁。
+workspace-open-folder-where-detail = 在此視窗中開啟會先關閉「{ $current }」。
 workspace-open-folder-this-window = 此視窗
 workspace-open-folder-new-window = 新視窗
 
@@ -302,7 +302,6 @@ workspace-tip-diff-inline = 單欄
 workspace-tip-diff-side-by-side = 並排
 workspace-tip-expand-unchanged = 展開
 workspace-tip-collapse-unchanged = 收合
-workspace-tip-all-tabs = 全部標籤
 
 ## 狀態列
 
@@ -415,12 +414,12 @@ workspace-watch-limit = 「{ $name }」中的資料夾過多，無法即時監�
 workspace-deleted-on-disk = 「{ $name }」已從磁碟上刪除，未自動儲存；重新建立
 workspace-deleted-banner = 「{ $name }」已從磁碟刪除
 workspace-deleted-recreate = 重新建立
-workspace-deleted-close = 關閉分頁
+workspace-deleted-close = 關閉筆記
 workspace-deleted-recreate-title = 重新建立「{ $name }」？
-workspace-deleted-recreate-detail = 該檔案或所在資料夾已從磁碟上移除，是否依目前分頁中的內容重新建立？
+workspace-deleted-recreate-detail = 該檔案或所在資料夾已從磁碟上移除，是否用目前的內容重新建立？
 workspace-deleted-recreate-confirm = 重新建立檔案
 workspace-deleted-tabs = { $names } 已從磁碟刪除
-workspace-save-as-dirty-elsewhere = 無法另存為「{ $name }」：該檔案在另一個分頁中有未儲存的修改
+workspace-save-as-dirty-elsewhere = 無法另存為「{ $name }」：該檔案已開啟，而且有未儲存的修改
 workspace-save-conflict = 無法儲存「{ $name }」：檔案已被其他程式修改，請先選擇要保留的版本
 workspace-save-failed = 無法儲存「{ $name }」：{ $error }
 workspace-notice-save-as = 另存新檔…
@@ -436,7 +435,7 @@ workspace-jump-list-recent = 最近開啟的資料夾
 workspace-jump-list-recent-files = 最近開啟的檔案
 workspace-reloaded = 已重新載入 { $names }
 workspace-links-updated = 已同步更新 { $files } 篇筆記中的 { $links } 處連結
-workspace-disk-conflicts = { $names } 已被其他程式修改，與未儲存的修改衝突，請切換到對應的分頁選擇要保留的版本
+workspace-disk-conflicts = { $names } 已被其他程式修改，與未儲存的修改衝突，請開啟後選擇要保留的版本
 
 ## 關閉
 
@@ -448,7 +447,7 @@ workspace-close-more-files = ……還有 { $count } 個檔案
 workspace-close-save-many = 要儲存對以下 { $count } 個檔案的修改嗎？
 workspace-close-save-all = 全部儲存
 workspace-close-dont-save = 不儲存
-workspace-reopen-tab-none = 無可重新開啟的分頁
+workspace-reopen-tab-none = 沒有可以重新開啟的筆記
 
 ## 提示和視窗
 
@@ -473,7 +472,6 @@ workspace-search-show-more = 顯示其餘 { $count } 個符合項目
 workspace-tree-name-ascending = 名稱遞增
 workspace-tree-name-descending = 名稱遞減
 workspace-tree-show-hidden = 顯示隱藏檔案
-workspace-notebook-new-tab = 新增分頁
 workspace-notebook-flat-empty = 此資料夾中還沒有筆記
 workspace-notebook-time-just-now = 剛剛
 workspace-notebook-time-minutes = { $count } 分鐘前
@@ -508,7 +506,6 @@ workspace-prompt-copied-limited = 已複製 { $count } 個文字檔案，已達�
 
 workspace-tree-modified-order = 依修改時間從新到舊
 workspace-tree-manual-order = 手動排序
-workspace-new-tab = 新分頁
 workspace-recent-cleared = 已清除最近開啟的檔案與資料夾
 workspace-local-history-placeholder = 依時間或內容片段篩選本機版本快照…
 workspace-local-history-empty = 目前文件暫無本機歷史版本（每次儲存時自動記錄）
@@ -571,7 +568,6 @@ workspace-search-dialog-current-doc = 目前文件
 workspace-search-dialog-copied-path = 已複製路徑：{ $path }
 workspace-search-dialog-footer-select = 選擇
 workspace-search-dialog-footer-open = 開啟
-workspace-search-dialog-footer-new-tab = 新分頁開啟
 
 # Quick capture panel
 todo-add = 新增待辦

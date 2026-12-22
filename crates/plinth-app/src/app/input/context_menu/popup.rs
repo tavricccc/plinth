@@ -15,11 +15,11 @@ use plinth_i18n::t;
 
 use super::*;
 
-/// 标签列表菜单的图标边长（逻辑像素）。
+/// 文件菜单的图标边长（逻辑像素）。
 ///
 /// 文件图标为 12 × 15，无法放入其他菜单 15 × 12 的图标位，因此改用 16 × 16 的图标位，
 /// 状态栏路径的目录菜单也使用该尺寸。
-pub(super) const TAB_LIST_ICON: f32 = 16.0;
+const FILE_ICON: f32 = 16.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum WorkspaceMenuIcon {
@@ -40,8 +40,6 @@ pub(crate) enum MenuIcon {
     },
     /// 最近打开的一组目录：两个叠放的目录。
     Folders,
-    /// 标签列表的第几项：标签上的图标（文件类型图标，日志标签为 Git 图标）。
-    Tab(usize),
     /// 目录菜单中的文件：文件类型的记号和它在深色、浅色配色下的颜色（同文件树）。
     File(icons::FileGlyph, [u32; 2]),
     /// Windows / Linux 窗口内菜单的单色矢量锚点图标。
@@ -52,7 +50,7 @@ impl MenuIcon {
     /// 图标位的逻辑尺寸（宽，高）。
     pub(crate) fn size(self) -> (f32, f32) {
         match self {
-            MenuIcon::Tab(_) | MenuIcon::File(..) => (TAB_LIST_ICON, TAB_LIST_ICON),
+            MenuIcon::File(..) => (FILE_ICON, FILE_ICON),
             MenuIcon::Folder | MenuIcon::Folders => MENU_ICON,
             MenuIcon::Workspace { .. } => (15.0, 14.0),
             MenuIcon::Anchor(_) => (14.0, 14.0),
@@ -169,7 +167,7 @@ pub(crate) struct PopupMenu {
     pub levels: Vec<PopupLevel>,
     /// 弹出的位置：菜单的左上角；`right_aligned` 时是右上角。
     pub at: (f32, f32),
-    /// 菜单向左展开（拆分按钮、标签列表的菜单）。
+    /// 菜单向左展开。
     pub right_aligned: bool,
     /// 打勾的那一行对准 `at`（状态栏的缩进、行尾菜单，和弹出式按钮一样）。
     pub at_checked: bool,
@@ -1011,9 +1009,6 @@ impl App {
                 _ => {}
             }
         }
-        if let MenuCommand::ShowTab(i) = command {
-            return self.editor.active == Some(i);
-        }
         if let MenuCommand::SwitchNotebookWorkspace(i) = command {
             return matches!(
                 &self.overlays.context_menu,
@@ -1316,7 +1311,7 @@ impl App {
         }
     }
 
-    /// 返回菜单项左边的图标：最近的目录用目录图标，工作树用分支图标，标签列表用标签上的图标；
+    /// 返回菜单项左边的图标：最近的目录用目录图标，工作树用分支图标；
     /// 其他命令没有图标。
     pub(in crate::app) fn menu_icon_kind(&self, command: MenuCommand) -> Option<MenuIcon> {
         match command {
@@ -1345,7 +1340,6 @@ impl App {
                 let pinned = path.is_some_and(|p| self.state.is_folder_pinned(p));
                 Some(MenuIcon::Workspace { kind, pinned })
             }
-            MenuCommand::ShowTab(i) => self.editor.documents.get(i).map(|_| MenuIcon::Tab(i)),
             _ => None,
         }
     }

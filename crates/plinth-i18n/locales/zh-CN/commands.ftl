@@ -33,19 +33,15 @@ cmd-export-epub = 导出为 EPUB（Pandoc）…
 cmd-export-latex = 导出为 LaTeX（Pandoc）…
 cmd-export-rtf = 导出为 RTF（Pandoc）…
 cmd-clean-unused-images = 清理未使用的本地图片…
-cmd-close-tab = 关闭标签页
-cmd-close-other-tabs = 关闭其他标签页
-cmd-close-all-tabs = 关闭所有标签页
-cmd-reopen-closed = 重新打开关闭的标签页
+cmd-close-tab = 关闭笔记
+cmd-reopen-closed = 重新打开关闭的笔记
+cmd-switch-note = 切换最近的笔记
+cmd-switch-note-back = 反向切换最近的笔记
 cmd-split-right = 向右拆分
 cmd-split-down = 向下拆分
-cmd-move-to-split-right = 移到右侧新窗格
-cmd-move-to-split-down = 移到下方新窗格
 cmd-unsplit = 合并全部窗格
 cmd-next-pane = 下一个窗格
 cmd-previous-pane = 上一个窗格
-cmd-next-tab = 下一个标签页
-cmd-previous-tab = 上一个标签页
 cmd-close-folder = 关闭目录
 cmd-close-window = 关闭窗口
 cmd-copy-path = 复制路径
@@ -192,7 +188,7 @@ cmd-markdown-source-mode = 切换源码模式
 ## 执行命令时的提示
 
 cmd-no-selected-file = 未选中文件
-cmd-no-file-for-tab = 当前标签页未关联文件
+cmd-no-file-for-tab = 这篇笔记还没有存成文件
 cmd-chord-unassigned = { $keys } 未分配任何命令
 cmd-chord-pending = 已按下 { $key }，请按第二个键…
 cmd-one-off-no-new-window = 临时窗口无法新建窗口
@@ -206,7 +202,7 @@ cmd-cli-usage =
       plinth .                打开当前目录
       plinth 文件:行[:列]     打开文件并转到指定行
       plinth -                读取标准输入（例如 cargo build 2>&1 | plinth -）
-      -w, --wait            文件的标签页全部关闭后再退出（例如 git config core.editor "plinth -w"）
+      -w, --wait            文件全部关闭后再退出（例如 git config core.editor "plinth -w"）
       -n, --new-instance    不复用正在运行的 Plinth，启动新进程（例如同时运行开发版本）
       -h, --help            显示帮助
       -v, --version         显示版本号
@@ -241,8 +237,6 @@ cmd-always-on-top = 切换窗口置顶
 cmd-markdown-toggle-task = 任务列表
 cmd-markdown-preserve-line-breaks = 切换普通换行显示
 
-cmd-move-tab-to-window = 将标签移到新窗口
-cmd-open-in-new-tab = 在新标签页中打开
 cmd-reopen-with-encoding = 通过编码重新打开
 cmd-save-with-encoding = 通过编码保存
 cmd-toggle-hide-markdown-syntax = 切换隐藏 Markdown 语法标记

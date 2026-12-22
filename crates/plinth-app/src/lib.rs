@@ -262,7 +262,6 @@ pub fn run() {
         }
         // 从命令行打开的目录同样记入「最近打开」。
         app.remember_workspace();
-        app.ensure_default_home_tab();
         if let Some(quick) = args.quick {
             app.handle_quick_launch(quick);
         }

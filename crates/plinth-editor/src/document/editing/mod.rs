@@ -101,18 +101,17 @@ impl Parked {
 
 impl Document {
     /// 让文档显示在窗格 `pane` 里：当前的视图状态属于另一个窗格时先收给那个窗格，再换上
-    /// `pane` 收着的；`pane` 没有收着时沿用 `from` 的副本，都没有时停在开头。当前的视图状态
-    /// 不属于任何窗格时，`pane` 和 `from` 都没有收着就直接接过来。
-    pub(crate) fn show_in(&mut self, pane: PaneId, from: Option<PaneId>) {
-        let has = |p: &Parked, id: PaneId| p.views.iter().any(|(v, _)| *v == id);
+    /// `pane` 收着的，`pane` 没有收着时沿用那个窗格的副本。当前的视图状态不属于任何窗格时，
+    /// `pane` 没有收着就直接接过来。
+    pub(crate) fn show_in(&mut self, pane: PaneId) {
         match self.parked.live {
             Some(live) if live == pane => return,
             Some(live) => {
                 self.park(live);
-                self.unpark(pane, from);
+                self.unpark(pane, Some(live));
             }
-            None if has(&self.parked, pane) || from.is_some_and(|f| has(&self.parked, f)) => {
-                self.unpark(pane, from);
+            None if self.parked.views.iter().any(|(id, _)| *id == pane) => {
+                self.unpark(pane, None);
             }
             None => {}
         }
@@ -189,17 +188,18 @@ impl Document {
         self.parked.views.push((pane, view));
     }
 
-    /// 丢掉窗格 `pane` 收着的视图状态（窗格关掉了，或文档不再是它的标签）。
+    /// 让当前的视图状态属于窗格 `pane`，丢掉各窗格收着的：文档原来没有在任何窗格里显示。
+    pub(crate) fn claim_view(&mut self, pane: PaneId) {
+        self.parked.views.clear();
+        self.parked.live = Some(pane);
+    }
+
+    /// 丢掉窗格 `pane` 收着的视图状态（窗格关掉了）。
     pub(crate) fn forget_view(&mut self, pane: PaneId) {
         self.parked.views.retain(|(id, _)| *id != pane);
         if self.parked.live == Some(pane) {
             self.parked.live = None;
         }
-    }
-
-    /// 让当前的视图状态属于前台窗格 `pane`（刚打开、刚加进这个窗格的文档）。
-    pub(crate) fn claim_view(&mut self, pane: PaneId) {
-        self.parked.live = Some(pane);
     }
 
     /// 接过 `old`（同一个标签换成了新读取的文档）收着的各窗格视图状态。

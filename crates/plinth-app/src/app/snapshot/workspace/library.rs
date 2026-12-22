@@ -110,13 +110,12 @@ fn library_browses_real_folders_and_returns_to_the_same_notes() {
     press(&mut app, home);
     assert!(app.library_shown());
     assert_eq!(app.library.folder.as_deref(), Some(root.as_path()));
-    assert_eq!(app.editor.tab_count(), 2);
+    assert_eq!(app.editor.documents.len(), 1);
     assert!(app.editor.document(id).unwrap().is_dirty());
     press(&mut app, home);
-    assert_eq!(app.editor.tab_count(), 2, "重复点击主页不重复开标签");
-    let index = app.editor.index_of(id).unwrap();
-    let tab = app.hits.tabs.iter().find(|h| h.index == index).unwrap().tab;
-    press(&mut app, tab);
+    assert!(app.library_shown() && app.editor.active.is_none());
+    app.show_document(app.editor.index_of(id).unwrap());
+    paint(&mut app);
     assert_eq!(app.editor.active().unwrap().id, id);
     assert!(app.editor.active().unwrap().is_dirty());
     assert_eq!(

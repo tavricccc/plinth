@@ -29,8 +29,7 @@ pub(crate) mod workspace;
 
 pub use animation::Clock;
 use animation::{
-    EXIT_FADE, FOLD_ANIMATION, PICKER_ANIMATION, POPUP_IN, POPUP_OUT, SIDEBAR_ANIMATION, TAB_SLIDE,
-    TREE_ANIMATION,
+    FOLD_ANIMATION, PICKER_ANIMATION, POPUP_IN, POPUP_OUT, SIDEBAR_ANIMATION, TREE_ANIMATION,
 };
 pub(crate) use diff::{DIFF_TEXT_PAD, DiffParts, DiffTarget, HunkKind, diff_parts};
 pub use editor::conflict::{ConflictAction, DeletedAction, OverwriteChoice, VersionAction};
@@ -72,7 +71,7 @@ pub(crate) use status::language_picker::LanguageRow;
 pub use status::motion::{StatusEntry, StatusKey, StatusMotion, StatusRow};
 pub use status::status_bar::{StatusItem, indent_label};
 pub use workspace::file_drop::DropZone;
-pub use workspace::files::{Pick, PlaceholderAction, TabBar, TabHit};
+pub use workspace::files::{Pick, PlaceholderAction};
 pub(crate) use workspace::global::{
     CARD_PAD_BOTTOM, CARD_PAD_TOP, FILE_HEADER_H, FILE_PATH_H, ResultOverflow,
 };
@@ -88,7 +87,6 @@ pub use workspace::picker::{
 };
 pub(crate) use workspace::recent::{Parent, Recent, parents};
 pub use workspace::session::StartAction;
-pub use workspace::tab_drag::{TabDrag, TabSlide};
 pub use workspace::tool_fold::ToolFold;
 use workspace::tree::SidebarMotion;
 pub use workspace::tree::{NameInput, TreeMotion};
@@ -427,12 +425,9 @@ pub enum Hover {
     PickerPart(PickerPart),
     NotebookNav(workspace::notebook::SidebarTarget),
     WorkspaceHistory(bool),
-    NewTab,
-    /// 标签栏无法容纳全部标签时显示在最右端的「⌄」，用于列出全部标签。
-    TabList,
-    /// 标签栏右端「源代码 / 分栏 / 预览」三段切换中的一段。
+    /// 标题行右端「源代码 / 分栏 / 预览」三段切换中的一段。
     Preview(plinth_editor::PreviewMode),
-    /// 标签栏右端「在浏览器中打开」。
+    /// 标题行右端「在浏览器中打开」。
     Browser,
     /// 浮动/编辑区导航栏中的文档操作按钮（`⋯`）。
     DocAction(workspace::doc_chrome::DocActionButton),
@@ -461,8 +456,6 @@ pub enum Hover {
     /// Hovering over a directory row's `+` / `…` quick action button.
     TreeRowAction(usize, TreeRowAction),
     CloudBadge(usize),
-    /// 标签序号，以及是否悬停在该标签的关闭按钮上。
-    Tab(usize, bool),
     Splitter,
     /// 文件视图中大纲标题行的上沿（上下拖动可调整大纲的高度）。
     OutlineDivider,
@@ -533,8 +526,6 @@ impl Hover {
                 | Hover::AppMenuButton
                 | Hover::SidebarButton
                 | Hover::WorkspaceHistory(_)
-                | Hover::TabList
-                | Hover::NewTab
                 | Hover::Preview(_)
                 | Hover::Browser
                 | Hover::DocAction(_)
@@ -797,8 +788,6 @@ pub struct App {
     // 布局，以及绘制时记录、点击时使用的几何
     /// 上一帧的布局：各区域的位置与大小，点击时据此确定点击目标。
     pub layout: Layout,
-    /// 标签栏的标签和滚动状态。
-    pub tabs: TabBar,
     /// 编辑区的各个窗格在界面上的位置和状态。
     pub(crate) panes: workspace::panes::PaneUi,
     /// 差异视图的界面状态。
@@ -831,8 +820,6 @@ pub struct App {
     pub(crate) overlays: input::Overlays,
     /// 编辑区水平滚动条的内容宽度（逻辑像素），绘制时更新；没有水平滚动条时为 0。
     pub text_content_w: f32,
-    /// 预览标签的文档；是否仍是预览标签见 [`App::preview_index`]。
-    preview_tab: Option<plinth_editor::DocumentId>,
 
     // 编辑区
     /// 剪贴板。
@@ -1085,9 +1072,7 @@ impl App {
     fn drop_drags(&mut self) {
         self.cancel_tree_drag();
         self.cancel_library_card_drag();
-        self.cancel_tab_drag();
         self.pointer.drag = Drag::None;
-        self.pointer.close_pressed = None;
         self.pointer.control_pressed = None;
         self.take_pressed_folder();
     }
@@ -1120,28 +1105,21 @@ impl App {
             && self.active_conflict().is_none()
             && self.file_hover().is_none()
             && self.tree_dragging().is_none()
-            && self.tabs_dragged_out().is_empty()
             && self.panels.tree.overflow.is_none()
             && self.panels.global.overflow.is_none()
             && self.preview.markdown.diagram.is_none()
             && !self.has_seamless_popover()
             && self.preview.markdown.link_hover.is_none()
-            && self.panes.drop.is_none()
             && self.overlays.tooltip.link.borrow().is_none()
             && !self.non_caret_animating()
     }
 
     /// 专注写作模式下鼠标不在顶部栏附近时，自动淡化顶部 chrome 以减少视觉干扰。
     pub(crate) fn focus_chrome_dimmed(&self) -> bool {
-        let chrome_bottom = if self.layout.view_header.h > 0.0 {
-            self.layout.view_header.bottom()
-        } else {
-            TOP_BAR_END + 12.0
-        };
         self.markdown_focus()
             && !self.settings.open
             && self.overlays.context_menu.is_none()
-            && self.pointer.mouse.1 > chrome_bottom + 2.0
+            && self.pointer.mouse.1 > TOP_BAR_END + 14.0
     }
 
     /// 在每帧绘制之前推进搜索：继续搜索一个时间片；等待中的跳转已有结果时执行跳转，并按

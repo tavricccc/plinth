@@ -26,7 +26,7 @@ impl App {
             return;
         }
         // 面板打开以后换了标签（⌘W、切换标签、后退前进、新建文件）：面板里的符号、书签、用法
-        // 都属于原来的文档，回车会在新标签里跳到错误的位置，所以关掉。`close_picker` 会再次
+        // 都属于原来的文档，回车会在新文档里跳到错误的位置，所以关掉。`close_picker` 会再次
         // 调用本函数，那时面板已经关了。
         if self.overlays.picker.open
             && self.editor.active().map(|d| d.id) != self.overlays.picker.doc
@@ -122,13 +122,13 @@ impl App {
             // 单文档收起侧栏时随悬停显隐从 `0..SIDEBAR_TRIGGER_W` 平滑展开。
             l.sidebar_button.w = SIDEBAR_TRIGGER_W * share;
             let gap = SIDEBAR_TRIGGER_GAP * share;
-            let right = l.tabs.right();
-            l.tabs.x = if auto_hide {
+            let right = l.head.right();
+            l.head.x = if auto_hide {
                 fixed_x + l.sidebar_button.w + gap
             } else {
                 (l.top_bar.x + 8.0).max(l.sidebar_button.right() + gap)
             };
-            l.tabs.w = (right - l.tabs.x).max(0.0);
+            l.head.w = (right - l.head.x).max(0.0);
         }
         self.place_writing_card(shown);
         // 差异标签：查找条放在差异的标题栏下面，不盖住标题栏右端的按钮。
@@ -202,10 +202,10 @@ impl App {
         self.sync_wrap();
     }
 
-    /// 在编辑区里放置随当前标签变化的部分：二级导航条（`view_header`）、右上角文档操作、分栏预览、
+    /// 在编辑区里放置随当前文档变化的部分：右上角文档操作、大纲、分栏预览、
     /// 合并的两侧、缩略图。
     pub(in crate::app) fn place_editor_parts(&mut self) {
-        self.place_view_header();
+        self.place_doc_actions();
         self.place_outline();
         self.layout.day_header = Rect::default();
         if !self.library_shown()
@@ -234,83 +234,40 @@ impl App {
         self.place_minimap();
     }
 
-    /// 写作工作区（非分屏）把编辑区收成浮起的圆角卡片：右、下留出窗口底色，连体标签排在卡片上方，
-    /// 胶囊标签与单文档面包屑嵌在卡片第一行；侧栏收起时随侧栏平滑贴满窗口。
+    /// 写作工作区（非分屏）把编辑区收成浮起的圆角卡片：右、下留出窗口底色，
+    /// 笔记名称和按钮在卡片第一行；侧栏收起时随侧栏平滑贴满窗口。
     fn place_writing_card(&mut self, shown: f32) {
         self.layout.card = Rect::default();
         self.layout.card_radius = 0.0;
         if !self.writing_workspace() || self.window.standalone_doc || self.editor.panes.is_split() {
             return;
         }
-        let tabbed = self.tab_strip_shown();
-        let style = self.effective_tab_style();
-        let outer_tabs = tabbed && style == plinth_config::TabStyle::Joined;
         let search_dialog = self.product_search_dialog();
         let l = &mut self.layout;
-        let (card, top_bar, editor, radius, next_status) = if outer_tabs {
-            let s = shown.clamp(0.0, 1.0);
-            let m = (CARD_MARGIN * s).round();
-            let x = l.top_bar.x.max(m);
-            let right = l.window.right() - m;
-            let top_end = OUTER_TAB_BAR_END;
-            let card_bottom = l.window.bottom() - m;
-            let (editor_bottom, next_status) = if l.status.h > 0.0 {
-                let status_y = card_bottom - l.status.h;
-                (
-                    status_y,
-                    Some(Rect::new(x, status_y, (right - x).max(0.0), l.status.h)),
-                )
-            } else {
-                (card_bottom, None)
-            };
-            if right - x < 120.0 || editor_bottom < top_end + 80.0 {
-                return;
-            }
-            let w = right - x;
-            let top_bar = Rect::new(x, 0.0, w, top_end);
-            let card = Rect::new(x, top_end, w, (card_bottom - top_end).max(0.0));
-            let editor = Rect::new(x, top_end, w, (editor_bottom - top_end).max(0.0));
-            (card, top_bar, editor, RADIUS_ISLAND * s, next_status)
-        } else {
-            let s = shown.clamp(0.0, 1.0);
-            let m = (CARD_MARGIN * s).round();
-            let x = l.top_bar.x;
-            let right = l.window.right() - m;
-            let card_bottom = l.window.bottom() - m;
-            let (editor_bottom, next_status) = if l.status.h > 0.0 {
-                let status_y = card_bottom - l.status.h;
-                (
-                    status_y,
-                    Some(Rect::new(x, status_y, (right - x).max(0.0), l.status.h)),
-                )
-            } else {
-                (card_bottom, None)
-            };
-            if right - x < 120.0 || editor_bottom < TOP_BAR_END + 80.0 {
-                return;
-            }
-            let w = right - x;
-            let bar_h = if tabbed {
-                (TOP_BAR - 2.0 * s).round()
-            } else {
-                TOP_BAR
-            };
-            let top_bar = Rect::new(x, m, w, bar_h);
-            let card = Rect::new(x, m, w, (card_bottom - m).max(0.0));
-            let editor = Rect::new(
-                x,
-                top_bar.bottom(),
-                w,
-                (editor_bottom - top_bar.bottom()).max(0.0),
-            );
-            (card, top_bar, editor, RADIUS_ISLAND * s, next_status)
-        };
-        if let Some(st) = next_status {
-            l.status = st;
+        let s = shown.clamp(0.0, 1.0);
+        let m = (CARD_MARGIN * s).round();
+        let x = l.top_bar.x;
+        let right = l.window.right() - m;
+        let card_bottom = l.window.bottom() - m;
+        let editor_bottom = card_bottom - l.status.h;
+        if right - x < 120.0 || editor_bottom < TOP_BAR_END + 80.0 {
+            return;
+        }
+        let w = right - x;
+        let top_bar = Rect::new(x, m, w, TOP_BAR);
+        let card = Rect::new(x, m, w, (card_bottom - m).max(0.0));
+        let editor = Rect::new(
+            x,
+            top_bar.bottom(),
+            w,
+            (editor_bottom - top_bar.bottom()).max(0.0),
+        );
+        if l.status.h > 0.0 {
+            l.status = Rect::new(x, editor_bottom, w, l.status.h);
         }
         let gutter_w = l.gutter.w;
         l.card = card;
-        l.card_radius = radius;
+        l.card_radius = RADIUS_ISLAND * s;
         l.top_bar = top_bar;
         l.editor = editor;
         l.gutter = Rect::new(editor.x, editor.y, gutter_w, editor.h);
@@ -327,34 +284,26 @@ impl App {
         if l.picker.h > 0.0 && !search_dialog {
             l.picker.y = editor.y + 8.0;
         }
-        let inset = if outer_tabs {
-            0.0
-        } else if tabbed {
-            6.0
-        } else {
-            8.0
-        };
-        let right_inset = if !outer_tabs && tabbed { 6.0 } else { 8.0 };
         let auto_hide = self.closed_header_tools_auto_hide();
         let share = self.closed_header_tools_share();
-        let mut tabs_x = if auto_hide {
+        let mut head_x = if auto_hide {
             self.layout.sidebar_button.x
         } else {
-            top_bar.x + inset
+            top_bar.x + 8.0
         };
         let gap = SIDEBAR_TRIGGER_GAP * share;
         if top_bar.y < TOP_BAR_END && self.layout.sidebar_button.x < top_bar.right() {
-            tabs_x = tabs_x.max(self.layout.sidebar_button.right() + gap);
+            head_x = head_x.max(self.layout.sidebar_button.right() + gap);
         }
-        self.layout.tabs = Rect::new(
-            tabs_x,
+        self.layout.head = Rect::new(
+            head_x,
             top_bar.y,
-            (top_bar.right() - right_inset - tabs_x).max(0.0),
+            (top_bar.right() - 8.0 - head_x).max(0.0),
             top_bar.h,
         );
     }
 
-    /// 非 macOS 桌面端在顶栏左上角放置主菜单按钮（`☰`），并将侧栏开关和标签栏让到其右侧。
+    /// 非 macOS 桌面端在顶栏左上角放置主菜单按钮（`☰`），并将侧栏开关和顶栏内容让到其右侧。
     fn place_app_menu_button(&mut self) {
         let show = self.window.app_menu && self.app_menu_button_shown();
         let show_sidebar = self.sidebar_button_shown();
@@ -367,19 +316,18 @@ impl App {
         l.app_menu_button = Rect::new(8.0, y, BUTTON, BUTTON);
         let left_clear = if show_sidebar {
             l.sidebar_button.x = l.app_menu_button.right() + BUTTON_GAP;
-            l.sidebar_button.right() + TAB_GAP
+            l.sidebar_button.right() + HEAD_GAP
         } else {
-            l.app_menu_button.right() + TAB_GAP
+            l.app_menu_button.right() + HEAD_GAP
         };
-        let right = l.tabs.right();
-        l.tabs.x = (l.top_bar.x + TAB_INSET).max(left_clear);
-        l.tabs.w = (right - l.tabs.x).max(0.0);
+        let right = l.head.right();
+        l.head.x = (l.top_bar.x + HEAD_INSET).max(left_clear);
+        l.head.w = (right - l.head.x).max(0.0);
     }
 
-    /// 写作工作区打开文档且处于标签页模式时，在编辑区上方划出 36 px 二级导航条（前进/后退 + 相对路径面包屑 + 右上角操作）；
-    /// 单文档极简模式下将 `doc_actions` 退回顶栏右端。
-    fn place_view_header(&mut self) {
-        use crate::app::workspace::doc_chrome::{DOC_ACTIONS_H, DOC_ACTIONS_W, VIEW_HEADER_H};
+    /// 写作工作区打开文档时，在顶栏右端放置文档操作按钮（`⋯`），顶栏内容让出这一块。
+    fn place_doc_actions(&mut self) {
+        use crate::app::workspace::doc_chrome::{DOC_ACTIONS_H, DOC_ACTIONS_W};
 
         let show_doc = self.writing_workspace()
             && !self.settings.standalone
@@ -388,31 +336,9 @@ impl App {
                 .editor
                 .active()
                 .is_some_and(|d| d.reading.is_none() && d.diff.is_none());
-        let standalone = self.window.standalone_doc;
-        let tabbed = self.tab_strip_shown();
         let l = &mut self.layout;
-        l.view_header = Rect::default();
         l.doc_actions = Rect::default();
         if !show_doc {
-            return;
-        }
-        if !standalone && tabbed && l.editor.h > 120.0 {
-            let vh = Rect::new(l.editor.x, l.editor.y, l.editor.w, VIEW_HEADER_H);
-            l.view_header = vh;
-            l.editor.y += VIEW_HEADER_H;
-            l.editor.h = (l.editor.h - VIEW_HEADER_H).max(0.0);
-            l.gutter.y = l.editor.y;
-            l.gutter.h = l.editor.h;
-            l.text.y = l.editor.y;
-            l.text.h = l.editor.h;
-            if l.search.h > 0.0 {
-                l.search.y = l.editor.y + 8.0;
-            }
-            if vh.w >= DOC_ACTIONS_W + 96.0 {
-                let x = vh.right() - 12.0 - DOC_ACTIONS_W;
-                let y = vh.y + (vh.h - DOC_ACTIONS_H) * 0.5;
-                l.doc_actions = Rect::new(x, y, DOC_ACTIONS_W, DOC_ACTIONS_H);
-            }
             return;
         }
         let right = if l.controls.w > 0.0 && l.controls.x < l.top_bar.right() {
@@ -420,20 +346,20 @@ impl App {
         } else {
             l.top_bar.right() - 8.0
         };
-        if right - l.tabs.x >= DOC_ACTIONS_W + BUTTON {
+        if right - l.head.x >= DOC_ACTIONS_W + BUTTON {
             let x = right - DOC_ACTIONS_W;
             let y = l.top_bar.y + (l.top_bar.h - DOC_ACTIONS_H) / 2.0;
             l.doc_actions = Rect::new(x, y, DOC_ACTIONS_W, DOC_ACTIONS_H);
-            if l.tabs.right() > x - BUTTON_GAP {
-                l.tabs.w = (x - BUTTON_GAP - l.tabs.x).max(0.0);
+            if l.head.right() > x - BUTTON_GAP {
+                l.head.w = (x - BUTTON_GAP - l.head.x).max(0.0);
             }
         }
     }
 
-    /// 当前文件能切换预览时，在标签栏右端留出「源代码 / 分栏 / 预览」三个按钮，标签栏
+    /// 当前文件能切换预览时，在顶栏右端留出「源代码 / 分栏 / 预览」三个按钮，顶栏内容
     /// 让出这一块。
     ///
-    /// 在可预览与不可预览的文件之间切换时，按钮组按比例从右侧展开或收起，标签栏随之让出或
+    /// 在可预览与不可预览的文件之间切换时，按钮组按比例从右侧展开或收起，顶栏内容随之让出或
     /// 收回空间。
     fn place_preview_button(&mut self) {
         let present = self.preview_switch_available();
@@ -441,20 +367,20 @@ impl App {
         let l = &mut self.layout;
         l.preview = Rect::default();
         let full = crate::layout::PREVIEW_GROUP_W;
-        if share <= 0.0 || l.tabs.w < full * 2.0 {
+        if share <= 0.0 || l.head.w < full * 2.0 {
             return;
         }
-        let (tabs, w) = (l.tabs, full * share);
+        let (head, w) = (l.head, full * share);
         l.preview = Rect::new(
-            tabs.right() - w,
-            tabs.y + (tabs.h - TAB_HEIGHT) / 2.0,
+            head.right() - w,
+            head.y + (head.h - SEGMENT_HEIGHT) / 2.0,
             w,
-            TAB_HEIGHT,
+            SEGMENT_HEIGHT,
         );
-        l.tabs.w -= (full + TAB_GAP) * share;
+        l.head.w -= (full + HEAD_GAP) * share;
     }
 
-    /// 当前文件是网页（`App::browser_page`）时，在标签栏右端留出「在浏览器中打开」按钮，标签栏
+    /// 当前文件是网页（`App::browser_page`）时，在顶栏右端留出「在浏览器中打开」按钮，顶栏内容
     /// 让出该处；出现、消失的动画同预览切换。
     fn place_browser_button(&mut self) {
         let share = self
@@ -464,17 +390,17 @@ impl App {
             .share(self.browser_page().is_some());
         let l = &mut self.layout;
         l.browser = Rect::default();
-        if share <= 0.0 || l.tabs.w < BUTTON * 4.0 {
+        if share <= 0.0 || l.head.w < BUTTON * 4.0 {
             return;
         }
-        let (tabs, w) = (l.tabs, BUTTON * share);
+        let (head, w) = (l.head, BUTTON * share);
         l.browser = Rect::new(
-            tabs.right() - w,
-            tabs.y + (tabs.h - BUTTON) / 2.0,
+            head.right() - w,
+            head.y + (head.h - BUTTON) / 2.0,
             w,
             BUTTON,
         );
-        l.tabs.w -= (BUTTON + TAB_GAP) * share;
+        l.head.w -= (BUTTON + HEAD_GAP) * share;
     }
 
     /// 分栏预览中间的分隔线是否正被悬停或拖动。

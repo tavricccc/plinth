@@ -1,4 +1,4 @@
-//! The file and directory history of a single-document writing window.
+//! The file and directory history of a writing window.
 
 use super::*;
 
@@ -42,7 +42,7 @@ impl PathHistory {
 
 impl App {
     fn workspace_visit(&self) -> Option<(&Path, bool)> {
-        if !self.writing_workspace() || self.editor.documents.len() > 1 {
+        if !self.writing_workspace() {
             return None;
         }
         if self.library_shown() {
@@ -85,18 +85,10 @@ impl App {
     }
 
     pub(crate) fn can_step_workspace_path(&self, forward: bool) -> bool {
-        if self.writing_workspace() && self.editor.documents.len() > 1 {
-            return self.jumps.navigation.can_go(forward);
-        }
         self.workspace_visit().is_some() && self.jumps.paths.next(forward).is_some()
     }
 
     pub(in crate::app) fn step_workspace_path(&mut self, forward: bool) {
-        if self.writing_workspace() && self.editor.documents.len() > 1 {
-            self.navigate(forward);
-            self.request_redraw();
-            return;
-        }
         if !self.can_step_workspace_path(forward) {
             return;
         }
@@ -124,7 +116,7 @@ impl App {
             if visit.folder {
                 self.browse_library_folder(visit.path.clone(), Focus::Editor);
             } else {
-                self.open_file(path, false);
+                self.open_file(path);
             }
             self.jumps.paths.replaying = false;
             // A canceled save or a write conflict leaves both the view and the history in place.

@@ -1,38 +1,95 @@
-//! 拆分、切换和合并窗格：标签换成另一个窗格的，各文档换上它在那个窗格里的视图状态。
+//! 拆分、切换和合并窗格，以及窗格显示哪个文档：文档换上它在那个窗格里的视图状态。
 
 use super::*;
 use crate::{Document, DocumentId, Editor};
 
 impl Editor {
-    /// 前台窗格的标签，按标签栏中的顺序。
-    pub fn tabs(&self) -> &[Document] {
-        &self.documents[..self.panes.shown]
-    }
-
-    /// 前台窗格的标签个数。
-    pub fn tab_count(&self) -> usize {
-        self.panes.shown
-    }
-
-    /// 返回窗格 `pane` 的标签（文档编号，按标签栏中的顺序）和当前标签。
-    pub fn pane_tabs(&self, pane: PaneId) -> (Vec<DocumentId>, Option<DocumentId>) {
-        if pane == self.panes.focused {
-            let tabs = self.tabs().iter().map(|d| d.id).collect();
-            return (tabs, self.active().map(|d| d.id));
+    /// 让前台窗格显示第 `index` 个文档；下标越界时不处理。
+    ///
+    /// 光标和滚动位置接着它上次显示时的，不管那时在哪个窗格。
+    pub fn activate(&mut self, index: usize) {
+        let pane = self.panes.focused;
+        let Some(doc) = self.documents.get_mut(index) else {
+            return;
+        };
+        if self.active != Some(index) {
+            if self.panes.showing(doc.id).is_none() {
+                doc.claim_view(pane);
+            } else {
+                doc.show_in(pane);
+            }
+            self.active = Some(index);
         }
-        self.panes
-            .other(pane)
-            .map_or((Vec::new(), None), |p| (p.tabs.clone(), p.active))
+        self.touch_active();
     }
 
-    /// 把前台窗格按 `axis` 拆开，新窗格在后（右边或下边），打开当前标签，光标和滚动位置相同，
-    /// 并成为前台。没有当前标签时不拆，返回 `None`。
+    /// 把当前文档记为刚用过（见 [`Self::recent`]）。
+    pub fn touch_active(&mut self) {
+        self.uses += 1;
+        let uses = self.uses;
+        if let Some(doc) = self.active_mut() {
+            doc.used = uses;
+        }
+    }
+
+    /// 打开着的全部文档，最近用过的在前；还没显示过的排在后面，后打开的在前。
+    pub fn recent(&self) -> Vec<DocumentId> {
+        let mut order: Vec<(u64, usize)> = (self.documents.iter().enumerate())
+            .map(|(index, doc)| (doc.used, index))
+            .collect();
+        order.sort_unstable_by(|a, b| b.cmp(a));
+        order
+            .into_iter()
+            .map(|(_, index)| self.documents[index].id)
+            .collect()
+    }
+
+    /// 文档 `doc` 是否显示在某个窗格里。
+    pub fn is_shown(&self, doc: DocumentId) -> bool {
+        self.active().is_some_and(|d| d.id == doc) || self.panes.showing(doc).is_some()
+    }
+
+    /// 关掉不在任何窗格里显示的旧文档，最多留下 `keep` 个最近用过的，返回关掉的文档。
+    ///
+    /// 只关掉重新打开后内容不变的：有未保存修改、与磁盘冲突、磁盘上已删除，或用户设过只读、
+    /// 编码的，以及 `busy` 指出的都留着，不计入 `keep`。没有写过字的未命名文档一律关掉。
+    pub fn release_old(&mut self, keep: usize, busy: impl Fn(&Document) -> bool) -> Vec<Document> {
+        let mut kept = 0;
+        let mut old = Vec::new();
+        for id in self.recent() {
+            let Some(doc) = self.document(id).filter(|_| !self.is_shown(id)) else {
+                continue;
+            };
+            if busy(doc) || !doc.is_disposable() {
+                continue;
+            }
+            if doc.is_blank_draft() || kept == keep {
+                old.push(id);
+            } else {
+                kept += 1;
+            }
+        }
+        (old.into_iter())
+            .filter_map(|id| self.close(self.index_of(id)?))
+            .collect()
+    }
+
+    /// 返回窗格 `pane` 显示的文档。
+    pub fn pane_doc(&self, pane: PaneId) -> Option<DocumentId> {
+        if pane == self.panes.focused {
+            return self.active().map(|d| d.id);
+        }
+        self.panes.other(pane)?.doc
+    }
+
+    /// 把前台窗格按 `axis` 拆开，新窗格在后（右边或下边），显示当前文档，光标和滚动位置相同，
+    /// 并成为前台。没有当前文档时不拆，返回 `None`。
     pub fn split(&mut self, axis: Axis) -> Option<PaneId> {
         let doc = self.active()?.id;
         self.split_with(axis, false, doc, self.panes.focused)
     }
 
-    /// 把前台窗格按 `axis` 拆开，新窗格在后（`before` 为真时在前），只打开文档 `doc`，光标和
+    /// 把前台窗格按 `axis` 拆开，新窗格在后（`before` 为真时在前），显示文档 `doc`，光标和
     /// 滚动位置取它在窗格 `from` 里的，并成为前台。`doc` 不存在时不拆，返回 `None`。
     pub fn split_with(
         &mut self,
@@ -46,12 +103,12 @@ impl Editor {
         let focused = self.panes.focused;
         self.panes.tree.split(focused, axis, new, before);
         self.documents[index].copy_view(from, new);
-        self.panes.others.push(PaneTabs {
+        self.panes.others.push(Pane {
             id: new,
-            tabs: vec![doc],
-            active: Some(doc),
+            doc: Some(doc),
         });
         self.focus_pane(new);
+        self.touch_active();
         Some(new)
     }
 
@@ -60,177 +117,75 @@ impl Editor {
         let Some(at) = self.panes.others.iter().position(|p| p.id == pane) else {
             return false;
         };
-        let old = self.panes.focused;
-        let leaving = PaneTabs {
-            id: old,
-            tabs: self.tabs().iter().map(|d| d.id).collect(),
-            active: self.active().map(|d| d.id),
+        let leaving = Pane {
+            id: self.panes.focused,
+            doc: self.active().map(|d| d.id),
         };
         let entering = std::mem::replace(&mut self.panes.others[at], leaving);
         self.enter(entering);
         true
     }
 
-    /// 让窗格 `entering` 到前台：它的标签排到 `documents` 的最前面，换上它的视图状态。
-    fn enter(&mut self, entering: PaneTabs) {
-        let mut rest = std::mem::take(&mut self.documents);
-        let mut front = Vec::with_capacity(rest.len());
-        for id in &entering.tabs {
-            if let Some(at) = rest.iter().position(|d| d.id == *id) {
-                front.push(rest.remove(at));
+    /// 让窗格 `entering` 到前台，它的文档换上在这个窗格里的视图状态。
+    fn enter(&mut self, entering: Pane) {
+        self.panes.focused = entering.id;
+        self.active = entering.doc.and_then(|id| self.index_of(id));
+        if let Some(doc) = self.active_mut() {
+            doc.show_in(entering.id);
+        }
+    }
+
+    /// 去掉窗格 `pane`，它显示的文档留在后台；它在前台时，前台换成它后面的窗格（没有时换成
+    /// 前面的）。只有一个窗格或 `pane` 不存在时返回 `false`。
+    pub fn close_pane(&mut self, pane: PaneId) -> bool {
+        if !self.panes.is_split() {
+            return false;
+        }
+        if pane == self.panes.focused {
+            let order = self.panes.tree.panes();
+            let at = order.iter().position(|p| *p == pane).unwrap_or(0);
+            let next = order.get(at + 1).or(order.get(at.wrapping_sub(1))).copied();
+            if !next.is_some_and(|next| self.focus_pane(next)) {
+                return false;
             }
         }
-        self.panes.shown = front.len();
-        self.panes.focused = entering.id;
-        front.extend(rest);
-        self.documents = front;
-        // 只有也开在别的窗格里的文档需要换视图状态。
-        for doc in &mut self.documents[..self.panes.shown] {
-            doc.show_in(entering.id, None);
-        }
-        let active = entering.active.and_then(|id| self.index_of(id));
-        self.active = active
-            .filter(|&at| at < self.panes.shown)
-            .or((self.panes.shown > 0).then_some(0));
-    }
-
-    /// 让只在其他窗格里打开的第 `index` 个文档也成为前台窗格的标签（排在最后），返回它的标签
-    /// 序号；已是前台窗格的标签时直接返回 `index`。
-    pub fn bring(&mut self, index: usize) -> usize {
-        let from = (self.documents.get(index)).and_then(|doc| {
-            (self.panes.others.iter())
-                .find(|p| p.tabs.contains(&doc.id))
-                .map(|p| p.id)
-        });
-        self.bring_from(index, from)
-    }
-
-    /// 让文档 `doc` 成为前台窗格的标签，光标和滚动位置取它在窗格 `from` 里的；返回它的标签
-    /// 序号，`doc` 不存在时返回 `None`。
-    pub fn adopt_tab(&mut self, doc: DocumentId, from: PaneId) -> Option<usize> {
-        let index = self.index_of(doc)?;
-        Some(self.bring_from(index, Some(from)))
-    }
-
-    fn bring_from(&mut self, index: usize, from: Option<PaneId>) -> usize {
-        let shown = self.panes.shown;
-        if index < shown {
-            return index;
-        }
-        let mut doc = self.documents.remove(index);
-        doc.show_in(self.panes.focused, from);
-        self.documents.insert(shown, doc);
-        self.panes.shown += 1;
-        shown
-    }
-
-    /// 前台窗格没有标签、又不是唯一的窗格时去掉它，前台换成它后面的窗格（没有时换成前面的）；
-    /// 返回是否去掉了。
-    pub fn drop_empty_pane(&mut self) -> bool {
-        if self.panes.shown != 0 || !self.panes.is_split() {
-            return false;
-        }
-        let gone = self.panes.focused;
-        let order = self.panes.tree.panes();
-        let at = order.iter().position(|p| *p == gone).unwrap_or(0);
-        let next = order.get(at + 1).or(order.get(at.wrapping_sub(1))).copied();
-        let Some(next) = next.and_then(|n| self.panes.others.iter().position(|p| p.id == n)) else {
+        let Some(at) = self.panes.others.iter().position(|p| p.id == pane) else {
             return false;
         };
-        self.panes.tree.remove(gone);
-        let entering = self.panes.others.remove(next);
+        self.panes.others.remove(at);
+        self.panes.tree.remove(pane);
         for doc in &mut self.documents {
-            doc.forget_view(gone);
+            doc.forget_view(pane);
         }
-        self.enter(entering);
         true
     }
 
-    /// 把前台以外的窗格 `pane` 中的文档 `doc` 去掉；窗格因此没有标签时连窗格一起去掉。
-    ///
-    /// 只调整窗格，不关闭文档：调用方确认文档仍是某个窗格的标签。
-    pub fn remove_from_pane(&mut self, pane: PaneId, doc: DocumentId) {
-        let Some(at) = self.panes.others.iter().position(|p| p.id == pane) else {
-            return;
-        };
-        let other = &mut self.panes.others[at];
-        let Some(slot) = other.tabs.iter().position(|id| *id == doc) else {
-            return;
-        };
-        other.tabs.remove(slot);
-        if other.active == Some(doc) {
-            other.active = other.tabs.get(slot).or(other.tabs.last()).copied();
-        }
-        if other.tabs.is_empty() {
-            self.panes.others.remove(at);
-            self.panes.tree.remove(pane);
-        }
-        if let Some(document) = self.documents.iter_mut().find(|d| d.id == doc) {
-            document.forget_view(pane);
-        }
-    }
-
-    /// 合并全部窗格：其他窗格的标签依次加到前台窗格的后面（已有的不重复）。
+    /// 只留下前台窗格，其他窗格的文档留在后台。
     pub fn unsplit(&mut self) {
-        let others = std::mem::take(&mut self.panes.others);
-        for pane in &others {
-            for id in &pane.tabs {
-                if let Some(index) = self.index_of(*id).filter(|&i| i >= self.panes.shown) {
-                    let mut doc = self.documents.remove(index);
-                    doc.show_in(self.panes.focused, Some(pane.id));
-                    self.documents.insert(self.panes.shown, doc);
-                    self.panes.shown += 1;
-                }
-            }
+        while let Some(pane) = self.panes.others.first().map(|p| p.id) {
+            self.close_pane(pane);
         }
-        for doc in &mut self.documents {
-            for pane in &others {
-                doc.forget_view(pane.id);
-            }
-        }
-        self.panes.tree = Node::Pane(self.panes.focused);
     }
 
-    /// 按窗格树和各窗格的标签恢复拆分：`panes` 中每一项是（窗格编号，标签，当前标签）。
-    ///
-    /// 第一个窗格成为前台；标签中已关闭的文档略去，没有任何标签的窗格不恢复。
-    pub fn restore_panes(&mut self, tree: Node, panes: Vec<PaneTabs>) {
+    /// 按窗格树和各窗格显示的文档恢复拆分，第一个窗格成为前台；文档已关闭的窗格不恢复。
+    pub fn restore_panes(&mut self, mut tree: Node, mut panes: Vec<Pane>) {
         let ids = tree.panes();
-        let mut panes: Vec<PaneTabs> = (panes.into_iter())
-            .filter(|p| ids.contains(&p.id))
-            .map(|mut p| {
-                p.tabs.retain(|id| self.index_of(*id).is_some());
-                p
-            })
-            .filter(|p| !p.tabs.is_empty())
-            .collect();
-        let mut tree = tree;
+        panes.retain(|p| {
+            ids.contains(&p.id) && p.doc.is_some_and(|doc| self.index_of(doc).is_some())
+        });
         for id in &ids {
             if !panes.iter().any(|p| p.id == *id) {
                 tree.remove(*id);
             }
         }
-        let Some(first) = tree.panes().first().copied() else {
-            return;
-        };
-        let Some(at) = panes.iter().position(|p| p.id == first) else {
+        let first = tree.panes().first().copied();
+        let Some(at) = panes.iter().position(|p| Some(p.id) == first) else {
             return;
         };
         let entering = panes.remove(at);
         self.panes.next = ids.iter().map(|p| p.0 + 1).max().unwrap_or(1);
         self.panes.tree = tree;
         self.panes.others = panes;
-        // 恢复时各窗格的视图状态都从开头开始。
         self.enter(entering);
-        // 不属于任何窗格的文档（现场之外恢复的备份）放进前台窗格。
-        let orphans: Vec<DocumentId> = (self.documents[self.panes.shown..].iter())
-            .map(|d| d.id)
-            .filter(|id| !self.panes.elsewhere(*id))
-            .collect();
-        for id in orphans {
-            if let Some(index) = self.index_of(id) {
-                self.bring(index);
-            }
-        }
     }
 }

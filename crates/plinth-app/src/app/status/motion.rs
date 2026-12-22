@@ -10,7 +10,7 @@ use crate::app::animation::{Clock, reveal, stage};
 
 /// 一次过渡的时长（经验值）。
 ///
-/// 宽度变化与文字淡入淡出分段进行，时长长于标签滑动（150 ms），各段均有足够的帧数。
+/// 宽度变化与文字淡入淡出分段进行，各段均有足够的帧数。
 pub(crate) const STATUS_SLIDE: Duration = Duration::from_millis(240);
 
 /// 消失时文字淡出所占的比例（经验值）；淡出结束后宽度才开始收起。

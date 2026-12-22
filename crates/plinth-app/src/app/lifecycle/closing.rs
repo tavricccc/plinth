@@ -1,21 +1,22 @@
-//! 关闭标签、切换目录和退出，以及有未保存修改时的「保存」「不保存」「取消」选择。
+//! 关闭文档、切换目录和退出，以及有未保存修改时的「保存」「不保存」「取消」选择。
 
 use plinth_i18n::t;
 
 use crate::app::{AlertButton, AlertKey};
 
 use super::*;
+use crate::app::workspace::{ClosedContent, ClosedNote};
 
 /// 要关闭的对象。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CloseRequest {
-    /// 指定的几个标签。
-    Tabs(Vec<DocumentId>),
-    /// 退出：关闭所有标签。
+    /// 指定的几个文档。
+    Documents(Vec<DocumentId>),
+    /// 退出：关闭所有文档。
     Quit,
-    /// 关闭窗口而不退出应用（macOS）：关闭所有标签和目录，隐藏窗口。
+    /// 关闭窗口而不退出应用（macOS）：关闭所有文档和目录，隐藏窗口。
     CloseWindow,
-    /// 切换到另一个目录：关闭所有标签，再打开该目录。
+    /// 切换到另一个目录：关闭所有文档，再打开该目录。
     Switch(PathBuf),
     /// 关闭目录，回到开始页。
     CloseFolder,
@@ -88,16 +89,24 @@ impl App {
         false
     }
 
-    /// 关闭第 `index` 个标签；有未保存的修改时先询问。
-    pub(in crate::app) fn close_tab(&mut self, index: usize) {
+    /// 关闭第 `index` 个文档；有未保存的修改时先询问。
+    pub(in crate::app) fn close_document(&mut self, index: usize) {
         if let Some(doc) = self.editor.documents.get(index) {
-            self.request_close(CloseRequest::Tabs(vec![doc.id]));
+            self.request_close(CloseRequest::Documents(vec![doc.id]));
         }
     }
 
-    /// 一次关闭多个标签：没有修改的直接关闭，有修改的合并为一次询问。
-    pub(in crate::app) fn close_tabs(&mut self, ids: Vec<DocumentId>) {
-        self.request_close(CloseRequest::Tabs(ids));
+    /// `Ctrl+W`：拆分时去掉前台窗格，它的文档留在后台；只有一个窗格时关闭当前文档，回到主页。
+    /// 主页上没有东西可关，还有别的文档在后台时窗口也不关。
+    pub(in crate::app) fn close_note(&mut self) {
+        if self.close_split_pane() {
+            return;
+        }
+        match self.editor.active {
+            Some(index) => self.close_document(index),
+            None if self.editor.documents.is_empty() => self.request_close_window(),
+            None => {}
+        }
     }
 
     /// 处理退出请求：`⌘Q`、程序坞菜单中的「退出」、命令面板中的「退出」。
@@ -115,7 +124,7 @@ impl App {
         }
     }
 
-    /// 处理关闭窗口：标题栏左侧的关闭按钮、`⇧⌘W`，以及没有标签时的 `⌘W`；开了关闭前确认
+    /// 处理关闭窗口：标题栏的关闭按钮、`⇧⌘W`，以及没有打开文档时的 `⌘W`；开了关闭前确认
     /// 时先询问。
     pub(in crate::app) fn request_close_window(&mut self) {
         if !self.ask_before_close(CloseRequest::CloseWindow) {
@@ -196,7 +205,7 @@ impl App {
             || self.closing.confirming == Some(CloseRequest::Quit)
     }
 
-    /// 关闭目录（项目名菜单中的「关闭目录」）：先记录它的现场，再关闭所有标签，回到开始页。
+    /// 关闭目录（项目名菜单中的「关闭目录」）：先记录它的现场，再关闭所有文档，回到开始页。
     pub(in crate::app) fn close_folder(&mut self) {
         if self.editor.workspace.is_none() {
             return;
@@ -205,7 +214,7 @@ impl App {
         self.request_close(CloseRequest::CloseFolder);
     }
 
-    /// 处理关闭请求 `request`：没有修改的标签直接关闭，有未保存修改的先询问。
+    /// 处理关闭请求 `request`：没有修改的文档直接关闭，有未保存修改的先询问。
     ///
     /// 退出时先备份未保存的内容（热退出），已备份的文档不再询问。
     pub(in crate::app) fn request_close(&mut self, request: CloseRequest) {
@@ -225,7 +234,7 @@ impl App {
                 .iter()
                 .filter(|doc| doc.is_dirty() && doc.path.is_some() && !doc.in_conflict())
                 .filter(|doc| match &request {
-                    CloseRequest::Tabs(ids) => ids.contains(&doc.id),
+                    CloseRequest::Documents(ids) => ids.contains(&doc.id),
                     _ => true,
                 })
                 .map(|doc| doc.id)
@@ -252,10 +261,7 @@ impl App {
             .iter()
             .filter(|d| d.is_dirty() && !backed_up.contains(&d.id))
             .filter(|d| match &request {
-                // 其他窗格里还开着的文档只是去掉这里的标签，不用询问。
-                CloseRequest::Tabs(ids) => {
-                    ids.contains(&d.id) && !self.editor.panes.elsewhere(d.id)
-                }
+                CloseRequest::Documents(ids) => ids.contains(&d.id),
                 CloseRequest::Quit
                 | CloseRequest::CloseWindow
                 | CloseRequest::Switch(_)
@@ -264,35 +270,22 @@ impl App {
             .map(|d| d.id)
             .collect();
 
-        let reopen_home_if_empty = self.writing_workspace()
-            && self.library_root().is_some()
-            && matches!(&request, CloseRequest::Tabs(ids) if ids.iter().any(|id| {
-                self.editor
-                    .document(*id)
-                    .is_some_and(|d| d.reading != Some(plinth_editor::Reading::Library))
-            }));
-
-        // 没有修改的标签先关闭，只有剩下的才需要询问。
+        // 没有修改的文档先关闭，只有剩下的才需要询问。
         let request = match request {
-            CloseRequest::Tabs(ids) => {
+            CloseRequest::Documents(ids) => {
                 let clean: Vec<_> = ids
                     .iter()
                     .copied()
                     .filter(|id| !dirty.contains(id))
                     .collect();
-                self.remove_tabs(&clean);
-                CloseRequest::Tabs(dirty.clone())
+                self.close_documents(&clean);
+                CloseRequest::Documents(dirty.clone())
             }
             other => other,
         };
 
         if dirty.is_empty() {
             self.finish_close(request);
-            if reopen_home_if_empty && self.editor.documents.is_empty() {
-                self.ensure_default_home_tab();
-                self.relayout();
-                self.request_redraw();
-            }
             return;
         }
 
@@ -409,20 +402,8 @@ impl App {
     /// 在所有未保存的修改都已保存或放弃之后，执行 `request` 对应的关闭。
     fn finish_close(&mut self, request: CloseRequest) {
         match request {
-            CloseRequest::Tabs(ids) => {
-                let reopen_home = self.writing_workspace()
-                    && self.library_root().is_some()
-                    && ids.iter().any(|id| {
-                        self.editor
-                            .document(*id)
-                            .is_some_and(|d| d.reading != Some(plinth_editor::Reading::Library))
-                    });
-                self.remove_tabs(&ids);
-                if reopen_home && self.editor.documents.is_empty() {
-                    self.ensure_default_home_tab();
-                }
-            }
-            // 退出时不关闭标签：退出前还需要把标签记入现场。
+            CloseRequest::Documents(ids) => self.close_documents(&ids),
+            // 退出时不关闭文档：退出前还需要把它们记入现场。
             CloseRequest::Quit => {
                 self.quit_backups();
                 self.closing.quit_requested = true;
@@ -434,7 +415,7 @@ impl App {
                     self.remember_session();
                     self.leave_backups_on_disk();
                 }
-                self.remove_all_tabs();
+                self.close_all_documents();
                 self.open_folder_now(&folder);
                 if let Some((to, targets)) = self.closing.pending_open.take()
                     && to == folder
@@ -444,7 +425,7 @@ impl App {
                 }
             }
             CloseRequest::CloseFolder => {
-                self.remove_all_tabs();
+                self.close_all_documents();
                 // 放开备份锁之前删掉已写的备份：询问过的文档都已保存或放弃。
                 self.discard_folder_backups();
                 self.close_folder_now();
@@ -457,14 +438,14 @@ impl App {
     /// 关闭窗口而不退出应用（macOS）；询问过的文档都已保存或放弃。
     ///
     /// 与退出时一样留下已备份的内容，并记下目录的现场；再把这些备份交给磁盘保管（不随标签
-    /// 关闭而删除），关闭所有标签和目录，隐藏窗口。`state.last` 保留，窗口记住这个目录：点击
+    /// 关闭而删除），关闭所有文档和目录，隐藏窗口。`state.last` 保留，窗口记住这个目录：点击
     /// 程序坞图标重新打开窗口、或下次启动时，标签和未保存的内容都恢复。
     fn close_window_now(&mut self) {
         self.remember_window();
         self.quit_backups();
         self.remember_session();
         self.leave_backups_on_disk();
-        self.remove_all_tabs();
+        self.close_all_documents();
         let folder = self.editor.root().map(Path::to_path_buf);
         if folder.is_some() {
             self.close_folder_keeping_last();
@@ -474,32 +455,15 @@ impl App {
         self.window.reopen_folder = folder;
     }
 
-    fn remove_all_tabs(&mut self) {
-        // 各窗格的文档都关掉：先合并成一个窗格。
-        self.unsplit_editor();
+    fn close_all_documents(&mut self) {
         let ids: Vec<DocumentId> = self.editor.documents.iter().map(|d| d.id).collect();
-        self.remove_tabs(&ids);
+        self.close_documents(&ids);
     }
 
-    /// 直接关闭文档 `ids`，各窗格里的标签都去掉，不询问；用于文件删掉了、另存为覆盖了它。
-    pub(in crate::app) fn close_documents(&mut self, ids: &[DocumentId]) {
-        for &id in ids {
-            let panes: Vec<_> = (self.editor.panes.others.iter())
-                .filter(|p| p.tabs.contains(&id))
-                .map(|p| p.id)
-                .collect();
-            for pane in panes {
-                self.editor.remove_from_pane(pane, id);
-            }
-        }
-        self.remove_tabs(ids);
-    }
-
-    /// 直接关闭 `ids` 对应的标签，不询问。
+    /// 直接关闭文档 `ids`，不询问；显示它们的窗格跟着去掉，只剩一个窗格时回到主页。
     ///
-    /// 全部关完以后才重新排版一次：逐个排版时，中途轮到当前的每个文档都会按自动换行整篇折一遍，
-    /// 下一步又被关掉。
-    pub(in crate::app) fn remove_tabs(&mut self, ids: &[DocumentId]) {
+    /// 全部关完以后才重新排版一次。
+    pub(in crate::app) fn close_documents(&mut self, ids: &[DocumentId]) {
         let return_to = self
             .editor
             .active()
@@ -507,86 +471,39 @@ impl App {
             .and_then(|doc| self.preview.markdown.link_sources.get(&doc.id))
             .copied()
             .filter(|id| !ids.contains(id));
+        let front = self.editor.panes.focused;
         let mut closed = false;
         for id in ids {
-            if let Some(index) = self.editor.index_of(*id) {
-                self.remove_tab(index);
-                closed = true;
-            }
+            let Some(index) = self.editor.index_of(*id) else {
+                continue;
+            };
+            self.remember_closed(index);
+            self.editor.close(index);
+            self.forget_document(*id);
+            closed = true;
         }
         if closed {
-            // 前台窗格的标签都关掉了：窗格跟着去掉。
-            self.drop_empty_pane();
-            self.forget_closed_panes();
+            self.close_empty_editor_tools();
+            self.follow_panes(front);
             if let Some(index) = return_to.and_then(|id| self.editor.index_of(id)) {
-                self.activate_tab(index);
-            } else {
-                self.relayout();
-                self.request_redraw();
+                self.show_document(index);
             }
+            self.remember_workspace_visit();
+            self.request_redraw();
         }
     }
 
-    /// 直接关闭标签 `id`，不询问、不播放关闭动画、不记入最近关闭的标签；用于替换预览标签。
-    pub(in crate::app) fn discard_tab(&mut self, id: DocumentId) {
-        let Some(index) = self.editor.index_of(id) else {
-            return;
-        };
-        if let Some(doc) = self.editor.close(index) {
-            self.disk.loads.text_scrolls.remove(&doc.id);
-            self.preview.markdown.forget(doc.id);
-        }
+    /// 文档 `id` 已经关掉：丢掉界面为它记着的东西。
+    pub(in crate::app) fn forget_document(&mut self, id: DocumentId) {
+        self.disk.loads.text_scrolls.remove(&id);
+        self.preview.markdown.forget(id);
         self.bars.search.reset_position();
         self.check_waiting();
-    }
-
-    /// 直接关闭第 `index` 个标签，不询问，也不重新排版（由 [`App::remove_tabs`] 统一排版）。
-    fn remove_tab(&mut self, index: usize) {
-        if let Some(doc) = self.editor.documents.get(index) {
-            let doc_id = doc.id;
-            let caret = doc.selection.head;
-            let path = doc.path.clone();
-            let draft = if path.is_none() && doc.holds_file_text() && doc.text().end_pos() > 0 {
-                doc.text().rope().map(|r| {
-                    (
-                        r.to_string(),
-                        doc.highlighter.language(),
-                        doc.preview_mode(),
-                    )
-                })
-            } else {
-                None
-            };
-            let pane = if index < self.editor.tab_count() {
-                Some(self.editor.panes.focused)
-            } else {
-                self.editor
-                    .panes
-                    .tree
-                    .panes()
-                    .into_iter()
-                    .find(|&p| self.editor.pane_tabs(p).0.contains(&doc_id))
-            };
-            self.remember_closed(path, draft, caret, pane);
-        }
-        self.animate_tab_close(index);
-        // 不是前台窗格的标签：已经从各窗格去掉了，文档直接关掉。
-        let closed = match self.editor.documents.get(index) {
-            Some(doc) if index >= self.editor.tab_count() => self.editor.close_everywhere(doc.id),
-            _ => self.editor.close(index),
-        };
-        if let Some(doc) = closed {
-            self.disk.loads.text_scrolls.remove(&doc.id);
-            self.preview.markdown.forget(doc.id);
-        }
-        self.bars.search.reset_position();
-        self.check_waiting();
-        self.close_empty_editor_tools();
     }
 
     fn close_empty_editor_tools(&mut self) {
-        if self.editor.documents.is_empty() {
-            // 最后一个标签关闭后，查找条和跳转条随之关闭。「只显示匹配的行」也必须关闭，
+        if self.editor.active.is_none() {
+            // 没有显示着的文档时，查找条和跳转条随之关闭。「只显示匹配的行」也必须关闭，
             // 否则之后打开其他文件并查找下一个时，该文件会因残留的筛选状态而被隐藏一部分行。
             self.bars.find.open = false;
             self.bars.find.filter_lines = false;
@@ -607,120 +524,16 @@ impl App {
         }
     }
 
-    /// Removes a tab for a transfer once the receiving window is ready.
-    pub(crate) fn take_tab_for_window(
-        &mut self,
-        id: DocumentId,
-    ) -> Option<plinth_editor::Document> {
-        let index = self.editor.index_of(id)?;
-        if self.editor.documents[index].is_pending() || self.saving(id) {
-            return None;
-        }
-        let doc = self.editor.close_everywhere(id)?;
-        self.tabs.marked.retain(|tab| *tab != id);
-        self.disk.loads.text_scrolls.remove(&id);
-        self.preview.markdown.forget(id);
-        self.bars.search.reset_position();
-        self.close_empty_editor_tools();
-        self.drop_empty_pane();
-        self.forget_closed_panes();
-        self.relayout();
-        self.request_redraw();
-        Some(doc)
-    }
-
-    /// 从源窗口取走或复制标签，供跨窗口移动或分离为新窗口使用。
-    pub(crate) fn take_or_copy_tab_for_window(
-        &mut self,
-        id: DocumentId,
-        copy: bool,
-    ) -> Option<TransferredTab> {
-        if !copy {
-            return self
-                .take_tab_for_window(id)
-                .map(|doc| TransferredTab::Document(Box::new(doc)));
-        }
-        let doc = self.editor.document(id)?;
-        if doc.is_pending() || self.saving(id) {
-            return None;
-        }
-        if let Some(path) = &doc.path {
-            return Some(TransferredTab::CopyFile {
-                path: path.clone(),
-                caret: doc.selection.head,
-            });
-        }
-        if !doc.holds_file_text() {
-            return None;
-        }
-        let text = doc.text().rope()?.to_string();
-        Some(TransferredTab::CopyUntitled {
-            text,
-            language: doc.highlighter.language(),
-            preview_mode: doc.preview_mode(),
-            caret: doc.selection.head,
-        })
-    }
-
-    pub(crate) fn receive_tab_from_window(&mut self, doc: plinth_editor::Document) {
-        let index = self.editor.adopt_document(doc);
-        self.activate_tab(index);
-    }
-
-    /// 把跨窗口转移或复制的多页标签接入当前窗口，并激活原来选中的那一页。
-    pub(crate) fn receive_transferred_tabs(&mut self, items: Vec<(bool, TransferredTab)>) {
-        let mut active_index = None;
-        for (is_active, item) in items {
-            if let Some(new_id) = self.receive_transferred_tab(item)
-                && is_active
-            {
-                active_index = self.editor.index_of(new_id);
-            }
-        }
-        if let Some(index) = active_index {
-            self.activate_tab(index);
-        }
-    }
-
-    /// 把跨窗口转移来的文档或副本接入当前窗口，返回接收后的文档 ID。
-    pub(crate) fn receive_transferred_tab(&mut self, item: TransferredTab) -> Option<DocumentId> {
-        match item {
-            TransferredTab::Document(doc) => {
-                let index = self.editor.adopt_document(*doc);
-                self.activate_tab(index);
-                self.editor.documents.get(index).map(|d| d.id)
-            }
-            TransferredTab::CopyFile { path, caret } => {
-                self.open_path_then(&path.clone(), move |app| {
-                    if let Some(doc) = app.editor.active_mut()
-                        && doc.path.as_deref() == Some(path.as_path())
-                    {
-                        let end = doc.text().end_pos();
-                        doc.selection = Selection::point(caret.min(end));
-                    }
-                });
-                self.editor.active().map(|d| d.id)
-            }
-            TransferredTab::CopyUntitled {
-                text,
-                language,
-                preview_mode,
-                caret,
-            } => {
-                self.restore_untitled_tab(text, language, preview_mode, caret);
-                self.editor.active().map(|d| d.id)
-            }
-        }
-    }
-
-    fn restore_untitled_tab(
+    fn restore_untitled(
         &mut self,
         text: String,
         language: &'static plinth_syntax::Language,
         preview_mode: plinth_editor::PreviewMode,
         caret: usize,
     ) {
-        self.new_file();
+        self.auto_save_active();
+        self.editor.new_untitled_note();
+        self.focus = Focus::Editor;
         if let Some(doc) = self.editor.active_mut() {
             doc.choose_language(language);
         }
@@ -739,68 +552,47 @@ impl App {
         self.request_redraw();
     }
 
-    /// 记录已关闭的标签（路径或非空未命名草稿、光标位置与所在窗格）；同一个文件只保留最近一次。
-    fn remember_closed(
-        &mut self,
-        path: Option<PathBuf>,
-        draft: Option<(
-            String,
-            &'static plinth_syntax::Language,
-            plinth_editor::PreviewMode,
-        )>,
-        caret: usize,
-        pane: Option<plinth_editor::PaneId>,
-    ) {
-        // 最多保留的已关闭标签数（个，经验值），超出时丢弃最早的。
+    /// 记录要关闭的第 `index` 个文档（路径或非空未命名草稿、光标位置）；同一个文件只保留最近
+    /// 一次。
+    fn remember_closed(&mut self, index: usize) {
+        // 最多保留的已关闭文档数（个，经验值），超出时丢弃最早的。
         const MAX_CLOSED: usize = 20;
 
-        let entry = if let Some(path) = path {
-            self.history.closed.retain(|c| {
-                !matches!(&c.content, crate::app::workspace::ClosedTabContent::File(p) if *p == path)
-            });
-            crate::app::workspace::ClosedTab {
-                content: crate::app::workspace::ClosedTabContent::File(path),
-                caret,
-                pane,
-            }
-        } else if let Some((text, language, preview_mode)) = draft {
-            crate::app::workspace::ClosedTab {
-                content: crate::app::workspace::ClosedTabContent::Untitled {
-                    text,
-                    language,
-                    preview_mode,
-                },
-                caret,
-                pane,
+        let doc = &self.editor.documents[index];
+        let caret = doc.selection.head;
+        let content = if let Some(path) = doc.path.clone() {
+            self.history
+                .closed
+                .retain(|c| !matches!(&c.content, ClosedContent::File(p) if *p == path));
+            ClosedContent::File(path)
+        } else if let Some(text) =
+            (doc.text().rope()).filter(|_| doc.holds_file_text() && doc.text().end_pos() > 0)
+        {
+            ClosedContent::Untitled {
+                text: text.to_string(),
+                language: doc.highlighter.language(),
+                preview_mode: doc.preview_mode(),
             }
         } else {
             return;
         };
-        self.history.closed.push(entry);
+        self.history.closed.push(ClosedNote { content, caret });
         if self.history.closed.len() > MAX_CLOSED {
             self.history.closed.remove(0);
         }
     }
 
-    /// 重新打开最近关闭的标签（`⇧⌘T`），恢复原分屏窗格、未命名草稿内容与关闭时的光标位置。
+    /// 重新打开最近关闭的文档（`⇧⌘T`），恢复未命名草稿内容与关闭时的光标位置。
     ///
-    /// 文件已不存在时跳过该项，继续向更早的记录查找；文件已经打开时直接切换到该标签。
-    /// 没有可重新打开的标签时在状态栏提示。
+    /// 文件已不存在时跳过该项，继续向更早的记录查找；文件已经打开时直接切换过去。
+    /// 没有可重新打开的文档时在状态栏提示。
     pub(in crate::app) fn reopen_closed(&mut self) {
         while let Some(entry) = self.history.closed.pop() {
-            let focus_origin = |app: &mut App| {
-                if let Some(pane) = entry.pane
-                    && app.editor.panes.tree.panes().contains(&pane)
-                {
-                    app.focus_pane(pane);
-                }
-            };
             match entry.content {
-                crate::app::workspace::ClosedTabContent::File(path) => {
+                ClosedContent::File(path) => {
                     if !self.may_be_file(&path) {
                         continue;
                     }
-                    focus_origin(self);
                     let caret = entry.caret;
                     // 读好以后再恢复光标位置。
                     self.open_path_then(&path.clone(), move |app| {
@@ -815,13 +607,12 @@ impl App {
                     self.request_redraw();
                     return;
                 }
-                crate::app::workspace::ClosedTabContent::Untitled {
+                ClosedContent::Untitled {
                     text,
                     language,
                     preview_mode,
                 } => {
-                    focus_origin(self);
-                    self.restore_untitled_tab(text, language, preview_mode, entry.caret);
+                    self.restore_untitled(text, language, preview_mode, entry.caret);
                     return;
                 }
             }
@@ -829,21 +620,6 @@ impl App {
 
         self.flash(t!("workspace-reopen-tab-none"));
     }
-}
-
-/// 跨窗口转移或复制的一页标签载荷。
-pub(crate) enum TransferredTab {
-    Document(Box<plinth_editor::Document>),
-    CopyFile {
-        path: PathBuf,
-        caret: usize,
-    },
-    CopyUntitled {
-        text: String,
-        language: &'static plinth_syntax::Language,
-        preview_mode: plinth_editor::PreviewMode,
-        caret: usize,
-    },
 }
 
 /// 关闭与退出流程的状态：进行中的保存确认、关闭前确认，以及是否已可以退出。
@@ -863,6 +639,6 @@ pub struct Closing {
     /// 切换到目录 `.0` 还在询问要不要保存时，切换完成后要打开的文件
     /// `.1`；没有待打开的文件时为 `None`。
     ///
-    /// 先打开的话，文件会打开在旧目录里，确认切换时又随旧目录的标签一起关掉。
+    /// 先打开的话，文件会打开在旧目录里，确认切换时又随旧目录的文档一起关掉。
     pub(crate) pending_open: Option<(PathBuf, Vec<crate::cli::Target>)>,
 }

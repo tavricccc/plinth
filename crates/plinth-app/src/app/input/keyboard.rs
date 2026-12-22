@@ -123,6 +123,9 @@ impl App {
                 self.preview.markdown.toolbar = None;
             }
         }
+        if self.switcher_key(&event.logical_key) {
+            return;
+        }
         // 窗口内的提示框、菜单打开时，按键只给它们。
         if self.alert_key(&event.logical_key, cmd) || self.popup_key(event) {
             return;
@@ -325,10 +328,6 @@ impl App {
         }
     }
 
-    /// 返回按键触发 `action` 时实际执行的命令。
-    ///
-    /// macOS 上没有打开的标签时，「关闭标签页」的快捷键改为关闭窗口：关掉最后一个标签后再按
-    /// 一次 `⌘W` 关闭窗口。只对按键生效，在命令面板里选「关闭标签页」不会关闭窗口。
     /// 编辑器核心 · 输入入口：方向键、换行、缩进、删除和键入。
     ///
     /// Markdown 先经 `markdown_key` 处理结构键和屏幕行移动；没被接管的按键才走通用
@@ -526,9 +525,9 @@ impl App {
                     self.click_result(i, false)
                 }
                 (Some(ResultRow::Match(..)), Some(i)) => {
-                    // 回车在普通标签中打开并进入编辑区；空格留在结果列表，按预览标签的设置打开。
+                    // 回车打开并进入编辑区；空格打开后留在结果列表。
                     let enter = matches!(key, Key::Named(NamedKey::Enter));
-                    self.open_result(i, enter, enter);
+                    self.open_result(i, enter);
                 }
                 _ => {}
             },
@@ -875,14 +874,12 @@ impl App {
             return;
         }
 
-        if self.product_search_dialog() {
-            if matches!(event.logical_key, Key::Named(NamedKey::Enter)) && cmd {
-                self.picker_accept_in_new_tab();
-                return;
-            }
-            if cmd && base.eq_ignore_ascii_case("l") && self.picker_copy_selected_path() {
-                return;
-            }
+        if self.product_search_dialog()
+            && cmd
+            && base.eq_ignore_ascii_case("l")
+            && self.picker_copy_selected_path()
+        {
+            return;
         }
 
         match &event.logical_key {

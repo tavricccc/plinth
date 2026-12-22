@@ -549,13 +549,6 @@ pub(in crate::view) fn panel_tooltip(app: &App) -> Option<(Rect, String)> {
             };
             Some((rect, label.to_owned()))
         }
-        Hover::TabList => Some((app.tabs.list?, t!("workspace-tip-all-tabs").to_owned())),
-        Hover::NewTab => (app.tabs.new_tab.w > 0.0).then(|| {
-            (
-                app.tabs.new_tab,
-                t!("workspace-notebook-new-tab").to_owned(),
-            )
-        }),
         Hover::DocAction(button) => {
             use crate::app::workspace::doc_chrome::DocActionButton;
             match button {

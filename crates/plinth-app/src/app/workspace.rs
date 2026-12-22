@@ -2,7 +2,7 @@
 //!
 //! 这一组模块覆盖工作区的全部功能：目录的现场（`session`）、文件树与拖动（`tree`、`TreeState::drag`）、
 //! 工具栏收起（`tool_fold`）、两个文件的比较（`compare`）、监视磁盘变化（`watch`）、打开与保存
-//! （`loading`、`files`、`background_save`）、标签切换与拖动（`tab_drag`）、快速打开（`picker`）、
+//! （`loading`、`files`、`background_save`）、在最近的笔记间切换（`switcher`）、快速打开（`picker`）、
 //! 最近打开的目录（`recent`）、全局搜索（`global`）和拖入文件（`file_drop`）。
 
 use std::collections::HashMap;
@@ -35,8 +35,7 @@ pub(crate) mod picker;
 pub(super) mod recent;
 pub(super) mod relocate;
 pub(super) mod session;
-pub(super) mod tab_drag;
-pub(crate) mod tab_names;
+pub(crate) mod switcher;
 pub(crate) mod templates;
 pub(super) mod tool_fold;
 pub(super) mod tree;
@@ -140,9 +139,9 @@ pub(crate) struct DiskState {
     pub(in crate::app) versions: Option<(PathBuf, Option<plinth_config::sync::versions::Versions>)>,
 }
 
-/// 已关闭标签中保存的正文或文件路径。
+/// 已关闭文档的正文或文件路径。
 #[derive(Debug, Clone)]
-pub(in crate::app) enum ClosedTabContent {
+pub(in crate::app) enum ClosedContent {
     File(PathBuf),
     Untitled {
         text: String,
@@ -151,22 +150,21 @@ pub(in crate::app) enum ClosedTabContent {
     },
 }
 
-/// 最近关闭的一条标签记录：文件或非空未命名草稿、光标位置及所在窗格。
+/// 最近关闭的一个文档：文件或非空未命名草稿，以及光标位置。
 #[derive(Debug, Clone)]
-pub(in crate::app) struct ClosedTab {
-    pub content: ClosedTabContent,
+pub(in crate::app) struct ClosedNote {
+    pub content: ClosedContent,
     pub caret: usize,
-    pub pane: Option<plinth_editor::PaneId>,
 }
 
-/// 本窗口最近关闭的标签、最近切换到的文件和最近使用的命令。
+/// 本窗口最近关闭的文档、最近切换到的文件和最近使用的命令。
 pub(crate) struct History {
     /// 最近切换到的文件，最近的在前。
     ///
     /// 快速打开（`⌘P`）未输入查询时先列出这些文件（当前文件除外），回车即可切回上一个文件。
     pub(in crate::app) files: Vec<PathBuf>,
-    /// 最近关闭的标签，⇧⌘T 按关闭的相反顺序重新打开。
-    pub(in crate::app) closed: Vec<ClosedTab>,
+    /// 最近关闭的文档，⇧⌘T 按关闭的相反顺序重新打开。
+    pub(in crate::app) closed: Vec<ClosedNote>,
     /// 测试覆盖本地版本历史目录时使用的临时根目录；运行时为 `None`。
     pub(crate) local_history_root: Option<PathBuf>,
 }

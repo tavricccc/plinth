@@ -316,7 +316,7 @@ fn case_only_rename_updates_tab_preview_scroll() {
     // 切到另一个文件以使 `path_scrolls` 与 `recent_memos` 落入按路径记忆表，随后关闭原标签验证按路径恢复。
     app.open_path(&dir.join("short.rs"));
     paint(&mut app);
-    app.close_tabs(vec![id]);
+    app.request_close(crate::app::CloseRequest::Documents(vec![id]));
 
     app.open_path(&old);
     let id = app.editor.active().unwrap().id;
@@ -331,7 +331,7 @@ fn case_only_rename_updates_tab_preview_scroll() {
         Some(renamed.as_path())
     );
 
-    app.close_tabs(vec![id]);
+    app.request_close(crate::app::CloseRequest::Documents(vec![id]));
     app.open_path(&renamed);
     paint(&mut app);
     let actual_scroll = app.preview.markdown.scroll();

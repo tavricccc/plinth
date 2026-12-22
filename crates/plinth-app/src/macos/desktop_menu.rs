@@ -225,8 +225,8 @@ pub(crate) fn install(run: impl Fn(Action) + Send + Sync + 'static) {
             let fullscreen = System(t!("menu-fullscreen"), sel!(toggleFullScreen:));
             append(window_menu, &fullscreen, target, false, None);
             append(window_menu, &Divider, target, false, None);
-            let tabs = Group(t!("menu-tabs-and-splits"), None, spec::window_tab_actions());
-            append(window_menu, &tabs, target, false, None);
+            let splits = Group(t!("menu-splits"), None, spec::window_split_actions());
+            append(window_menu, &splits, target, false, None);
         }
 
         let help: Vec<Entry> = spec::help_entries().into_iter().map(Into::into).collect();

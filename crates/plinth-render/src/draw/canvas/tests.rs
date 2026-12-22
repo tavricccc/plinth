@@ -686,7 +686,7 @@ fn finish_card_matches_shadow_under_opaque_rounded_card() {
         {
             let mut c = canvas(&mut got_px, w, h);
             c.rect(card, card_bg, clip, None);
-            c.finish_card(card, radius, outer_bg, None, &shadows, clip);
+            c.finish_card(card, radius, outer_bg, &shadows, clip);
         }
 
         let r = radius.min((card.x1 - card.x0).min(card.y1 - card.y0) as f32 / 2.0);
@@ -710,94 +710,4 @@ fn finish_card_matches_shadow_under_opaque_rounded_card() {
             }
         }
     }
-}
-
-#[test]
-fn finish_card_with_joined_tab_keeps_tab_and_flares_clean() {
-    let (w, h) = (180usize, 140usize);
-    let outer_bg = 0xfff3_f3f4u32;
-    let card_bg = 0xffff_ffffu32;
-    let card = IRect::new(24, 48, 130, 76);
-    let shadows = [RawShadow {
-        blur: 14.0,
-        offset_y: 3.0,
-        color: 0x2000_0000,
-        alpha: 32.0,
-    }];
-    let render_joined = |x0: i32, x1: i32| {
-        let tab = RawJoinedTab {
-            x0,
-            y0: 16,
-            x1,
-            top_r: 8.0,
-            flare_r: 7.0,
-        };
-        let mut px = vec![outer_bg; w * h];
-        let mut c = canvas(&mut px, w, h);
-        c.rect(card, card_bg, ALL, None);
-        c.rounded_rect(
-            IRect::new(tab.x0, tab.y0, tab.x1 - tab.x0, card.y0 - tab.y0),
-            [tab.top_r, tab.top_r, 0.0, 0.0],
-            card_bg,
-            ALL,
-            None,
-        );
-        let f = tab.flare_r as i32;
-        if tab.x0 > card.x0 + 1 {
-            c.round_corners(
-                IRect::new(tab.x0 - 2 * f, card.y0 - 2 * f, 2 * f, 2 * f),
-                tab.flare_r,
-                card_bg,
-                IRect::new(tab.x0 - f, card.y0 - f, f, f),
-            );
-        }
-        c.round_corners(
-            IRect::new(tab.x1, card.y0 - 2 * f, 2 * f, 2 * f),
-            tab.flare_r,
-            card_bg,
-            IRect::new(tab.x1, card.y0 - f, f, f),
-        );
-        c.finish_card(card, 12.0, outer_bg, Some(tab), &shadows, ALL);
-        px
-    };
-
-    // Centered joined tab: pure white card/tab/flares inside and exterior shadow outside.
-    let centered = render_joined(56, 104);
-    for (x, y) in [
-        (card.x0 + 4, card.y0 + 4),
-        (card.x1 - 5, card.y0 + 4),
-        (card.x1 - 5, card.y1 - 5),
-        (card.x0 + 4, card.y1 - 5),
-        (80, 32),
-        (60, 20),
-        (80, card.y0),
-        (55, card.y0 - 1),
-        (104, card.y0 - 1),
-    ] {
-        assert_eq!(centered[y as usize * w + x as usize], card_bg);
-    }
-    let luma = |argb: u32| (argb >> 8) & 0xff;
-    let outer_luma = luma(outer_bg);
-    for (x, y) in [
-        (card.x0 - 2, card.y0 + 38),
-        (card.x1 + 1, card.y0 + 38),
-        (card.x0 + 65, card.y1 + 2),
-        (124, card.y0 - 2),
-        (80, 14),
-    ] {
-        assert!(luma(centered[y as usize * w + x as usize]) < outer_luma);
-    }
-
-    // Flush-left joined tab: straight continuous left wall, rounded tab top-left, intact card bottom-left.
-    let flush = render_joined(card.x0, 88);
-    assert_eq!(
-        flush[(card.y0 + 1) as usize * w + (card.x0 + 1) as usize],
-        card_bg
-    );
-    assert_ne!(flush[16usize * w + card.x0 as usize], card_bg);
-    assert_ne!(
-        flush[(card.y1 - 1) as usize * w + card.x0 as usize],
-        card_bg
-    );
-    assert_eq!(flush[(card.y0 - 1) as usize * w + 88usize], card_bg);
 }

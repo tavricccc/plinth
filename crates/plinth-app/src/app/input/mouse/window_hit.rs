@@ -33,7 +33,7 @@ impl App {
             } else {
                 0.0
             },
-            control_gap: TAB_GAP * zoom,
+            control_gap: HEAD_GAP * zoom,
             client: self
                 .caption_controls()
                 .into_iter()
@@ -50,9 +50,9 @@ impl App {
     /// 是否在双击顶栏空白处横坐标 `x`（逻辑像素）的位置时切换窗口的最大化。
     ///
     /// 位于某个控件所在的列时不切换，见 [`in_control_column`](crate::layout::in_control_column)；
-    /// 相邻控件的间距不超过 `TAB_GAP`，按该宽度把间隙并入两侧的列。
+    /// 相邻控件的间距不超过 `HEAD_GAP`，按该宽度把间隙并入两侧的列。
     pub(in crate::app) fn title_bar_double_click_zooms(&self, x: f32) -> bool {
-        !crate::layout::in_control_column(&self.caption_controls(), TAB_GAP, x)
+        !crate::layout::in_control_column(&self.caption_controls(), HEAD_GAP, x)
     }
 
     /// 返回顶栏范围内按客户区处理的控件矩形（逻辑像素）。
@@ -70,7 +70,6 @@ impl App {
             nav.search,
             nav.outline,
             l.doc_outline_toggle,
-            self.tabs.new_tab,
             l.split_divider,
             l.search,
             self.hits.project,
@@ -86,13 +85,6 @@ impl App {
         if self.window.controls {
             client.extend(self.window_control_rects().map(|(r, _)| r));
         }
-        client.extend(self.tabs.list);
-        client.extend(
-            self.hits
-                .tabs
-                .iter()
-                .map(|h| h.tab.intersect(self.tabs.view)),
-        );
         client.extend(self.sidebar_tabs().iter().map(|(r, _)| *r));
         client.extend(self.hits.tree_tools.iter().map(|(r, _)| *r));
         client.extend(self.hits.crumbs.iter().map(|(r, _)| *r));

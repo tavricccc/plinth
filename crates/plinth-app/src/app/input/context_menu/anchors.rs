@@ -17,7 +17,6 @@ pub(super) fn target_uses_anchor_icons(target: &MenuTarget) -> bool {
             | MenuTarget::DocumentMore
             | MenuTarget::Editor(_)
             | MenuTarget::Markdown
-            | MenuTarget::Tab(_)
             | MenuTarget::SearchResult(..)
             | MenuTarget::Diff(..)
             | MenuTarget::TableHandle { .. }
@@ -49,14 +48,12 @@ pub(super) fn command_anchor_icon(command: MenuCommand) -> Option<MenuAnchorIcon
         | MenuCommand::RecentlyDeleted
         | MenuCommand::Table("delete" | "delete-column")
         | MenuCommand::PropertyNestedDelete => Some(MenuAnchorIcon::Trash),
-        MenuCommand::Close => Some(MenuAnchorIcon::Close),
-        MenuCommand::SplitRight | MenuCommand::TreeOpenSplitRight => {
-            Some(MenuAnchorIcon::SplitRight)
-        }
+        MenuCommand::ClosePane => Some(MenuAnchorIcon::Close),
+        MenuCommand::TreeOpenSplitRight => Some(MenuAnchorIcon::SplitRight),
         MenuCommand::SplitDown => Some(MenuAnchorIcon::SplitDown),
         MenuCommand::AddBookmark => Some(MenuAnchorIcon::Bookmark),
         MenuCommand::CopyLinkAddress | MenuCommand::TreeCopyNoteLink => Some(MenuAnchorIcon::Link),
-        MenuCommand::TreePinNote(_) | MenuCommand::PinTab(_) => Some(MenuAnchorIcon::Pin),
+        MenuCommand::TreePinNote(_) => Some(MenuAnchorIcon::Pin),
         MenuCommand::OpenImage => Some(MenuAnchorIcon::Image),
         MenuCommand::Table("sort-asc") | MenuCommand::BaseSortAsc => Some(MenuAnchorIcon::SortAsc),
         MenuCommand::Table("sort-desc") | MenuCommand::BaseSortDesc => {

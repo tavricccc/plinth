@@ -43,6 +43,13 @@ fn retired(id: &str) -> bool {
                 | "copyAbsoluteReference"
                 | "copyKeyPath"
                 | "focusSidebar"
+                | "nextTab"
+                | "previousTab"
+                | "closeOtherTabs"
+                | "closeAllTabs"
+                | "moveTabToWindow"
+                | "moveToSplitRight"
+                | "moveToSplitDown"
         )
 }
 

@@ -41,7 +41,7 @@ impl App {
         if self.unseen() {
             return;
         }
-        // 切换标签的路径很多，个别没经过 `activate_tab` 的也在绘制之前开始读（见
+        // 切换标签的路径很多，个别没经过 `show_document` 的也在绘制之前开始读（见
         // `Document::pending`）。
         self.load_active_in_background();
         // 当前标签已读好但尚未拿到首次预览结果时，立即同步解析（常规文档）或发起后台任务；
@@ -484,18 +484,13 @@ impl App {
             && self.motion.fold_motion.is_none()
             && self.panels.sidebar.motion.is_none()
             && self.panels.tree.motion.is_none()
-            && self.tabs.slides.is_empty()
-            && self.tabs.closing.is_empty()
-            && self.tabs.opening.is_empty()
             && !self.status.motion.moving()
             && self.status.floating_fade_at.is_none()
             && self.active_conflict().is_none()
             && self.file_hover().is_none()
             && self.tree_dragging().is_none()
-            && self.tabs_dragged_out().is_empty()
             && self.panels.tree.overflow.is_none()
             && self.panels.global.overflow.is_none()
-            && self.panes.drop.is_none()
             && self.ime.preedit.is_empty()
             && !(self.layout.outline_overlay && self.layout.outline.w > 0.0)
             && self.panels.outline.motion.is_none()

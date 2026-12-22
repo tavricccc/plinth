@@ -15,14 +15,14 @@ fn session_is_saved_on_exit_and_restored_next_time() {
     std::fs::write(&doomed, "x").unwrap();
     app.open_path(&doomed);
     std::fs::remove_file(&doomed).unwrap();
-    // 将 `Cargo.toml` 设为当前标签。
+    // 回到 `Cargo.toml`。
     let cargo = app
         .editor
         .documents
         .iter()
         .position(|d| d.name() == "Cargo.toml")
         .unwrap();
-    app.activate_tab(cargo);
+    app.show_document(cargo);
 
     app.save_session();
     let session = app.state.last_session().cloned().unwrap();
@@ -35,10 +35,11 @@ fn session_is_saved_on_exit_and_restored_next_time() {
             Tab::Untitled(name) => name.clone(),
         })
         .collect();
-    assert_eq!(names, ["main.rs", "Cargo.toml", "config.rs"]);
-    assert_eq!(session.active, Some(1));
+    // 最近用过的在最后。
+    assert_eq!(names, ["main.rs", "config.rs", "Cargo.toml"]);
+    assert_eq!(session.active, Some(2));
 
-    // 下次启动：目录、标签和当前标签都恢复。
+    // 下次启动：目录、打开着的笔记和当前笔记都恢复。
     let mut editor = Editor::default();
     assert!(crate::open_session_folder(&mut editor, &session));
     crate::app::restore_at_launch(&mut editor, Some(&session), None);
@@ -51,19 +52,19 @@ fn session_is_saved_on_exit_and_restored_next_time() {
         .iter()
         .map(|d| d.name().into_owned())
         .collect();
-    assert_eq!(reopened, ["main.rs", "Cargo.toml", "config.rs"]);
+    assert_eq!(reopened, ["main.rs", "config.rs", "Cargo.toml"]);
     assert_eq!(editor.active().unwrap().name(), "Cargo.toml");
-    // 只读了当前标签，其余的切换过去时再读。
+    // 只读了当前笔记，其余的切换过去时再读。
     let pending: Vec<bool> = editor.documents.iter().map(|d| d.is_pending()).collect();
-    assert_eq!(pending, [true, false, true]);
-    // 运行期间切换目录时恢复的标签都只占位，当前标签交给后台读取，不在事件循环中读文件。
+    assert_eq!(pending, [true, true, false]);
+    // 运行期间切换目录时恢复的笔记都只占位，当前笔记交给后台读取，不在事件循环中读文件。
     let mut switched = Editor::default();
     assert!(crate::open_session_folder(&mut switched, &session));
     crate::app::restore_tabs(&mut switched, Some(&session), None);
     assert!(switched.documents.iter().all(|d| d.is_pending()));
     let mut restored = blank_app(false);
     restored.editor = editor;
-    restored.activate_tab(0);
+    restored.show_document(0);
     assert!(!restored.editor.documents[0].is_pending());
     assert!(restored.editor.documents[0].text().line_count() > 0);
 
@@ -124,7 +125,7 @@ fn quitting_keeps_unsaved_changes_for_next_time() {
     app.open_path(&gone);
     app.run(Command::Insert("留着 ".into()));
     std::fs::remove_file(&gone).unwrap();
-    app.activate_tab(1);
+    app.show_document(1);
 
     // 退出：不询问是否保存，直接退出（未保存的内容由备份保留）。
     app.request_quit();
@@ -136,12 +137,12 @@ fn quitting_keeps_unsaved_changes_for_next_time() {
         4,
         "未命名的、磁盘上没有了的也记着：{session:?}"
     );
-    assert!(matches!(session.tabs[1], Tab::Untitled(_)));
-    assert_eq!(session.active, Some(1));
+    assert!(matches!(session.tabs[3], Tab::Untitled(_)));
+    assert_eq!(session.active, Some(3));
     let main = std::fs::read_to_string(dir.join("src/main.rs")).unwrap();
     assert!(!main.contains("还没存"), "文件本身没动");
 
-    // 下次启动：标签、顺序、当前标签和未保存的内容都恢复，且仍处于未保存状态。
+    // 下次启动：笔记、先后次序、当前笔记和未保存的内容都恢复，且仍处于未保存状态。
     drop(app);
     let mut editor = Editor::default();
     assert!(crate::open_session_folder(&mut editor, &session));
@@ -160,33 +161,33 @@ fn quitting_keeps_unsaved_changes_for_next_time() {
         docs,
         [
             ("main.rs".into(), true),
-            ("untitled".into(), true),
             ("Cargo.toml".into(), false),
             ("gone.txt".into(), true),
+            ("untitled".into(), true),
         ]
     );
-    assert_eq!(next.editor.active, Some(1));
+    assert_eq!(next.editor.active, Some(3));
     let text = |app: &App, i: usize| app.editor.documents[i].text().rope().unwrap().to_string();
     assert!(text(&next, 0).starts_with("// 还没存\n"));
-    assert_eq!(text(&next, 1), "草稿");
-    assert_eq!(text(&next, 3), "留着 x");
+    assert_eq!(text(&next, 3), "草稿");
+    assert_eq!(text(&next, 2), "留着 x");
     // 刚恢复的内容无需立即重新备份。
     next.backup_tick(Instant::now() + Duration::from_secs(5));
     assert!(next.backup.job.is_none());
 
     // ⌘Z 撤销回磁盘上的内容后，文档不再有未保存的修改：对应的备份删除；保存后的备份同样删除。
-    next.activate_tab(0);
+    next.show_document(0);
     next.run(Command::Undo);
     assert!(!next.editor.documents[0].is_dirty());
-    next.activate_tab(3);
+    next.show_document(2);
     next.save_active();
     assert_eq!(std::fs::read_to_string(&gone).unwrap(), "留着 x");
     back_up_now(&mut next);
     let left = plinth_editor::backup::Backups::new(&root, next.editor.root()).read_all();
     assert_eq!(left.len(), 1, "只剩未命名的那一个：{left:?}");
 
-    // 关闭该标签（不保存）：备份连同备份目录一起删除。
-    next.close_tab(1);
+    // 关闭它（不保存）：备份连同备份目录一起删除。
+    next.close_document(3);
     next.answer_save_prompt(SaveChoice::Discard);
     back_up_now(&mut next);
     // 备份根目录下允许剩下锁文件（文件而非目录），其余子目录必须为空。
@@ -377,7 +378,9 @@ fn waiting_asks_about_other_unsaved_files_before_quitting() {
     plinth.app(key).run(Command::Insert("草稿".into()));
     let message = plinth.app(key).editor.documents[0].id;
     // 关闭等待的标签：先询问另一个文档是否保存，不直接退出而丢弃其内容。
-    plinth.app(key).close_tabs(vec![message]);
+    plinth
+        .app(key)
+        .request_close(crate::app::CloseRequest::Documents(vec![message]));
     let (_, exit) = plinth.settle_for_test();
     assert!(!exit && plinth.app(key).closing.prompt.is_some());
 
@@ -482,7 +485,7 @@ fn a_tab_set_to_read_only_refuses_edits_until_cleared() {
     assert!(editor.all_locked() && editor.active().unwrap().readonly_reason().is_some());
     app.run_action(Action::ToggleReadOnlyAll);
     assert!(!app.editor.all_locked());
-    app.run_action(Action::PreviousTab);
+    app.switch_note(true);
     assert_eq!(text(&app), dirty);
 
     // 有未保存的修改时设为只读：不能再编辑，仍可以保存。
@@ -576,7 +579,10 @@ fn discarding_dirty_drafts_archives_snapshots_and_renders_settings_entry() {
     app.run(Command::Insert("# Unsaved Draft\nBody".into()));
     let untitled_id = app.editor.active().unwrap().id;
 
-    app.close_tabs(vec![saved_id, untitled_id]);
+    app.request_close(crate::app::CloseRequest::Documents(vec![
+        saved_id,
+        untitled_id,
+    ]));
     assert!(app.closing.prompt.is_some());
     app.answer_save_prompt(SaveChoice::Discard);
 

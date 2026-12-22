@@ -976,14 +976,14 @@ impl App {
                     || self.panels.global.file_names
                     || self.panels.global.engine.results[f].matches.is_empty() =>
             {
-                self.open_result(index, double, double);
+                self.open_result(index, double);
             }
             Some(ResultRow::File(f)) => {
                 let path = &self.panels.global.engine.results[f].path;
                 let collapse = !self.panels.global.collapsed.contains(path);
                 self.set_result_collapsed(f, collapse);
             }
-            Some(ResultRow::Match(..)) => self.open_result(index, double, double),
+            Some(ResultRow::Match(..)) => self.open_result(index, double),
             None => {}
         }
 
@@ -992,9 +992,8 @@ impl App {
 
     /// 打开第 `index` 个结果行所在的文件；是匹配行时选中该处并滚动到中间。
     ///
-    /// `focus_editor` 为 `false` 时焦点留在结果列表。`keep` 为 `false` 且启用了预览标签时在预览
-    /// 标签中打开：逐条查看结果时复用同一个标签；双击、回车和菜单命令在普通标签中打开。
-    pub(in crate::app) fn open_result(&mut self, index: usize, focus_editor: bool, keep: bool) {
+    /// `focus_editor` 为 `false` 时焦点留在结果列表。
+    pub(in crate::app) fn open_result(&mut self, index: usize, focus_editor: bool) {
         let Some(&row) = self.panels.global.rows().get(index) else {
             return;
         };
@@ -1027,12 +1026,10 @@ impl App {
                 self.run_global_search();
                 return;
             };
-            self.activate_tab(index);
+            self.show_document(index);
             then(self);
-        } else if keep {
-            self.open_path_then(&path, then);
         } else {
-            self.preview_path_then(&path, then);
+            self.open_path_then(&path, then);
         }
 
         self.focus = if focus_editor {
@@ -1068,7 +1065,7 @@ impl App {
         self.scroll_result_into_view(index);
 
         if open && matches!(self.panels.global.rows()[index], ResultRow::Match(..)) {
-            self.open_result(index, false, false);
+            self.open_result(index, false);
         }
 
         self.request_redraw();
@@ -1133,7 +1130,7 @@ impl App {
         }
 
         if let Some(index) = self.panels.global.selected_row() {
-            self.open_result(index, false, false);
+            self.open_result(index, false);
         }
     }
 
@@ -1178,7 +1175,7 @@ impl App {
                 // 原位置可能是下一个文件的文件行。
                 match self.panels.global.selected_row() {
                     Some(i) if matches!(self.panels.global.rows()[i], ResultRow::Match(..)) => {
-                        self.open_result(i, false, false);
+                        self.open_result(i, false);
                     }
                     Some(_) => self.next_result(false),
                     None => {}
@@ -1205,7 +1202,7 @@ impl App {
             return;
         };
         match command {
-            MenuCommand::OpenFiles => self.open_result(index, true, true),
+            MenuCommand::OpenFiles => self.open_result(index, true),
             MenuCommand::CopyPath | MenuCommand::CopyRelativePath => {
                 self.copy_path(&path, command == MenuCommand::CopyRelativePath);
             }

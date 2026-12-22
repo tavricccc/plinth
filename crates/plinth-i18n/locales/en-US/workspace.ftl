@@ -27,7 +27,7 @@ workspace-sidebar-search = Search
 workspace-outline-title = Outline
 workspace-outline-off = The outline is turned off in Settings
 workspace-outline-no-file = Open a file to see its outline
-workspace-outline-unsupported = The current tab has no outline
+workspace-outline-unsupported = This file has no outline
 workspace-outline-too-large = The file is too large to show an outline
 workspace-outline-reading = Reading the table of contents…
 workspace-outline-no-bookmarks = This PDF has no bookmarks
@@ -69,7 +69,7 @@ workspace-tree-drag-copy = Copy { $name }
 ## Open folder
 
 workspace-open-folder-where = Where do you want to open “{ $name }”?
-workspace-open-folder-where-detail = Opening it in this window closes “{ $current }” and its tabs.
+workspace-open-folder-where-detail = Opening it in this window closes “{ $current }” first.
 workspace-open-folder-this-window = This Window
 workspace-open-folder-new-window = New Window
 
@@ -376,7 +376,6 @@ workspace-tip-diff-inline = Inline
 workspace-tip-diff-side-by-side = Side by Side
 workspace-tip-expand-unchanged = Expand
 workspace-tip-collapse-unchanged = Collapse
-workspace-tip-all-tabs = All Tabs
 
 ## Status bar
 
@@ -522,12 +521,12 @@ workspace-watch-limit = “{ $name }” has too many folders to watch live and u
 workspace-deleted-on-disk = “{ $name }” was deleted from disk and wasn’t auto-saved; save it to recreate it
 workspace-deleted-banner = “{ $name }” was deleted on disk
 workspace-deleted-recreate = Recreate
-workspace-deleted-close = Close Tab
+workspace-deleted-close = Close Note
 workspace-deleted-recreate-title = Recreate “{ $name }”?
-workspace-deleted-recreate-detail = This file and any removed parent folders no longer exist on disk. Recreate them with the contents of this tab?
+workspace-deleted-recreate-detail = The file or its folder was removed from disk. Create it again with the current content?
 workspace-deleted-recreate-confirm = Recreate File
 workspace-deleted-tabs = { $names } were deleted from disk
-workspace-save-as-dirty-elsewhere = Couldn’t save as “{ $name }”: that file has unsaved changes in another tab
+workspace-save-as-dirty-elsewhere = Can’t save as “{ $name }”: that file is open with unsaved changes
 workspace-save-conflict = Couldn’t save “{ $name }”: the file was changed by another app; choose which version to keep first
 workspace-save-failed = Couldn’t save “{ $name }”: { $error }
 workspace-notice-save-as = Save As…
@@ -543,7 +542,7 @@ workspace-jump-list-recent = Recent Folders
 workspace-jump-list-recent-files = Recent Files
 workspace-reloaded = Reloaded { $names }
 workspace-links-updated = Updated { $links } links in { $files } notes
-workspace-disk-conflicts = { $names } changed on disk and conflict with unsaved changes; switch to each tab to choose which version to keep
+workspace-disk-conflicts = { $names } changed on disk and conflict with your unsaved changes. Open them to choose which version to keep
 
 ## Closing
 
@@ -561,7 +560,7 @@ workspace-close-save-many = { $count ->
     }
 workspace-close-save-all = Save All
 workspace-close-dont-save = Don’t Save
-workspace-reopen-tab-none = No closed tabs to reopen
+workspace-reopen-tab-none = No closed notes to reopen
 
 ## Notices and window
 
@@ -590,7 +589,6 @@ workspace-search-show-more = Show { $count } more
 workspace-tree-name-ascending = Name · A to Z
 workspace-tree-name-descending = Name · Z to A
 workspace-tree-show-hidden = Show Hidden Files
-workspace-notebook-new-tab = New Tab
 workspace-notebook-flat-empty = No notes in this folder yet
 workspace-notebook-time-just-now = Just now
 workspace-notebook-time-minutes = { $count }m ago
@@ -625,7 +623,6 @@ workspace-prompt-copied-limited = Copied { $count } text files and reached the c
 
 workspace-tree-modified-order = Modified Time (Newest First)
 workspace-tree-manual-order = Manual Order
-workspace-new-tab = New tab
 workspace-recent-cleared = Cleared recent files and folders
 workspace-local-history-placeholder = Filter local snapshots by time or snippet…
 workspace-local-history-empty = No local snapshots for this file yet (created on save)
@@ -701,7 +698,6 @@ workspace-search-dialog-current-doc = Current
 workspace-search-dialog-copied-path = Copied path: { $path }
 workspace-search-dialog-footer-select = Select
 workspace-search-dialog-footer-open = Open
-workspace-search-dialog-footer-new-tab = New tab
 
 # Quick capture panel
 todo-add = Add task

@@ -9,8 +9,6 @@ use crate::keymap::Action;
 pub(crate) const DOC_ACTIONS_W: f32 = 28.0;
 /// 右上角浮动操作按钮的高度（逻辑像素）。
 pub(crate) const DOC_ACTIONS_H: f32 = 28.0;
-/// 写作工作区编辑区上方二级导航条高度（逻辑像素，`.view-header`）。
-pub(crate) const VIEW_HEADER_H: f32 = 36.0;
 
 /// 右上角浮动操作栏中的按钮。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,7 +24,6 @@ impl App {
     pub(crate) fn apply_layout_preset(&mut self, preset: plinth_config::LayoutPreset) {
         use plinth_config::LayoutPreset;
         self.config.ui_layout_preset = Some(preset);
-        self.config.ui_tab_bar_mode = None;
         self.config.status_bar = None;
         match preset {
             LayoutPreset::Minimal => self.set_sidebar(false),
@@ -101,10 +98,7 @@ impl App {
                 presets,
             ));
             if self.editor.panes.is_split() {
-                items.push(MenuEntry::Item(
-                    MenuCommand::DesktopAction(Action::Unsplit),
-                    true,
-                ));
+                items.push(MenuEntry::Item(MenuCommand::ClosePane, true));
             } else {
                 items.push(MenuEntry::Item(
                     MenuCommand::DesktopAction(Action::SplitRight),

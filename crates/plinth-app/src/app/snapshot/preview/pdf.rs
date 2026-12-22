@@ -41,7 +41,7 @@ fn pdf_files_render_only_the_pages_in_view() {
     assert!(last.contains(&29) && !last.contains(&0), "{last:?}");
     assert!(last.len() <= 4, "{last:?}");
 
-    // 回归：页面滚出预览顶部时，超出预览区域的部分（包括边框）不绘制到标签栏上。
+    // 回归：页面滚出预览顶部时，超出预览区域的部分（包括边框）不绘制到标题行上。
     let above = |app: &mut App| {
         paint(app);
         let image = app.frame.renderer.as_ref().unwrap().image().unwrap();

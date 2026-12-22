@@ -89,12 +89,12 @@ pub use workspace::watch::{Changes, Watcher};
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
-/// 编辑器状态：打开的文档（每个对应一个标签）和工作区。
+/// 编辑器状态：打开的文档和工作区。每个窗格显示一个文档，其余的留在后台。
 pub struct Editor {
-    /// 已打开的文档：前一段是前台窗格的标签，按标签栏中的顺序排列（见 [`Self::tabs`]）；其后是
-    /// 只在其他窗格里打开的文档。
+    /// 已打开的文档，包括不在任何窗格里显示的；按打开的先后排列。
     pub documents: Vec<Document>,
-    /// 活动标签在 `documents` 中的下标（从 0 起），在前台窗格的标签之内。
+    /// 前台窗格显示的文档在 `documents` 中的下标（从 0 起），停在主页时为 `None`；切换文档用
+    /// [`Self::activate`]。
     pub active: Option<usize>,
     /// 编辑区的窗格。
     pub panes: panes::Panes,
@@ -122,6 +122,8 @@ pub struct Editor {
     /// [`PreviewKind::ALL`] 的顺序；默认为源代码。
     preview_defaults: [PreviewMode; PreviewKind::ALL.len()],
     next_id: u64,
+    /// 文档显示过的次数，见 [`Self::touch_active`]。
+    uses: u64,
 }
 
 impl Default for Editor {
@@ -139,6 +141,7 @@ impl Default for Editor {
             folds: FoldMap::new(),
             preview_defaults: [PreviewMode::Source; PreviewKind::ALL.len()],
             next_id: 0,
+            uses: 0,
         }
     }
 }
@@ -227,7 +230,7 @@ impl Editor {
     /// 路径规范化后与已打开文档相同时切换到已有标签。
     pub fn open_tab(&mut self, path: &Path) -> usize {
         let index = self.open_pending(path);
-        self.active = Some(index);
+        self.activate(index);
         index
     }
 
@@ -241,7 +244,7 @@ impl Editor {
             .iter()
             .position(|d| d.path.as_deref() == Some(canonical.as_path()))
         {
-            return self.bring(index);
+            return index;
         }
         let id = self.allocate_id();
         self.insert_tab(Document::pending(id, canonical))
@@ -356,20 +359,6 @@ impl Editor {
         self.show_readonly(title, |id| Document::reading(id, title, reading))
     }
 
-    /// Open a distinct reading tab even if another tab has the same title.
-    pub fn open_reading(&mut self, title: &str, reading: Reading) -> usize {
-        let id = self.allocate_id();
-        self.insert_tab(Document::reading(id, title, reading))
-    }
-
-    /// 新建一个空标签页并切换到该标签，由界面绘制快捷操作入口。
-    pub fn new_empty_tab(&mut self, title: &str) -> usize {
-        let id = self.allocate_id();
-        let index = self.insert_tab(Document::reading(id, title, Reading::NewTab));
-        self.active = Some(index);
-        index
-    }
-
     /// 把阅读标签 `id` 的内容换成 `reading`，标题不变，不切换标签；返回是否有这个标签。
     ///
     /// 用于后台取回的内容到达时：标签在此期间已经关闭时不再打开。
@@ -406,7 +395,7 @@ impl Editor {
         let doc = &mut self.documents[index];
         let fresh = Document::diff(doc.id, title, view);
         replace_document(doc, fresh);
-        self.active = Some(index);
+        self.activate(index);
         index
     }
 
@@ -458,28 +447,22 @@ impl Editor {
                 let slot = &mut self.documents[index];
                 let fresh = make(slot.id);
                 replace_document(slot, fresh);
-                self.bring(index)
+                index
             }
             None => {
                 let id = self.allocate_id();
                 self.insert_tab(make(id))
             }
         };
-        self.active = Some(index);
+        self.activate(index);
         index
     }
 
-    /// 把新文档作为前台窗格的最后一个标签，沿用窗口的只读状态，返回它的标签序号（从 0 起）。
+    /// 加入新文档，沿用窗口的只读状态，返回它的下标（从 0 起）；不切换过去。
     fn insert_tab(&mut self, mut document: Document) -> usize {
         document.set_all_locked(self.all_locked);
-        document.claim_view(self.panes.focused);
-        let index = self.panes.shown;
-        self.documents.insert(index, document);
-        self.panes.shown += 1;
-        if let Some(active) = self.active.as_mut().filter(|a| **a >= index) {
-            *active += 1;
-        }
-        index
+        self.documents.push(document);
+        self.documents.len() - 1
     }
 
     /// Inserts an existing document from another window, keeping its content and history.
@@ -510,7 +493,7 @@ impl Editor {
             doc.line_ending = eol;
         }
         let index = self.insert_tab(doc);
-        self.active = Some(index);
+        self.activate(index);
         index
     }
 
@@ -523,44 +506,21 @@ impl Editor {
         index
     }
 
-    /// 关闭第 `index` 个标签并返回其文档；`index` 越界时返回 `None`。
+    /// 关闭第 `index` 个文档并返回它；`index` 越界时返回 `None`。
     ///
-    /// 关闭活动标签后，活动标签切换到右侧相邻的标签；右侧没有标签时切换到左侧。文档的书签
-    /// 和折叠的块由编辑器暂存，供再次打开同路径文件或保存会话时读取。
+    /// 显示它的窗格跟着去掉；只剩一个窗格时留在主页。文档的书签和折叠的块由编辑器暂存，供再次
+    /// 打开同路径文件或保存会话时读取。
     pub fn close(&mut self, index: usize) -> Option<Document> {
-        if index >= self.panes.shown {
-            return None;
+        let id = self.documents.get(index)?.id;
+        while let Some(pane) = self.panes.showing(id) {
+            self.close_pane(pane);
         }
-        self.panes.shown -= 1;
-        // 其他窗格里还开着：只从前台窗格去掉，文档留着。
-        if self.panes.elsewhere(self.documents[index].id) {
-            let mut document = self.documents.remove(index);
-            document.forget_view(self.panes.focused);
-            self.documents.push(document);
-            self.after_close(index);
-            return None;
+        if self.active == Some(index) && !self.close_pane(self.panes.focused) {
+            self.active = None;
         }
-
         let document = self.forget(index);
-        self.after_close(index);
+        self.active = self.active.map(|a| if a > index { a - 1 } else { a });
         Some(document)
-    }
-
-    /// 关闭文档 `id`，不管它是哪些窗格的标签。其他窗格因此没有标签时连窗格一起去掉；前台窗格
-    /// 没有标签时由调用方处理（见 [`Self::drop_empty_pane`]）。文档不存在时返回 `None`。
-    pub fn close_everywhere(&mut self, id: DocumentId) -> Option<Document> {
-        let panes: Vec<panes::PaneId> = (self.panes.others.iter())
-            .filter(|p| p.tabs.contains(&id))
-            .map(|p| p.id)
-            .collect();
-        for pane in panes {
-            self.remove_from_pane(pane, id);
-        }
-        let index = self.index_of(id)?;
-        if index < self.panes.shown {
-            return self.close(index);
-        }
-        Some(self.forget(index))
     }
 
     /// 从 `documents` 去掉第 `index` 个文档，书签存入 [`Self::bookmarks`]，折叠的块存入
@@ -579,37 +539,6 @@ impl Editor {
             keep_folds(&mut self.folds, path, document.folded());
         }
         document
-    }
-
-    /// 前台窗格的第 `index` 个标签去掉以后，活动标签换到右侧相邻的，右侧没有时换到左侧。
-    fn after_close(&mut self, index: usize) {
-        let shown = self.panes.shown;
-        self.active = match self.active {
-            _ if shown == 0 => None,
-            Some(active) if active > index => Some(active - 1),
-            Some(active) if active == index => Some(index.min(shown - 1)),
-            other => other,
-        };
-    }
-
-    /// 把第 `from` 个标签移动到第 `to` 个的位置，活动标签仍然指向同一个文档。
-    ///
-    /// `from` 或 `to` 越界，或二者相等时不做任何改动。
-    pub fn move_document(&mut self, from: usize, to: usize) {
-        let shown = self.panes.shown;
-        if from >= shown || to >= shown || from == to {
-            return;
-        }
-
-        let document = self.documents.remove(from);
-        self.documents.insert(to, document);
-
-        self.active = self.active.map(|active| match active {
-            a if a == from => to,
-            a if from < a && a <= to => a - 1,
-            a if to <= a && a < from => a + 1,
-            a => a,
-        });
     }
 
     /// 同步磁盘上 `from` 到 `to` 的改名（文件或目录）。
@@ -803,7 +732,7 @@ pub struct LoadedFile {
 fn replace_document(slot: &mut Document, mut fresh: Document) {
     fresh.revision += slot.revision + 1;
     fresh.set_locked(slot.is_locked());
-    fresh.set_pinned(slot.is_pinned());
+    fresh.used = slot.used;
     fresh.set_all_locked(slot.all_locked());
     fresh.adopt_parked(slot);
     *slot = fresh;

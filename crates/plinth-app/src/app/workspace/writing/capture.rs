@@ -399,7 +399,7 @@ impl App {
         let dir = root.join(self.capture_target_folder());
         self.close_capture();
         let stem = sanitize_note_stem(first_line(&template.content));
-        if self.create_note_with(dir, Some(&stem), template.content.as_bytes(), false) {
+        if self.create_note_with(dir, Some(&stem), template.content.as_bytes()) {
             self.remember_template(&template.id);
         }
     }

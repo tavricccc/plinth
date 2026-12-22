@@ -1,12 +1,8 @@
-//! 顶栏绘制：标签栏和新建标签按钮，由应用绘制标题栏时右端还有窗口按钮。
-
-use std::f32::consts::{FRAC_PI_2, PI};
+//! 顶栏绘制：前进后退、笔记名称和工具按钮，由应用绘制标题栏时右端还有窗口按钮。
 
 use plinth_cpui::{FrameInput, TextBasis, custom, hstack, render_with_input};
-use plinth_render::Stroke;
 
 use super::*;
-use crate::app::TabHit;
 
 #[allow(clippy::too_many_arguments)]
 fn draw_cpui_icon_button<F>(
@@ -213,12 +209,13 @@ pub(super) fn draw_nav_breadcrumbs(
     x
 }
 
-/// 顶栏绘制：每个窗格自己的标签栏、新建标签按钮及工具按钮，窗口最右端还有窗口按钮。
-pub(in crate::view) fn draw_top_bar(app: &mut App, frame: &mut Frame<'_>) {
+/// 顶栏绘制：每个窗格自己的名称及工具按钮，窗口最右端还有窗口按钮。
+pub(in crate::view) fn draw_top_bar(app: &mut App, frame: &mut Frame<'_>, front: bool) {
     let draw = |app: &mut App, frame: &mut Frame<'_>| {
-        draw_tabs(app, frame);
+        draw_head(app, frame);
         draw_preview_button(app, frame);
         draw_browser_button(app, frame);
+        super::doc_chrome::draw_doc_buttons(app, frame, front);
     };
     if app.focus_chrome_dimmed() {
         frame.with_opacity(0.18, |frame| draw(app, frame));
@@ -280,486 +277,7 @@ pub(in crate::view) fn draw_window_controls(app: &App, frame: &mut Frame<'_>) {
     }
 }
 
-/// 标签的宽度和上面显示的文本：文件名；同名文件的标签在名称后加上级目录名以区分。
-///
-/// 文本放不下时按标签宽度截短。
-struct TabLabel {
-    /// 标签的宽度（逻辑像素）。
-    width: f32,
-    /// 截短后的文件名。
-    name: String,
-    /// 截短后的上级目录名；仅在存在同名标签、且标签里放得下时有值。
-    folder: Option<String>,
-}
-
-/// 标签中除文本以外的部分的宽度（逻辑像素）：含文件图标（传统布局）与不带图标（写作布局）。
-const TAB_CHROME: f32 = 10.0 + icons::FILE_WIDTH + 7.0 + 6.0 + 16.0 + 6.0;
-const TAB_CHROME_COMPACT: f32 = 12.0 + 6.0 + 16.0 + 6.0;
-
-/// 上级目录名最多占文本区宽度的比例，文件名优先显示。
-const TAB_FOLDER_SHARE: f32 = 0.4;
-
-/// 上级目录名截短后的最小宽度（逻辑像素）；文件名之后剩下的不够该宽度时不显示目录名。
-const TAB_FOLDER_MIN: f32 = 24.0;
-
-pub(in crate::view) use crate::view::controls::list::TAB_FADE;
-
-/// 相邻标签之间竖线的高度（逻辑像素），在标签内垂直居中。
-const TAB_DIVIDER: f32 = 15.0;
-
-/// 标签顶边在顶栏内的下沉留白（逻辑像素）；当前标签底边贴齐顶栏下沿以接入编辑区。
-const TAB_TOP_INSET: f32 = 5.0;
-
-/// 连通型标签顶部的圆角半径（逻辑像素）。
-pub(in crate::view) const TAB_TOP_RADIUS: f32 = 8.0;
-
-/// 连通型当前标签底部外翻反圆角半径（与编辑区边框留缝协调一致）。
-pub(in crate::view) const TAB_FLARE_RADIUS: f32 = 7.0;
-
-/// 计算每个标签的宽度和显示文本，顺序与文档列表一致。
-///
-/// 宽度贴合文本，介于 [`TAB_WIDTH_MIN`] 和 [`TAB_WIDTH_MAX`] 之间，取整到整像素，文本更长时
-/// 截短；用鼠标关闭标签后，移到关掉的位置上的标签暂用锁定的宽度（见 `TabBar::width_lock`）。
-fn tab_labels(app: &App, frame: &mut Frame<'_>) -> Vec<TabLabel> {
-    let docs = app.editor.tabs();
-    // 只有同名的标签需要标注上级目录：先数出各名字的标签数，名字唯一的标签不再与其余全部标签
-    // 逐一比较（每帧都要计算，标签多时是标签数的平方）。
-    let names: Vec<_> = (0..docs.len()).map(|index| app.tab_title(index)).collect();
-    let mut counts: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
-    for name in &names {
-        *counts.entry(name.as_ref()).or_default() += 1;
-    }
-
-    let compact = app.writing_workspace();
-    docs.iter()
-        .enumerate()
-        .map(|(index, doc)| {
-            let name: &str = names[index].as_ref();
-            let folder = (counts[name] > 1)
-                .then(|| tab_folder(docs, index))
-                .flatten();
-            let has_icon = !compact && doc.reading != Some(plinth_editor::Reading::Library);
-            let chrome = if has_icon {
-                TAB_CHROME
-            } else {
-                TAB_CHROME_COMPACT
-            };
-
-            let mut text = frame.measure(FontKind::Ui, app.fonts.ui, name);
-            if let Some(folder) = &folder {
-                text += 6.0 + frame.measure(FontKind::Ui, app.fonts.ui_small, folder);
-            }
-            let width = match app.tabs.width_lock {
-                Some((locked, width)) if locked == index => width,
-                _ => ((f64::from(chrome) + f64::from(text)).ceil() as f32)
-                    .clamp(TAB_WIDTH_MIN, TAB_WIDTH_MAX),
-            };
-            let room = width - chrome;
-
-            let Some(folder) = folder else {
-                let shown = ellipsize(frame, name, app.fonts.ui, room).into_owned();
-                return TabLabel {
-                    width,
-                    name: shown,
-                    folder: None,
-                };
-            };
-
-            // 目录名最多占文本区的 `TAB_FOLDER_SHARE`，剩下的给文件名；文件名截短后若有余量，
-            // 目录名用满余量。
-            let folder_w = frame
-                .measure(FontKind::Ui, app.fonts.ui_small, &folder)
-                .min(room * TAB_FOLDER_SHARE);
-            let shown = ellipsize(frame, name, app.fonts.ui, room - 6.0 - folder_w).into_owned();
-            let left = room - 6.0 - frame.measure(FontKind::Ui, app.fonts.ui, &shown);
-            // 放得下完整目录名时直接显示（`src`、`api` 等短名比 `TAB_FOLDER_MIN` 还窄）；
-            // 须截短时至少保留 `TAB_FOLDER_MIN`。
-            let full = frame.measure(FontKind::Ui, app.fonts.ui_small, &folder);
-            let folder = (left >= full.min(TAB_FOLDER_MIN))
-                .then(|| ellipsize(frame, &folder, app.fonts.ui_small, left).into_owned());
-            TabLabel {
-                width,
-                name: shown,
-                folder,
-            }
-        })
-        .collect()
-}
-
-/// 标签放不下时，新建按钮和最右端「⌄」之间的间距（逻辑像素）。
-const TAB_LIST_GAP: f32 = 2.0;
-
-/// 绘制标签栏：当前标签与下方编辑区无缝连通，底部带柔和外翻反圆角；相邻未选中标签之间
-/// 绘制一条竖线；有未保存修改的标签显示圆点，悬停时变成关闭按钮。
-///
-/// 放不下时可以横向滚动，被裁掉的一端渐隐，新建按钮和列出全部标签的「⌄」固定在右端。
-/// 同时更新 `app.tabs` 中的几何信息和各标签的命中区域。
-fn draw_tabs(app: &mut App, frame: &mut Frame<'_>) {
-    let p = &{ app.palette };
-    if app.window.standalone_doc || app.editor.tabs().is_empty() {
-        frame.rect(app.layout.top_bar, p.editor_bg);
-        app.tabs.new_tab = Rect::default();
-        app.tabs.list = None;
-        app.hits.tabs.clear();
-        return;
-    }
-    if !app.tab_strip_shown() {
-        draw_breadcrumb_bar(app, frame);
-        return;
-    }
-    let area = app.layout.tabs;
-    let card = app.layout.card.w > 0.0;
-    let style = tab_style(app);
-    let outer_card = card && style == plinth_config::TabStyle::Joined;
-    let inside_card = card && style == plinth_config::TabStyle::Pill;
-    let (top, tab_h) = match style {
-        plinth_config::TabStyle::Joined => {
-            let inset = if outer_card {
-                4.0
-            } else if card {
-                6.0
-            } else {
-                TAB_TOP_INSET
-            };
-            (area.y + inset, (area.h - inset).max(0.0))
-        }
-        plinth_config::TabStyle::Pill => {
-            let h = PILL_TAB_H.min(area.h);
-            let y = area.y + (area.h - h) * 0.5;
-            (y, h)
-        }
-    };
-    let button_y = if outer_card {
-        6.0
-    } else {
-        top + (tab_h - BUTTON) / 2.0
-    };
-
-    app.note_opened_tabs();
-    let strip_bg = if inside_card {
-        p.editor_bg
-    } else if !card {
-        p.secondary_bg()
-    } else {
-        crate::view::workspace_sidebar_bg(app)
-    };
-    if !app.editor.tabs().is_empty() {
-        frame.rect(app.layout.top_bar, strip_bg);
-    }
-
-    let mut labels = tab_labels(app, frame);
-    // 刚打开的标签按长出来的程度算宽度：右边的标签、新建按钮跟着逐步让开
-    // （`App::note_opened_tabs`）。
-    let grow: Vec<f32> = app
-        .editor
-        .tabs()
-        .iter()
-        .map(|d| app.tab_grow(d.id))
-        .collect();
-    for (label, &g) in labels.iter_mut().zip(&grow) {
-        if g < 1.0 {
-            label.width *= g;
-        }
-    }
-    // 第 `i` 个标签的左边缘相对第一个标签的偏移；最后一项是全部标签排开的总宽度。
-    let offsets: Vec<f32> = std::iter::once(0.0)
-        .chain(labels.iter().scan(0.0, |x, l| {
-            *x += l.width + TAB_GAP;
-            Some(*x)
-        }))
-        .collect();
-    let content = offsets[labels.len()];
-    let overflow = content + BUTTON > area.w;
-    // 放不下时最右端显示「⌄」，点击后列出全部标签，使滚出可见范围的标签也能直接切换；
-    // 新建按钮位于其左侧。
-    let list = overflow.then(|| Rect::new(area.right() - BUTTON, button_y, BUTTON, BUTTON));
-    let view = match list {
-        Some(list) => Rect::new(
-            area.x,
-            area.y,
-            (list.x - TAB_LIST_GAP - BUTTON - 6.0 - area.x).max(0.0),
-            area.h,
-        ),
-        None => area,
-    };
-    // 新建按钮跟着最后一个标签走：关掉一个标签、右边的还在滑回来时，它和最后一个标签一起滑，
-    // 不先跳到终点压在还没滑到的标签上；关掉的是最后一个时，跟着它收窄的右边往回走。
-    let trailing = {
-        let last = app
-            .editor
-            .tabs()
-            .last()
-            .map_or(0.0, |d| app.tab_slide(d.id));
-        let ghosts = app.tabs.closing.iter().map(|g| {
-            let shrink = g.width * (1.0 - g.clock.progress());
-            g.left + shrink + TAB_GAP - content
-        });
-        ghosts.fold(last, f32::max).max(0.0)
-    };
-    let new_tab = if overflow {
-        Rect::new(view.right() + 6.0, button_y, BUTTON, BUTTON)
-    } else {
-        Rect::new(area.x + content + trailing, button_y, BUTTON, BUTTON)
-    };
-
-    let tabs = &mut app.tabs;
-    tabs.view = view;
-    tabs.new_tab = new_tab;
-    tabs.list = list;
-    tabs.content = content;
-
-    // 当前标签改变后，将该标签滚动到可见范围内，并在两侧留出渐隐区域的宽度。刚打开的标签在
-    // 展开期间逐帧跟随其右边缘，展开完成后才记为已滚入，否则只有展开之初的窄条位于可见范围内。
-    if let Some(active) = app.editor.active {
-        let id = app.editor.documents[active].id;
-
-        if tabs.revealed != Some(id) {
-            let start = offsets[active];
-            let end = start + labels[active].width;
-            let margin = if overflow { TAB_FADE } else { 0.0 };
-
-            if start - margin < tabs.scroll {
-                tabs.scroll = start - margin;
-            } else if end + margin > tabs.scroll + view.w {
-                tabs.scroll = end + margin - view.w;
-            }
-
-            if grow[active] >= 1.0 {
-                tabs.revealed = Some(id);
-            }
-        }
-    }
-
-    tabs.scroll = tabs.scroll.clamp(0.0, tabs.max_scroll());
-    tabs.widths.clear();
-    tabs.widths.extend(labels.iter().map(|l| l.width));
-    // 绘制时滚动位置取整到物理像素：触控板滚动产生小数位移，文字按不同的亚像素位置光栅化时
-    // 会逐帧变化，表现为闪烁和模糊。
-    let scroll = (tabs.scroll * frame.scale()).round() / frame.scale();
-    let max_scroll = app.tabs.max_scroll();
-    let dragged = app.dragged_tab();
-    // 每帧重新生成命中区域，并复用上一帧的 `hits` 内存。
-    let mut hits = std::mem::take(&mut app.hits.tabs);
-    hits.clear();
-    let mut x = view.x - scroll;
-    let mut lifted = None;
-    let mut active_draw = None;
-    let left_pad = (TAB_FLARE_RADIUS - scroll).clamp(0.0, (view.x - app.layout.top_bar.x).max(0.0));
-    let right_limit = list
-        .map(|l| (l.x - TAB_LIST_GAP - BUTTON - 6.0).max(view.right()))
-        .unwrap_or_else(|| app.layout.top_bar.right());
-    let right_pad = if overflow {
-        (TAB_FLARE_RADIUS - (max_scroll - scroll)).clamp(0.0, (right_limit - view.right()).max(0.0))
-    } else {
-        TAB_FLARE_RADIUS.min((app.layout.top_bar.right() - view.right()).max(0.0))
-    };
-    let flare_clip = Rect::new(
-        view.x - left_pad,
-        view.y,
-        view.w + left_pad + right_pad,
-        view.h,
-    )
-    .intersect(app.layout.top_bar);
-    // 当前、悬停和拖动中的标签有自己的底色，两侧不绘制竖线；拖动中的标签离开了原位，原位两侧的
-    // 竖线也不绘制。
-    let hovered = app.shell_pointer_in(view).and_then(|(px, py)| {
-        if py < top || py >= top + tab_h {
-            return None;
-        }
-        let mut cursor = view.x - scroll;
-        labels.iter().enumerate().find_map(|(i, label)| {
-            let slot = cursor;
-            cursor += label.width + TAB_GAP;
-            let left = slot + app.tab_slide(app.editor.documents[i].id);
-            (px >= left && px < left + label.width).then_some(i)
-        })
-    });
-    let plain = |index: usize| {
-        Some(index) != app.editor.active
-            && Some(index) != hovered
-            && dragged.is_none_or(|(id, _)| id != app.editor.documents[index].id)
-    };
-
-    // 刚关闭的标签先绘制：内容在原宽度内淡出，宽度在淡出结束后才收起，收起途中不显示内容。
-    for ghost in &app.tabs.closing {
-        let opacity = ghost.fade.fade_out();
-        if opacity <= 0.0 {
-            continue;
-        }
-        let tab = Rect::new(view.x - scroll + ghost.left, top, ghost.width, tab_h);
-        let clip = tab.intersect(view);
-        frame.with_opacity(opacity, |frame| {
-            if ghost.active {
-                match style {
-                    plinth_config::TabStyle::Joined => {
-                        let full = Rect::new(tab.x, tab.y, ghost.width, tab.h);
-                        draw_connected_tab_fill(
-                            frame,
-                            full,
-                            p.editor_bg,
-                            p.chrome_border(),
-                            clip,
-                            flare_clip,
-                        );
-                    }
-                    plinth_config::TabStyle::Pill => {
-                        frame.rect_clipped(tab, p.tab_fill, PILL_TAB_RADIUS, clip);
-                    }
-                }
-            }
-            let icon = (tab.x + 10.0, icon_center_y(app, tab, app.fonts.ui));
-            let text_x = draw_file_icon(frame, p, icon, &ghost.icon, clip) + 7.0;
-            let color = if ghost.active { p.text } else { p.text_muted };
-            ui_text(frame, app, text_x, tab, &ghost.name, color, clip);
-        });
-    }
-
-    for (index, (doc, label)) in app.editor.tabs().iter().zip(&labels).enumerate() {
-        let slot = x;
-        x += label.width + TAB_GAP;
-
-        // 被拖动的标签跟随鼠标，最后绘制，压在其他标签之上；其他标签刚让位时仍在滑动动画中。
-        let left = match dragged {
-            Some((id, left)) if id == doc.id => {
-                lifted = Some((index, view.x - scroll + left));
-                continue;
-            }
-            _ => slot + app.tab_slide(doc.id),
-        };
-        let tab = Rect::new(left, top, label.width, tab_h);
-        if tab.right() < view.x || tab.x > view.right() {
-            continue;
-        }
-
-        // 竖线跟随右侧标签绘制在其左边的间距正中，让位动画中随标签一起滑动。
-        if index > 0 && plain(index) && plain(index - 1) {
-            let line = Rect::new(
-                left - TAB_GAP / 2.0 - 0.5,
-                top + (tab_h - TAB_DIVIDER) / 2.0,
-                1.0,
-                TAB_DIVIDER,
-            );
-            frame.rect_clipped(line, p.tab_strip_divider(), 0.0, view);
-        }
-
-        if Some(index) == app.editor.active {
-            active_draw = Some((index, tab, grow[index]));
-            continue;
-        }
-
-        let g = grow[index];
-        if g < 1.0 {
-            let clip = Rect::new(tab.x, view.y, tab.w, view.h).intersect(view);
-            let full = Rect::new(tab.x, tab.y, tab.w / g.max(0.01), tab.h);
-            frame.with_opacity(reveal(g), |frame| {
-                let mut hit = draw_tab(app, frame, index, full, label, clip, flare_clip);
-                hit.tab = tab;
-                hits.push(hit);
-            });
-            continue;
-        }
-        hits.push(draw_tab(app, frame, index, tab, label, view, flare_clip));
-    }
-
-    if !overflow && !labels.is_empty() && plain(labels.len() - 1) && !app.writing_workspace() {
-        let trailing_div_x = view.x - scroll + content + trailing - TAB_GAP / 2.0 - 0.5;
-        frame.rect_clipped(
-            Rect::new(
-                trailing_div_x,
-                top + (tab_h - TAB_DIVIDER) / 2.0,
-                1.0,
-                TAB_DIVIDER,
-            ),
-            p.tab_strip_divider(),
-            0.0,
-            area,
-        );
-    }
-
-    if let Some((index, tab, g)) = active_draw {
-        let label = &labels[index];
-        if g < 1.0 {
-            let clip = Rect::new(tab.x, view.y, tab.w, view.h).intersect(view);
-            let full = Rect::new(tab.x, tab.y, tab.w / g.max(0.01), tab.h);
-            frame.with_opacity(reveal(g), |frame| {
-                let mut hit = draw_tab(app, frame, index, full, label, clip, flare_clip);
-                hit.tab = tab;
-                hits.push(hit);
-            });
-        } else {
-            hits.push(draw_tab(app, frame, index, tab, label, view, flare_clip));
-        }
-    }
-
-    hits.sort_by_key(|h| h.index);
-
-    if let Some((index, left)) = lifted {
-        let tab = Rect::new(left, top, labels[index].width, tab_h);
-        hits.push(draw_tab(
-            app,
-            frame,
-            index,
-            tab,
-            &labels[index],
-            view,
-            flare_clip,
-        ));
-    }
-
-    let fade_h = Rect::new(view.x, area.y, TAB_FADE, area.h);
-
-    // 渐隐的强度随离两端的距离在 `TAB_FADE` 内线性变化，滚到两端附近时不突然出现或消失。
-    let left = (scroll / TAB_FADE).min(1.0);
-    if left > 0.0 {
-        frame.with_opacity(left, |frame| fade(frame, fade_h, strip_bg, true));
-    }
-
-    let rest = ((max_scroll - scroll) / TAB_FADE).min(1.0);
-    if rest > 0.0 {
-        let right = Rect::new(view.right() - TAB_FADE, area.y, TAB_FADE, area.h);
-        frame.with_opacity(rest, |frame| fade(frame, right, strip_bg, false));
-    }
-
-    let basis = crate::ui::text_basis(app.fonts.ui, app.metrics.ui);
-    draw_cpui_icon_button(
-        frame,
-        basis,
-        new_tab,
-        area,
-        app.shell_ui_input_in(area),
-        None,
-        Some(p.hover),
-        RADIUS_ROW,
-        p.chrome_icon(),
-        p.text,
-        move |frame, r, color, c| {
-            icons::plus(frame, center(r), 9.0, color, c);
-        },
-    );
-    if let Some(list) = list {
-        // 菜单打开时按钮显示为按下状态。
-        let open = app.overlays.menu_button == Some(MenuButton::TabList);
-        let idle = if open { p.text } else { p.chrome_icon() };
-        draw_cpui_icon_button(
-            frame,
-            basis,
-            list,
-            area,
-            app.shell_ui_input_in(area),
-            open.then_some(p.sidebar_selected()),
-            Some(p.hover),
-            RADIUS_ROW,
-            idle,
-            p.text,
-            move |frame, r, color, c| {
-                icons::chevron(frame, center(r), 8.0, icons::Direction::Down, color, c);
-            },
-        );
-    }
-    app.hits.tabs = hits;
-}
-
-/// 绘制标签栏右端的「在浏览器中打开」按钮（`Layout::browser`）：出现、消失时随按钮宽度淡入
+/// 绘制顶栏右端的「在浏览器中打开」按钮（`Layout::browser`）：出现、消失时随按钮宽度淡入
 /// 淡出并缩放，同预览切换。
 fn draw_browser_button(app: &App, frame: &mut Frame<'_>) {
     let button = app.layout.browser;
@@ -796,7 +314,7 @@ fn draw_browser_button(app: &App, frame: &mut Frame<'_>) {
     });
 }
 
-/// 绘制标签栏右端的「源代码 / 分栏 / 预览」三段切换，当前模式的按钮显示按下底色和正文色图标。
+/// 绘制顶栏右端的「源代码 / 分栏 / 预览」三段切换，当前模式的按钮显示按下底色和正文色图标。
 ///
 /// 在可预览与不可预览的文件之间切换时（`App::track_modules`），按钮按比例收窄或展开
 /// （`Layout::preview`），图标随之淡入淡出并缩放，只绘制在按钮内；收窄途中按下状态沿用
@@ -857,333 +375,18 @@ fn draw_preview_button(app: &mut App, frame: &mut Frame<'_>) {
     });
 }
 
-/// 绘制第 `index` 个标签（占据 `tab` 矩形，裁剪到 `view`），返回其命中区域。
-fn draw_tab(
-    app: &App,
-    frame: &mut Frame<'_>,
-    index: usize,
-    tab: Rect,
-    label: &TabLabel,
-    view: Rect,
-    flare_clip: Rect,
-) -> TabHit {
-    let p = &app.palette;
-    let doc = &app.editor.documents[index];
-    let active = app.editor.active == Some(index);
-    let hovered = app.shell_hovered(tab, view);
-    // 多选里不是当前的标签：用圆角胶囊浅标底色，文字用当前标签的颜色。
-    let marked = !active && app.tabs_multi_selected() && app.tab_selection().contains(&doc.id);
-    // 不在前台的窗格的当前标签：同样与下方编辑区连通，只用较淡的标题区分焦点的窗格。
-    let behind = active && app.panes.drawing_background;
-    let style = tab_style(app);
-    let joined = style == plinth_config::TabStyle::Joined;
-    let soft = if joined {
-        let flush_left = app.layout.card.w > 0.0 && (tab.x - app.layout.card.x).abs() <= 1.0;
-        let x_inset = if flush_left { 2.0 } else { 0.0 };
-        Rect::new(
-            tab.x + x_inset,
-            tab.y + 1.0,
-            (tab.w - x_inset).max(0.0),
-            (tab.h - 5.0).max(0.0),
-        )
-    } else {
-        tab
-    };
-
-    let tab_radius = if joined { RADIUS_TAB } else { PILL_TAB_RADIUS };
-
-    if active {
-        match style {
-            plinth_config::TabStyle::Joined => {
-                let border = if app.layout.card.w > 0.0 && app.layout.card_radius > 0.25 {
-                    Color::hex(0).alpha(0.0)
-                } else {
-                    p.chrome_border()
-                };
-                draw_connected_tab_fill(frame, tab, p.editor_bg, border, view, flare_clip);
-            }
-            plinth_config::TabStyle::Pill => {
-                let fill = if behind {
-                    p.tab_fill.alpha(p.tab_fill.a * 0.65)
-                } else {
-                    p.tab_fill
-                };
-                frame.rect_clipped(tab, fill, PILL_TAB_RADIUS, view);
-            }
-        }
-    } else if marked {
-        frame.rect_clipped(
-            soft,
-            p.tab_fill.alpha(p.tab_fill.a * 0.65),
-            tab_radius,
-            view,
-        );
-    } else if hovered {
-        frame.rect_clipped(soft, p.tab_strip_hover(), tab_radius, view);
-    }
-
-    // 图标按 `tab_icon_name` 取；主页标签与写作工作区中的普通文档标签省略前置图标。
-    let icon_name = tab_icon_name(doc);
-    let icon = (tab.x + 10.0, icon_center_y(app, tab, app.fonts.ui));
-    let cx = if doc.reading == Some(plinth_editor::Reading::Library) || app.writing_workspace() {
-        tab.x + 12.0
-    } else if doc.reading == Some(plinth_editor::Reading::NewTab) {
-        icons::with_emphasized(active, || {
-            icons::new_file(
-                frame,
-                (icon.0 + 1.0, icon.1 - 7.5),
-                if active && !behind {
-                    p.text_muted
-                } else {
-                    p.text_dim
-                },
-                view,
-            );
-        });
-        icon.0 + icons::FILE_WIDTH + 7.0
-    } else {
-        icons::with_emphasized(active, || {
-            draw_file_icon(frame, p, icon, &icon_name, view) + 7.0
-        })
-    };
-    let deleted = doc.is_deleted_on_disk();
-    let color = if deleted {
-        p.warning
-    } else if (active && !behind) || marked {
-        p.text
-    } else {
-        p.text_muted
-    };
-    // 预览标签（见 `App::preview_index`）的名称倾斜，与普通标签区分；写作当前标签加中等字重。
-    let text_right = if app.preview_index() == Some(index) {
-        ui_text_italic(frame, app, cx, tab, &label.name, color, view)
-    } else if app.writing_workspace() && active && !behind {
-        let medium = plinth_render::Faux {
-            bold: false,
-            italic: false,
-            weight: Some(500),
-        };
-        let base = ui_baseline(app, tab, app.fonts.ui);
-        frame.text_faux(
-            FontKind::Ui,
-            medium,
-            app.fonts.ui,
-            cx,
-            base,
-            &label.name,
-            color,
-            view,
-        )
-    } else {
-        ui_text(frame, app, cx, tab, &label.name, color, view)
-    };
-    if deleted && text_right > cx {
-        let strike_y = (tab.y + tab.h * 0.5).round();
-        frame.rect_clipped(
-            Rect::new(cx, strike_y, text_right - cx, 1.0),
-            color.alpha(0.75),
-            0.0,
-            view,
-        );
-    }
-    let cx = text_right;
-
-    if let Some(folder) = &label.folder {
-        ui_text_small(frame, app, cx + 6.0, tab, folder, p.text_dim, view);
-    }
-
-    let close = tab_close(tab);
-    let basis = crate::ui::text_basis(app.fonts.ui, app.metrics.ui);
-    if doc.is_dirty() && !hovered {
-        let dot_color = if app.effective_auto_save() == plinth_config::AutoSave::Off {
-            p.modified_dot
-        } else {
-            p.text_dim.alpha(0.6)
-        };
-        let dot = Rect::new(close.x + 5.0, close.y + 5.0, 6.0, 6.0);
-        frame.rect_clipped(dot, dot_color, 3.0, view);
-    } else if doc.is_pinned() {
-        let pin_idle = if active && !behind {
-            p.accent
-        } else {
-            p.text_muted
-        };
-        draw_cpui_icon_button(
-            frame,
-            basis,
-            close,
-            view,
-            app.shell_ui_input_in(view),
-            None,
-            Some(p.hover),
-            close.h / 2.0,
-            pin_idle,
-            p.accent,
-            |frame, r, color, c| {
-                icons::with_emphasized(true, || {
-                    icons::ui(frame, icons::UiIcon::Pin, center(r), 11.0, color, c);
-                });
-            },
-        );
-    } else if !app.writing_workspace() || active || hovered {
-        let idle = if active || hovered {
-            p.chrome_icon()
-        } else {
-            p.chrome_icon().alpha(0.65)
-        };
-        draw_cpui_icon_button(
-            frame,
-            basis,
-            close,
-            view,
-            app.shell_ui_input_in(view),
-            None,
-            Some(p.hover),
-            close.h / 2.0,
-            idle,
-            p.text,
-            |frame, r, color, c| {
-                icons::close(frame, center(r), 6.5, color, c);
-            },
-        );
-    }
-
-    TabHit { index, tab, close }
-}
-
-/// 胶囊样式中每个标签的高度（逻辑像素），在 `38 px` 卡片内顶栏中形成对称的 `6 px` 上下左右留白。
-const PILL_TAB_H: f32 = TAB_HEIGHT;
-
-/// 胶囊样式在 `10 px` 卡片圆角内保持同心感（`6 px` 内边距）的圆角半径（逻辑像素）。
-const PILL_TAB_RADIUS: f32 = 7.0;
-
-/// 当前实际生效的标签样式：只有浮起卡片布局才按设置切换，贴边布局（分屏、传统模式）始终为连体。
-fn tab_style(app: &App) -> plinth_config::TabStyle {
-    if app.layout.card.w > 0.0 {
-        app.effective_tab_style()
-    } else {
-        plinth_config::TabStyle::Joined
-    }
-}
-
-/// 绘制与下方编辑区无缝连通的标签底形：顶部两角圆润，底边贴齐编辑区上沿并向左右外翻出反圆角，
-/// 并沿外沿纸面外侧绘制极淡 `1 px` 轮廓线，保持内部底色纯净无侵入。
-fn draw_connected_tab_fill(
-    frame: &mut Frame<'_>,
-    tab: Rect,
-    fill: Color,
-    border: Color,
-    clip: Rect,
-    flare_clip: Rect,
-) {
-    frame.rect_corners(tab, fill, [TAB_TOP_RADIUS, TAB_TOP_RADIUS, 0.0, 0.0], clip);
-    let r = TAB_FLARE_RADIUS.min(tab.h * 0.5).min(tab.w * 0.5);
-    if r > 0.5 {
-        let flush_left = tab.x - flare_clip.x < 1.0;
-        let left_clip = if flush_left {
-            Rect::default()
-        } else {
-            Rect::new(tab.x - r, tab.bottom() - r, r, r).intersect(flare_clip)
-        };
-        if left_clip.w > 0.0 && left_clip.h > 0.0 {
-            let left_box = Rect::new(tab.x - 2.0 * r, tab.bottom() - 2.0 * r, 2.0 * r, 2.0 * r);
-            frame.within(left_clip, |frame| frame.round_corners(left_box, r, fill));
-            let stroke_clip = Rect::new(
-                (left_clip.x - 1.0).max(0.0),
-                (left_clip.y - 1.0).max(0.0),
-                left_clip.w + 1.5,
-                left_clip.h + 1.0,
-            )
-            .intersect(flare_clip);
-            frame.stroke(
-                &[Stroke::Arc(
-                    tab.x - r,
-                    tab.bottom() - r,
-                    (r - 0.5).max(0.5),
-                    0.0,
-                    FRAC_PI_2,
-                )],
-                1.0,
-                border,
-                stroke_clip,
-            );
-        }
-        let right_clip = Rect::new(tab.right(), tab.bottom() - r, r, r).intersect(flare_clip);
-        if right_clip.w > 0.0 && right_clip.h > 0.0 {
-            let right_box = Rect::new(tab.right(), tab.bottom() - 2.0 * r, 2.0 * r, 2.0 * r);
-            frame.within(right_clip, |frame| frame.round_corners(right_box, r, fill));
-            let stroke_clip = Rect::new(
-                (right_clip.x - 0.5).max(0.0),
-                (right_clip.y - 1.0).max(0.0),
-                right_clip.w + 1.5,
-                right_clip.h + 1.0,
-            )
-            .intersect(flare_clip);
-            frame.stroke(
-                &[Stroke::Arc(
-                    tab.right() + r,
-                    tab.bottom() - r,
-                    (r - 0.5).max(0.5),
-                    FRAC_PI_2,
-                    PI,
-                )],
-                1.0,
-                border,
-                stroke_clip,
-            );
-        }
-    }
-
-    let top_r = TAB_TOP_RADIUS.min(tab.w * 0.5).min(tab.h * 0.5);
-    let side_bottom = (tab.bottom() - r).max(tab.y + top_r);
-    if tab.w > 2.0 * top_r && top_r > 0.5 {
-        let outline_clip = Rect::new(
-            (clip.x - 1.0).max(0.0),
-            (clip.y - 1.0).max(0.0),
-            clip.w + 2.0,
-            clip.h + 1.0,
-        );
-        let shapes = [
-            Stroke::Line(tab.x - 0.5, side_bottom, tab.x - 0.5, tab.y + top_r),
-            Stroke::Arc(tab.x + top_r, tab.y + top_r, top_r + 0.5, -PI, -FRAC_PI_2),
-            Stroke::Line(tab.x + top_r, tab.y - 0.5, tab.right() - top_r, tab.y - 0.5),
-            Stroke::Arc(
-                tab.right() - top_r,
-                tab.y + top_r,
-                top_r + 0.5,
-                -FRAC_PI_2,
-                0.0,
-            ),
-            Stroke::Line(
-                tab.right() + 0.5,
-                tab.y + top_r,
-                tab.right() + 0.5,
-                side_bottom,
-            ),
-        ];
-        frame.stroke(&shapes, 1.0, border, outline_clip);
-    }
-}
-
-/// 标签的关闭按钮：固定在标签右端，所有标签的关闭按钮位置一致。
-pub(in crate::view) fn tab_close(tab: Rect) -> Rect {
-    let y = tab.y + (tab.h - 16.0) / 2.0;
-    Rect::new(tab.right() - 6.0 - 16.0, y, 16.0, 16.0)
-}
-
-/// 单文档模式下在顶栏左侧绘制路径面包屑，紧邻末尾保留 `+` 新建标签按钮，
-/// 点击或打开第二个文档后自动展开为完整标签栏。
-fn draw_breadcrumb_bar(app: &mut App, frame: &mut Frame<'_>) {
+/// 绘制顶栏左侧：前进后退和笔记名称，未保存时名称后有圆点。
+fn draw_head(app: &mut App, frame: &mut Frame<'_>) {
     let p = &{ app.palette };
+    let front = !app.panes.drawing_background;
     frame.rect(app.layout.top_bar, p.editor_bg);
-    app.tabs.list = None;
-    app.hits.tabs.clear();
+    if front {
+        app.hits.workspace_history = [Rect::default(); 2];
+        app.hits.crumbs.clear();
+    }
 
-    let area = app.layout.tabs;
-    let tab_h = area.h;
-    let button_y = area.y + (area.h - BUTTON) * 0.5;
-    if area.w <= BUTTON + 8.0 {
-        app.tabs.new_tab = Rect::default();
+    let area = app.layout.head;
+    if app.window.standalone_doc || app.editor.active.is_none() || area.w <= BUTTON {
         return;
     }
 
@@ -1194,7 +397,6 @@ fn draw_breadcrumb_bar(app: &mut App, frame: &mut Frame<'_>) {
             .active()
             .is_some_and(|d| d.reading.is_none() && d.diff.is_none())
         && (area.w >= BUTTON * 3.0 + 40.0 || app.closed_header_tools_auto_hide());
-    let front = !app.panes.drawing_background;
     let text_x = if show_history {
         let hist_share = app.closed_header_tools_share();
         let hist_opacity = app.closed_header_tools_opacity();
@@ -1206,31 +408,32 @@ fn draw_breadcrumb_bar(app: &mut App, frame: &mut Frame<'_>) {
             } else {
                 draw_history_buttons(app, frame, area, area.x + 4.0, front);
             }
-        } else if front {
-            app.hits.workspace_history = [Rect::default(); 2];
         }
         if front && hist_share < 0.05 {
             app.hits.workspace_history = [Rect::default(); 2];
         }
         area.x + 6.0 + 56.0 * hist_share
     } else {
-        if front {
-            app.hits.workspace_history = [Rect::default(); 2];
-        }
         area.x + 6.0
     };
 
     let segments = writing_breadcrumb_items(app);
-    let max_text_right = (area.right() - BUTTON - 8.0).max(text_x + 8.0);
-    let row = Rect::new(text_x, area.y, (max_text_right - text_x).max(0.0), tab_h);
+    let row = Rect::new(
+        text_x,
+        area.y,
+        (area.right() - 8.0 - text_x).max(0.0),
+        area.h,
+    );
     let mut crumb_hits = Vec::new();
-    let x = draw_nav_breadcrumbs(
+    // 不在前台的窗格名称较淡，区分焦点所在的窗格。
+    let name_color = if front { p.text } else { p.text_muted };
+    draw_nav_breadcrumbs(
         app,
         frame,
         row,
         &segments,
         14.0,
-        p.text,
+        name_color,
         p.text_muted,
         true,
         &mut crumb_hits,
@@ -1238,27 +441,6 @@ fn draw_breadcrumb_bar(app: &mut App, frame: &mut Frame<'_>) {
     if front {
         app.hits.crumbs = crumb_hits;
     }
-
-    let after = if segments.is_empty() { x } else { x + 8.0 };
-    let plus_x = after.min(area.right() - BUTTON).max(area.x);
-    let new_tab = Rect::new(plus_x, button_y, BUTTON, BUTTON);
-    app.tabs.new_tab = new_tab;
-    let basis = crate::ui::text_basis(app.fonts.ui, app.metrics.ui);
-    draw_cpui_icon_button(
-        frame,
-        basis,
-        new_tab,
-        area,
-        app.shell_ui_input_in(area),
-        None,
-        Some(p.hover),
-        RADIUS_ROW,
-        p.chrome_icon(),
-        p.text,
-        move |frame, r, color, c| {
-            icons::plus(frame, center(r), 9.0, color, c);
-        },
-    );
 }
 
 pub(in crate::view) fn writing_breadcrumb_items(app: &App) -> Vec<NavCrumb> {
@@ -1266,7 +448,6 @@ pub(in crate::view) fn writing_breadcrumb_items(app: &App) -> Vec<NavCrumb> {
         return Vec::new();
     };
     let label = match doc.reading {
-        Some(plinth_editor::Reading::NewTab) => doc.name().into_owned(),
         // These pages begin with the same words.
         _ if app.library_shown()
             || app.tasks_shown()
@@ -1274,7 +455,7 @@ pub(in crate::view) fn writing_breadcrumb_items(app: &App) -> Vec<NavCrumb> {
         {
             return Vec::new();
         }
-        _ => app.tab_title(index).into_owned(),
+        _ => app.document_title(index).into_owned(),
     };
     vec![NavCrumb {
         label,

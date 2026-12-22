@@ -358,7 +358,7 @@ fn draw_note_headings(
                 }
             }
         } else if hovered {
-            frame.rect_clipped(pill, over(side_bg, p.tab_strip_hover()), 5.0, list);
+            frame.rect_clipped(pill, over(side_bg, p.row_hover()), 5.0, list);
         }
 
         let x = list.x + row.inset;
@@ -460,7 +460,7 @@ fn draw_note_backlinks(
     );
     if head.bottom() > list.y && head.y < list.bottom() {
         if app.shell_hovered(head, list) {
-            frame.rect_clipped(head, over(side_bg, p.tab_strip_hover()), 5.0, list);
+            frame.rect_clipped(head, over(side_bg, p.row_hover()), 5.0, list);
         }
         let turned = if outline.backlinks_closed {
             0.0
@@ -502,7 +502,7 @@ fn draw_note_backlinks(
         );
         let hovered = app.shell_hovered(pill, list);
         if hovered {
-            frame.rect_clipped(pill, over(side_bg, p.tab_strip_hover()), 5.0, list);
+            frame.rect_clipped(pill, over(side_bg, p.row_hover()), 5.0, list);
         }
         let mut title_right = pill.right() - 8.0;
         if entry.count > 1 {

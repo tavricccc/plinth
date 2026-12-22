@@ -367,7 +367,7 @@ pub(super) fn draw_quick_sections(app: &App, frame: &mut Frame<'_>) {
             if active {
                 frame.rect_clipped(pill, accent.soft, RADIUS_ROW, clip);
             } else if hovered {
-                frame.rect_clipped(pill, over(side_bg, p.tab_strip_hover()), RADIUS_ROW, clip);
+                frame.rect_clipped(pill, over(side_bg, p.row_hover()), RADIUS_ROW, clip);
             }
             let cy = center(*row).1;
             if *is_dir {

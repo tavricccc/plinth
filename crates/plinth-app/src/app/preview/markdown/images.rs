@@ -535,7 +535,7 @@ impl ImagePool {
         }
     }
 
-    /// 图片 `path` 是否为本地文件（右键菜单可提供「在新标签中打开图片」）。
+    /// 图片 `path` 是否为本地文件（右键菜单可提供「打开图片」）。
     pub(crate) fn is_local(&self, path: &Path) -> bool {
         !is_data_image_path(path)
             && self

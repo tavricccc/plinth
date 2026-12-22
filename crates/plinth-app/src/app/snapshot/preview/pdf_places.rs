@@ -65,7 +65,7 @@ fn the_pdf_preview_returns_to_where_it_was_left() {
     );
 
     // 关闭标签后重新打开，仍回到原处。
-    app.close_tab(app.editor.active.unwrap());
+    app.close_document(app.editor.active.unwrap());
     settle(&mut app);
     app.open_path(&first);
     settle(&mut app);

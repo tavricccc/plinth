@@ -219,11 +219,9 @@ impl App {
         })
     }
 
-    /// 是否处于未打开目录也未打开文档的起始主页。
+    /// 是否处于没有打开目录、也没有显示文档的起始主页。
     pub(crate) fn is_start_home(&self) -> bool {
-        self.writing_workspace()
-            && self.editor.workspace.is_none()
-            && self.editor.documents.is_empty()
+        self.writing_workspace() && self.editor.workspace.is_none() && self.editor.active.is_none()
     }
 
     /// 顶栏左侧的侧栏/大纲开关按钮是否显示（仅起始主页隐藏；独立文档窗口常驻展示大纲切换按钮）。

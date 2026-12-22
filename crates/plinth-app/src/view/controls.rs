@@ -34,8 +34,6 @@ pub(in crate::view) fn segment_track(
 pub(in crate::view) mod list {
     use crate::view::*;
 
-    /// 标签栏或列表边缘内容被裁掉时，渐隐区域的宽度或高度（逻辑像素）。
-    pub(in crate::view) const TAB_FADE: f32 = 24.0;
     /// 放不下的名称在侧栏边缘淡出的宽度（逻辑像素），与结果行上按钮左侧的渐隐同宽。
     pub(in crate::view) const NAME_FADE: f32 = 20.0;
     /// 项目按钮里徽章占的宽度（逻辑像素）：左边 6、徽章 20、右边 8。

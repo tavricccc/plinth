@@ -51,14 +51,8 @@ pub struct Config {
     ///
     /// 没写时跟随系统的「减弱动态效果」设置；系统没有该设置或未读取时为是。
     pub ui_animations: Option<bool>,
-    /// 是否始终显示标签栏（开启后即使只打开一篇文档也显示标签栏，并在新标签页打开侧栏文档）。
-    pub ui_persistent_tabs: Option<bool>,
     /// 界面布局预设（minimal / document / workbench），控制顶栏、状态栏与检查器默认组合。
     pub ui_layout_preset: Option<LayoutPreset>,
-    /// 顶栏标签页显示模式：多文档时显示（单文件显示面包屑）或始终显示。
-    pub ui_tab_bar_mode: Option<TabBarMode>,
-    /// 写作工作区多标签的绘制样式：连体、胶囊或卡片内。
-    pub ui_tab_style: Option<TabStyle>,
     /// 界面图标风格：智能（常态线性、激活/状态填充）、纯线性或纯填充。
     pub ui_icon_style: Option<IconStyle>,
     /// 是否在写作工作区侧栏隐藏 `.md` / `.markdown` 扩展名。
@@ -323,8 +317,6 @@ pub struct Config {
     /// 文件树、Git 改动列表和历史提交的文件列表是否把连续的单子目录合并显示为一行；未设置时
     /// 合并。
     pub compact_folders: Option<bool>,
-    /// 在文件树中单击文件时是否在预览标签中打开；未设置时为否。
-    pub preview_on_click: Option<bool>,
     /// 改过的快捷键：命令名 → 按键写法的数组，空数组表示不设快捷键。
     pub shortcuts: BTreeMap<String, Vec<String>>,
     /// 联网的命令（检查更新、网络图片）是否跟随系统的代理设置，默认为是；环境里已有代理变量

@@ -1,7 +1,7 @@
 //! 鼠标：悬停、点击、拖动和滚轮。
 //!
-//! 绘制每帧把可点击的区域记入 `*_hits` 表（标签、文件树、编辑区、按钮等），鼠标事件按当前
-//! 焦点和这些表找到目标。拖动包括标签排序、文件树拖动、滚动条和文本选区。
+//! 绘制每帧把可点击的区域记入 `*_hits` 表（文件树、编辑区、按钮等），鼠标事件按当前
+//! 焦点和这些表找到目标。拖动包括文件树拖动、滚动条和文本选区。
 
 mod click;
 mod cursor;
@@ -37,13 +37,10 @@ use crate::theme::*;
 pub(in crate::app) const ZOOM_WHEEL_PIXELS: f32 = 48.0;
 
 impl App {
-    /// 处理鼠标按键 `button` 松开：结束拖动，并在需要时关闭标签或执行窗口按钮。
+    /// 处理鼠标按键 `button` 松开：结束拖动，并在需要时执行窗口按钮。
     ///
-    /// 左键按在关闭按钮上、或中键按在标签上之后，松开时鼠标仍在同一个标签上才关闭该标签；
     /// 左键按在窗口按钮上之后，松开时鼠标仍在同一个按钮上才执行该按钮。
     pub(in crate::app) fn on_mouse_up(&mut self, button: MouseButton) {
-        // 拖动标签时悬停目标被清除，松开后重新判断鼠标下方的部件。
-        let was_tab = self.tab_dragging();
         self.pointer.drag_scrolled_at = None;
         if button == MouseButton::Left {
             self.diagram_view_mouse_up();
@@ -57,20 +54,6 @@ impl App {
         }
         if button == MouseButton::Left {
             self.release_tree_item();
-            self.release_tab();
-        }
-
-        if matches!(button, MouseButton::Left | MouseButton::Middle)
-            && let Some(id) = self.pointer.close_pressed.take()
-            && let Some((index, _)) = self.tab_at(self.pointer.mouse.0, self.pointer.mouse.1)
-            && self
-                .editor
-                .documents
-                .get(index)
-                .is_some_and(|d| d.id == id && !d.is_pinned())
-        {
-            self.tabs.width_lock = self.tabs.widths.get(index).map(|&w| (index, w));
-            self.close_tab(index);
         }
 
         if button == MouseButton::Left
@@ -147,7 +130,7 @@ impl App {
         if was_divider {
             self.request_redraw();
         }
-        if was_scrollbar || was_tab || finish_block_drag || finish_marquee || finish_col_resize {
+        if was_scrollbar || finish_block_drag || finish_marquee || finish_col_resize {
             self.refresh_pointer_hover();
         }
         self.update_cursor_icon();
@@ -157,7 +140,6 @@ impl App {
     ///
     /// 触控板的手势阶段 `phase` 用于区分两次手势：调整字号与滚动的方向都在手势开始时确定。
     pub(in crate::app) fn on_wheel_event(&mut self, delta: MouseScrollDelta, phase: TouchPhase) {
-        self.pointer.header_hit = None;
         #[cfg(windows)]
         {
             self.scroll.wheel.touchpad = crate::windows::from_touchpad();

@@ -108,9 +108,10 @@ impl App {
         }
         if !cfg!(target_arch = "wasm32") {
             if kind == Some(EntryKind::File) {
-                menu.insert(
-                    2.min(menu.len()),
-                    MenuEntry::Item(MenuCommand::OpenInStandaloneWindow, true),
+                insert_after(
+                    &mut menu,
+                    &[MenuCommand::OpenInNewWindow],
+                    MenuCommand::OpenInStandaloneWindow,
                 );
             }
             if kind == Some(EntryKind::File)
@@ -177,13 +178,10 @@ impl App {
         }
 
         match command {
-            MenuCommand::OpenInNewTab => {
-                self.open_file_with(&target, false, true);
-            }
             MenuCommand::TreePinNote(pin) => self.set_note_pinned(&target, pin),
             MenuCommand::TreeOpenSplitRight => {
                 self.panes.dropped_into = None;
-                self.open_dropped_in_split(
+                self.open_in_split(
                     &target,
                     self.editor.panes.focused,
                     (plinth_editor::panes::Axis::Row, false),
@@ -192,7 +190,7 @@ impl App {
             }
             MenuCommand::SplitDown => {
                 self.panes.dropped_into = None;
-                self.open_dropped_in_split(
+                self.open_in_split(
                     &target,
                     self.editor.panes.focused,
                     (plinth_editor::panes::Axis::Column, false),
@@ -527,7 +525,6 @@ fn notebook_tree_menu(
     }
     if kind == Some(EntryKind::File) {
         menu.extend([
-            Item(OpenInNewTab, true),
             Item(TreeOpenSplitRight, true),
             Item(SplitDown, true),
             Item(OpenInNewWindow, true),
@@ -620,7 +617,6 @@ fn notebook_note_first_file_menu(
         menu.push(Item(OpenInStandaloneWindow, true));
     }
     menu.extend([
-        Item(OpenInNewTab, true),
         Item(TreeOpenSplitRight, true),
         Item(SplitDown, true),
         Separator,

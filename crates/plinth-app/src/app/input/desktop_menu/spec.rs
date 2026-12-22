@@ -644,29 +644,14 @@ pub(crate) fn view_entries(include_window_items: bool) -> Vec<DesktopEntry> {
     if include_window_items {
         items.push(Divider);
         items.push(ToggleFullscreen);
-        items.push(Group(
-            t!("menu-tabs-and-splits"),
-            None,
-            window_tab_actions(),
-        ));
+        items.push(Group(t!("menu-splits"), None, window_split_actions()));
     }
     items
 }
 
-pub(crate) fn window_tab_actions() -> &'static [Action] {
+pub(crate) fn window_split_actions() -> &'static [Action] {
     use Action::*;
-    &[
-        PreviousTab,
-        NextTab,
-        MoveTabToWindow,
-        SplitRight,
-        SplitDown,
-        MoveToSplitRight,
-        MoveToSplitDown,
-        PreviousPane,
-        NextPane,
-        Unsplit,
-    ]
+    &[SplitRight, SplitDown, PreviousPane, NextPane, Unsplit]
 }
 
 pub(crate) fn help_entries() -> Vec<DesktopEntry> {

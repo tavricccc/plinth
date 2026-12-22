@@ -197,9 +197,6 @@ pub(super) fn draw_editor(app: &mut App, frame: &mut Frame<'_>) -> PaneView {
         // 取回后显示排版后的 Markdown。
         DrawPlan::Reading(reading) => {
             match reading {
-                // 本地笔记库关闭后，旧主页不再指向任何目录。
-                plinth_editor::Reading::Library => {}
-                plinth_editor::Reading::NewTab => draw_new_tab(app, frame),
                 plinth_editor::Reading::Loading => {
                     let name = app.editor.documents[index].name().into_owned();
                     draw_placeholder(app, frame, t!("editor-reading", name = name), &[]);

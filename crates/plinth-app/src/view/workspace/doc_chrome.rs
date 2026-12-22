@@ -1,10 +1,19 @@
-//! 文档右上角浮动操作按钮（`⋮`）与二级导航条绘制。
+//! 顶栏右端文档操作按钮的绘制：展开大纲、更多操作（`⋯`）。
 
 use super::*;
 use crate::app::workspace::doc_chrome::DocActionButton;
 
-/// 绘制文档正文左上/右上的浮动目录开关按钮（展开左侧或右侧页内目录）。
-pub(in crate::view) fn draw_doc_outline_toggle(app: &App, frame: &mut Frame<'_>) {
+/// 绘制顶栏右端的文档操作按钮；不在前台的窗格画得较淡。
+pub(in crate::view) fn draw_doc_buttons(app: &App, frame: &mut Frame<'_>, front: bool) {
+    let dim = if front { 1.0 } else { 0.72 };
+    frame.with_opacity(dim, |frame| {
+        draw_doc_outline_toggle(app, frame);
+        draw_doc_actions(app, frame, front);
+    });
+}
+
+/// 绘制展开大纲的按钮；大纲展开后不显示。
+fn draw_doc_outline_toggle(app: &App, frame: &mut Frame<'_>) {
     let rect = app.layout.doc_outline_toggle;
     if rect.w <= 0.0 || rect.h <= 0.0 {
         return;
@@ -29,12 +38,8 @@ pub(in crate::view) fn draw_doc_outline_toggle(app: &App, frame: &mut Frame<'_>)
     frame.stroke(&strokes, 1.4, color, clip);
 }
 
-/// 绘制右上角平坦式文档操作按钮（`⋮`）。
-pub(in crate::view) fn draw_doc_actions(app: &App, frame: &mut Frame<'_>) {
-    draw_doc_actions_for_pane(app, frame, true);
-}
-
-fn draw_doc_actions_for_pane(app: &App, frame: &mut Frame<'_>, front: bool) {
+/// 绘制更多操作按钮（`⋯`）。
+fn draw_doc_actions(app: &App, frame: &mut Frame<'_>, front: bool) {
     let capsule = app.layout.doc_actions;
     if capsule.w <= 0.0 || capsule.h <= 0.0 {
         return;
@@ -42,47 +47,21 @@ fn draw_doc_actions_for_pane(app: &App, frame: &mut Frame<'_>, front: bool) {
     let p = &app.palette;
     let rects = app.doc_action_rects();
     let clip = capsule.intersect(app.layout.window);
-    let any_hovered = rects.iter().any(|&(rect, _)| app.shell_hovered(rect, clip));
-    let base_dim = if app.focus_chrome_dimmed() { 0.18 } else { 1.0 };
-    let pane_dim = if front || any_hovered { 1.0 } else { 0.72 };
-
-    frame.with_opacity(base_dim * pane_dim, |frame| {
-        for (rect, button) in rects {
-            let hovered = app.shell_hovered(rect, clip);
-            let active = front && app.overlays.menu_button == Some(MenuButton::DocMore);
-            draw_button(frame, p, rect, clip, hovered, active);
-            let color = if active || hovered {
-                p.text
-            } else {
-                p.chrome_icon()
-            };
-            let icon = match button {
-                DocActionButton::Outline => icons::UiIcon::List,
-                DocActionButton::More => icons::UiIcon::Ellipsis,
-            };
-            icons::with_emphasized(active, || {
-                icons::ui(frame, icon, center(rect), 14.5, color, clip);
-            });
-        }
-    });
-}
-
-/// 绘制编辑区上方的 Obsidian 风格二级导航条（`←` `→` · `⋯`）；笔记名已经在标签上。
-pub(in crate::view) fn draw_view_header(app: &mut App, frame: &mut Frame<'_>, front: bool) {
-    let vh = app.layout.view_header;
-    if vh.w <= 0.0 || vh.h <= 0.0 {
-        return;
-    }
-    let dim = if app.focus_chrome_dimmed() { 0.18 } else { 1.0 };
-
-    frame.with_opacity(dim, |frame| {
-        super::top_bar::draw_history_buttons(app, frame, vh, vh.x + 12.0, front);
-    });
-    if front {
-        app.hits.crumbs.clear();
-    }
-
-    if app.layout.view_header.h > 0.0 && app.layout.doc_actions.y >= app.layout.view_header.y {
-        draw_doc_actions_for_pane(app, frame, front);
+    for (rect, button) in rects {
+        let hovered = app.shell_hovered(rect, clip);
+        let active = front && app.overlays.menu_button == Some(MenuButton::DocMore);
+        draw_button(frame, p, rect, clip, hovered, active);
+        let color = if active || hovered {
+            p.text
+        } else {
+            p.chrome_icon()
+        };
+        let icon = match button {
+            DocActionButton::Outline => icons::UiIcon::List,
+            DocActionButton::More => icons::UiIcon::Ellipsis,
+        };
+        icons::with_emphasized(active, || {
+            icons::ui(frame, icon, center(rect), 14.5, color, clip);
+        });
     }
 }

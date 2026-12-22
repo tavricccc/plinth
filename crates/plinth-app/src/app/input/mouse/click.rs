@@ -15,7 +15,6 @@ impl App {
         native_click_count: Option<u8>,
     ) {
         self.dispatch_mouse_down(button, native_click_count);
-        self.pointer.header_hit = None;
         // The press above still used the rows where they were drawn.
         if self.scroll.wheel.pull.take().is_some() {
             self.request_redraw();
@@ -37,6 +36,9 @@ impl App {
             || self.overlays.alert.is_some()
             || self.popup_mouse_down(button)
         {
+            return;
+        }
+        if self.switcher_mouse_down(x, y) {
             return;
         }
         if !self.settings.open
@@ -130,13 +132,6 @@ impl App {
         }
 
         if button == MouseButton::Middle {
-            // 标签栏的位置取自上一帧的绘制：其间可能用快捷键关闭了标签，序号可能已不存在，
-            // 因此用 `get` 取文档。
-            self.pointer.close_pressed = self
-                .tab_at(x, y)
-                .and_then(|(index, _)| self.editor.documents.get(index))
-                .filter(|d| !d.is_pinned())
-                .map(|d| d.id);
             return;
         }
 
@@ -313,8 +308,6 @@ impl App {
             Target::Library(target) => self.press_library(target),
             Target::Json(target) => self.click_json(target, x, y),
             Target::Base(target) => self.click_base(target, x, y),
-            Target::NewTab => self.new_tab(),
-            Target::TabList => self.open_tab_list_menu(),
             Target::Preview(mode) => self.choose_preview_mode(mode),
             Target::Browser => self.open_in_browser(),
             Target::DocAction(button) => self.click_doc_action(button),
@@ -365,24 +358,6 @@ impl App {
             }
             Target::PdfThumb(to) => self.scroll_pdf_to(to),
             Target::PdfTool(tool) => self.press_pdf_tool(tool),
-            Target::Tab(index, true) => {
-                if let Some(doc) = self.editor.documents.get(index) {
-                    let id = doc.id;
-                    if doc.is_pinned() {
-                        self.set_tab_pinned(id, false);
-                    } else {
-                        self.pointer.close_pressed = Some(id);
-                    }
-                }
-            }
-            Target::Tab(index, false) => {
-                // 双击预览标签使其成为普通标签。
-                let double = self.click_count(x, y) == 2;
-                self.press_tab(index, (x, y));
-                if double {
-                    self.keep_tab(index);
-                }
-            }
             Target::Scrollbar(bar, grab) => self.grab_scrollbar(bar, grab),
             Target::Minimap => self.press_minimap(y),
             Target::Crumb(index) => self.open_crumb_menu(index),

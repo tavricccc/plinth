@@ -22,14 +22,10 @@ pub(crate) struct Pointer {
     pub(in crate::app) mouse: (f32, f32),
     /// 正在进行的鼠标拖动。
     pub(in crate::app) drag: Drag,
-    /// The press target kept while the header buttons make room for each other.
-    pub(in crate::app) header_hit: Option<HeaderHit>,
     /// 上一次鼠标按下，用于识别连击。
     pub(in crate::app) last_click: Option<Click>,
     /// 上一次在顶栏空白处的按下，用于识别双击。
     pub(in crate::app) title_click: Option<Click>,
-    /// 鼠标按下时所在的标签关闭按钮（或中键按下的标签）；松开时仍在同一个标签上才关闭。
-    pub(in crate::app) close_pressed: Option<DocumentId>,
     /// 鼠标按下时所在的窗口按钮；松开时仍在同一个按钮上才执行。
     ///
     /// 在按下时就关闭或最小化窗口，松开事件会落到下层窗口：下层窗口的标题栏按钮如果正好在
@@ -46,26 +42,10 @@ pub(crate) struct Pointer {
     pub(in crate::app) modality: crate::ui::InputModality,
 }
 
-#[derive(Clone, Copy)]
-pub(in crate::app) struct HeaderHit {
-    origin: (f32, f32),
-    action: HeaderAction,
-}
-
-/// The actions a hover animation can move away from the pointer. A tab index may be taken over by
-/// another document halfway, so the document is recorded too.
-#[derive(Clone, Copy)]
-enum HeaderAction {
-    NewTab,
-    Tab {
-        index: usize,
-        id: DocumentId,
-        offset: f32,
-    },
-}
-
 /// 覆盖在界面之上的浮层：右键菜单、快速打开、对话框、提示框和悬停提示。
 pub(crate) struct Overlays {
+    /// 正在最近的笔记间切换（`Ctrl+Tab` 按着没有松开）。
+    pub(crate) switcher: Option<crate::app::workspace::switcher::Switcher>,
     /// 表单对话框；未打开时为 `None`。
     ///
     /// 打开时覆盖整个窗口，键盘和鼠标事件优先交给对话框处理。
@@ -139,34 +119,6 @@ impl App {
             .with_modality(self.pointer.modality)
     }
 
-    /// The kept action while it is still valid, shared by hit testing and highlighting.
-    fn header_action(&self) -> Option<HeaderAction> {
-        let action = self.pointer.header_hit?.action;
-        let fx = &self.motion.module_fx;
-        let valid = match action {
-            HeaderAction::NewTab => fx.closed_header_tools.moving() && self.tabs.new_tab.w > 0.0,
-            HeaderAction::Tab { index, id, .. } => {
-                fx.closed_header_tools.moving()
-                    && self.tabs.view.w > 0.0
-                    && self.editor.documents.get(index).is_some_and(|d| d.id == id)
-            }
-        };
-        valid.then_some(action)
-    }
-
-    /// The pointer used for drawing follows the original button. The real position still decides
-    /// whether the tools show, so the animation does not turn back halfway.
-    fn shell_pointer(&self) -> (f32, f32) {
-        let rect = match self.header_action() {
-            Some(HeaderAction::NewTab) => self.tabs.new_tab,
-            Some(HeaderAction::Tab { offset, .. }) => {
-                return (self.tabs.view.x + offset, self.pointer.mouse.1);
-            }
-            None => return self.pointer.mouse,
-        };
-        (rect.x + rect.w * 0.5, rect.y + rect.h * 0.5)
-    }
-
     /// 返回主工作区外壳（非弹窗/非设置浮层）声明式组件使用的只读输入快照。
     ///
     /// 当对话框、应用内提示、右键菜单、快速打开面板或设置遮罩打开时自动屏蔽下层悬停。
@@ -179,9 +131,7 @@ impl App {
         {
             crate::ui::FrameInput::pointer(None).with_modality(self.pointer.modality)
         } else {
-            let mut input = self.ui_input();
-            input.pointer = input.pointer.map(|_| self.shell_pointer());
-            input
+            self.ui_input()
         }
     }
 
@@ -446,7 +396,6 @@ impl App {
             NextDay => self.step_active_day(1),
             ToggleDayPart => self.toggle_day_part(),
             NewWindow => self.new_window(None),
-            MoveTabToWindow => self.move_active_to_new_window(),
             OpenFile => self.pick(Pick::Open),
             OpenFolder => self.pick(Pick::OpenFolder),
             AddFolder => self.ask_add_folder(),
@@ -507,45 +456,15 @@ impl App {
             PageSetup => self.open_page_setup(),
             Print => self.print_active_document(),
             CleanUnusedImages => self.clean_unused_images(),
-            CloseTab => {
-                if let Some(index) = self.editor.active
-                    && !self.editor.documents[index].is_pinned()
-                {
-                    self.close_tab(index);
-                }
-            }
-            CloseOtherTabs => {
-                if let Some(id) = self.editor.active().map(|d| d.id) {
-                    let others = self
-                        .editor
-                        .documents
-                        .iter()
-                        .filter(|d| !d.is_pinned() && d.id != id)
-                        .map(|d| d.id)
-                        .collect();
-                    self.close_tabs(others);
-                }
-            }
-            CloseAllTabs => {
-                let closable = self
-                    .editor
-                    .documents
-                    .iter()
-                    .filter(|d| !d.is_pinned())
-                    .map(|d| d.id)
-                    .collect();
-                self.close_tabs(closable);
-            }
+            CloseTab => self.close_note(),
             ReopenClosed => self.reopen_closed(),
+            SwitchNote => self.switch_note(true),
+            SwitchNoteBack => self.switch_note(false),
             SplitRight => self.split_editor(Axis::Row),
             SplitDown => self.split_editor(Axis::Column),
-            MoveToSplitRight => self.move_to_split(Axis::Row),
-            MoveToSplitDown => self.move_to_split(Axis::Column),
             Unsplit => self.unsplit_editor(),
             NextPane => self.cycle_pane(true),
             PreviousPane => self.cycle_pane(false),
-            NextTab => self.cycle_tab(true),
-            PreviousTab => self.cycle_tab(false),
             CloseFolder => self.close_folder(),
             // 只有一个窗口，关闭窗口就是退出，未保存的内容按退出的流程备份或询问。
             CloseWindow => self.request_close_window(),
@@ -922,16 +841,6 @@ impl App {
             {
                 return false;
             }
-            Action::MoveTabToWindow
-                if cfg!(target_arch = "wasm32")
-                    || self.link.key.is_none()
-                    || self
-                        .editor
-                        .active()
-                        .is_none_or(|doc| doc.is_pending() || self.saving(doc.id)) =>
-            {
-                return false;
-            }
             Action::AddFolder if self.writing_workspace() => return false,
             Action::TogglePreview if !self.preview_switch_available() => return false,
             Action::MarkdownSourceMode
@@ -993,11 +902,6 @@ impl App {
             Action::ExportLastSettings if self.tasks.last_export_format.is_none() => return false,
             // 窗格的命令只在有东西可拆、可换时可用，否则同一个键执行其他命令。
             Action::SplitRight | Action::SplitDown if self.editor.active.is_none() => {
-                return false;
-            }
-            Action::MoveToSplitRight | Action::MoveToSplitDown
-                if self.editor.active.is_none() || self.editor.tab_count() < 2 =>
-            {
                 return false;
             }
             Action::Unsplit | Action::NextPane | Action::PreviousPane

@@ -1,4 +1,4 @@
-//! 右键菜单（文件树、标签栏和编辑区）、点击项目名弹出的最近项目菜单，以及状态栏和设置中的
+//! 右键菜单（文件树和编辑区）、点击项目名弹出的最近项目菜单，以及状态栏和设置中的
 //! 菜单。
 //!
 //! 每个菜单先用 [`MenuEntry`] 描述各项（文字、快捷键、图标、子菜单），再交给平台显示；
@@ -90,8 +90,6 @@ pub enum MenuButton {
     Project,
     /// 文件树工具栏收起按钮以后的「⋯」。
     TreeMore,
-    /// 标签栏无法容纳全部标签时显示在最右端的「⌄」。
-    TabList,
     /// 状态栏路径中的第几段（从 0 起）。
     Crumb(usize),
     /// 状态栏右侧的缩进、行尾等项。
@@ -153,33 +151,17 @@ pub enum MenuCommand {
     /// 文件树里多选时：在编辑区打开选中的各个文件（目录跳过）；搜索结果里：打开这一行所在的
     /// 文件，匹配行还选中这一处。
     OpenFiles,
-    /// 在新标签页中打开文件树中的选中文件。
-    OpenInNewTab,
     /// 在新窗口中打开文件或目录。
     OpenInNewWindow,
-    /// 将当前或选中的标签移到新窗口。
-    MoveTabToWindow,
     /// 文件树里正好选中两个文件时：并排比较它们。
     CompareFiles,
-    Close,
-    CloseOthers,
-    CloseRight,
-    CloseLeft,
-    /// 关闭所有没有未保存修改的标签。
-    CloseSaved,
-    CloseAll,
-    /// 在右边、下边拆出新窗格打开这个标签。
-    SplitRight,
+    /// 拆分时关闭前台窗格，里面的笔记留在后台。
+    ClosePane,
     SplitDown,
-    /// 把这个标签移到右边、下边新拆出的窗格。
-    MoveToSplitRight,
-    MoveToSplitDown,
     /// 把标签设为只读（`true`）或恢复为可以编辑。
     ReadOnly(bool),
     /// 把窗口里的全部标签设为只读（`true`）或恢复。
     ReadOnlyAll(bool),
-    /// Pin (`true`) or unpin (`false`) an editor tab at the left of the tab strip.
-    PinTab(bool),
     /// 「快捷键」页：按新键取代命令原有的快捷键。
     ShortcutChange,
     /// 「快捷键」页：移除命令的全部快捷键。
@@ -188,8 +170,6 @@ pub enum MenuCommand {
     ShortcutReset,
     /// 在文件树中显示并选中该文件。
     RevealInTree,
-    /// 标签列表：切换到指定标签，参数为 `documents` 的下标。
-    ShowTab(usize),
     /// Template menu of the quick capture panel: a template, by its index.
     CaptureTemplate(usize),
     /// 项目名菜单：最近列表中的目录，参数为列表下标（从 0 起）。
@@ -380,7 +360,7 @@ pub enum MenuCommand {
     PropertyToggleListStyle,
     PropertyCheck(bool),
     PropertyOption(usize),
-    /// 在新标签中打开右键点击的本地图片。
+    /// 打开右键点击的本地图片。
     OpenImage,
     CopyImagePixels,
     SaveImageToVault,
@@ -394,7 +374,7 @@ pub enum MenuCommand {
     OpenLink(&'static str, &'static str),
     /// 桌面主菜单里的全屏切换。
     ToggleFullscreen,
-    /// 在无侧栏、无标签栏的独立文档窗口中打开文件。
+    /// 在无侧栏的独立文档窗口中打开文件。
     OpenInStandaloneWindow,
     /// 一键应用界面布局预设。
     LayoutPreset(plinth_config::LayoutPreset),
@@ -520,33 +500,20 @@ impl MenuCommand {
             MenuCommand::CopyReference => t!("cmd-copy-reference"),
             MenuCommand::Rename => t!("cmd-rename-file"),
             MenuCommand::Delete => t!("cmd-delete-file"),
-            MenuCommand::Close => t!("common-close"),
-            MenuCommand::CloseOthers => t!("cmd-close-other-tabs"),
-            MenuCommand::SplitRight => t!("cmd-split-right"),
+            MenuCommand::ClosePane => t!("menu-close-pane"),
             MenuCommand::SplitDown => t!("cmd-split-down"),
-            MenuCommand::MoveToSplitRight => t!("cmd-move-to-split-right"),
-            MenuCommand::MoveToSplitDown => t!("cmd-move-to-split-down"),
-            MenuCommand::CloseRight => t!("menu-close-tabs-right"),
-            MenuCommand::CloseLeft => t!("menu-close-tabs-left"),
             MenuCommand::OpenFiles => t!("cmd-open-selected"),
-            MenuCommand::OpenInNewTab => t!("cmd-open-in-new-tab"),
             MenuCommand::OpenInNewWindow => t!("menu-open-in-new-window"),
-            MenuCommand::MoveTabToWindow => t!("cmd-move-tab-to-window"),
             MenuCommand::CompareFiles => t!("menu-compare-selected"),
-            MenuCommand::CloseSaved => t!("menu-close-saved-tabs"),
             MenuCommand::ReadOnly(true) => t!("menu-set-read-only"),
             MenuCommand::ReadOnly(false) => t!("menu-clear-read-only"),
             MenuCommand::ReadOnlyAll(true) => t!("menu-set-read-only-all"),
             MenuCommand::ReadOnlyAll(false) => t!("menu-clear-read-only-all"),
-            MenuCommand::PinTab(true) => t!("menu-tab-pin"),
-            MenuCommand::PinTab(false) => t!("menu-tab-unpin"),
             MenuCommand::ShortcutChange => t!("menu-shortcut-change"),
             MenuCommand::ShortcutRemove => t!("menu-shortcut-remove"),
             MenuCommand::ShortcutReset => t!("menu-shortcut-reset"),
-            MenuCommand::CloseAll => t!("cmd-close-all-tabs"),
             MenuCommand::RevealInTree => t!("menu-reveal-in-tree"),
             MenuCommand::OpenRecent(_)
-            | MenuCommand::ShowTab(_)
             | MenuCommand::CaptureTemplate(_)
             | MenuCommand::OpenRecentInNewWindow(_) => "",
             MenuCommand::ExternalFileOpen(i) => plinth_config::ExternalFileOpen::ALL
@@ -800,16 +767,10 @@ impl MenuCommand {
             MenuCommand::CopyPlainText => Action::MarkdownCopyPlain,
             MenuCommand::CopyHtml => Action::MarkdownCopyHtml,
             MenuCommand::Delete => Action::DeleteFile,
-            MenuCommand::Close => Action::CloseTab,
-            MenuCommand::CloseOthers => Action::CloseOtherTabs,
-            MenuCommand::SplitRight => Action::SplitRight,
+            MenuCommand::ClosePane => Action::CloseTab,
             MenuCommand::SplitDown => Action::SplitDown,
-            MenuCommand::MoveToSplitRight => Action::MoveToSplitRight,
-            MenuCommand::MoveToSplitDown => Action::MoveToSplitDown,
-            MenuCommand::MoveTabToWindow => Action::MoveTabToWindow,
             MenuCommand::ReadOnly(_) => Action::ToggleReadOnly,
             MenuCommand::ReadOnlyAll(_) => Action::ToggleReadOnlyAll,
-            MenuCommand::CloseAll => Action::CloseAllTabs,
             MenuCommand::NewWindow => Action::NewWindow,
             MenuCommand::OpenFolder => Action::OpenFolder,
             MenuCommand::CloseFolder => Action::CloseFolder,
@@ -879,8 +840,6 @@ pub enum MenuTarget {
     NotebookWorkspaceItem(PathBuf),
     RecentlyDeleted(Vec<plinth_config::sync::trash::Item>),
     DeletedItem(plinth_config::sync::trash::Item),
-    /// 标签栏中的一个标签。
-    Tab(DocumentId),
     /// 编辑区中当前标签的文字。
     Editor(DocumentId),
     /// Markdown 预览（分栏右边，或只看预览时整个编辑区）。
@@ -978,8 +937,6 @@ pub enum MenuTarget {
     TreeTools,
     /// Every template, in the quick capture panel.
     CaptureTemplate,
-    /// 标签栏最右端「⌄」弹出的标签列表。
-    TabList,
     /// 全局搜索结果里的一行：文件的路径和该文件中第几处匹配（`None` 是文件行），和
     /// `GlobalSearch::selected` 的记法相同。
     ///

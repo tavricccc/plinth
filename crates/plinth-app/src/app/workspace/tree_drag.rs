@@ -57,7 +57,7 @@ pub struct TreeDrag {
     pub active: bool,
     /// 按在固定于顶部的目录上时，该目录的层级（从 0 起）。
     pub(in crate::app) sticky: Option<usize>,
-    /// 按下的是双击：松开时在普通标签中打开文件。
+    /// 按下的是双击：松开时打开文件。
     pub(in crate::app) keep: bool,
     /// 此刻松开会放入的目录。
     ///
@@ -168,7 +168,7 @@ impl App {
             && paths.iter().all(|p| !self.is_folder(p))
             && let Some((pane, raw_edge)) = self.pane_drop_at((x, y))
         {
-            let edge = if self.editor.tabs().is_empty() && !self.editor.panes.is_split() {
+            let edge = if self.editor.pane_doc(pane.id).is_none() {
                 None
             } else {
                 raw_edge
@@ -382,13 +382,13 @@ impl App {
             if let Some(edge) = drop.edge {
                 self.panes.dropped_into = None;
                 for path in &files {
-                    self.open_dropped_in_split(path, drop.pane, edge);
+                    self.open_in_split(path, drop.pane, edge);
                 }
                 self.panes.dropped_into = None;
             } else {
                 self.focus_pane(drop.pane);
-                for (i, path) in files.iter().enumerate() {
-                    self.open_file_with(path, false, i > 0);
+                for path in &files {
+                    self.open_path(path);
                 }
             }
         } else if self.pointer.modifiers.alt_key() {
@@ -497,8 +497,7 @@ impl App {
     /// 处理对 `path` 的单击：文件在编辑区打开，焦点保留在文件树，便于用方向键继续浏览；
     /// 目录展开或收起，并在主区浏览。
     ///
-    /// 启用预览标签时文件在预览标签中打开（见 [`App::preview_path`]），`keep`（双击）时在普通
-    /// 标签中打开。
+    /// 写作窗口里 `keep`（双击）时文件在独立窗口中打开。
     fn open_tree_entry(&mut self, path: &Path, keep: bool) {
         let Some(ws) = &self.editor.workspace else {
             return;
@@ -517,18 +516,14 @@ impl App {
         } else {
             let already_active = self.notebook_sidebar()
                 && self.editor.active().and_then(|d| d.path.as_deref()) == Some(path);
-            if keep || !self.preview_on_click() {
-                if keep && self.writing_workspace() {
-                    self.link
-                        .shared
-                        .request(crate::plinth::Request::OpenStandaloneFile(
-                            path.to_path_buf(),
-                        ));
-                } else {
-                    self.open_path(path);
-                }
+            if keep && self.writing_workspace() {
+                self.link
+                    .shared
+                    .request(crate::plinth::Request::OpenStandaloneFile(
+                        path.to_path_buf(),
+                    ));
             } else {
-                self.preview_path(path);
+                self.open_path(path);
             }
             self.focus = if self.notebook_sidebar() && (!already_active || keep) {
                 Focus::Editor

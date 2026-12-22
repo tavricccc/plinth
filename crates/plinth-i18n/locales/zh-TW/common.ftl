@@ -11,7 +11,6 @@ common-reveal-in-folder = { $platform ->
     [windows] 在檔案總管中顯示
    *[other] 在資料夾中顯示
 }
-common-close = 關閉
 common-close-dialog-first = 請先關閉目前的對話框
 
 ## 移到垃圾桶

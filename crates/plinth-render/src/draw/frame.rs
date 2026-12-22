@@ -17,7 +17,7 @@ mod cells;
 mod text;
 mod vector;
 
-pub use card::{JoinedTab, ShadowLayer};
+pub use card::ShadowLayer;
 pub use cells::CellPainter;
 
 /// 待合并字形队列达到该上限时立即冲刷，避免长时间积攒过大向量。

@@ -56,7 +56,6 @@ impl Prepared {
 #[cfg(target_os = "macos")]
 fn menu_icon_size(command: MenuCommand) -> (f32, f32) {
     match command {
-        MenuCommand::ShowTab(_) => (super::popup::TAB_LIST_ICON, super::popup::TAB_LIST_ICON),
         _ => MENU_ICON,
     }
 }
@@ -72,8 +71,8 @@ impl App {
         }
     }
 
-    /// 处理右键点击（macOS 上也包括 `⌃` 单击）：点在标签上弹出标签菜单，点在文件树里弹出
-    /// 文件树菜单，点在编辑区里弹出编辑区菜单。
+    /// 处理右键点击（macOS 上也包括 `⌃` 单击）：点在文件树里弹出文件树菜单，
+    /// 点在编辑区里弹出编辑区菜单。
     ///
     /// 文件树中点中的那一行先被选中，点在空白处表示根目录。其他位置没有菜单。设置浮层或
     /// 快速打开面板打开时不处理。
@@ -121,15 +120,7 @@ impl App {
             && !self.panels.sidebar.visible
             && self.layout.sidebar.right() > 0.0
             && self.layout.sidebar.contains(x, y);
-        let document = if in_peek_sheet {
-            None
-        } else {
-            self.tab_at(x, y)
-                .and_then(|(index, _)| self.editor.documents.get(index))
-        };
-        let target = if let Some(doc) = document {
-            MenuTarget::Tab(doc.id)
-        } else if self.sidebar_flat_list()
+        let target = if self.sidebar_flat_list()
             && sidebar_shown
             && self.layout.tree.contains(x, y)
             && self.editor.workspace.is_some()
@@ -630,7 +621,7 @@ impl App {
                     MenuEntry::Separator,
                     MenuEntry::Item(MenuCommand::SelectAll, true),
                 ]);
-                // 右键点击图片时提供「在新标签中打开图片」和「图片大小」，两项同在一组。
+                // 右键点击图片时提供「打开图片」和「图片大小」，两项同在一组。
                 self.add_link_copy_entries(&mut menu);
                 let (picture, image) = (
                     self.preview.markdown.menu_picture.is_some(),
@@ -727,58 +718,6 @@ impl App {
                 }
                 diff_menu(right)
             }
-            MenuTarget::Tab(id) => {
-                let Some(index) = self
-                    .editor
-                    .index_of(*id)
-                    .filter(|&i| i < self.editor.tab_count())
-                else {
-                    return;
-                };
-                let docs = self.editor.tabs();
-                let path = docs[index].path.as_deref();
-                let span = self.tab_span(*id, index);
-                let selection = self.tab_selection();
-                let selected_ids = if selection.contains(id) {
-                    selection
-                } else {
-                    vec![*id]
-                };
-                let relative = path.is_some_and(|p| self.relative_path(p).is_some());
-                let doc = &docs[index];
-                let pinned = doc.is_pinned();
-                let mut menu = tab_menu(
-                    span,
-                    selected_ids.len(),
-                    docs.len(),
-                    path.is_some(),
-                    relative,
-                    docs.iter().any(|d| !d.is_dirty() && !d.is_pinned()),
-                    pinned,
-                );
-                let closable_other = docs
-                    .iter()
-                    .any(|d| !d.is_pinned() && !selected_ids.contains(&d.id));
-                let closable_left = docs[..span.0].iter().any(|d| !d.is_pinned());
-                let closable_right = docs[span.1 + 1..].iter().any(|d| !d.is_pinned());
-                let closable_any = docs.iter().any(|d| !d.is_pinned());
-                for entry in &mut menu {
-                    if let MenuEntry::Item(cmd, enabled) = entry {
-                        match cmd {
-                            MenuCommand::CloseOthers => *enabled = closable_other,
-                            MenuCommand::CloseLeft => *enabled = closable_left,
-                            MenuCommand::CloseRight => *enabled = closable_right,
-                            MenuCommand::CloseAll => *enabled = closable_any,
-                            _ => {}
-                        }
-                    }
-                }
-                if doc.can_lock() && doc.shows_text() {
-                    let command = MenuCommand::ReadOnly(!doc.is_locked());
-                    menu.extend([MenuEntry::Separator, MenuEntry::Item(command, true)]);
-                }
-                menu
-            }
             MenuTarget::Indent(id) => {
                 let Some(doc) = self.editor.document(*id) else {
                     return;
@@ -851,32 +790,6 @@ impl App {
             MenuTarget::CaptureTemplate => (0..self.writing.capture.templates.len())
                 .map(|i| MenuEntry::Item(MenuCommand::CaptureTemplate(i), true))
                 .collect(),
-            MenuTarget::TabList => {
-                let count = self.editor.tab_count();
-                let mut items: Vec<MenuEntry> = (0..count)
-                    .map(|i| MenuEntry::Item(MenuCommand::ShowTab(i), true))
-                    .collect();
-                if count > 0 {
-                    let docs = self.editor.tabs();
-                    let active = self.editor.active;
-                    let active_id = active.and_then(|i| docs.get(i)).map(|d| d.id);
-                    let has_saved = docs.iter().any(|d| !d.is_dirty() && !d.is_pinned());
-                    let has_closable_other = active_id
-                        .is_some_and(|id| docs.iter().any(|d| !d.is_pinned() && d.id != id));
-                    let has_closable_right =
-                        active.is_some_and(|i| docs[i + 1..].iter().any(|d| !d.is_pinned()));
-                    let has_closable_any = docs.iter().any(|d| !d.is_pinned());
-                    items.push(MenuEntry::Separator);
-                    items.push(MenuEntry::Item(
-                        MenuCommand::CloseOthers,
-                        has_closable_other,
-                    ));
-                    items.push(MenuEntry::Item(MenuCommand::CloseRight, has_closable_right));
-                    items.push(MenuEntry::Item(MenuCommand::CloseSaved, has_saved));
-                    items.push(MenuEntry::Item(MenuCommand::CloseAll, has_closable_any));
-                }
-                items
-            }
             // 目录菜单不经过这里（`App::open_crumb_menu`）。
             MenuTarget::Folder => return,
             MenuTarget::DocumentMore => self.doc_more_menu_entries(),
@@ -908,8 +821,7 @@ impl App {
         // 拆分按钮的菜单：`at` 是菜单的右上角，菜单往左展开。
         let right_aligned = matches!(
             target,
-            MenuTarget::TabList
-                | MenuTarget::WordCountUnit
+            MenuTarget::WordCountUnit
                 | MenuTarget::MarkdownFontSize
                 | MenuTarget::LineHeight
                 | MenuTarget::LetterSpacing
@@ -1178,16 +1090,6 @@ impl App {
             MenuIcon::Folders => icons::folders(frame, (x, y), self.palette.folder, clip),
             MenuIcon::File(glyph, [dark, light]) => {
                 let color = plinth_render::Color::hex(if self.palette.dark { dark } else { light });
-                // 文件图标 12 × 15。
-                icons::file(frame, (x + 2.0, y + 0.5), glyph, color, clip);
-            }
-            MenuIcon::Tab(i) => {
-                let Some(doc) = self.editor.documents.get(i) else {
-                    return;
-                };
-                let (glyph, color) = self
-                    .palette
-                    .file_icon(&crate::app::workspace::tab_names::tab_icon_name(doc));
                 // 文件图标 12 × 15。
                 icons::file(frame, (x + 2.0, y + 0.5), glyph, color, clip);
             }

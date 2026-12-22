@@ -52,7 +52,7 @@ fn double_clicking_file_requests_standalone_window_with_minimal_chrome() {
     let (requests, _) = plinth.settle_for_test();
     assert_eq!(requests, [Request::OpenStandaloneFile(second.clone())]);
 
-    // 验证独立文档窗口（`window.standalone_doc = true`）默认保持纯净：隐藏侧栏、标签栏与状态栏，
+    // 验证独立文档窗口（`window.standalone_doc = true`）默认保持纯净：隐藏侧栏与状态栏，
     // 但常驻保留左上角大纲切换图标与右上角 `⋮`。
     let mut solo = blank_app(false);
     solo.panels.sidebar.legacy_chrome = false;
@@ -67,8 +67,6 @@ fn double_clicking_file_requests_standalone_window_with_minimal_chrome() {
     assert!(solo.layout.sidebar_button.w > 0.0);
     assert!(!solo.status_bar_shown());
     assert_eq!(solo.layout.sidebar.right(), 0.0);
-    assert!(solo.hits.tabs.is_empty());
-    assert_eq!(solo.tabs.new_tab, Rect::default());
     assert!(solo.layout.doc_actions.w > 0.0);
 
     // 点击常驻大纲图标可在独立窗口中展开纯大纲侧栏，同时隐藏工作区目录切换。
@@ -227,7 +225,6 @@ fn a_note_opened_from_outside_lists_the_notes_beside_it() {
         app.editor.active().unwrap().path.as_deref(),
         Some(dir.join("second.md").as_path())
     );
-    assert_eq!(app.editor.tab_count(), 1);
     assert!(app.editor.workspace.is_none());
 
     // The two tabs switch between the list and the headings.

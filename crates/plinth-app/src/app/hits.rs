@@ -61,8 +61,6 @@ pub struct Hits {
     pub(crate) cloud_badges: Vec<(Rect, workspace::cloud::CloudStatus)>,
     /// 选择面板本帧绘制的按钮区域，点击和悬停据此判定目标。
     pub(crate) picker_parts: Vec<(Rect, PickerPart)>,
-    /// 各标签的位置，按绘制顺序排列。
-    pub(crate) tabs: Vec<TabHit>,
     /// 绘制时记下的可点击位置。
     pub(crate) outline: Vec<(Rect, OutlineTarget)>,
     /// 提示条的位置，绘制时记录；提示条浮在编辑区上方，点击、悬停和右键都不穿透到下方的文字。
@@ -188,7 +186,6 @@ impl Hits {
             tree_row_actions,
             cloud_badges,
             picker_parts,
-            tabs,
             outline,
             notice_card,
             notice_button,
@@ -242,7 +239,6 @@ impl Hits {
         tree_row_actions.clear();
         cloud_badges.clear();
         picker_parts.clear();
-        tabs.clear();
         outline.clear();
         *notice_card = None;
         *notice_button = None;

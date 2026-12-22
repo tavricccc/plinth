@@ -18,6 +18,7 @@ use crate::ui;
 pub(crate) mod capture;
 mod picker_rows;
 mod search_dialog;
+pub(super) mod switcher;
 use picker_rows::*;
 
 /// 绘制查找条（⌘F、⌥⌘F）：浮在编辑区右上角，内含查找输入框，展开后含替换输入框。
@@ -232,7 +233,7 @@ pub(super) fn draw_goto(app: &mut App, frame: &mut Frame<'_>) {
         let p = &app.palette;
         let bar = app.prompt_bar();
 
-        // 跳转到行、储藏说明，或者输入新标签的名字。
+        // 跳转到行，或者储藏说明。
         let (title, placeholder, hint) = match &app.bars.prompt_kind {
             crate::app::PromptKind::GoTo => {
                 let total = app.editor.active().map_or(0, |d| d.text().line_count());

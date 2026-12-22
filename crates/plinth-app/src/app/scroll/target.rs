@@ -18,8 +18,6 @@ pub(crate) enum ScrollTarget {
     Settings(bool),
     /// `⌘P` 面板的列表。
     Picker,
-    /// 编辑区的标签栏。
-    Tabs,
     /// 文件视图底部的大纲列表。
     Outline,
     /// 全局搜索的结果列表。
@@ -54,7 +52,6 @@ impl ScrollTarget {
         matches!(
             self,
             Self::Picker
-                | Self::Tabs
                 | Self::Outline
                 | Self::Results
                 | Self::Tree
@@ -96,8 +93,6 @@ impl App {
         }
         if self.overlays.picker.open && l.picker.contains(x, y) {
             ScrollTarget::Picker
-        } else if l.tabs.contains(x, y) {
-            ScrollTarget::Tabs
         } else if self.outline_shown()
             && self.outline_list().contains(x, y)
             && !(self.panels.sidebar.peek
@@ -157,8 +152,6 @@ impl App {
         }
         // 可以横向滚动的区域按住 `Shift` 时改为横向滚动；列表仍按竖直方向滚动。
         let (sx, sy) = if shift { (dy, 0.0) } else { (dx, dy) };
-        // 竖直滚动同样用于横向排列的标签栏、标签条和输入框。
-        let along = if dx.abs() > dy.abs() { dx } else { dy };
         match target {
             ScrollTarget::Blocked | ScrollTarget::Settings(false) | ScrollTarget::Nothing => {
                 return;
@@ -180,7 +173,6 @@ impl App {
                 let view = &mut self.overlays.picker.input.view;
                 view.scroll = (view.scroll - dy).max(0.0);
             }
-            ScrollTarget::Tabs => self.scroll_pane_by(target, along),
             ScrollTarget::Tree => self.scroll_pane_by(target, sy),
             ScrollTarget::Markdown => {
                 // 横向滚动落在比正文宽的表格上时滚动该表格，其余按竖直方向滚动预览。
@@ -295,11 +287,10 @@ impl App {
     }
 
     /// 返回区域 `target` 的竖直滚动位置（逻辑像素）；`target` 不是只保存一个竖直滚动位置的区域
-    /// （列表、文件树、标签栏、预览），或该区域当前没有内容时返回 `None`。
+    /// （列表、文件树、预览），或该区域当前没有内容时返回 `None`。
     pub(crate) fn pane_scroll(&self, target: ScrollTarget) -> Option<f32> {
         match target {
             ScrollTarget::Picker => Some(self.overlays.picker.scroll),
-            ScrollTarget::Tabs => Some(self.tabs.scroll),
             ScrollTarget::Outline => Some(self.panels.outline.scroll),
             ScrollTarget::Results => Some(self.panels.global.scroll),
             ScrollTarget::Tree => Some(if self.sidebar_flat_list() {
@@ -327,7 +318,6 @@ impl App {
                 let parts = picker_parts(self, self.picker_rect());
                 rows * parts.row_height - parts.list.h
             }
-            ScrollTarget::Tabs => self.tabs.max_scroll(),
             ScrollTarget::Outline => self.outline_max_scroll(),
             ScrollTarget::Results => self.results_max_scroll(),
             ScrollTarget::Tree => {
@@ -371,7 +361,6 @@ impl App {
     pub(crate) fn set_pane_raw(&mut self, target: ScrollTarget, scroll: f32) {
         match target {
             ScrollTarget::Picker => self.overlays.picker.scroll = scroll,
-            ScrollTarget::Tabs => self.tabs.scroll = scroll,
             ScrollTarget::Outline => self.panels.outline.scroll = scroll,
             ScrollTarget::Results => self.panels.global.scroll = scroll,
             ScrollTarget::Tree => {

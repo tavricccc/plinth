@@ -83,7 +83,7 @@ fn external_file_open_choice_and_plan_route_correctly() {
         ExternalOpenPlan::Standalone
     );
 
-    // NewTab：外部文件优先进当前常规编辑窗口的新标签；若当前全是独立窗口则新建常规窗口。
+    // NewTab：外部文件优先进当前常规编辑窗口；若当前全是独立窗口则新建常规窗口。
     plinth.app(ws_key).config.external_file_open = Some(ExternalFileOpen::NewTab);
     plinth.settle_for_test();
     assert_eq!(

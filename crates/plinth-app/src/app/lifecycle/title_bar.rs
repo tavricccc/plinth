@@ -60,7 +60,7 @@ impl App {
         self.sync_window_corners();
     }
 
-    /// 在顶栏右端放置窗口按钮，标签栏让出这一块。
+    /// 在顶栏右端放置窗口按钮，标题行让出这一块。
     ///
     /// 不由应用绘制标题栏时为空矩形。
     pub(in crate::app) fn place_window_controls(&mut self) {
@@ -72,9 +72,9 @@ impl App {
         let top = ISLAND_MARGIN + (TOP_BAR - BUTTON) / 2.0;
         let right = l.window.right() - ISLAND_MARGIN - 6.0;
         l.controls = Rect::new(right - WINDOW_CONTROLS_W, top, WINDOW_CONTROLS_W, BUTTON);
-        let end = l.controls.x - TAB_GAP;
-        if l.tabs.right() > end {
-            l.tabs.w = (end - l.tabs.x).max(0.0);
+        let end = l.controls.x - HEAD_GAP;
+        if l.head.right() > end {
+            l.head.w = (end - l.head.x).max(0.0);
         }
     }
 

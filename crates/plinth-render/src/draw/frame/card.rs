@@ -13,28 +13,14 @@ pub struct ShadowLayer {
     pub color: Color,
 }
 
-/// 与浮起卡片上沿无缝连通的当前活页标签几何（逻辑像素）。
-#[derive(Debug, Clone, Copy)]
-pub struct JoinedTab {
-    /// 标签本体矩形（底边贴齐卡片上沿）。
-    pub rect: Rect,
-    /// 标签顶部左右两角圆角半径（逻辑像素）。
-    pub top_radius: f32,
-    /// 标签底边向两侧外翻接入卡片的反圆角半径（逻辑像素）。
-    pub flare_radius: f32,
-}
-
 impl Frame<'_> {
     /// 在浮起卡片内容绘制完毕后一次性修整四角圆角（外侧填 `outer_bg`）并叠加外侧阴影。
-    ///
-    /// 提供 `joined` 时会把阴影连续绕过当前连通活页标签及其外翻反圆角；卡片内部除四个
-    /// 圆角像素外不会被改写。
+    /// 卡片内部除四个圆角像素外不会被改写。
     pub fn finish_card(
         &mut self,
         card: Rect,
         radius: f32,
         outer_bg: Color,
-        joined: Option<JoinedTab>,
         shadows: &[ShadowLayer],
     ) {
         if card.w <= 0.0 || card.h <= 0.0 || (shadows.is_empty() && radius <= 0.5) {
@@ -65,22 +51,6 @@ impl Frame<'_> {
             };
             count += 1;
         }
-        let joined_px = joined.and_then(|tab| {
-            if tab.rect.w <= 1.0 || tab.rect.h <= 1.0 {
-                return None;
-            }
-            let tp = tab.rect.to_pixels(s);
-            let tw = (tp.x1 - tp.x0).max(0) as f32;
-            let th = (tp.y1 - tp.y0).max(0) as f32;
-            let limit = (tw * 0.5).min(th * 0.5);
-            Some(canvas::RawJoinedTab {
-                x0: tp.x0,
-                y0: tp.y0,
-                x1: tp.x1,
-                top_r: (tab.top_radius * s).clamp(0.0, limit),
-                flare_r: (tab.flare_radius * s).clamp(0.0, limit),
-            })
-        });
         let raw = &raw[..count];
         let side = raw.iter().map(|l| l.blur.ceil() as i32).max().unwrap_or(0) + 1;
         let top = raw
@@ -96,13 +66,13 @@ impl Frame<'_> {
             .unwrap_or(0)
             + 1;
         let settle_area = IRect {
-            x0: joined_px.map_or(card_px.x0, |t| t.x0.min(card_px.x0)) - side,
-            y0: joined_px.map_or(card_px.y0, |t| t.y0.min(card_px.y0)) - top,
-            x1: joined_px.map_or(card_px.x1, |t| t.x1.max(card_px.x1)) + side,
+            x0: card_px.x0 - side,
+            y0: card_px.y0 - top,
+            x1: card_px.x1 + side,
             y1: card_px.y1 + bottom,
         };
         self.settle(settle_area.intersect(clip));
         self.canvas
-            .finish_card(card_px, radius * s, outer_argb, joined_px, raw, clip);
+            .finish_card(card_px, radius * s, outer_argb, raw, clip);
     }
 }

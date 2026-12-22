@@ -147,7 +147,7 @@ fn the_reading_place_is_kept_across_tabs_and_sessions() {
     settle(&mut app);
     assert!((app.preview.markdown.scroll() - scroll).abs() < 0.5);
 
-    app.close_tab(app.editor.active.unwrap());
+    app.close_document(app.editor.active.unwrap());
     settle(&mut app);
     app.open_path(&path);
     settle(&mut app);

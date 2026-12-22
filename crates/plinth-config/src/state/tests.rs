@@ -83,7 +83,6 @@ fn sample() -> State {
                     vec!["lib.rs".into(), "main.rs".into()],
                 )],
                 pinned_notes: vec![PathBuf::from("/a/项目/README.md")],
-                pinned_tabs: vec![0, 2],
                 window: Some(WindowFrame {
                     position: Some((0.0, 25.0)),
                     width: 1440.0,
@@ -130,7 +129,6 @@ fn sample() -> State {
                 manual_sort: false,
                 manual_orders: Vec::new(),
                 pinned_notes: Vec::new(),
-                pinned_tabs: Vec::new(),
                 window: None,
                 panes: None,
             },

@@ -93,7 +93,7 @@ pub(super) fn draw_flat_list(app: &mut App, frame: &mut Frame<'_>) {
         );
         app.motion.sidebar_pill.set(pill);
         let moving_card = Rect::new(target_card.x, py, target_card.w, ph);
-        frame.rect_clipped(moving_card, p.sidebar_selected(), RADIUS_TAB, tree);
+        frame.rect_clipped(moving_card, p.sidebar_selected(), RADIUS_ROW, tree);
         frame.rect_clipped(
             Rect::new(moving_card.x + 5.0, py + (ph - 14.0) * 0.5, 2.5, 14.0),
             p.accent,
@@ -133,7 +133,7 @@ pub(super) fn draw_flat_list(app: &mut App, frame: &mut Frame<'_>) {
                     ring.y,
                     ring.w,
                     ring.h,
-                    (RADIUS_TAB - 0.625).max(1.0),
+                    (RADIUS_ROW - 0.625).max(1.0),
                 );
                 let border = if p.dark {
                     Color::hex(0xFFFFFF).alpha(0.15)
@@ -143,7 +143,7 @@ pub(super) fn draw_flat_list(app: &mut App, frame: &mut Frame<'_>) {
                 frame.stroke(&outline, 1.25, border, tree);
             }
         } else if hovered {
-            frame.rect_clipped(card, p.tab_strip_hover(), RADIUS_TAB, tree);
+            frame.rect_clipped(card, p.row_hover(), RADIUS_ROW, tree);
         }
 
         // 第 1 行：所属子目录与修改时间（置顶笔记在左侧显示图钉徽标）。

@@ -34,14 +34,10 @@ impl App {
         self.pointer.cursor_inside
     }
 
-    /// 处理光标离开窗口：清除悬停状态，并解除标签宽度的锁定。
+    /// 处理光标离开窗口：清除悬停状态。
     pub(crate) fn cursor_left(&mut self) {
         let prev_header_tools = self.closed_header_tools_present();
         self.pointer.cursor_inside = false;
-        self.pointer.header_hit = None;
-        if self.tabs.width_lock.take().is_some() {
-            self.request_redraw();
-        }
         if self.overlays.alert.is_some() || self.overlays.form_dialog.is_some() {
             self.request_overlay_redraw();
         }
@@ -147,12 +143,7 @@ impl App {
                 continue;
             }
             opened_file = true;
-            // 从窗口外打开的文件总在新标签里打开，不替换正在看的文件。
-            if self.writing_workspace() {
-                self.open_file_with(&target.path, false, true);
-            } else {
-                self.open_path(&target.path);
-            }
+            self.open_path(&target.path);
             if self.writing_workspace() && target.line.is_none() {
                 self.when_loaded(|app| {
                     if app.editor.active().is_some_and(|doc| {
@@ -292,56 +283,12 @@ impl App {
         self.config.ui_layout_preset.unwrap_or_default()
     }
 
-    /// 顶栏标签页显示模式；传统测试模式恒为 `Always`，其余写作者模式默认只在多标签或分屏时展开标签栏。
-    pub(crate) fn effective_tab_bar_mode(&self) -> plinth_config::TabBarMode {
-        #[cfg(test)]
-        if self.panels.sidebar.legacy_chrome {
-            return plinth_config::TabBarMode::Always;
-        }
-        if let Some(mode) = self.config.ui_tab_bar_mode {
-            return mode;
-        }
-        if self.config.ui_persistent_tabs == Some(true)
-            || self.effective_layout_preset() == plinth_config::LayoutPreset::Workbench
-        {
-            return plinth_config::TabBarMode::Always;
-        }
-        plinth_config::TabBarMode::MultiOnly
-    }
-
-    /// 写作工作区多标签的绘制样式（连体 / 胶囊 / 卡片内），默认连体。
-    pub(crate) fn effective_tab_style(&self) -> plinth_config::TabStyle {
-        self.config.ui_tab_style.unwrap_or_default()
-    }
-
     /// 界面图标风格（智能 / 线性 / 填充），默认智能。
     pub(crate) fn effective_icon_style(&self) -> plinth_config::IconStyle {
         self.config.ui_icon_style.unwrap_or_default()
     }
 
-    /// 当前是否展示完整标签条（否则在单文档模式下展示路径面包屑）。
-    ///
-    /// 写作工作区收起侧栏且仅余单个未固定文档时，即使设为「始终显示」也收敛为单行极简顶栏。
-    pub(crate) fn tab_strip_shown(&self) -> bool {
-        if self.window.standalone_doc || self.editor.tabs().is_empty() {
-            return false;
-        }
-        let multi_needed = self.editor.tab_count() > 1
-            || self.editor.panes.is_split()
-            || self.editor.tabs().iter().any(|d| d.is_pinned());
-        match self.effective_tab_bar_mode() {
-            plinth_config::TabBarMode::Always => {
-                if self.writing_workspace() && !self.sidebar_open() {
-                    multi_needed
-                } else {
-                    true
-                }
-            }
-            plinth_config::TabBarMode::MultiOnly => multi_needed,
-        }
-    }
-
-    /// 是否在写作工作区的侧栏、面包屑与标签中隐藏 `.md` / `.markdown` 扩展名。
+    /// 是否在写作工作区的侧栏、面包屑与标题中隐藏 `.md` / `.markdown` 扩展名。
     pub(crate) fn hide_markdown_ext(&self) -> bool {
         #[cfg(test)]
         if self.panels.sidebar.legacy_chrome {
@@ -439,75 +386,6 @@ impl App {
             ((f64::from(at.x), f64::from(at.y)), window.scale_factor())
         };
         Some((super::placement::cascaded(at, scale), scale))
-    }
-
-    /// 返回窗口当前在屏幕物理像素坐标系下的外框矩形与标签栏矩形。
-    pub(crate) fn window_bounds(&self) -> Option<crate::plinth::WindowBounds> {
-        let key = self.link.key?;
-        if self.window.hidden || self.settings.standalone {
-            return None;
-        }
-        let scale = self
-            .window
-            .handle
-            .as_ref()
-            .map(|w| w.scale_factor())
-            .or_else(|| {
-                self.frame
-                    .renderer
-                    .as_ref()
-                    .map(|r| f64::from(r.scale_factor()))
-            })
-            .unwrap_or(1.0);
-        let (ox, oy, ow, oh) = if let Some(window) = &self.window.handle {
-            if window.is_minimized() == Some(true) {
-                return None;
-            }
-            let pos = window.outer_position().ok()?;
-            let size = window.outer_size();
-            (
-                f64::from(pos.x),
-                f64::from(pos.y),
-                f64::from(size.width),
-                f64::from(size.height),
-            )
-        } else {
-            #[cfg(test)]
-            if let Some((ox, oy)) = self.window.test_origin {
-                (
-                    ox,
-                    oy,
-                    f64::from(self.layout.window.w) * scale,
-                    f64::from(self.layout.window.h) * scale,
-                )
-            } else {
-                return None;
-            }
-            #[cfg(not(test))]
-            return None;
-        };
-        let t = self.layout.tabs;
-        let tabs = (
-            ox + f64::from(t.x) * scale,
-            oy + f64::from(t.y) * scale,
-            f64::from(t.w) * scale,
-            f64::from(t.h) * scale,
-        );
-        Some(crate::plinth::WindowBounds {
-            key,
-            outer: (ox, oy, ow, oh),
-            tabs,
-            scale,
-        })
-    }
-
-    /// 把窗口内逻辑坐标 `(x, y)` 换算成屏幕物理像素坐标。
-    pub(crate) fn screen_point(&self, (x, y): (f32, f32)) -> Option<(f64, f64)> {
-        let bounds = self.window_bounds()?;
-        Some((
-            bounds.outer.0 + f64::from(x) * bounds.scale,
-            bounds.outer.1 + f64::from(y) * bounds.scale,
-        ))
     }
 
     /// 窗口建不起来（系统窗口或渲染器）：还有别的窗口时只放弃这一个（标成关掉，应用层去掉它），
@@ -614,7 +492,7 @@ pub(in crate::app) fn frame_interval(window: &Window) -> Duration {
 pub struct WindowState {
     pub(in crate::app) handle: Option<Arc<Window>>,
     pub(in crate::app) always_on_top: bool,
-    /// 是否为双击单篇文档打开的纯净独立文档窗口（默认隐藏侧栏、标签栏与状态栏）。
+    /// 是否为双击单篇文档打开的纯净独立文档窗口（默认隐藏侧栏与状态栏）。
     pub(crate) standalone_doc: bool,
     /// The window was opened from outside the app for one note, so its sidebar starts with the
     /// notes beside it.
@@ -640,9 +518,6 @@ pub struct WindowState {
     pub(in crate::app) corner_radii: [f32; 4],
     /// 窗口是否完全不可见（被遮挡、最小化或位于其他桌面）；不可见时不绘制，窗口画面标记为可清除。
     pub(in crate::app) occluded: bool,
-    /// 测试中显式设置的窗口左上角物理屏幕坐标。
-    #[cfg(test)]
-    pub(crate) test_origin: Option<(f64, f64)>,
     /// macOS 上关掉（隐藏）窗口时开着的目录：点击程序坞图标重新显示窗口时重新打开它，退出时
     /// 记为下次启动打开的目录；窗口以其他方式显示或打开了别的目录后清除。
     pub(in crate::app) reopen_folder: Option<PathBuf>,
@@ -664,8 +539,6 @@ impl Default for WindowState {
             frame_due: None,
             corner_radii: [0.0; 4],
             occluded: false,
-            #[cfg(test)]
-            test_origin: None,
             reopen_folder: None,
         }
     }

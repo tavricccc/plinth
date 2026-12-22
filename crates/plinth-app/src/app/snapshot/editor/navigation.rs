@@ -121,12 +121,12 @@ fn back_and_forward_retrace_jumps() {
     let visible = app.visible_lines() as f64;
     assert!((doc.scroll_line..doc.scroll_line + visible).contains(&152.0));
 
-    // 标签已关闭时，后退会重新打开；文件已不存在的记录被跳过。
+    // 关掉后停在开始页，后退重新打开刚关掉的那一份；文件已不存在的记录被跳过。
     app.navigate(false);
     app.navigate(false);
     assert_eq!(active_name(&app), "util.py");
     let util = app.editor.active.unwrap();
-    app.close_tab(util);
+    app.close_document(util);
     app.track_navigation();
     std::fs::remove_file(dir.join("long.txt")).unwrap();
     let long = app
@@ -135,13 +135,14 @@ fn back_and_forward_retrace_jumps() {
         .iter()
         .position(|d| d.name() == "long.txt")
         .unwrap();
-    app.close_tab(long);
+    app.close_document(long);
     app.track_navigation();
     app.navigate(false);
     assert_eq!(active_name(&app), "util.py");
     app.navigate(true);
+    assert_eq!(active_name(&app), "util.py");
+    app.navigate(false);
     assert_eq!(where_am_i(&app).0, "main.py");
-    assert!(!app.jumps.navigation.can_go(true));
 
     std::fs::remove_dir_all(&dir).unwrap();
 }
@@ -373,12 +374,12 @@ fn switching_tabs_closes_lists_that_belong_to_the_old_file() {
     let mut app = blank_app(false);
     app.editor.open(&path);
     app.editor.open(&other);
-    app.activate_tab(0);
+    app.show_document(0);
 
     // 符号列表属于 `shop.py`：切到其他标签后关闭，回车不会在 `other.py` 中跳到 `shop.py` 的行号。
     app.open_symbols();
     assert!(app.overlays.picker.open);
-    app.activate_tab(1);
+    app.show_document(1);
     assert!(!app.overlays.picker.open);
     assert_eq!(app.focus, Focus::Editor);
 

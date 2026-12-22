@@ -1,4 +1,4 @@
-//! 编辑区的窗格：按左右或上下拆分、可以嵌套的一棵树，每个窗格有自己的标签。
+//! 编辑区的窗格：按左右或上下拆分、可以嵌套的一棵树，每个窗格显示一个文档。
 
 pub use crate::PaneId;
 
@@ -110,18 +110,16 @@ impl Node {
     }
 }
 
-/// 不在前台的窗格：它的标签和当前标签，按文档编号记。
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PaneTabs {
+/// 不在前台的窗格。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Pane {
     /// 窗格编号。
     pub id: PaneId,
-    /// 标签，按标签栏中的顺序。
-    pub tabs: Vec<crate::DocumentId>,
-    /// 当前标签。
-    pub active: Option<crate::DocumentId>,
+    /// 显示的文档；停在笔记库主页时为 `None`。
+    pub doc: Option<crate::DocumentId>,
 }
 
-/// 编辑区的全部窗格：前台窗格的标签是 `Editor::documents` 的前一段，其余窗格各自记着标签。
+/// 编辑区的全部窗格：前台窗格显示 `Editor::active`，其余窗格各自记着显示的文档。
 #[derive(Debug, Clone)]
 pub struct Panes {
     /// 窗格的排列。
@@ -129,9 +127,7 @@ pub struct Panes {
     /// 前台的窗格。
     pub focused: PaneId,
     /// 其余窗格。
-    pub others: Vec<PaneTabs>,
-    /// `Editor::documents` 中属于前台窗格的标签个数。
-    pub(crate) shown: usize,
+    pub others: Vec<Pane>,
     next: u32,
 }
 
@@ -141,7 +137,6 @@ impl Default for Panes {
             tree: Node::Pane(PaneId(0)),
             focused: PaneId(0),
             others: Vec::new(),
-            shown: 0,
             next: 1,
         }
     }
@@ -160,14 +155,16 @@ impl Panes {
         id
     }
 
-    /// 返回不在前台的窗格 `id` 的标签；是前台窗格或不存在时返回 `None`。
-    pub fn other(&self, id: PaneId) -> Option<&PaneTabs> {
+    /// 返回不在前台的窗格 `id`；是前台窗格或不存在时返回 `None`。
+    pub fn other(&self, id: PaneId) -> Option<&Pane> {
         self.others.iter().find(|p| p.id == id)
     }
 
-    /// 文档 `doc` 是否是前台以外某个窗格的标签。
-    pub fn elsewhere(&self, doc: crate::DocumentId) -> bool {
-        self.others.iter().any(|p| p.tabs.contains(&doc))
+    /// 返回显示文档 `doc` 的前台以外的窗格。
+    pub fn showing(&self, doc: crate::DocumentId) -> Option<PaneId> {
+        (self.others.iter())
+            .find(|p| p.doc == Some(doc))
+            .map(|p| p.id)
     }
 }
 

@@ -119,32 +119,20 @@ fn restore_panes(
     panes: &plinth_config::SessionPanes,
     opened: &[Option<DocumentId>],
 ) {
-    use plinth_editor::panes::{PaneId, PaneTabs};
-    let tabs = (panes.panes.iter().enumerate())
-        .map(|(i, pane)| {
-            let mut ids: Vec<DocumentId> = Vec::new();
-            for id in pane
-                .tabs
-                .iter()
-                .filter_map(|&t| opened.get(t).copied().flatten())
-            {
-                if !ids.contains(&id) {
-                    ids.push(id);
-                }
-            }
-            PaneTabs {
-                id: PaneId(i as u32),
-                tabs: ids,
-                active: pane.active.and_then(|t| opened.get(t).copied().flatten()),
-            }
+    use plinth_editor::panes::{Pane, PaneId};
+    let shown = (panes.panes.iter().enumerate())
+        .map(|(i, pane)| Pane {
+            id: PaneId(i as u32),
+            doc: (pane.active.or(pane.tabs.first().copied()))
+                .and_then(|t| opened.get(t).copied().flatten()),
         })
         .collect();
     let tree = crate::app::workspace::panes::pane_tree(&panes.tree);
-    editor.restore_panes(tree, tabs);
+    editor.restore_panes(tree, shown);
     editor.focus_pane(PaneId(panes.focused as u32));
 }
 
-/// 按上次的现场恢复标签，并把备份中未保存的内容放回文档。
+/// 按上次的现场恢复文档，并把备份中未保存的内容放回文档。
 ///
 /// 标签按原来的顺序重新打开，激活当时的标签，文件树展开到该文件所在的层级；现场中没有记录
 /// 的备份（进程中止前来不及记录现场）也会恢复，排在已记录的标签之后。`root` 为备份目录，
@@ -267,32 +255,18 @@ pub(crate) fn restore_tabs_with(
             doc.set_locked(true);
         }
     }
-    if let Some(session) = session {
-        for &slot in &session.pinned_tabs {
-            if let Some(Some(id)) = opened.get(slot)
-                && let Some(doc) = editor.document_mut(*id)
-            {
-                doc.set_pinned(true);
-            }
-        }
+    // 当时停在主页时回到主页；当时的文档已不存在，或没有现场可循时，改为最后一个文档。
+    let at_home = editor.workspace.is_some() && session.is_some_and(|s| s.active.is_none());
+    let shown = active.and_then(|id| editor.index_of(id)).or(editor
+        .documents
+        .len()
+        .checked_sub(1)
+        .filter(|_| !at_home));
+    if let Some(index) = shown {
+        editor.activate(index);
     }
-
-    // 当时的当前标签已不存在时，改为最后一个标签（它可能还没读）。
-    editor.active = active
-        .and_then(|id| editor.index_of(id))
-        .or(editor.documents.len().checked_sub(1));
     if restore_saved_files && let Some(panes) = session.and_then(|s| s.panes.as_ref()) {
         restore_panes(editor, panes, &opened);
-    }
-    let shown = editor.tab_count();
-    let mut pinned_target = 0;
-    for i in 0..shown {
-        if editor.documents[i].is_pinned() {
-            if i != pinned_target {
-                editor.move_document(i, pinned_target);
-            }
-            pinned_target += 1;
-        }
     }
     let current = editor.active().and_then(|d| d.path.clone());
     if let (Some(file), Some(workspace)) = (current, &mut editor.workspace) {

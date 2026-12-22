@@ -455,7 +455,7 @@ fn draw_tree_entry(
         } else if focused_selected {
             Some(p.sidebar_selected())
         } else if hovered {
-            Some(p.tab_strip_hover())
+            Some(p.row_hover())
         } else {
             None
         }

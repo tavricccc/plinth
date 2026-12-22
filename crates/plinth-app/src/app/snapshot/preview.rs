@@ -341,7 +341,7 @@ fn a_new_note_can_be_written_saved_and_reopened_in_the_single_view() {
     assert_eq!(std::fs::read_to_string(&path).unwrap(), source);
     assert!(!app.editor.active().unwrap().is_dirty());
     assert!(app.markdown_live());
-    app.close_tab(app.editor.active.unwrap());
+    app.close_document(app.editor.active.unwrap());
     app.open_path(&path);
     settle(&mut app);
     assert!(app.markdown_live());
@@ -351,28 +351,7 @@ fn a_new_note_can_be_written_saved_and_reopened_in_the_single_view() {
         "{shown}"
     );
 
-    let plus = app.tabs.new_tab;
-    super::click(&mut app, (plus.x + plus.w / 2.0, plus.y + plus.h / 2.0));
-    settle(&mut app);
-    assert_eq!(
-        app.editor.active().unwrap().reading,
-        Some(plinth_editor::Reading::NewTab)
-    );
-    assert!(!app.editor.root().unwrap().join("untitled.md").exists());
-
-    let new_note_pill = app
-        .hits
-        .placeholder
-        .iter()
-        .find_map(|&(r, a)| (a == crate::app::PlaceholderAction::NewNote).then_some(r))
-        .expect("NewNote pill rendered on empty NewTab");
-    super::click(
-        &mut app,
-        (
-            new_note_pill.x + new_note_pill.w / 2.0,
-            new_note_pill.y + new_note_pill.h / 2.0,
-        ),
-    );
+    app.new_file();
     settle(&mut app);
     let doc = app.editor.active().unwrap();
     assert!(doc.path.is_none() && doc.reading.is_none());

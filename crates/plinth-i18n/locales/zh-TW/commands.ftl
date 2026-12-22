@@ -33,19 +33,15 @@ cmd-export-epub = 匯出為 EPUB（Pandoc）…
 cmd-export-latex = 匯出為 LaTeX（Pandoc）…
 cmd-export-rtf = 匯出為 RTF（Pandoc）…
 cmd-clean-unused-images = 清理未使用的本機圖片…
-cmd-close-tab = 關閉分頁
-cmd-close-other-tabs = 關閉其他分頁
-cmd-close-all-tabs = 關閉所有分頁
-cmd-reopen-closed = 重新開啟已關閉的分頁
+cmd-close-tab = 關閉筆記
+cmd-reopen-closed = 重新開啟關閉的筆記
+cmd-switch-note = 切換最近的筆記
+cmd-switch-note-back = 反向切換最近的筆記
 cmd-split-right = 向右分割
 cmd-split-down = 向下分割
-cmd-move-to-split-right = 移到右側新窗格
-cmd-move-to-split-down = 移到下方新窗格
 cmd-unsplit = 合併全部窗格
 cmd-next-pane = 下一個窗格
 cmd-previous-pane = 上一個窗格
-cmd-next-tab = 下一個分頁
-cmd-previous-tab = 上一個分頁
 cmd-close-folder = 關閉資料夾
 cmd-close-window = 關閉視窗
 cmd-copy-path = 複製路徑
@@ -192,7 +188,7 @@ cmd-markdown-source-mode = 切換原始碼模式
 ## 執行指令時的提示
 
 cmd-no-selected-file = 未選取檔案
-cmd-no-file-for-tab = 目前分頁未關聯檔案
+cmd-no-file-for-tab = 這篇筆記還沒有存成檔案
 cmd-chord-unassigned = { $keys } 未指定任何指令
 cmd-chord-pending = 已按下 { $key }，請按第二個鍵…
 cmd-one-off-no-new-window = 臨時視窗無法新增視窗
@@ -206,7 +202,7 @@ cmd-cli-usage =
       plinth .                開啟目前資料夾
       plinth 檔案:行[:欄]     開啟檔案並前往指定行
       plinth -                讀取標準輸入（例如 cargo build 2>&1 | plinth -）
-      -w, --wait            檔案的分頁全部關閉後再結束（例如 git config core.editor "plinth -w"）
+      -w, --wait            檔案全部關閉後再結束（例如 git config core.editor "plinth -w"）
       -n, --new-instance    不沿用正在執行的 Plinth，啟動新處理程序（例如同時執行開發版本）
       -h, --help            顯示說明
       -v, --version         顯示版本號
@@ -241,8 +237,6 @@ cmd-always-on-top = 切換視窗置頂
 cmd-markdown-toggle-task = 待辦清單
 cmd-markdown-preserve-line-breaks = 切換普通換行顯示
 
-cmd-move-tab-to-window = 將分頁移到新視窗
-cmd-open-in-new-tab = 在新分頁中開啟
 cmd-reopen-with-encoding = 以指定編碼重新開啟
 cmd-save-with-encoding = 以指定編碼儲存
 cmd-toggle-hide-markdown-syntax = 切換隱藏 Markdown 語法標記

@@ -124,7 +124,7 @@ impl App {
         }
         *shown = [active, shown[0]];
         let mut keep = shown.to_vec();
-        keep.extend(self.editor.panes.others.iter().map(|p| p.active));
+        keep.extend(self.editor.panes.others.iter().map(|p| p.doc));
         for doc in &mut self.editor.documents {
             if !keep.contains(&Some(doc.id)) {
                 doc.release_picture();
@@ -466,7 +466,7 @@ impl App {
         self.choose_preview_mode(mode);
     }
 
-    /// 用户选择以 `mode` 显示当前标签（标签栏右端的三段切换、切换预览的命令）：切换成功时
+    /// 用户选择以 `mode` 显示当前标签（标题行右端的三段切换、切换预览的命令）：切换成功时
     /// 为同类文件记住该方式，之后打开的同类文件按它显示，下次启动沿用。
     pub(in crate::app) fn choose_preview_mode(&mut self, mode: PreviewMode) {
         if !self.preview_switch_available() {

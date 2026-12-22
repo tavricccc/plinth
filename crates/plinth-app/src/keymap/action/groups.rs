@@ -155,7 +155,6 @@ impl Action {
             | SaveAll
             | MoveFile
             | NewNoteFromSelection
-            | MoveTabToWindow
             | ReopenWithEncoding
             | SaveWithEncoding
             | ReloadAll
@@ -178,11 +177,9 @@ impl Action {
             | Print
             | CleanUnusedImages
             | CloseTab
-            | CloseOtherTabs
-            | CloseAllTabs
             | ReopenClosed
-            | NextTab
-            | PreviousTab
+            | SwitchNote
+            | SwitchNoteBack
             | CloseFolder
             | CloseWindow
             | RenameFile
@@ -236,8 +233,6 @@ impl Action {
             | ToggleDiffLayout
             | SplitRight
             | SplitDown
-            | MoveToSplitRight
-            | MoveToSplitDown
             | Unsplit
             | NextPane
             | PreviousPane => Group::View,
@@ -269,7 +264,6 @@ impl Action {
                 | DeleteFilePermanently
                 | LocalHistory
                 | NewNoteFromSelection
-                | MoveTabToWindow
                 | CloseTab
                 | ExportPdf
                 | ExportHtml
@@ -287,8 +281,6 @@ impl Action {
                 | ToggleReadOnly
                 | SplitRight
                 | SplitDown
-                | MoveToSplitRight
-                | MoveToSplitDown
                 | Unsplit
                 | NextPane
                 | PreviousPane
@@ -348,7 +340,6 @@ impl Action {
                 | AddFolder
                 | OpenRecent
                 | KeyboardShortcuts
-                | MoveTabToWindow
                 | CloseFolder
         )
     }

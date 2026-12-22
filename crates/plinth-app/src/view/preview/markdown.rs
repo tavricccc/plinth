@@ -45,7 +45,7 @@ use crate::app::preview::markdown::laid::*;
 
 pub(super) type Point = (f32, f32, f32);
 
-/// 表格被裁掉的一侧渐隐的宽度（逻辑像素），与标签栏两端的渐隐（`TAB_FADE`）相同。
+/// 表格被裁掉的一侧渐隐的宽度（逻辑像素）。
 const TABLE_FADE: f32 = 24.0;
 
 /// 在 `area`（窗口坐标，逻辑像素）里画当前文档的 Markdown 预览，分栏时是右半边，只看预览时

@@ -84,7 +84,7 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
             dw as f32 / scale,
             dh as f32 / scale,
         );
-        // 页面四周一圈细边框与背景区分，裁剪到正文区域内：滚出顶部的页不画到标签栏上。
+        // 页面四周一圈细边框与背景区分，裁剪到正文区域内：滚出顶部的页不画到标题行上。
         frame.rect_clipped(page.inset(-1.0, -1.0), p.border, 0.0, body);
         frame.rect_clipped(page, plinth_render::Color::hex(0xffffff), 0.0, body);
         match app.preview.pdf.rendered.get(&i) {

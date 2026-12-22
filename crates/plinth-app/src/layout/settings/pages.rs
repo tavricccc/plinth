@@ -203,8 +203,6 @@ impl SettingsPage {
                 #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
                 let mut interface_items = vec![
                     Setting::LayoutPreset,
-                    Setting::TabBarMode,
-                    Setting::TabStyle,
                     Setting::IconStyle,
                     Setting::UiZoom,
                     Setting::UiAnimations,

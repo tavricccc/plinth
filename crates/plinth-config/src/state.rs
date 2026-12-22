@@ -212,8 +212,6 @@ pub struct Session {
     pub manual_orders: Vec<(PathBuf, Vec<String>)>,
     /// Pinned note paths in this workspace (stored locally in state.json, never `.plinth/`).
     pub pinned_notes: Vec<PathBuf>,
-    /// Indices into `tabs` for pinned editor tabs.
-    pub pinned_tabs: Vec<usize>,
     /// 开着这个目录的窗口关闭时的大小和位置；没有记录时用 [`State::window`]。
     pub window: Option<WindowFrame>,
     /// 编辑区拆分成的窗格；没有拆分时为 `None`。
@@ -446,17 +444,6 @@ impl State {
             let mut pinned_notes = paths(s.get("pinnedNotes"));
             let mut seen_pinned_notes = std::collections::HashSet::new();
             pinned_notes.retain(|path| seen_pinned_notes.insert(path.clone()));
-            let mut seen_pinned_tabs = std::collections::HashSet::new();
-            let pinned_tabs = s
-                .get("pinnedTabs")
-                .and_then(Json::as_array)
-                .unwrap_or_default()
-                .iter()
-                .filter_map(Json::as_number)
-                .filter(|n| *n >= 0.0 && n.fract() == 0.0)
-                .map(|n| n as usize)
-                .filter(|&i| i < tabs.len() && seen_pinned_tabs.insert(i))
-                .collect();
             Some(Session {
                 folder,
                 encodings,
@@ -476,7 +463,6 @@ impl State {
                 manual_sort: s.get("manualSort").and_then(Json::as_bool) == Some(true),
                 manual_orders,
                 pinned_notes,
-                pinned_tabs,
                 window: (s.get("window").and_then(Json::as_object)).and_then(window_frame),
                 panes: s.get("panes").and_then(read_panes),
             })
@@ -1103,14 +1089,6 @@ impl State {
             if !session.pinned_notes.is_empty() {
                 let files = session.pinned_notes.iter().map(&path);
                 items.push(("pinnedNotes", Json::Array(files.collect())));
-            }
-            if !session.pinned_tabs.is_empty() {
-                let indices = session
-                    .pinned_tabs
-                    .iter()
-                    .map(|&i| Json::Number(i as f64))
-                    .collect();
-                items.push(("pinnedTabs", Json::Array(indices)));
             }
             if let Some(frame) = &session.window {
                 items.push(("window", window_json(frame)));

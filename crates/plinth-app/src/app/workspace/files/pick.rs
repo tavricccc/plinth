@@ -68,7 +68,7 @@ impl App {
                     let Some(index) = self.editor.documents.iter().position(|d| d.id == id) else {
                         return;
                     };
-                    self.activate_tab(index);
+                    self.show_document(index);
                 }
                 self.focus = Focus::Editor;
                 if self.markdown_live() {

@@ -199,7 +199,7 @@ fn focus_and_typewriter_modes_follow_the_caret() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// 右键菜单「在新标签中打开图片」打开本地图片，包括包在链接中的图片。
+/// 右键菜单「打开图片」打开本地图片，包括包在链接中的图片。
 #[test]
 fn images_open_in_a_tab_from_the_menu() {
     use crate::app::input::context_menu::MenuCommand;

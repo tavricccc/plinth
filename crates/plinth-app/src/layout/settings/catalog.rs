@@ -269,10 +269,6 @@ pub enum Setting {
     TextDirection,
     /// 整体界面布局预设（极简沉浸 / 清透文档 / 全面工作台）。
     LayoutPreset,
-    /// 顶栏标签页显示模式（多文档时显示 / 始终显示）。
-    TabBarMode,
-    /// 写作工作区多标签样式（连体 / 胶囊 / 卡片内）。
-    TabStyle,
     /// 界面图标风格（智能 / 线性 / 填充）。
     IconStyle,
     /// 是否在侧栏隐藏 Markdown 文件的 `.md` / `.markdown` 扩展名。
@@ -329,7 +325,7 @@ pub enum Setting {
     /// 从本机安装主题包。
     #[cfg(not(target_arch = "wasm32"))]
     InstallTheme,
-    /// 界面字体（侧栏、标签页与菜单）。
+    /// 界面字体（侧栏、标题与菜单）。
     UiFont,
     /// 正文字体（Markdown 正文）。
     BodyFont,
@@ -724,16 +720,6 @@ const LAYOUT_PRESET_LABELS: [Label; 3] = [
     || t!("settings-layout-preset-workbench"),
 ];
 
-const TAB_BAR_MODE_LABELS: [Label; 2] = [
-    || t!("settings-tab-bar-mode-multi-only-short"),
-    || t!("settings-tab-bar-mode-always-short"),
-];
-
-const TAB_STYLE_LABELS: [Label; 2] = [
-    || t!("settings-tab-style-joined"),
-    || t!("settings-tab-style-pill"),
-];
-
 const TREE_MENU_STYLE_LABELS: [Label; 2] = [
     || t!("settings-tree-menu-style-note-first"),
     || t!("settings-tree-menu-style-file-explorer"),
@@ -877,8 +863,6 @@ impl Setting {
         match self {
             Setting::ContentWidth => Some(&CONTENT_WIDTH_LABELS),
             Setting::LayoutPreset => Some(&LAYOUT_PRESET_LABELS),
-            Setting::TabBarMode => Some(&TAB_BAR_MODE_LABELS),
-            Setting::TabStyle => Some(&TAB_STYLE_LABELS),
             Setting::IconStyle => Some(&ICON_STYLE_LABELS),
             Setting::TreeMenuStyle => Some(&TREE_MENU_STYLE_LABELS),
             Setting::StatusBarMode => Some(&STATUS_BAR_MODE_LABELS),

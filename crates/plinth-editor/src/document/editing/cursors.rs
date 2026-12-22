@@ -782,12 +782,7 @@ impl Document {
     }
 
     /// 返回把编辑命令 `command` 分给各选区执行的单位，按位置排序。
-    fn units(
-        &self,
-        all: &[Selection],
-        primary: usize,
-        scope: Scope,
-    ) -> Vec<Unit> {
+    fn units(&self, all: &[Selection], primary: usize, scope: Scope) -> Vec<Unit> {
         match scope {
             Scope::Each => (0..all.len()).map(|i| Unit { members: i..i + 1 }).collect(),
             Scope::Once => vec![Unit {

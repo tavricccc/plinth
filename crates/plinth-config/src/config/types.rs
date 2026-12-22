@@ -410,52 +410,6 @@ impl LayoutPreset {
     }
 }
 
-/// 顶栏标签页的展示策略。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum TabBarMode {
-    /// 仅在打开多个标签或分栏时显示标签栏；单文件时展示简洁路径面包屑。
-    #[default]
-    MultiOnly,
-    /// 始终显示标签栏，并在点击侧栏文档时以新标签打开。
-    Always,
-}
-
-impl TabBarMode {
-    /// 全部选项，顺序与设置中菜单的顺序一致。
-    pub const ALL: [Self; 2] = [Self::MultiOnly, Self::Always];
-
-    /// 返回该变体在配置文件里的写法。
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::MultiOnly => "multi-only",
-            Self::Always => "always",
-        }
-    }
-}
-
-/// 写作工作区多标签的绘制样式。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum TabStyle {
-    /// 连体标签：当前标签与下方浮起的编辑卡片连成一体。
-    #[default]
-    Joined,
-    /// 胶囊标签：独立的小胶囊排在编辑卡片上方。
-    Pill,
-}
-
-impl TabStyle {
-    /// 全部选项，顺序与设置中分段控件的顺序一致。
-    pub const ALL: [Self; 2] = [Self::Joined, Self::Pill];
-
-    /// 返回该变体在配置文件里的写法。
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Joined => "joined",
-            Self::Pill => "pill",
-        }
-    }
-}
-
 /// 界面图标风格。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum IconStyle {

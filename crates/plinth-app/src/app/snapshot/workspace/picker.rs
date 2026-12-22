@@ -271,11 +271,8 @@ fn product_search_dialog_supports_title_only_folder_scope_and_body_matches() {
             .is_some_and(|f| f.path.starts_with("guides/"))
     }));
 
-    // 4. `picker_copy_selected_path` flashes and copies relative path, `picker_accept_in_new_tab` promotes to multi-tab.
+    // 4. `picker_copy_selected_path` flashes and copies relative path.
     assert!(app.picker_copy_selected_path());
-    app.picker_accept_in_new_tab();
-    assert!(!app.overlays.picker.open);
-    assert_eq!(app.editor.documents.len(), 2);
 
     let _ = std::fs::remove_dir_all(&dir);
 }

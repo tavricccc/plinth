@@ -17,8 +17,6 @@ impl Setting {
             Setting::StatusBarAutoFade => t!("settings-status-bar-auto-fade"),
             Setting::TextDirection => t!("settings-text-direction"),
             Setting::LayoutPreset => t!("settings-layout-preset"),
-            Setting::TabBarMode => t!("settings-tab-bar-mode"),
-            Setting::TabStyle => t!("settings-tab-style"),
             Setting::IconStyle => t!("settings-icon-style"),
             Setting::HideMarkdownExt => t!("settings-hide-markdown-ext"),
             Setting::TreeMenuStyle => t!("settings-tree-menu-style"),
@@ -248,8 +246,6 @@ impl Setting {
             Setting::ContentWidth => Some(t!("settings-content-width-desc")),
             Setting::FirstLineIndent => Some(t!("settings-first-line-indent-desc")),
             Setting::LayoutPreset => Some(t!("settings-layout-preset-desc")),
-            Setting::TabBarMode => Some(t!("settings-tab-bar-mode-desc")),
-            Setting::TabStyle => Some(t!("settings-tab-style-desc")),
             Setting::IconStyle => Some(t!("settings-icon-style-desc")),
             Setting::HideMarkdownExt => Some(t!("settings-hide-markdown-ext-desc")),
             Setting::TreeMenuStyle => Some(t!("settings-tree-menu-style-desc")),
@@ -412,8 +408,6 @@ impl Setting {
             Setting::ExportPandocPath => SettingControl::Text,
             Setting::ContentWidth
             | Setting::LayoutPreset
-            | Setting::TabBarMode
-            | Setting::TabStyle
             | Setting::IconStyle
             | Setting::TreeMenuStyle
             | Setting::DefaultLineEnding
@@ -668,24 +662,6 @@ pub fn layout_preset_label(choice: plinth_config::LayoutPreset) -> &'static str 
         Minimal => t!("settings-layout-preset-minimal"),
         Document => t!("settings-layout-preset-document"),
         Workbench => t!("settings-layout-preset-workbench"),
-    }
-}
-
-/// 返回「标签栏显示模式」选项 `choice` 的显示文字。
-pub fn tab_bar_mode_label(choice: plinth_config::TabBarMode) -> &'static str {
-    use plinth_config::TabBarMode::{Always, MultiOnly};
-    match choice {
-        MultiOnly => t!("settings-tab-bar-mode-multi-only"),
-        Always => t!("settings-tab-bar-mode-always"),
-    }
-}
-
-/// 返回「标签样式」选项 `choice` 的显示文字。
-pub fn tab_style_label(choice: plinth_config::TabStyle) -> &'static str {
-    use plinth_config::TabStyle::{Joined, Pill};
-    match choice {
-        Joined => t!("settings-tab-style-joined"),
-        Pill => t!("settings-tab-style-pill"),
     }
 }
 

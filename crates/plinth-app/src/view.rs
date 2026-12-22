@@ -10,11 +10,10 @@ use std::f32::consts::{FRAC_PI_2, PI};
 
 use plinth_editor::EntryKind;
 use plinth_i18n::t;
-use plinth_render::{Color, Faux, FontKind, Frame, Rect, Stroke};
+use plinth_render::{Color, FontKind, Frame, Rect, Stroke};
 use unicode_segmentation::UnicodeSegmentation;
 
-use crate::app::animation::{Card, dialog_curve, reveal};
-use crate::app::workspace::tab_names::{tab_folder, tab_icon_name};
+use crate::app::animation::{Card, dialog_curve};
 use crate::app::{App, DropZone, Hover, MenuButton, Parent, ScrollArea, ThumbLook};
 use crate::field::{FieldView, TextField};
 use crate::icons;
@@ -67,28 +66,11 @@ use workspace::sidebar::{
 };
 use workspace::top_bar::{draw_top_bar, draw_window_controls};
 
-fn tab_strip_shown(app: &App) -> bool {
-    app.tab_strip_shown()
-}
-
 pub(crate) fn workspace_sidebar_bg(app: &App) -> Color {
     if app.writing_workspace() {
         app.palette.secondary_bg()
     } else {
         app.palette.sidebar_bg
-    }
-}
-
-fn editor_sheet(l: &crate::layout::Layout) -> Rect {
-    if l.view_header.h > 0.0 {
-        Rect::new(
-            l.editor.x,
-            l.view_header.y,
-            l.editor.w,
-            (l.editor.bottom() - l.view_header.y).max(0.0),
-        )
-    } else {
-        l.editor
     }
 }
 
@@ -110,26 +92,19 @@ pub(crate) fn base(app: &App) -> [(Rect, Color); 3] {
     let top_bg = p.editor_bg;
     let top_bar = match app.panes.card {
         Some(card) => Rect::new(card.x, app.panes.area.y, card.w, TOP_BAR),
-        None if !tab_strip_shown(app) => {
-            Rect::new(l.top_bar.x, 0.0, l.top_bar.w, l.top_bar.bottom())
-        }
-        None => l.top_bar,
+        None => Rect::new(l.top_bar.x, 0.0, l.top_bar.w, l.top_bar.bottom()),
     };
     [
         (l.sidebar, side_bg),
         (top_bar, top_bg),
-        // 拆分后编辑区只是前台窗格的那一块：底色铺满整个卡片（含二级导航条 `view_header`）。
-        (
-            app.panes.card.unwrap_or_else(|| editor_sheet(l)),
-            p.editor_bg,
-        ),
+        // 拆分后编辑区只是前台窗格的那一块：底色铺满整个卡片。
+        (app.panes.card.unwrap_or(l.editor), p.editor_bg),
     ]
 }
 
-/// 绘制一个窗格：标签栏、可选二级导航条和编辑区，以及分栏预览、合并的两侧等随标签变化的部分。
+/// 绘制一个窗格：顶栏和编辑区，以及分栏预览、合并的两侧等随文档变化的部分。
 fn draw_pane(app: &mut App, frame: &mut Frame<'_>, front: bool) {
-    draw_top_bar(app, frame);
-    workspace::doc_chrome::draw_view_header(app, frame, front);
+    draw_top_bar(app, frame, front);
     match draw_editor(app, frame) {
         editor::PaneView::Drawn => {
             workspace::day::draw_day_chrome(app, frame);
@@ -140,7 +115,7 @@ fn draw_pane(app: &mut App, frame: &mut Frame<'_>, front: bool) {
         editor::PaneView::Start => workspace::start::draw(app, frame),
         editor::PaneView::Diff(index) => diff::draw_diff(app, frame, index),
     }
-    // Only animate the front page. Keep tabs, window controls and sidebars fixed.
+    // Only animate the front page. Keep the top bar, window controls and sidebars fixed.
     if front && let Some(motion) = &app.writing.page_motion {
         use crate::app::workspace::library::OutgoingLayer;
         let area = app.layout.editor;
@@ -184,39 +159,12 @@ fn draw_pane(app: &mut App, frame: &mut Frame<'_>, front: bool) {
     preview::markdown::draw_diagram_view(app, frame);
 }
 
-/// 绘制单个窗格编辑区上沿的极淡 `1 px` 轮廓线，绕开该窗格当前活页标签的底部外翻反圆角接缝。
+/// 绘制单个窗格编辑区上沿的极淡 `1 px` 轮廓线。
 fn draw_pane_top_border(app: &App, frame: &mut Frame<'_>) {
-    let l = &app.layout;
-    let sheet = editor_sheet(l);
-    let border = app.palette.chrome_border();
-    let top_start = sheet.x;
-    let top_y = (sheet.y - 1.0).max(0.0);
-    let active_tab = app
-        .editor
-        .active
-        .and_then(|i| app.hits.tabs.iter().find(|h| h.index == i))
-        .map(|h| h.tab);
-    if let Some(tab) = active_tab {
-        let r = 7.0_f32.min(tab.h * 0.5).min(tab.w * 0.5);
-        let gap_left = (tab.x - r).clamp(top_start, sheet.right());
-        let gap_right = (tab.right() + r).clamp(top_start, sheet.right());
-        if gap_left > top_start {
-            frame.rect(
-                Rect::new(top_start, top_y, gap_left - top_start, 1.0),
-                border,
-            );
-        }
-        if sheet.right() > gap_right {
-            frame.rect(
-                Rect::new(gap_right, top_y, sheet.right() - gap_right, 1.0),
-                border,
-            );
-        }
-    } else if sheet.right() > top_start {
-        frame.rect(
-            Rect::new(top_start, top_y, sheet.right() - top_start, 1.0),
-            border,
-        );
+    let sheet = app.layout.editor;
+    if sheet.w > 0.0 {
+        let line = Rect::new(sheet.x, (sheet.y - 1.0).max(0.0), sheet.w, 1.0);
+        frame.rect(line, app.palette.chrome_border());
     }
 }
 
@@ -230,20 +178,8 @@ fn draw_pane_dividers(app: &App, frame: &mut Frame<'_>) {
     }
 }
 
-/// 拖动标签时标出松开后放进的窗格或拆出的那一半，底色同拖入文件的放置目标；拖到另一个窗格的
-/// 标签栏上时画出插入处的竖线。
-fn draw_tab_drop(app: &App, frame: &mut Frame<'_>) {
-    use crate::app::workspace::panes::TabDrop;
-    match app.panes.drop {
-        Some((TabDrop::Into { at: Some(_), .. }, line)) => {
-            frame.rect(line, app.palette.accent);
-        }
-        Some((_, area)) => {
-            let area = area.inset(6.0, 6.0);
-            frame.rect_clipped(area, app.palette.drop_target, RADIUS_ISLAND - 4.0, area);
-        }
-        None => {}
-    }
+/// 从文件树拖文件到编辑区时，标出松开后放进的窗格或拆出的那一半。
+fn draw_pane_drop(app: &App, frame: &mut Frame<'_>) {
     if let Some((_, area)) = app.tree_dragging().and_then(|d| d.editor_drop) {
         let area = area.inset(6.0, 6.0);
         let radius = RADIUS_ISLAND - 4.0;
@@ -361,11 +297,6 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     app.track_library_motion();
     app.draw_panes(|app, front| draw_pane(app, frame, front));
     draw_pane_dividers(app, frame);
-    let actions_in_view_header =
-        app.layout.view_header.h > 0.0 && app.layout.doc_actions.y >= app.layout.view_header.y;
-    if app.layout.doc_actions.w > 0.0 && !actions_in_view_header {
-        workspace::doc_chrome::draw_doc_actions(app, frame);
-    }
     if app.in_document_outline() && app.layout.outline.w > 0.0 {
         let outline_rect = app.layout.outline;
         if app.layout.outline_overlay {
@@ -388,10 +319,8 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
         }
         frame.rect(outline_rect, app.palette.editor_bg);
         workspace::outline::draw_outline(app, frame);
-    } else if app.in_document_outline() && app.layout.doc_outline_toggle.w > 0.0 {
-        workspace::doc_chrome::draw_doc_outline_toggle(app, frame);
     }
-    draw_tab_drop(app, frame);
+    draw_pane_drop(app, frame);
     let menu_open = app.overlays.menu_button == Some(crate::app::MenuButton::AppMenu);
     let focus_dim = !app.sidebar_open() && app.focus_chrome_dimmed() && !menu_open;
     if focus_dim {
@@ -501,10 +430,10 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
 
     suggest::draw_suggest(app, frame);
     draw_tree_drag(app, frame);
-    draw_tab_drag(app, frame);
     workspace::library::draw_card_drag(app, frame);
 
     overlays::capture::draw_capture_overlay(app, frame);
+    overlays::switcher::draw_switcher(app, frame);
 
     // 设置浮层盖住整个窗口（侧栏、编辑区、状态栏）；绘制后直接返回，不再绘制主界面的悬停提示。
     // 若同时在设置页之上弹出表单对话框（如重命名工作区），先画设置页再将对话框叠画在最上层。
@@ -545,7 +474,7 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
         app.overlays.tooltip.link.take();
         return;
     }
-    // 鼠标在其他窗格上时，提示按那个窗格的标签和按钮写。
+    // 鼠标在其他窗格上时，提示按那个窗格的标题和按钮写。
     app.in_hovered_pane(|app| draw_tooltip(app, frame));
 }
 
@@ -607,7 +536,7 @@ fn draw_island_corners(app: &App, frame: &mut Frame<'_>) {
     if l.card.w > 0.0 && l.card.h > 0.0 {
         draw_card_finish(app, frame);
     } else {
-        round_editor_corners(app, frame);
+        draw_editor_edge(app, frame);
     }
 }
 
@@ -632,62 +561,16 @@ pub(in crate::view) fn floating_card_shadows(
     ]
 }
 
-/// 修整写作工作区浮起卡片：四角修成圆角，并用外侧柔和投影包裹卡片（连体标签模式下连续
-/// 绕过当前活页标签及反圆角接缝），贴满窗口时 (`card_radius <= 0.25`) 仅在连体标签模式下
-/// 绘制顶栏与编辑区之间的 `1 px` 分隔缝。
+/// 修整写作工作区浮起卡片：四角修成圆角，并用外侧柔和投影包裹卡片；
+/// 贴满窗口时（`card_radius <= 0.25`）不修整。
 fn draw_card_finish(app: &App, frame: &mut Frame<'_>) {
     let card = app.layout.card;
     let radius = app.layout.card_radius;
-    let joined_tabs =
-        tab_strip_shown(app) && app.effective_tab_style() == plinth_config::TabStyle::Joined;
     if radius <= 0.25 {
-        if joined_tabs {
-            let top_y = (card.y - 1.0).max(0.0);
-            let border = app.palette.chrome_border();
-            let active_tab = app
-                .editor
-                .active
-                .and_then(|i| app.hits.tabs.iter().find(|h| h.index == i))
-                .map(|h| h.tab);
-            if let Some(tab) = active_tab {
-                let r = workspace::top_bar::TAB_FLARE_RADIUS
-                    .min(tab.h * 0.5)
-                    .min(tab.w * 0.5);
-                let gap_left = (tab.x - r).clamp(card.x, card.right());
-                let gap_right = (tab.right() + r).clamp(card.x, card.right());
-                if gap_left > card.x {
-                    frame.rect(Rect::new(card.x, top_y, gap_left - card.x, 1.0), border);
-                }
-                if card.right() > gap_right {
-                    frame.rect(
-                        Rect::new(gap_right, top_y, card.right() - gap_right, 1.0),
-                        border,
-                    );
-                }
-            } else if card.w > 0.0 {
-                frame.rect(Rect::new(card.x, top_y, card.w, 1.0), border);
-            }
-        }
         return;
     }
     let bg = workspace_sidebar_bg(app);
     let share = (radius / RADIUS_ISLAND).clamp(0.0, 1.0);
-    let joined = if joined_tabs {
-        app.editor.active.and_then(|active_idx| {
-            let doc = app.editor.documents.get(active_idx)?;
-            (app.tab_grow(doc.id) >= 0.999).then_some(())?;
-            let hit = app.hits.tabs.iter().find(|h| h.index == active_idx)?;
-            let x0 = hit.tab.x.max(app.tabs.view.x);
-            let x1 = hit.tab.right().min(app.tabs.view.right());
-            (x1 - x0 > 4.0).then(|| plinth_render::JoinedTab {
-                rect: Rect::new(x0, hit.tab.y, x1 - x0, (card.y - hit.tab.y).max(hit.tab.h)),
-                top_radius: workspace::top_bar::TAB_TOP_RADIUS,
-                flare_radius: workspace::top_bar::TAB_FLARE_RADIUS,
-            })
-        })
-    } else {
-        None
-    };
     let shadows = if app.is_sheet_theme() {
         let black = Color::hex(0x000000);
         let (tight_a, ambient_a) = if app.palette.dark {
@@ -710,33 +593,19 @@ fn draw_card_finish(app: &App, frame: &mut Frame<'_>) {
     } else {
         floating_card_shadows(app.palette.dark, share)
     };
-    let border = if app.is_sheet_theme() {
-        let base = app.palette.paper_tokens().border;
-        if joined_tabs {
-            base
-        } else {
-            base.alpha(base.a * share)
-        }
-    } else if joined_tabs {
-        app.palette.floating_card_border()
+    let base = if app.is_sheet_theme() {
+        app.palette.paper_tokens().border
     } else {
-        let base = app.palette.floating_card_border();
-        base.alpha(base.a * share)
+        app.palette.floating_card_border()
     };
+    let border = base.alpha(base.a * share);
     frame.within(app.layout.window, |frame| {
-        frame.finish_card(card, radius, bg, joined, &shadows);
-        draw_card_outline(frame, app.layout.window, card, radius, joined, border);
+        frame.finish_card(card, radius, bg, &shadows);
+        draw_card_outline(frame, app.layout.window, card, radius, border);
     });
 }
 
-fn draw_card_outline(
-    frame: &mut Frame<'_>,
-    clip: Rect,
-    card: Rect,
-    radius: f32,
-    joined: Option<plinth_render::JoinedTab>,
-    border: Color,
-) {
+fn draw_card_outline(frame: &mut Frame<'_>, clip: Rect, card: Rect, radius: f32, border: Color) {
     if border.a <= 0.001 || card.w <= 2.0 || card.h <= 2.0 {
         return;
     }
@@ -753,137 +622,23 @@ fn draw_card_outline(
     ];
     frame.stroke(&bottom_shapes, 1.0, border, clip);
 
-    let Some(jt) = joined else {
-        let rest = [
-            Stroke::Line(card.x - 0.5, card.bottom() - r, card.x - 0.5, card.y + r),
-            Stroke::Arc(card.x + r, card.y + r, r + 0.5, -PI, -FRAC_PI_2),
-            Stroke::Line(card.x + r, card.y - 0.5, card.right() - r, card.y - 0.5),
-            Stroke::Arc(card.right() - r, card.y + r, r + 0.5, -FRAC_PI_2, 0.0),
-            Stroke::Line(
-                card.right() + 0.5,
-                card.y + r,
-                card.right() + 0.5,
-                card.bottom() - r,
-            ),
-        ];
-        frame.stroke(&rest, 1.0, border, clip);
-        return;
-    };
-
-    let tab = jt.rect;
-    let flush_left = (tab.x - card.x).abs() <= 1.0;
-    let flush_right = (tab.right() - card.right()).abs() <= 1.0;
-    let fr = jt.flare_radius.min(tab.h * 0.5).min(tab.w * 0.5);
-    let tr = jt.top_radius.min(tab.w * 0.5).min(tab.h * 0.5);
-    let side_bottom = (card.y - fr).max(tab.y + tr);
-
-    if flush_left {
-        frame.stroke(
-            &[Stroke::Line(
-                card.x - 0.5,
-                card.bottom() - r,
-                card.x - 0.5,
-                tab.y + tr,
-            )],
-            1.0,
-            border,
-            clip,
-        );
-    } else {
-        let mut left_shapes = vec![
-            Stroke::Line(card.x - 0.5, card.bottom() - r, card.x - 0.5, card.y + r),
-            Stroke::Arc(card.x + r, card.y + r, r + 0.5, -PI, -FRAC_PI_2),
-        ];
-        let x0 = card.x + r;
-        let x1 = (tab.x - fr).clamp(card.x + r, card.right() - r);
-        if x1 > x0 {
-            left_shapes.push(Stroke::Line(x0, card.y - 0.5, x1, card.y - 0.5));
-        }
-        if fr > 0.5 && tab.x - fr >= card.x {
-            left_shapes.push(Stroke::Arc(
-                tab.x - fr,
-                card.y - fr,
-                (fr - 0.5).max(0.5),
-                0.0,
-                FRAC_PI_2,
-            ));
-        }
-        if tab.w > 2.0 * tr && tr > 0.5 {
-            left_shapes.push(Stroke::Line(
-                tab.x - 0.5,
-                side_bottom,
-                tab.x - 0.5,
-                tab.y + tr,
-            ));
-        }
-        frame.stroke(&left_shapes, 1.0, border, clip);
-    }
-
-    if flush_right {
-        frame.stroke(
-            &[Stroke::Line(
-                card.right() + 0.5,
-                tab.y + tr,
-                card.right() + 0.5,
-                card.bottom() - r,
-            )],
-            1.0,
-            border,
-            clip,
-        );
-    } else {
-        let mut right_shapes = vec![
-            Stroke::Arc(card.right() - r, card.y + r, r + 0.5, -FRAC_PI_2, 0.0),
-            Stroke::Line(
-                card.right() + 0.5,
-                card.y + r,
-                card.right() + 0.5,
-                card.bottom() - r,
-            ),
-        ];
-        let x2 = (tab.right() + fr).clamp(card.x + r, card.right() - r);
-        let x3 = card.right() - r;
-        if x3 > x2 {
-            right_shapes.push(Stroke::Line(x2, card.y - 0.5, x3, card.y - 0.5));
-        }
-        if fr > 0.5 && tab.right() + fr <= card.right() {
-            right_shapes.push(Stroke::Arc(
-                tab.right() + fr,
-                card.y - fr,
-                (fr - 0.5).max(0.5),
-                FRAC_PI_2,
-                PI,
-            ));
-        }
-        if tab.w > 2.0 * tr && tr > 0.5 {
-            right_shapes.push(Stroke::Line(
-                tab.right() + 0.5,
-                tab.y + tr,
-                tab.right() + 0.5,
-                side_bottom,
-            ));
-        }
-        frame.stroke(&right_shapes, 1.0, border, clip);
-    }
-
-    let tab_x = if flush_left { card.x } else { tab.x };
-    let tab_right = if flush_right {
-        card.right()
-    } else {
-        tab.right()
-    };
-    if tab_right - tab_x > 2.0 * tr && tr > 0.5 {
-        let tab_top = [
-            Stroke::Arc(tab_x + tr, tab.y + tr, tr + 0.5, -PI, -FRAC_PI_2),
-            Stroke::Line(tab_x + tr, tab.y - 0.5, tab_right - tr, tab.y - 0.5),
-            Stroke::Arc(tab_right - tr, tab.y + tr, tr + 0.5, -FRAC_PI_2, 0.0),
-        ];
-        frame.stroke(&tab_top, 1.0, border, clip);
-    }
+    let rest = [
+        Stroke::Line(card.x - 0.5, card.bottom() - r, card.x - 0.5, card.y + r),
+        Stroke::Arc(card.x + r, card.y + r, r + 0.5, -PI, -FRAC_PI_2),
+        Stroke::Line(card.x + r, card.y - 0.5, card.right() - r, card.y - 0.5),
+        Stroke::Arc(card.right() - r, card.y + r, r + 0.5, -FRAC_PI_2, 0.0),
+        Stroke::Line(
+            card.right() + 0.5,
+            card.y + r,
+            card.right() + 0.5,
+            card.bottom() - r,
+        ),
+    ];
+    frame.stroke(&rest, 1.0, border, clip);
 }
 
-/// 修整贴边编辑区纸面的左上圆角并绘制外沿极淡 `1 px` 轮廓线（绕开当前活页标签接缝）。
-fn round_editor_corners(app: &App, frame: &mut Frame<'_>) {
+/// 绘制贴边编辑区左侧的极淡 `1 px` 轮廓线。
+fn draw_editor_edge(app: &App, frame: &mut Frame<'_>) {
     let l = &app.layout;
     let border = app.palette.chrome_border();
     if let Some(sheet) = app.panes.card {
@@ -900,98 +655,11 @@ fn round_editor_corners(app: &App, frame: &mut Frame<'_>) {
         }
         return;
     }
-    if !tab_strip_shown(app) {
-        if l.top_bar.x >= 1.0 {
-            frame.rect(
-                Rect::new(l.top_bar.x - 1.0, 0.0, 1.0, l.window.bottom()),
-                border,
-            );
-        }
-        return;
-    }
-    let active_tab = app
-        .editor
-        .active
-        .and_then(|i| app.hits.tabs.iter().find(|h| h.index == i))
-        .map(|h| h.tab);
-    let sheet = editor_sheet(l);
-    let tl = 0.0_f32;
-    round_rect_corners(frame, sheet, [tl, 0.0, 0.0, 0.0], app.palette.frame_bg);
-
-    if sheet.x >= 1.0 {
-        let left_top = if tl <= 0.5 { 0.0 } else { sheet.y + tl };
+    if l.top_bar.x >= 1.0 {
         frame.rect(
-            Rect::new(
-                sheet.x - 1.0,
-                left_top,
-                1.0,
-                (l.window.bottom() - left_top).max(0.0),
-            ),
+            Rect::new(l.top_bar.x - 1.0, 0.0, 1.0, l.window.bottom()),
             border,
         );
-    }
-    if tl > 0.5 {
-        let arc = Stroke::Arc(sheet.x + tl, sheet.y + tl, tl + 0.5, -PI, -FRAC_PI_2);
-        frame.stroke(
-            &[arc],
-            1.0,
-            border,
-            Rect::new(
-                (sheet.x - 1.0).max(0.0),
-                (sheet.y - 1.0).max(0.0),
-                tl + 1.0,
-                tl + 1.0,
-            ),
-        );
-    }
-
-    let top_start = sheet.x + tl;
-    let top_y = (sheet.y - 1.0).max(0.0);
-    if let Some(tab) = active_tab {
-        let r = 7.0_f32.min(tab.h * 0.5).min(tab.w * 0.5);
-        let gap_left = (tab.x - r).clamp(top_start, sheet.right());
-        let gap_right = (tab.right() + r).clamp(top_start, sheet.right());
-        if gap_left > top_start {
-            frame.rect(
-                Rect::new(top_start, top_y, gap_left - top_start, 1.0),
-                border,
-            );
-        }
-        if sheet.right() > gap_right {
-            frame.rect(
-                Rect::new(gap_right, top_y, sheet.right() - gap_right, 1.0),
-                border,
-            );
-        }
-    } else if sheet.right() > top_start {
-        frame.rect(
-            Rect::new(top_start, top_y, sheet.right() - top_start, 1.0),
-            border,
-        );
-    }
-}
-
-/// 按指定四角半径 `[tl, tr, br, bl]` 用 `bg` 修整矩形 `rect` 的圆角。
-fn round_rect_corners(frame: &mut Frame<'_>, rect: Rect, [tl, tr, br, bl]: [f32; 4], bg: Color) {
-    if tl == tr && tr == br && br == bl {
-        frame.round_corners(rect, tl, bg);
-        return;
-    }
-    let hw = rect.w * 0.5;
-    let hh = rect.h * 0.5;
-    let quads = [
-        (tl, Rect::new(rect.x, rect.y, hw, hh)),
-        (tr, Rect::new(rect.x + hw, rect.y, rect.w - hw, hh)),
-        (
-            br,
-            Rect::new(rect.x + hw, rect.y + hh, rect.w - hw, rect.h - hh),
-        ),
-        (bl, Rect::new(rect.x, rect.y + hh, hw, rect.h - hh)),
-    ];
-    for (r, quad) in quads {
-        if r > 0.5 {
-            frame.within(quad, |frame| frame.round_corners(rect, r, bg));
-        }
     }
 }
 
@@ -1012,7 +680,7 @@ pub(crate) fn draw_window_frame(app: &App, frame: &mut Frame<'_>) {
     frame.window_frame(radius / zoom, 1.0 / zoom, border, transparent_corners);
 }
 
-/// 拖动文件经过窗口时，为松手后接收该文件的编辑区（含标签栏）绘制放置目标底色。
+/// 拖动文件经过窗口时，为松手后接收该文件的窗格（含标题行）绘制放置目标底色。
 ///
 /// 底色与文件树中放置目标的颜色相同；拖到文件树上时由文件树标出目标目录。
 fn draw_file_drop(app: &App, frame: &mut Frame<'_>) {
@@ -1145,21 +813,6 @@ fn draw_notebook_drag_pill(app: &App, frame: &mut Frame<'_>, drag: &crate::app::
         p.text,
         card,
     );
-}
-
-/// 绘制拖出标签栏的标签跟随鼠标的小卡片，样式同拖动文件树条目时的卡片。
-fn draw_tab_drag(app: &App, frame: &mut Frame<'_>) {
-    let docs = app.tabs_dragged_out();
-    let Some(doc) = docs.first().and_then(|id| app.editor.document(*id)) else {
-        return;
-    };
-    let file = doc.name();
-    let name = match docs.len() {
-        1 => ellipsize(frame, &file, app.fonts.ui, 240.0),
-        n => Cow::Owned(t!("workspace-tree-drag-items", count = n)),
-    };
-    let (card, icon_x, cy) = draw_drag_card(app, frame, name);
-    draw_file_icon(frame, &app.palette, (icon_x + 1.5, cy), &file, card);
 }
 
 /// 在鼠标右下方画拖动时的卡片和名称 `name`（按住 `⌥` 时注明复制），返回卡片、图标的横坐标和

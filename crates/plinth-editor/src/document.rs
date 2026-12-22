@@ -160,10 +160,6 @@ impl TableView {
 /// 阅读标签的内容：由界面在后台取回，取回之前和未能取回时编辑区显示相应的说明。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Reading {
-    /// 由界面绘制的笔记库主页，不对应磁盘上的文件。
-    Library,
-    /// 用户主动打开的空标签页（尚未选择文档），由界面绘制快捷操作入口。
-    NewTab,
     /// 正在取回。
     Loading,
     /// 已取回的 Markdown 原文，排版后显示。
@@ -507,8 +503,8 @@ pub struct Document {
     pub readonly: bool,
     /// 用户是否把文档设为只读：不接受编辑，已有的修改仍可保存。
     locked: bool,
-    /// Whether this tab is pinned at the left of its tab strip.
-    pinned: bool,
+    /// 最近一次显示的序号，越大越近；没有显示过时为 0（见 `Editor::recent`）。
+    pub(crate) used: u64,
     /// Auto-pairing behavior applied on typing and pair deletion.
     pub auto_pair: editing::command::AutoPairOptions,
     /// 所在的窗口是否把全部文档设为只读（见 [`Editor::set_all_locked`](crate::Editor)）。
@@ -652,7 +648,7 @@ impl Document {
             tab_width_override: None,
             readonly: false,
             locked: false,
-            pinned: false,
+            used: 0,
             auto_pair: Default::default(),
             all_locked: false,
             unsupported: None,
@@ -975,16 +971,6 @@ impl Document {
         self.locked = locked;
     }
 
-    /// Returns whether this document tab is pinned.
-    pub fn is_pinned(&self) -> bool {
-        self.pinned
-    }
-
-    /// Marks or unmarks this document tab as pinned.
-    pub fn set_pinned(&mut self, pinned: bool) {
-        self.pinned = pinned;
-    }
-
     /// 所在的窗口是否把全部文档设为只读。
     pub(crate) fn all_locked(&self) -> bool {
         self.all_locked
@@ -1176,6 +1162,23 @@ impl Document {
     pub fn is_dirty(&self) -> bool {
         self.history.is_dirty()
             && (self.path.is_some() || !self.started_empty || self.text.end_pos() != 0)
+    }
+
+    /// 是否是没有写过字的未命名文档。
+    pub(crate) fn is_blank_draft(&self) -> bool {
+        self.path.is_none() && self.title.is_none() && !self.is_dirty() && self.text.end_pos() == 0
+    }
+
+    /// 关掉以后重新打开，内容和用户的设置是否都还在（见 `Editor::release_old`）。
+    pub(crate) fn is_disposable(&self) -> bool {
+        let stored = self.path.is_some() || self.title.is_some() || self.is_blank_draft();
+        stored
+            && !self.is_dirty()
+            && !self.in_conflict()
+            && !self.is_deleted_on_disk()
+            && !self.deleted_on_disk()
+            && !self.is_locked()
+            && self.reads_with().is_none()
     }
 
     /// 最近一次读写时磁盘文件的修改时间。

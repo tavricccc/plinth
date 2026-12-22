@@ -63,17 +63,15 @@ pub struct Layout {
     pub controls: Rect,
     /// 文档正文右上/左上浮动操作按钮（展开页内目录）。
     pub doc_outline_toggle: Rect,
-    /// 顶栏右端的浮动文档操作胶囊（`ⓘ` · `⋯`）；在写作双行顶栏中放入 `view_header`。
+    /// 顶栏右端的浮动文档操作胶囊（`ⓘ` · `⋯`）。
     pub doc_actions: Rect,
-    /// 编辑区上方的二级导航条（前进/后退 + 相对路径面包屑 + 右上角操作）；仅写作工作区启用。
-    pub view_header: Rect,
     pub day_header: Rect,
-    /// 顶栏中放置标签和新建按钮的区域。
-    pub tabs: Rect,
-    /// 标签栏右端切换「源代码 / 分栏 / 预览」的三个按钮（仅 SVG 等可预览的文件有，见
+    /// 窗格顶栏中放前进后退、名称和各按钮的一行，右端已让开窗口按钮等。
+    pub head: Rect,
+    /// 标题行右端切换「源代码 / 分栏 / 预览」的三个按钮（仅 SVG 等可预览的文件有，见
     /// [`preview_segments`]）；没有时为空矩形，由 `App::relayout` 放置。
     pub preview: Rect,
-    /// 标签栏右端「在浏览器中打开」按钮（仅当前文件是网页时有）；没有时为空矩形，由
+    /// 标题行右端「在浏览器中打开」按钮（仅当前文件是网页时有）；没有时为空矩形，由
     /// `App::relayout` 放置。
     pub browser: Rect,
     /// 分栏预览时编辑区右半部分的预览区域（编辑区、文本区不含该区域）；不分栏时为空矩形。
@@ -147,7 +145,7 @@ impl Layout {
         let top_bar = Rect::new(main_x, m, main_w, TOP_BAR);
 
         // 侧栏开关固定在红绿灯右侧，侧栏展开、收起和动画期间位置不变，连续点击时无需重新定位。
-        // 侧栏收起时标签从开关右侧开始，与开关相隔 `TAB_GAP`，和标签之间的间距相同；
+        // 侧栏收起时顶栏内容从开关右侧开始，与开关相隔 `HEAD_GAP`；
         // 侧栏展开时开关右边是视图切换图标（`view_tabs`）。
         let button_y = m + (TOP_BAR - BUTTON) / 2.0;
         let sidebar_button = Rect::new(
@@ -156,12 +154,12 @@ impl Layout {
             BUTTON,
             BUTTON,
         );
-        let tabs_x = (main_x + TAB_INSET).max(sidebar_button.right() + TAB_GAP);
-        // 标签栏延伸到顶栏右端：查找由快捷键打开，设置的入口位于菜单栏和命令面板中。
-        let tabs = Rect::new(
-            tabs_x,
+        let head_x = (main_x + HEAD_INSET).max(sidebar_button.right() + HEAD_GAP);
+        // 顶栏内容延伸到右端：查找由快捷键打开，设置的入口位于菜单栏和命令面板中。
+        let head = Rect::new(
+            head_x,
             m,
-            (top_bar.right() - 8.0 - tabs_x).max(0.0),
+            (top_bar.right() - 8.0 - head_x).max(0.0),
             TOP_BAR,
         );
 
@@ -213,9 +211,8 @@ impl Layout {
             controls: Rect::default(),
             doc_outline_toggle: Rect::default(),
             doc_actions: Rect::default(),
-            view_header: Rect::default(),
             day_header: Rect::default(),
-            tabs,
+            head,
             preview: Rect::default(),
             browser: Rect::default(),
             split: Rect::default(),
