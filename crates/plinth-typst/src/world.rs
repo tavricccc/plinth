@@ -55,9 +55,18 @@ pub(crate) struct Desk {
     pub(crate) offset: i32,
 }
 
+/// Where `path` is when all links are followed. Only compared with other real paths, never shown.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "this crate has no part of the app, and both sides have the same form"
+)]
+fn real(path: &Path) -> std::io::Result<PathBuf> {
+    path.canonicalize()
+}
+
 impl Desk {
     pub(crate) fn new(fonts: Arc<Fonts>, place: &Place) -> Self {
-        let real_root = place.root.as_deref().and_then(|p| p.canonicalize().ok());
+        let real_root = place.root.as_deref().and_then(|p| real(p).ok());
         let inside = |path: &Path| {
             let root = place.root.as_deref()?;
             VirtualPath::virtualize(root, path).ok()
@@ -151,7 +160,7 @@ impl Desk {
         let shown = Path::new(id.vpath().get_without_slash());
         let fail = |e| FileError::from_io(e, shown);
         // A link may lead out of the root, and a name such as `CON` is a device.
-        let real = path.canonicalize().map_err(fail)?;
+        let real = real(&path).map_err(fail)?;
         let inside = |root: &PathBuf| real.starts_with(root);
         if !self.real_root.as_ref().is_some_and(inside) {
             return Err(FileError::AccessDenied);

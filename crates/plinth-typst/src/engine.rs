@@ -221,7 +221,8 @@ impl Engine {
             .chunks_exact_mut(to)
             .zip(pixmap.data().chunks_exact(from))
         {
-            for (out, px) in row.chunks_exact_mut(4).zip(drawn.chunks_exact(4)) {
+            let pixels = row.as_chunks_mut::<4>().0.iter_mut();
+            for (out, px) in pixels.zip(drawn.as_chunks::<4>().0) {
                 // The colours are multiplied by the opacity already.
                 let white = 255 - px[3];
                 for (out, value) in out.iter_mut().zip(&px[..3]) {
@@ -381,8 +382,8 @@ const NEAR: usize = 24;
 fn draw(page: &typst_layout::Page, scale: f64) -> Option<tiny_skia::Pixmap> {
     let side = |length: Abs| length.to_pt() * scale;
     let (w, h) = (side(page.frame.width()), side(page.frame.height()));
-    // Also false for what is not a number.
-    if !(w.max(1.0) * h.max(1.0) <= MAX_PIXELS * 1.01) {
+    let area = w.max(1.0) * h.max(1.0);
+    if area.is_nan() || area > MAX_PIXELS * 1.01 {
         return None;
     }
     let options = typst_render::RenderOptions {

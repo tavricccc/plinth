@@ -143,6 +143,9 @@ opt-level = 2
 [profile.dev.package.plinth-core]
 opt-level = 2
 
+[profile.dev.package.plinth-typst]
+opt-level = 2
+
 # 优化级别取 2：与 3 相比滚动、高亮、查找都在测量误差以内，二进制小约 0.6 MB。
 # 整体按体积（`s`）优化更小，但链接时优化（fat LTO）按整体的级别重新优化全部代码，滚动慢
 # 约 80%、查找慢约 50%，对单个 crate 提高级别也无法弥补，因此不使用。
@@ -193,6 +196,9 @@ opt-level = "s"
 opt-level = "s"
 
 [profile.release.package.plinth-typeset]
+opt-level = "s"
+
+[profile.release.package.plinth-typst]
 opt-level = "s"
 
 [profile.release.package.plinth-version]
