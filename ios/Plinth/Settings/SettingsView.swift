@@ -62,7 +62,7 @@ struct SettingsView: View {
                 }
                 .listRowBackground(theme.popupBg.color)
             }
-            .font(.interface(15, style: .subheadline))
+            .interfaceFont(15, style: .subheadline)
             .foregroundStyle(theme.text.color)
             .listRowSeparatorTint(theme.border.color)
             .softTopEdge()
@@ -92,17 +92,17 @@ struct SettingsView: View {
             switch sync.state {
             case .idle(let date?):
                 Text("上次同步：\(date.formatted(date: .abbreviated, time: .shortened))")
-                    .font(.interface(13, style: .footnote))
+                    .interfaceFont(13, style: .footnote)
                     .foregroundStyle(theme.textMuted.color)
                 if !sync.oversized.isEmpty {
                     Text("檔案太大，未同步：\(sync.oversized.joined(separator: "、"))")
-                        .font(.interface(13, style: .footnote))
+                        .interfaceFont(13, style: .footnote)
                         .foregroundStyle(theme.error.color)
                         .multilineTextAlignment(.leading)
                 }
             case .failed(let reason):
                 Text(reason)
-                    .font(.interface(13, style: .footnote))
+                    .interfaceFont(13, style: .footnote)
                     .foregroundStyle(theme.error.color)
                     .multilineTextAlignment(.leading)
             default:
@@ -199,7 +199,7 @@ private struct ThemePicker: View {
                             isChosen ? theme.accent.fill.color : theme.border.color, lineWidth: isChosen ? 2.5 : 1)
                 }
                 Text(name)
-                    .font(.interface(12, bold: isChosen, style: .caption))
+                    .interfaceFont(12, bold: isChosen, style: .caption)
                     .foregroundStyle(isChosen ? theme.text.color : theme.textMuted.color)
             }
         }

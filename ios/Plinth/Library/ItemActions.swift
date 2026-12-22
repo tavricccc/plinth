@@ -128,7 +128,7 @@ struct FolderSheet: View {
                     Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(theme.accent.text.color)
                 }
             }
-            .font(.interface(15, style: .subheadline))
+            .interfaceFont(15, style: .subheadline)
             .padding(.leading, CGFloat(max(0, depth - 1)) * 20)
             .frame(minHeight: 32)
         }

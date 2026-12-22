@@ -14,11 +14,11 @@ struct Today: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .lastTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(Day.name(of: .now)).font(.interface(20, bold: true, style: .title))
+                    Text(Day.name(of: .now)).interfaceFont(20, bold: true, style: .title)
                         .foregroundStyle(theme.text.color)
                     (Text("今天").foregroundStyle(theme.accent.text.color).bold()
                         + Text(" · \(Day.weekday(of: .now))").foregroundStyle(theme.textMuted.color))
-                        .font(.interface(15))
+                        .interfaceFont(15)
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
@@ -62,7 +62,7 @@ struct Today: View {
         VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 7) {
                 Image(systemName: part.symbol).font(.system(size: 14, weight: .medium))
-                Text(part.title).font(.interface(14, bold: true))
+                Text(part.title).interfaceFont(14, bold: true)
             }
             .foregroundStyle(theme.textMuted.color)
             content()

@@ -90,7 +90,7 @@ struct CalendarView: View {
 
     private func pastDays(_ title: String, _ days: [WrittenDay]) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            DayLine { Text(title).font(.interface(16, bold: true)).foregroundStyle(theme.text.color) }
+            DayLine { Text(title).interfaceFont(16, bold: true).foregroundStyle(theme.text.color) }
                 .padding(.horizontal, Self.margin)
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)

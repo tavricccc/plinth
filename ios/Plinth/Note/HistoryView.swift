@@ -44,7 +44,7 @@ struct HistoryView: View {
                     .listRowSeparatorTint(theme.border.color)
                 }
             }
-            .font(.interface(15, style: .subheadline))
+            .interfaceFont(15, style: .subheadline)
             .foregroundStyle(theme.text.color)
             .softTopEdge()
             .scrollContentBackground(.hidden)
@@ -148,7 +148,7 @@ private struct VersionPreview: View {
         .safeAreaInset(edge: .bottom) {
             if let text, !isCurrent {
                 Button { restore(text) } label: {
-                    Text("還原這個版本").font(.interface(15, bold: true, style: .subheadline)).foregroundStyle(theme.onInk)
+                    Text("還原這個版本").interfaceFont(15, bold: true, style: .subheadline).foregroundStyle(theme.onInk)
                         .frame(maxWidth: .infinity, minHeight: 34)
                 }
                 .buttonStyle(.borderedProminent)

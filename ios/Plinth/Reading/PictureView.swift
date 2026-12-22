@@ -21,7 +21,7 @@ struct PictureView: View {
                     .onTapGesture { if let file { openPicture(file) } }
             } else if isMissing {
                 Text("\(isRemote ? "無法載入" : "找不到")圖片「\(link.removingPercentEncoding ?? link)」")
-                    .font(.interface(15, style: .subheadline))
+                    .interfaceFont(15, style: .subheadline)
                     .foregroundStyle(theme.textMuted.color)
             } else {
                 RoundedRectangle(cornerRadius: 12).fill(theme.cardBg.color).frame(height: 160)

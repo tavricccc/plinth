@@ -48,7 +48,7 @@ struct RootView: View {
         .overlay { CapturePanel() }
         .overlay(alignment: .bottom) { NoticeView() }
         .environment(\.theme, theme)
-        .font(.interface(16))
+        .interfaceFont(16)
         .tint(theme.ink)
         .onOpenURL { library.open(file: $0) }
         .task(id: phase) {

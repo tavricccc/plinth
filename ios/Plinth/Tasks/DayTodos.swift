@@ -48,7 +48,7 @@ struct DayTodos: View {
                 Button { capture.openTask(for: day) } label: {
                     HStack(spacing: 0) {
                         Image(systemName: "plus").font(.system(size: 15, weight: .medium)).frame(width: 44, height: 40)
-                        Text("新增待辦").font(.interface(15))
+                        Text("新增待辦").interfaceFont(15)
                         Spacer(minLength: 0)
                     }
                     .foregroundStyle(theme.textMuted.color)

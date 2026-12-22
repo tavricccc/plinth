@@ -12,10 +12,10 @@ struct UpcomingDay: View {
             DayLine {
                 HStack(alignment: .firstTextBaseline) {
                     Button { library.open(day: day) } label: {
-                        (Text(Day.name(of: day)).font(.interface(16, bold: true)).foregroundStyle(theme.text.color)
+                        (Text(Day.name(of: day)).bold().foregroundStyle(theme.text.color)
                             + Text(Day.days(from: .now, to: day) == 1 ? "  明天 · " : "  ")
                             + Text(Day.weekday(of: day)))
-                            .font(.interface(15)).foregroundStyle(theme.textMuted.color)
+                            .interfaceFont(15).foregroundStyle(theme.textMuted.color)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .contentShape(.rect.inset(by: -8))
                     }
@@ -27,7 +27,7 @@ struct UpcomingDay: View {
             DayTodos(day: day, showsLine: false)
             if !excerpt.isEmpty {
                 Button { library.open(day: day) } label: {
-                    Text(excerpt).font(.interface(14, style: .subheadline)).foregroundStyle(theme.textMuted.color)
+                    Text(excerpt).interfaceFont(14, style: .subheadline).foregroundStyle(theme.textMuted.color)
                         .lineLimit(2).multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }

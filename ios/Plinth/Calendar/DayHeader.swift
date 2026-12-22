@@ -10,7 +10,7 @@ struct DayHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(Day.name(of: day))
-                .font(.interface(22, bold: true, style: .title))
+                .interfaceFont(22, bold: true, style: .title)
                 .foregroundStyle(theme.text.color)
                 .accessibilityLabel(Day.title(of: day))
                 .accessibilityAddTraits(.isHeader)

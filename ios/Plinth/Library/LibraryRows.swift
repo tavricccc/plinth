@@ -9,14 +9,14 @@ struct NoteRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(note.name)
-                .font(.interface(15, bold: true))
+                .interfaceFont(15, bold: true)
                 .foregroundStyle(theme.text.color)
                 .lineLimit(1)
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(note.modified.listLabel).layoutPriority(1)
                 Text(note.excerpt.replacingOccurrences(of: "\n", with: " ")).lineLimit(1)
             }
-            .font(.interface(13, style: .footnote))
+            .interfaceFont(13, style: .footnote)
             .foregroundStyle(theme.textMuted.color)
             if showsFolder, !note.folder.isEmpty {
                 HStack(spacing: 5) {
@@ -24,7 +24,7 @@ struct NoteRow: View {
                         .foregroundStyle(Hue.gray.symbol)
                     Text(note.folder).lineLimit(1)
                 }
-                .font(.interface(12, style: .caption))
+                .interfaceFont(12, style: .caption)
                 .foregroundStyle(theme.textMuted.color)
             }
         }
@@ -44,9 +44,9 @@ struct FolderLabel: View {
     var body: some View {
         HStack(spacing: 14) {
             Image(systemName: symbol).font(.system(size: 17, weight: .medium)).foregroundStyle(color).frame(width: 24)
-            Text(name).font(.interface(15, bold: true)).foregroundStyle(theme.text.color).lineLimit(1)
+            Text(name).interfaceFont(15, bold: true).foregroundStyle(theme.text.color).lineLimit(1)
             Spacer()
-            Text(count.formatted()).font(.interface(13, style: .footnote)).foregroundStyle(theme.textMuted.color)
+            Text(count.formatted()).interfaceFont(13, style: .footnote).foregroundStyle(theme.textMuted.color)
             Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(theme.textDim.color)
         }
         .frame(minHeight: 34)
@@ -59,8 +59,8 @@ struct LocalFileRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(file.name).font(.interface(15, bold: true)).foregroundStyle(theme.text.color)
-            Text(file.place).font(.interface(13, style: .footnote)).foregroundStyle(theme.textMuted.color)
+            Text(file.name).interfaceFont(15, bold: true).foregroundStyle(theme.text.color)
+            Text(file.place).interfaceFont(13, style: .footnote).foregroundStyle(theme.textMuted.color)
         }
         .lineLimit(1)
         .padding(.vertical, 8)

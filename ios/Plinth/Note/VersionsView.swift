@@ -53,7 +53,7 @@ struct VersionsView: View {
                     }
                     .frame(minHeight: 44)
                 }
-                .font(.interface(15, style: .subheadline))
+                .interfaceFont(15, style: .subheadline)
                 .padding(.horizontal, 20)
                 .padding(.top, 10)
                 .background(theme.frameBg.color)

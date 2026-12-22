@@ -65,7 +65,7 @@ struct FormatPanel: View {
     private func named(_ title: String, @ViewBuilder _ icon: () -> some View) -> some View {
         HStack(spacing: 8) {
             icon()
-            Text(title).font(.interface(15, style: .subheadline)).lineLimit(1).minimumScaleFactor(0.8)
+            Text(title).interfaceFont(15, style: .subheadline).lineLimit(1).minimumScaleFactor(0.8)
         }
     }
 

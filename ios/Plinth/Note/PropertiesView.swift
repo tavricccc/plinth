@@ -47,7 +47,7 @@ struct PropertiesView: View {
                     .listRowBackground(theme.popupBg.color)
                 }
             }
-            .font(.interface(15, style: .subheadline))
+            .interfaceFont(15, style: .subheadline)
             .foregroundStyle(theme.text.color)
             .softTopEdge()
             .scrollContentBackground(.hidden)
@@ -213,7 +213,7 @@ private struct PropertyList: View {
             Button("新增項目", systemImage: "plus", action: add).frame(minHeight: 28)
                 .listRowBackground(theme.popupBg.color)
         }
-        .font(.interface(15, style: .subheadline))
+        .interfaceFont(15, style: .subheadline)
         .foregroundStyle(theme.text.color)
         .listRowSeparatorTint(theme.border.color)
         .softTopEdge()
@@ -324,7 +324,7 @@ struct PropertySummary: View {
                     .multilineTextAlignment(.leading)
                 }
             }
-            .font(.interface(15, style: .subheadline))
+            .interfaceFont(15, style: .subheadline)
             .padding(14)
             .background(theme.codeBlock.color, in: .rect(cornerRadius: 12))
             .contentShape(.rect)

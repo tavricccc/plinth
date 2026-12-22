@@ -30,7 +30,7 @@ struct OutlineView: View {
                                 }
                             }
                         } footer: {
-                            Text("\(note.wordCount.formatted()) 字").font(.interface(12, style: .footnote))
+                            Text("\(note.wordCount.formatted()) 字").interfaceFont(12, style: .footnote)
                         }
                         .listRowBackground(theme.popupBg.color)
                         .listRowSeparatorTint(theme.border.color)
@@ -47,7 +47,7 @@ struct OutlineView: View {
                     }
                     .contentMargins(.top, 8, for: .scrollContent)
                     .softTopEdge()
-                    .font(.interface(15, style: .subheadline))
+                    .interfaceFont(15, style: .subheadline)
                     .scrollContentBackground(.hidden)
                 }
             }
