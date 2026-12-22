@@ -316,13 +316,13 @@ struct Styler {
         }
     }
 
-    private static let tokens = try! NSRegularExpression(
-        pattern: "(?<=\\s)(?:#[\\p{L}\\p{N}_/-]*\\p{L}[\\p{L}\\p{N}_/-]*|@\\d{4}-\\d{2}-\\d{2})(?=\\s|$)")
-
     /// The tags and the date of a task step back behind what it says.
     private func fadeTokens(in range: NSRange, of storage: NSTextStorage) {
-        for match in Self.tokens.matches(in: storage.string, range: range) {
-            storage.addAttribute(.foregroundColor, value: theme.textMuted.ui, range: match.range)
+        let source = storage.mutableString.substring(with: range)
+        for token in Todo.tokens(in: source) {
+            var place = NSRange(token, in: source)
+            place.location += range.location
+            storage.addAttribute(.foregroundColor, value: theme.textMuted.ui, range: place)
         }
     }
 

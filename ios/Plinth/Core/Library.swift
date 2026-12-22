@@ -609,7 +609,7 @@ final class Library {
         let day = day.flatMap { day in
             Day.date(of: todo.note).map { Day.isSame($0, day) } == true ? nil : day
         }
-        let source = Todo.source(body, tags: tags, day: day)
+        let source = Todo.source(body, tags: tags, day: day, insteadOf: todo.source)
         guard source != todo.source else { return }
         _ = rewrite(todo) { text, line in
             let place = (text as NSString).range(of: todo.source, options: .backwards, range: line)

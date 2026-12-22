@@ -1,6 +1,7 @@
 import Foundation
 
-/// A task in one of the notes: `- [ ] 交英文作業 #學校 @2026-12-23`.
+/// A task in one of the notes: `- [ ] 交英文作業 #學校 @2026-12-23`. Other apps write the date as
+/// `📅 2026-12-23`. The same rules as in `crates/plinth-markdown/src/todos.rs`.
 struct Todo: Identifiable, Hashable, Sendable {
     /// Where tasks go that belong to no note.
     static let inbox = "待辦.md"
@@ -47,16 +48,24 @@ struct Todo: Identifiable, Hashable, Sendable {
         }
     }
 
-    /// What is written for a task: its text, then its tags, then its date.
-    static func source(_ body: String, tags: [String], day: Date?) -> String {
-        let parts = Parts(body)
+    /// What is written for a task: its text, then its tags, then its date. The date looks as it did in
+    /// `old`, and only that changes if the rest is the same.
+    static func source(_ body: String, tags: [String], day: Date?, insteadOf old: String = "") -> String {
+        let (parts, last) = (Parts(body), Parts(old))
         let all = parts.tags + tags.filter { !parts.tags.contains($0) }
-        return ([parts.body] + all.map { "#" + $0 } + [(day ?? parts.day).map { "@" + Day.stamp(of: $0) }])
-            .compactMap { $0 }.joined(separator: " ")
+        guard let day = day ?? parts.day else { return ([parts.body] + all.map { "#" + $0 }).joined(separator: " ") }
+        if parts.body == last.body, all == last.tags, let stamp = last.stamp {
+            return old.replacingCharacters(in: stamp, with: Day.stamp(of: day))
+        }
+        let date = (parts.sign ?? last.sign ?? "@") + Day.stamp(of: day)
+        return ([parts.body] + all.map { "#" + $0 } + [date]).joined(separator: " ")
     }
 
     /// What a task says, without its tags and its date.
     static func words(of source: String) -> String { Parts(source).body }
+
+    /// Where the tags and the dates are in `source`.
+    static func tokens(in source: String) -> [Range<String.Index>] { Parts(source).tokens }
 
     /// `raw` as the name of a tag, or `nil` if nothing is left of it.
     static func tag(from raw: String) -> String? {
@@ -74,20 +83,46 @@ struct Todo: Identifiable, Hashable, Sendable {
         var body = ""
         var tags: [String] = []
         var day: Date?
+        /// What stands before the date: `@`, or a calendar with or without a space.
+        var sign: String?
+        /// Where the date is, without its sign.
+        var stamp: Range<String.Index>?
+        var tokens: [Range<String.Index>] = []
 
         init(_ source: String) {
             var words: [Substring] = []
-            for word in source.split(separator: " ") {
-                let rest = String(word.dropFirst())
-                if word.hasPrefix("#"), isTag(rest) {
-                    if !tags.contains(rest) { tags.append(rest) }
-                } else if word.hasPrefix("@"), let date = Day.date(from: rest) {
-                    day = date
+            var rest = source.split(separator: " ")[...]
+            while let word = rest.popFirst() {
+                let name = String(word.dropFirst())
+                if word.hasPrefix("#"), isTag(name) {
+                    if !tags.contains(name) { tags.append(name) }
+                    tokens.append(word.startIndex..<word.endIndex)
+                } else if word.hasPrefix("@"), let date = Day.date(from: name) {
+                    take(date, at: word.dropFirst(), after: word.startIndex, in: source)
+                } else if let joined = Self.afterCalendar(word), let stamp = joined.isEmpty ? rest.first : joined,
+                    let date = Day.date(from: String(stamp))
+                {
+                    take(date, at: stamp, after: word.startIndex, in: source)
+                    if joined.isEmpty { rest.removeFirst() }
                 } else {
                     words.append(word)
                 }
             }
             body = words.joined(separator: " ")
+        }
+
+        private mutating func take(_ date: Date, at stamp: Substring, after start: String.Index, in source: String) {
+            day = date
+            sign = String(source[start..<stamp.startIndex])
+            self.stamp = stamp.startIndex..<stamp.endIndex
+            tokens.append(start..<stamp.endIndex)
+        }
+
+        /// What follows the calendar, which may come with the mark that makes it an emoji.
+        private static func afterCalendar(_ word: Substring) -> Substring? {
+            guard word.unicodeScalars.first == "📅" else { return nil }
+            let rest = word.unicodeScalars.dropFirst()
+            return Substring(rest.first == "\u{FE0F}" ? rest.dropFirst() : rest)
         }
     }
 }
