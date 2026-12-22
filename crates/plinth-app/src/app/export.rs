@@ -768,7 +768,17 @@ fn export_html(snapshot: &ExportSnapshot) -> Result<(), String> {
     let accent = rgba_hex(p.accent, p.editor_bg);
     let border = rgba_hex(p.border, p.editor_bg);
     let code_bg = rgba_hex(p.group_bg, p.editor_bg);
-    let quote_bg = rgba_hex(p.group_bg, p.editor_bg);
+    let highlight = rgba_hex(
+        plinth_theme::PaperTokens::for_dark(p.dark).highlight,
+        p.editor_bg,
+    );
+    let names = [
+        t!("menu-callout-note"),
+        t!("menu-callout-tip"),
+        t!("menu-callout-important"),
+        t!("menu-callout-warning"),
+        t!("menu-callout-caution"),
+    ];
     let page_size_css = match snapshot.options.pdf_page_size {
         PdfPageSize::A4 => "A4",
         PdfPageSize::Letter => "Letter",
@@ -780,6 +790,7 @@ fn export_html(snapshot: &ExportSnapshot) -> Result<(), String> {
         inline_assets: snapshot.options.html_inline_assets,
         preserve_line_breaks: snapshot.preserve_line_breaks,
         parse_options: snapshot.parse_options,
+        alert_names: names.each_ref().map(|name| &**name),
         theme: HtmlTheme {
             bg: &bg,
             fg: &fg,
@@ -787,7 +798,7 @@ fn export_html(snapshot: &ExportSnapshot) -> Result<(), String> {
             accent: &accent,
             border: &border,
             code_bg: &code_bg,
-            quote_bg: &quote_bg,
+            highlight: &highlight,
             body_font: &snapshot.body_font_stack,
             code_font: &snapshot.code_font_stack,
             base_size: snapshot.base_size,

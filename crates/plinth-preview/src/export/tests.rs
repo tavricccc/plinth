@@ -11,7 +11,7 @@ fn sample_theme<'a>() -> HtmlTheme<'a> {
         accent: "#0969da",
         border: "#d0d7de",
         code_bg: "#f6f8fa",
-        quote_bg: "#f6f8fa",
+        highlight: "#fff3a3",
         body_font: "system-ui, sans-serif",
         code_font: "ui-monospace, monospace",
         base_size: 16.0,
@@ -44,6 +44,7 @@ fn html_export_supports_inline_base64_and_external_asset_dir() {
             inline_assets: true,
             preserve_line_breaks: false,
             parse_options: Default::default(),
+            alert_names: ["note", "tip", "important", "warning", "caution"],
             theme: sample_theme(),
         },
     );
@@ -64,6 +65,7 @@ fn html_export_supports_inline_base64_and_external_asset_dir() {
             inline_assets: false,
             preserve_line_breaks: false,
             parse_options: Default::default(),
+            alert_names: ["note", "tip", "important", "warning", "caution"],
             theme: sample_theme(),
         },
     )
@@ -174,6 +176,7 @@ fn html_and_rich_html_sanitize_css_injection_and_style_breakout() {
             inline_assets: true,
             preserve_line_breaks: false,
             parse_options: Default::default(),
+            alert_names: ["note", "tip", "important", "warning", "caution"],
             theme: HtmlTheme {
                 bg: malicious_color,
                 fg: "</style><script>alert(2)</script>",
@@ -181,7 +184,7 @@ fn html_and_rich_html_sanitize_css_injection_and_style_breakout() {
                 accent: "#0969da",
                 border: "#d0d7de",
                 code_bg: "#f6f8fa",
-                quote_bg: "#f6f8fa",
+                highlight: "#fff3a3",
                 body_font: malicious_font,
                 code_font: "Mono</style><img src=x onerror=alert(4)>",
                 base_size: f32::NAN,
@@ -221,6 +224,7 @@ fn html_and_rich_html_sanitize_css_injection_and_style_breakout() {
             inline_assets: false,
             preserve_line_breaks: false,
             parse_options: Default::default(),
+            alert_names: ["note", "tip", "important", "warning", "caution"],
             theme: indented_theme,
         },
     );
@@ -263,7 +267,7 @@ fn html_and_rich_html_sanitize_css_injection_and_style_breakout() {
     assert!(
         indented
             .html
-            .contains("border-inline-start: 3px solid var(--accent);"),
+            .contains("border-inline-start: 3px solid var(--fg);"),
         "{}",
         indented.html
     );
