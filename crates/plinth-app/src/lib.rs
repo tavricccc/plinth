@@ -84,10 +84,6 @@ pub fn run() {
         eprintln!("plinth: {problem}");
     }
 
-    // 非 UTF-8 文件按内容推测编码；内容很短、特征不足时参考用户的语言（简体中文倾向 GBK）。
-    // 必须在打开文件之前设置。
-    set_encoding_region();
-
     // 在创建窗口之前读入文件，使第一帧即可显示内容。
     let mut editor = Editor::default();
     editor.tab_width = config.tab_width.unwrap_or(editor.tab_width);
@@ -430,18 +426,6 @@ fn hand_over(args: &cli::Args) -> bool {
 /// 设置界面语言。
 pub(crate) fn set_locale(locale: plinth_i18n::Locale) {
     plinth_i18n::set_locale(locale);
-}
-
-/// 按系统语言设置推测编码时参考的地区。
-///
-/// 读取环境变量；没有设置时按默认的地区推测。
-fn set_encoding_region() {
-    let language = ["LC_ALL", "LC_CTYPE", "LANG"]
-        .iter()
-        .find_map(|key| std::env::var(key).ok().filter(|v| !v.is_empty()));
-    if let Some(language) = language {
-        plinth_editor::encoding::set_region_from_language(&language);
-    }
 }
 
 /// 打开上次退出时的项目目录，返回是否打开成功。

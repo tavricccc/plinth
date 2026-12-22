@@ -8,7 +8,6 @@
 //! 编码，因此 UTF-16 的写出由本模块自行实现。
 
 use std::borrow::Cow;
-use std::sync::OnceLock;
 
 use plinth_i18n::t;
 
@@ -200,43 +199,6 @@ fn short(long: &'static str) -> &'static str {
         .unwrap_or(long)
 }
 
-/// 用户所在的地区（顶级域名写法，如 `cn`），猜测编码时作参考；启动时按系统语言设置一次。
-///
-/// `chardetng` 以网站的顶级域名作为提示。很短的 GBK 文本与 EUC-KR、Big5 难以区分，知道用户
-/// 使用简体中文时倾向于判为 GBK。
-static REGION: OnceLock<String> = OnceLock::new();
-
-/// 按系统语言（如 `zh-Hans-CN`、`zh_TW.UTF-8`、`ja`）设置地区。
-///
-/// 只有第一次调用有效；无法得出地区时不设置。
-pub fn set_region_from_language(language: &str) {
-    if let Some(region) = region_of(language) {
-        let _ = REGION.set(region);
-    }
-}
-
-/// 返回系统语言对应的地区（顶级域名写法）：带地区码时取地区码；简体中文、繁体中文、日文、
-/// 韩文没有地区码时按语言补全；其他语言返回 `None`。
-fn region_of(language: &str) -> Option<String> {
-    let language = language.split(['.', '@']).next()?;
-    let parts: Vec<&str> = language.split(['-', '_']).collect();
-    if let Some(region) = parts
-        .iter()
-        .skip(1)
-        .find(|p| p.len() == 2 && p.chars().all(|c| c.is_ascii_alphabetic()))
-    {
-        return Some(region.to_ascii_lowercase());
-    }
-    let script = parts.get(1).map(|s| s.to_ascii_lowercase());
-    match (parts[0].to_ascii_lowercase().as_str(), script.as_deref()) {
-        ("zh", Some("hant")) => Some("tw".into()),
-        ("zh", _) => Some("cn".into()),
-        ("ja", _) => Some("jp".into()),
-        ("ko", _) => Some("kr".into()),
-        _ => None,
-    }
-}
-
 /// UTF-8 的字节顺序标记（BOM）：`EF BB BF`。
 ///
 /// 打开文件和全局搜索都用它。
@@ -301,11 +263,6 @@ impl Decoded<'_> {
 /// 猜出的编码必须能无损解码整个文件才采用，否则按替换字符解码（[`Encoding::Lossy`]）。
 /// 合法的 UTF-8 不复制。
 pub(crate) fn decode(bytes: &[u8]) -> Decoded<'_> {
-    decode_in(bytes, REGION.get().map(String::as_str))
-}
-
-/// 与 [`decode`] 相同，但猜测编码时参考 `region`（顶级域名写法，如 `cn`、`tw`）。
-fn decode_in<'a>(bytes: &'a [u8], region: Option<&str>) -> Decoded<'a> {
     if let Some(rest) = bytes.strip_prefix(&UTF8_BOM) {
         return match std::str::from_utf8(rest) {
             Ok(text) => Decoded {
@@ -361,7 +318,7 @@ fn decode_in<'a>(bytes: &'a [u8], region: Option<&str>) -> Decoded<'a> {
     let mut detector = chardetng::EncodingDetector::new();
     let (sample, at_eof) = detection_sample(bytes);
     detector.feed(sample, at_eof);
-    let guess = detector.guess(region.map(str::as_bytes), false);
+    let guess = detector.guess(None, false);
     // `encoding_rs` 的 GBK 解码器与 GB18030 相同（识别四字节扩展），编码器却只能写出 GBK 的
     // 两字节形式：猜成 GBK 的文件含四字节字符（emoji、生僻字）时保存会被拒绝，记成 GB18030
     // 才能写回。
