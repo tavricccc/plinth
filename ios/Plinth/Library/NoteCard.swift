@@ -139,7 +139,7 @@ struct PreviewLineView: View {
                         .foregroundStyle(theme.text.color.opacity(isDone ? 0.4 : 0.72))
                 }
             case .quote:
-                text.lineLimit(4).foregroundStyle(theme.textMuted.color)
+                text.lineLimit(4).foregroundStyle(theme.text.color.opacity(0.72))
                     .padding(.leading, 4 * unit)
                     .overlay(alignment: .leading) {
                         Capsule().fill(theme.quoteBar.color).frame(width: 1.2 * unit)
@@ -151,7 +151,7 @@ struct PreviewLineView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(theme.codeBlock.color, in: .rect(cornerRadius: 1.5 * unit))
             case .rule:
-                Rectangle().fill(theme.quoteBar.color).frame(height: 0.75).padding(.vertical, 2 * unit)
+                Capsule().fill(theme.rule.color).frame(height: 1).padding(.vertical, 2 * unit)
             case .picture(let path):
                 Thumbnail(path: path)
                     .frame(maxWidth: .infinity)

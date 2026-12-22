@@ -82,5 +82,7 @@ enum TextScale {
 enum ListMetrics {
     static let markerWidth: CGFloat = 26
     static let column: CGFloat = 9
-    static let quoteWidth: CGFloat = 16
+    static let quoteWidth: CGFloat = 14
+    /// Width of the bar beside a quote.
+    static let quoteBar: CGFloat = 3
 }

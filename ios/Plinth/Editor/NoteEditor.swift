@@ -441,6 +441,9 @@ final class NoteEditor: NSObject {
         // Attributes must not end up in the undo history or move the view.
         let selection = textView.selectedRange
         styler.apply(to: storage, range: range, spans: spans) { revealing.contains($0) }
+        // The bar of a quote is round where the quote ends, which depends on the paragraphs next to it.
+        let near = NSRange(location: max(range.location - 1, 0), length: range.length + 2)
+        layout.invalidateDisplay(forCharacterRange: NSIntersectionRange(near, NSRange(location: 0, length: storage.length)))
         if textView.selectedRange != selection { textView.selectedRange = selection }
         textView.typingAttributes = typingAttributes(styler)
         blocks.layoutChanged()

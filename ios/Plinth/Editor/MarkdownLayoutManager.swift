@@ -60,11 +60,21 @@ final class MarkdownLayoutManager: NSLayoutManager {
         for depth in 0..<style.quoteDepth {
             bar.setFill()
             let x = area.minX + CGFloat(depth) * ListMetrics.quoteWidth
-            UIRectFill(CGRect(x: x, y: area.minY, width: 3, height: area.height))
+            // One bar over all paragraphs of the quote, round at its two ends.
+            var corners: UIRectCorner = []
+            if quoteDepth(at: paragraph.location - 1) <= depth { corners.formUnion([.topLeft, .topRight]) }
+            if quoteDepth(at: NSMaxRange(paragraph)) <= depth { corners.formUnion([.bottomLeft, .bottomRight]) }
+            let width = ListMetrics.quoteBar
+            UIBezierPath(
+                roundedRect: CGRect(x: x, y: area.minY, width: width, height: area.height),
+                byRoundingCorners: corners, cornerRadii: CGSize(width: width / 2, height: width / 2)
+            ).fill()
         }
         if style.isRule {
-            theme.quoteBar.ui.setFill()
-            UIRectFill(CGRect(x: line.minX, y: line.midY, width: line.width, height: 1))
+            theme.rule.ui.setFill()
+            UIBezierPath(
+                roundedRect: CGRect(x: line.minX, y: line.midY - 1, width: line.width, height: 2), cornerRadius: 1
+            ).fill()
         }
         if let marker = style.marker {
             draw(marker, in: line, textStart: line.minX + style.indent, style: style)
@@ -74,7 +84,7 @@ final class MarkdownLayoutManager: NSLayoutManager {
                 origin: CGPoint(x: area.minX + style.indent, y: area.maxY - style.after + 6),
                 size: picture.size
             )
-            UIBezierPath(roundedRect: frame, cornerRadius: 3).addClipAndDraw {
+            UIBezierPath(roundedRect: frame, cornerRadius: 12).addClipAndDraw {
                 if let image = pictures.image(picture) {
                     image.draw(in: frame)
                 } else {
@@ -83,6 +93,12 @@ final class MarkdownLayoutManager: NSLayoutManager {
                 }
             }
         }
+    }
+
+    /// How many quotes the paragraph at `location` is in.
+    private func quoteDepth(at location: Int) -> Int {
+        guard let textStorage, textStorage.length > location, location >= 0 else { return 0 }
+        return (textStorage.attribute(.line, at: location, effectiveRange: nil) as? LineStyle)?.quoteDepth ?? 0
     }
 
     private func draw(_ kind: LineStyle.Card, in area: CGRect, style: LineStyle) {

@@ -106,7 +106,6 @@ struct Styler {
             case .quote:
                 line.quoteDepth = span.a
                 line.indent += CGFloat(span.a) * ListMetrics.quoteWidth
-                color = theme.textMuted.ui
             case .bullet, .ordered, .task:
                 line.indent += CGFloat(span.a) * ListMetrics.column + ListMetrics.markerWidth
                 switch span.kind {

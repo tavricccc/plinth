@@ -213,7 +213,7 @@ private struct BlockView: View {
                 BlockList(blocks: blocks)
             }
             .padding(.leading, 14)
-            .overlay(alignment: .leading) { Rectangle().fill(bar).frame(width: 4) }
+            .overlay(alignment: .leading) { Capsule().fill(bar).frame(width: ListMetrics.quoteBar) }
         case .list(let start, let items):
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(items.indices, id: \.self) { i in
@@ -233,7 +233,7 @@ private struct BlockView: View {
                     .foregroundStyle(theme.text.color)
             }
         case .rule:
-            Rectangle().fill(theme.quoteBar.color).frame(height: 1).padding(.vertical, 8)
+            Capsule().fill(theme.rule.color).frame(height: 2).padding(.vertical, 8)
         }
     }
 
@@ -403,7 +403,8 @@ private struct TableView: View {
                     }
                 }
             }
-            .overlay { Rectangle().strokeBorder(theme.tableFrame.color) }
+            .clipShape(.rect(cornerRadius: 12))
+            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(theme.tableFrame.color) }
         }
     }
 
@@ -553,7 +554,7 @@ private struct PictureView: View {
             if let image {
                 Image(uiImage: image).resizable().scaledToFit()
                     .frame(maxWidth: image.size.width, maxHeight: 560, alignment: .leading)
-                    .clipShape(.rect(cornerRadius: 3))
+                    .clipShape(.rect(cornerRadius: 12))
                     .onTapGesture { if let file { openPicture(file) } }
             } else if isMissing {
                 Text("\(isRemote ? "無法載入" : "找不到")圖片「\(link.removingPercentEncoding ?? link)」")

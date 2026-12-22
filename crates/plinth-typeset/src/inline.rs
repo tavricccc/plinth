@@ -1071,7 +1071,7 @@ impl Cx<'_, '_> {
                     Item::Fill {
                         rect,
                         color,
-                        radius: 2.0,
+                        radius: 5.0,
                     },
                 );
             }

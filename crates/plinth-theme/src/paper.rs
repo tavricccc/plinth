@@ -52,8 +52,10 @@ pub struct PaperTokens {
     pub table_frame: Rgba,
     /// Table inner grid lines.
     pub table_line: Rgba,
-    /// Blockquote accent bar and thematic rules.
+    /// Bar beside a quote.
     pub quote_bar: Rgba,
+    /// Thematic breaks.
+    pub rule: Rgba,
     /// Text highlight fill.
     pub highlight: Rgba,
     /// Callout colors: Note, Tip, Important, Warning, Caution.
@@ -108,7 +110,8 @@ impl PaperTokens {
             table_head: ink_alpha(ink, dark, 0.08, 0.04),
             table_frame: ink_alpha(ink, dark, 0.18, 0.14),
             table_line: ink_alpha(ink, dark, 0.12, 0.08),
-            quote_bar: ink_alpha(ink, dark, 0.28, 0.20),
+            quote_bar: ink,
+            rule: ink_alpha(ink, dark, 0.20, 0.13),
             highlight,
             alerts: [
                 hex(alerts[0]),

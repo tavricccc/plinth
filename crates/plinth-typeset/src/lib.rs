@@ -1001,7 +1001,7 @@ impl Cx<'_, '_> {
                 out.items.push(Item::Fill {
                     rect: Rect::new(x, y, width, h),
                     color: self.colors.elements.hr.unwrap_or(self.colors.border),
-                    radius: 0.0,
+                    radius: h * 0.5,
                 });
                 // 分隔线上没有文字：点击分隔线及其上下各半个外边距时，光标移到它的原文处。
                 if let Some(at) = at.and_then(|a| u32::try_from(a).ok()) {

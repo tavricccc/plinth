@@ -48,8 +48,10 @@ pub struct MobileTheme {
     pub table_frame: String,
     /// Lines between the cells of a table.
     pub table_line: String,
-    /// Bar beside a quote, and thematic breaks.
+    /// Bar beside a quote.
     pub quote_bar: String,
+    /// Thematic breaks.
+    pub rule: String,
     /// Background of highlighted text.
     pub highlight: String,
     /// Note, tip, important, warning and caution.
@@ -90,6 +92,7 @@ fn from_tokens(t: &PaperTokens) -> MobileTheme {
         table_frame: hex(t.table_frame),
         table_line: hex(t.table_line),
         quote_bar: hex(t.quote_bar),
+        rule: hex(t.rule),
         highlight: hex(t.highlight),
         alerts: t.alerts.map(hex).to_vec(),
     }

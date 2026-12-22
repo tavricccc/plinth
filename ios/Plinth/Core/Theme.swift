@@ -17,7 +17,7 @@ struct Theme: Decodable, Identifiable, Equatable {
     var error: HexColor
     var late: HexColor
     var codeBlock, codeInline, highlight: HexColor
-    var quoteBar, tableFrame, tableLine, tableHead: HexColor
+    var quoteBar, rule, tableFrame, tableLine, tableHead: HexColor
     var alerts: [HexColor]
     /// Chosen by the user; not part of what the core knows.
     var hue: Hue?

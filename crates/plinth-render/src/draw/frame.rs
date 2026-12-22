@@ -556,12 +556,17 @@ impl<'a> Frame<'a> {
     ///
     /// 先绘制 `rect` 内的内容，最后用外侧的底色修整四角。
     pub fn round_corners(&mut self, rect: Rect, radius: f32, color: Color) {
+        self.round_corners_clipped(rect, radius, color, self.limit);
+    }
+
+    /// [`Self::round_corners`], painting nothing outside `clip`.
+    pub fn round_corners_clipped(&mut self, rect: Rect, radius: f32, color: Color, clip: Rect) {
         let color = self.faded(color);
         if rect.w <= 0.0 || rect.h <= 0.0 || color.a <= 0.0 {
             return;
         }
         let area = rect.to_pixels(self.scale);
-        let clip = self.limit.to_pixels_outer(self.scale);
+        let clip = self.limit.intersect(clip).to_pixels_outer(self.scale);
         self.settle(area.intersect(clip));
         self.canvas
             .round_corners(area, radius * self.scale, color.argb(), clip);

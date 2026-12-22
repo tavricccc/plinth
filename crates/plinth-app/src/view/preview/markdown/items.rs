@@ -355,6 +355,9 @@ pub(super) fn draw_blocks(
                             Some(px) => {
                                 if block_in_damage && frame.intersects_damage(r) {
                                     frame.pixels((r.x, r.y), px.width, px.height, &px.rgba, area);
+                                    // Small pictures such as status badges keep most of their shape.
+                                    let radius = 12.0_f32.min(r.w.min(r.h) * 0.12);
+                                    frame.round_corners_clipped(r, radius, p.editor_bg, area);
                                 }
                             }
                             None => {

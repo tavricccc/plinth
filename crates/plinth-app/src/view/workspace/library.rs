@@ -1116,9 +1116,9 @@ impl CardBrush<'_> {
                 }
                 PreviewLine::Rule => {
                     frame.rect_clipped(
-                        Rect::new(body.x, y - normal * 0.4, body.w, 0.75),
+                        Rect::new(body.x, y - normal * 0.4, body.w, 1.5),
                         self.p.border,
-                        0.0,
+                        0.75,
                         clip,
                     );
                     y += normal * 1.2;
@@ -1137,15 +1137,15 @@ impl CardBrush<'_> {
                     frame.rect_clipped(
                         Rect::new(body.x, y - size, body.w, line_h),
                         self.p.hover,
-                        0.0,
+                        3.0,
                         clip,
                     );
                 }
                 if matches!(line, PreviewLine::Quote(_)) {
                     frame.rect_clipped(
-                        Rect::new(body.x, y - size, 1.5, line_h),
-                        self.p.border,
-                        0.0,
+                        Rect::new(body.x, y - size, 2.0, line_h),
+                        self.p.text,
+                        1.0,
                         clip,
                     );
                 }
