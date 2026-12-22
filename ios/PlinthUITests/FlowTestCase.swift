@@ -16,7 +16,9 @@ class FlowTestCase: XCTestCase {
         guard sidebar.exists else { return app.buttons[name].firstMatch }
         let edge = sidebar.frame.maxX
         let found = app.buttons.matching(NSPredicate(format: "label == %@", name)).allElementsBoundByIndex
-        return found.first { $0.frame.minX >= edge && $0.isHittable } ?? app.buttons[name].firstMatch
+        // A sheet may be in front of the sidebar.
+        let inFront = found.filter(\.isHittable)
+        return inFront.first { $0.frame.minX >= edge } ?? inFront.first ?? app.buttons[name].firstMatch
     }
 
     func launch(_ arguments: String...) {

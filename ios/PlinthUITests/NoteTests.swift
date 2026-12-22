@@ -143,7 +143,9 @@ final class NoteTests: FlowTestCase {
         app.typeText("cat food\n\n[[")
         settle()
         capture("85-links")
-        app.buttons["讀書計畫"].firstMatch.tap()
+        // The list may be too short to show all of them.
+        app.typeText("讀")
+        app.otherElements["suggestions"].buttons["讀書計畫"].firstMatch.tap()
         settle()
         capture("86-linked")
         app.buttons["收起鍵盤"].tap()

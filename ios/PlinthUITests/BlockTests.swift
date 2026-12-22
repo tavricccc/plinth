@@ -109,9 +109,10 @@ final class BlockTests: FlowTestCase {
         app.buttons["移到筆記"].tap()
         settle()
         capture("82-note-picker")
-        app.swipeUp()
+        let row = app.collectionViews.buttons["讀書計畫"].firstMatch
+        for _ in 0..<5 where !(row.exists && row.isHittable) { app.collectionViews.firstMatch.swipeUp() }
         settle()
-        main("讀書計畫").tap()
+        row.tap()
         settle()
         back()
         XCTAssertTrue(app.buttons["第一段"].waitForExistence(timeout: 5))
