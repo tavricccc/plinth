@@ -30,7 +30,9 @@ struct PageScreen: View {
             if let problem = document.problem {
                 EmptyMessage(problem, symbol: "exclamationmark.triangle")
             } else if showsSource {
-                SourceView(text: document.editor.text, theme: theme).transition(.opacity)
+                SourceView(text: document.editor.text, theme: theme)
+                    .ignoresSafeArea(edges: .bottom)
+                    .transition(.opacity)
             } else if let page {
                 ReadingView(
                     note: page, folder: Vault.url(Vault.folder(of: document.path)), target: $target, toggle: { _ in }
