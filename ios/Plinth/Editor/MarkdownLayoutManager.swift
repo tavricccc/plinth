@@ -7,7 +7,11 @@ final class MarkdownLayoutManager: NSLayoutManager {
     var lastLine = LineStyle(textSize: 17, height: 29)
     var pictures = PictureCache()
 
+    /// Where the text begins in the view while its background is drawn.
+    private var origin = CGPoint.zero
+
     override func drawBackground(forGlyphRange glyphs: NSRange, at origin: CGPoint) {
+        self.origin = origin
         if let storage = textStorage, storage.length > 0 {
             let characters = characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
             let text = storage.mutableString
@@ -228,7 +232,18 @@ final class MarkdownLayoutManager: NSLayoutManager {
     ) {
         color.setFill()
         let style = textStorage?.attribute(.line, at: range.location, effectiveRange: nil) as? LineStyle
-        for rect in UnsafeBufferPointer(start: rects, count: count) {
+        // The system colors a line that goes on below up to the edge of the page, this only what is
+        // written there; hidden marks alone at its end are nothing.
+        var ends: [(line: CGRect, end: CGFloat)] = []
+        enumerateLineFragments(forGlyphRange: glyphRange(forCharacterRange: range, actualCharacterRange: nil)) {
+            line, used, _, _, _ in
+            ends.append((line.offsetBy(dx: self.origin.x, dy: self.origin.y), used.maxX + self.origin.x))
+        }
+        for var rect in UnsafeBufferPointer(start: rects, count: count) {
+            if let end = ends.first(where: { $0.line.minY <= rect.midY && rect.midY < $0.line.maxY })?.end {
+                rect.size.width = min(rect.width, end - rect.minX)
+            }
+            guard rect.width > 0.5 else { continue }
             let height = (style?.textSize ?? 17) * 1.3
             // A heading has space above its first line, a picture below its last.
             let top = rect.height > (style?.height ?? 0) + 1 ? style?.before ?? 0 : 0

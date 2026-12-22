@@ -251,7 +251,7 @@ private struct PropertySource: View {
             .navigationBarTitleDisplayMode(.inline)
             .navigationBarBackButtonHidden()
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { BarButton("取消") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { DoneButton { if change(text) { dismiss() } } }
             }
     }

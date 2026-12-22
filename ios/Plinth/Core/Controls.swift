@@ -60,6 +60,8 @@ struct ActionLabel<Icon: View>: View {
             Text(title).interfaceFont(11, style: .caption2).lineLimit(1).minimumScaleFactor(0.8)
         }
         .foregroundStyle(isOn ? theme.accent.text.color : isDestructive ? theme.error.color : theme.ink)
+        // Up to five stand in one row.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .frame(maxWidth: .infinity, minHeight: 58)
         .background(isOn ? theme.accent.soft.color : theme.ink.opacity(theme.dark ? 0.11 : 0.06), in: .rect(cornerRadius: 14))
         .contentShape(.rect)
@@ -113,7 +115,7 @@ struct DoneButton: View {
     var body: some View {
         if #available(iOS 26.0, *) {
             Button(action: action) {
-                Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(theme.onInk)
+                Image(systemName: "checkmark").font(.system(size: 17, weight: .semibold)).foregroundStyle(theme.onInk)
             }
             .buttonStyle(.glassProminent)
             .tint(theme.ink)
@@ -130,6 +132,21 @@ struct DoneButton: View {
             }
             .accessibilityLabel("完成")
         }
+    }
+}
+
+/// A word in the bar at the top, which does not grow with the text size: the bar stays as low as it is.
+struct BarButton: View {
+    let title: String
+    let action: () -> Void
+
+    init(_ title: String, action: @escaping () -> Void) {
+        self.title = title
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) { Text(title).font(.document(17)) }
     }
 }
 

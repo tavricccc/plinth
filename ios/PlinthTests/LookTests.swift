@@ -20,6 +20,8 @@ final class LookTests: XCTestCase {
     static let samples: [(String, String)] = [
         ("paragraphs", "一段話\n\n另一段話"),
         ("wrapped", "這是一段很長的話，長到一定會在螢幕上換行，這樣才看得出每一行的高度。English words are here as well, to be sure.\n\n第二段"),
+        ("closing", "一二三四五六七八九十一二三四五六七八九**二十**、三四五\n\n後"),
+        ("closing2", "一二三四五六七八九十一二三四五六七八九十**一二**、四五\n\n後"),
         ("soft", "第一行\n第二行\n第三行"),
         ("heading1", "前\n\n# 標題一\n\n後"),
         ("heading2", "前\n\n## 標題二\n\n後"),
@@ -94,6 +96,62 @@ final class LookTests: XCTestCase {
             }
         }
         return bands
+    }
+
+    /// Where there is yellow on each line that has some, in points.
+    private func highlights(_ image: CGImage) throws -> [ClosedRange<Double>] {
+        let (width, height) = (image.width, image.height)
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let context = try XCTUnwrap(CGContext(
+            data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        var lines: [ClosedRange<Double>] = []
+        var isInside = false
+        for y in 0..<height {
+            let row = y * width * 4
+            func isMarked(_ x: Int) -> Bool { Int(pixels[row + x * 4]) - Int(pixels[row + x * 4 + 2]) > 80 }
+            guard let first = (0..<width).first(where: isMarked), let last = (0..<width).last(where: isMarked) else {
+                isInside = false
+                continue
+            }
+            let (from, to) = (Double(first) / 3, Double(last + 1) / 3)
+            if isInside, let line = lines.popLast() {
+                lines.append(min(line.lowerBound, from)...max(line.upperBound, to))
+            } else {
+                lines.append(from...to)
+            }
+            isInside = true
+        }
+        return lines
+    }
+
+    /// Color was left at the end of a line where the word itself had gone to the next, and in reading the
+    /// colors broke their lines elsewhere than the words did.
+    func testHighlightsStayBehindTheirWords() async throws {
+        let text = "這是**粗體**、*斜體*、~~刪除線~~、==螢光 word==，也有後面的字"
+        let appearance = Appearance()
+        let library = Library()
+        let theme = Theme.all[0]
+        for size in [16.0, 40] {
+            for width in stride(from: 250.0, through: 390, by: 10) {
+                let editor = NoteEditor()
+                editor.load(text)
+                let written = try highlights(try await render(
+                    EditorView(editor: editor, theme: theme, textSize: size).frame(width: width).ignoresSafeArea()))
+                XCTAssertFalse(written.isEmpty)
+                for line in written { XCTAssertGreaterThan(line.upperBound - line.lowerBound, 12, "\(size) \(width)") }
+                guard size == 16 else { continue }
+                let read = try highlights(try await render(
+                    ReadingView(note: PlinthCore.parse(text), folder: Vault.root, target: .constant(nil), toggle: { _ in })
+                        .environment(appearance).environment(library).environment(\.theme, theme).frame(width: width)))
+                // A space where the line breaks is colored in one and not in the other.
+                let isSame = written.count == read.count && zip(written, read).allSatisfy {
+                    abs($0.lowerBound - $1.lowerBound) <= 1 && abs($0.upperBound - $1.upperBound) <= 4
+                }
+                XCTAssertTrue(isSame, "\(width) wide: written at \(written), read at \(read)")
+            }
+        }
     }
 
     func testReadingKeepsEveryLineInItsPlace() async throws {

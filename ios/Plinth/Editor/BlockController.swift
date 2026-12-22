@@ -86,8 +86,14 @@ final class BlockController: NSObject {
         let area = area(of: block)
         let page = view.pageFrame
         let space = block.list ? 0 : max(0, (editor.size * Rhythm.gap).rounded() / 2 - 1)
+        // What follows a heading is right below it.
+        let start = min(block.start, max(view.textStorage.length - 1, 0))
+        let isHeading = view.textStorage.length > 0
+            && (view.textStorage.attribute(.line, at: start, effectiveRange: nil) as? LineStyle)?.isHeading == true
+        let below = isHeading ? min(space, 1) : space
         return CGRect(
-            x: page.minX + PageMetrics.highlight, y: area.minY - space, width: page.width - 2 * PageMetrics.highlight, height: area.height + 2 * space)
+            x: page.minX + PageMetrics.highlight, y: area.minY - space, width: page.width - 2 * PageMetrics.highlight,
+            height: area.height + space + below)
     }
 
     func textChanged() {

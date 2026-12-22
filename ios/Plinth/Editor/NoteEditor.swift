@@ -745,6 +745,24 @@ extension NoteEditor: NSLayoutManagerDelegate {
             ? action : .zeroAdvancement
     }
 
+    /// Punctuation that closes something never begins a line. The system knows that as well, but not
+    /// with hidden marks in between.
+    nonisolated func layoutManager(
+        _ layout: NSLayoutManager, shouldBreakLineByWordBeforeCharacterAt character: Int
+    ) -> Bool {
+        guard let storage = layout.textStorage else { return true }
+        let text = storage.mutableString
+        var next = character
+        var hidden = NSRange()
+        while next < text.length, storage.attribute(.collapsed, at: next, effectiveRange: &hidden) != nil {
+            next = NSMaxRange(hidden)
+        }
+        guard next > character, next < text.length, let letter = UnicodeScalar(text.character(at: next)) else { return true }
+        return !Self.closing.contains(letter)
+    }
+
+    private nonisolated static let closing = CharacterSet(charactersIn: "、，。．；：？！）」』】》〉〕…,.;:?!)]}")
+
     /// Gives every line the height and baseline of its style.
     nonisolated func layoutManager(
         _ layout: NSLayoutManager,

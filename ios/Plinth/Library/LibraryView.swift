@@ -382,7 +382,7 @@ struct LibraryView: View {
         if let selection {
             ToolbarItem(placement: .topBarLeading) {
                 let all = Set(listMode ? folders + all.map(\.id) : folders + notes.map(\.id))
-                Button(selection == all ? "取消全選" : "全選") {
+                BarButton(selection == all ? "取消全選" : "全選") {
                     withAnimation(.quick) { self.selection = selection == all ? [] : all }
                 }
             }

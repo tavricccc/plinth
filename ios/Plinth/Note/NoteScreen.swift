@@ -199,7 +199,7 @@ struct NoteScreen: View {
         if state.isSelecting {
             if !state.isFormattingFromKeyboard {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("全選") { editor.blocks.toggleAll() }
+                    BarButton("全選") { editor.blocks.toggleAll() }
                 }
             }
             ToolbarItem(placement: .topBarTrailing) {

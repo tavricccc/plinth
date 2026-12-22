@@ -4,6 +4,8 @@ final class EditorContainer: UIView {
     private let editor: NoteEditor
     /// Paper below the tools of the keyboard, which shows around its round corners.
     private let dock = UIView()
+    /// Paper below the text view while that ends above the bar for looking something up.
+    private let floor = UIView()
     private var writing: [NSLayoutConstraint] = []
     private var reading: [NSLayoutConstraint] = []
     /// While something is looked up, the keyboard belongs to the bar for that.
@@ -17,6 +19,7 @@ final class EditorContainer: UIView {
         self.editor = editor
         super.init(frame: .zero)
         let text = editor.textView
+        addSubview(floor)
         addSubview(text)
         let bar = text.bar
         addSubview(dock)
@@ -51,7 +54,11 @@ final class EditorContainer: UIView {
         bar.accessibilityElementsHidden = !isWriting
         text.onWriting = { [weak self] in self?.showTools($0) }
         text.onFinding = { [weak self] in self?.arrange() }
-        text.onTheme = { [weak self] in self?.dock.backgroundColor = $0.editorBg.ui }
+        text.onTheme = { [weak self] theme in
+            self?.dock.backgroundColor = theme.editorBg.ui
+            self?.floor.backgroundColor = theme.editorBg.ui
+        }
+        floor.backgroundColor = editor.theme.editorBg.ui
         dock.backgroundColor = editor.theme.editorBg.ui
     }
 
@@ -112,6 +119,8 @@ final class EditorContainer: UIView {
         let start = margins.left + (available - width) / 2
         let column = start...(start + max(width, 0))
         if editor.textView.pageColumn != column { editor.textView.pageColumn = column }
+        let end = editor.textView.frame.maxY
+        floor.frame = CGRect(x: start, y: end, width: max(width, 0), height: max(0, bounds.height - end))
         let insets = UIEdgeInsets(
             top: 4 + PageMetrics.padding + headerHeight, left: column.lowerBound + PageMetrics.padding, bottom: 96,
             right: bounds.width - column.upperBound + PageMetrics.padding)

@@ -108,8 +108,7 @@ struct WebCard: View {
     }
 }
 
-/// Bold text in the font of notes. One without a bold face gets heavier by drawing it once more, right
-/// beside itself.
+/// Bold text in the font of notes, also in one without a bold face.
 struct BoldText: View {
     private let text: String
     private let size: CGFloat
@@ -120,8 +119,22 @@ struct BoldText: View {
         let text = Text(text).font(.document(size, bold: true))
         text.overlay(alignment: .topLeading) {
             if Typeface.current.lacksBold {
-                text.offset(x: size * Typeface.heavier).allowsHitTesting(false).accessibilityHidden(true)
+                text.thickened(size)
             }
         }
+    }
+}
+
+extension View {
+    /// Lies over the same text and makes it heavier on every side, as the outline in the editor does.
+    func thickened(_ size: CGFloat) -> some View {
+        let step = size * Typeface.heavier
+        return ZStack {
+            offset(x: step)
+            offset(x: step / 2, y: -step / 2)
+            offset(x: step / 2, y: step / 2)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }

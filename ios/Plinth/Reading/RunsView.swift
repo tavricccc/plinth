@@ -34,19 +34,20 @@ struct RunsView: View {
             ForEach(pieces.indices, id: \.self) { i in
                 switch pieces[i] {
                 case .text(let text):
-                    Text(isMarked(text) ? withoutMarks(text) : text)
-                        .lineSpacing(gap)
-                        .selectable(selectsText)
-                        .background(alignment: .topLeading) { marks(of: text, spacing: gap) }
-                        .overlay(alignment: .topLeading) {
-                            if let bold = bold(of: text) {
-                                Text(bold).lineSpacing(gap).offset(x: size * Typeface.heavier)
-                                    .allowsHitTesting(false).accessibilityHidden(true)
-                            }
+                    // All get the same width. A background would only get what the text needed, and could
+                    // break its lines elsewhere.
+                    ZStack(alignment: .topLeading) {
+                        marks(of: text, spacing: gap)
+                        Text(isMarked(text) ? withoutMarks(text) : text)
+                            .lineSpacing(gap)
+                            .selectable(selectsText)
+                        if let bold = bold(of: text) {
+                            Text(bold).lineSpacing(gap).thickened(size)
                         }
-                        .tint(theme.ink)
-                        .padding(.top, top)
-                        .padding(.bottom, height - drawn - top)
+                    }
+                    .tint(theme.ink)
+                    .padding(.top, top)
+                    .padding(.bottom, height - drawn - top)
                 case .picture(let url, let label):
                     PictureView(reference: url, folder: folder, label: label)
                 case .note(let target, let label):
