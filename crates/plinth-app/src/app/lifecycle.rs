@@ -11,8 +11,6 @@ pub(super) mod closing;
 pub(super) mod corners;
 pub(super) mod discarded;
 pub(super) mod events;
-#[cfg(target_os = "macos")]
-mod install;
 pub(super) mod notice;
 pub(super) mod one_off;
 pub(in crate::app) mod placement;
@@ -98,10 +96,6 @@ pub(crate) struct FrameState {
     /// 动画下一帧的绘制时刻（没有显示链接时按计时器安排）。
     pub(in crate::app) next_frame: Option<Instant>,
     /// 显示器每刷新一次触发一次回调；有动画时据此绘制下一帧（macOS 14 起、Windows）。
-    #[cfg(target_os = "macos")]
-    pub(in crate::app) display_link: Option<crate::macos::DisplayLink>,
-    /// 显示器每刷新一次触发一次回调；有动画时据此绘制下一帧（macOS 14 起、Windows）。
-    #[cfg(windows)]
     pub(in crate::app) display_link: Option<crate::windows::DisplayLink>,
     /// 相邻两帧的间隔；动画开始时按窗口所在显示器的刷新率计算。
     pub(in crate::app) frame_interval: Duration,
@@ -143,9 +137,6 @@ pub(crate) struct Opening {
     pub(crate) fullscreen: bool,
     /// 新窗口与来源窗口共用的字体和字形缓存（创建渲染器时使用一次）。
     pub(crate) glyphs_from: Option<plinth_render::SharedGlyphs>,
-    /// 待使用的激活令牌（见 [`App::set_activation`]）。
-    #[cfg(all(unix, not(target_os = "macos")))]
-    activation: Option<winit::window::ActivationToken>,
 }
 
 /// 本窗口与应用层的联系：事件代理、窗口编号和各窗口共用的状态。
@@ -153,9 +144,6 @@ pub(crate) struct AppLink {
     /// 后台线程和系统回调通过该代理把事件送回事件循环（附带本窗口的编号，见 [`crate::plinth`]）；
     /// 测试中没有事件循环，为 `None`。
     pub(in crate::app) proxy: Option<crate::plinth::WindowProxy>,
-    /// 窗口的红绿灯（见 [`crate::macos::TrafficLights`]），窗口创建后才有，随窗口一同释放。
-    #[cfg(target_os = "macos")]
-    traffic_lights: Option<crate::macos::TrafficLights>,
     /// 本窗口在进程内的编号；测试中单独创建的 `App` 为 `None`。
     pub(crate) key: Option<crate::plinth::WindowKey>,
     /// 各窗口共用的状态：其他窗口打开的内容、剪切的文件，以及请求应用层执行的操作。
@@ -165,13 +153,9 @@ pub(crate) struct AppLink {
 /// 防止耗时后台任务（同步、导入、导出、删除）在界面线程重复触发的在途状态标记。
 #[derive(Default)]
 pub(crate) struct BackgroundTasks {
-    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) syncing: bool,
-    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) auto_sync: crate::app::sync::AutoSync,
-    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) importing: bool,
-    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) exporting: bool,
     pub(crate) last_export_format: Option<crate::app::export::ExportFormat>,
     pub(crate) deleting: bool,

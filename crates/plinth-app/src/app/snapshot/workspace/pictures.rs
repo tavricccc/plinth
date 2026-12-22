@@ -35,7 +35,7 @@ fn images_open_as_previews_decoded_in_the_background() {
 
     // 其他程序替换了图片文件：重新解码。
     std::fs::write(&path, image_bytes_16()).unwrap();
-    let later = web_time::SystemTime::now() + std::time::Duration::from_secs(5);
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
     std::fs::File::options()
         .write(true)
         .open(&path)

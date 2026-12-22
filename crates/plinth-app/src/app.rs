@@ -47,7 +47,6 @@ pub use input::context_menu::{
 };
 pub(crate) use input::desktop_menu;
 pub(crate) use lifecycle::alert::{AlertButton, AlertKey, AlertLayoutKey, AlertPart, InAppAlert};
-#[cfg(not(target_arch = "wasm32"))]
 use lifecycle::appearance::forced_theme;
 pub(crate) use lifecycle::appearance::to_typeset_text_direction;
 use lifecycle::appearance::unusable_font;
@@ -60,7 +59,6 @@ pub use lifecycle::closing::{CloseRequest, SaveChoice};
 pub use lifecycle::notice::{NoticeAction, NoticeGhost, NoticeKind};
 pub use lifecycle::title_bar::WindowControl;
 pub(crate) use lifecycle::title_bar::resize_cursor;
-#[cfg(not(target_arch = "wasm32"))]
 use lifecycle::window::frame_interval;
 pub(crate) use scroll::ScrollTarget;
 pub(crate) use settings::shortcuts::KeyEdit;
@@ -95,13 +93,9 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
-// 只在 macOS 的系统回调（⌘Q 前是否询问）中读写。
-#[cfg(target_os = "macos")]
-use std::sync::atomic::Ordering;
-use web_time::{Duration, Instant};
+use std::time::{Duration, Instant};
 
 use winit::application::ApplicationHandler;
-#[cfg(not(target_arch = "wasm32"))]
 use winit::dpi::LogicalSize;
 use winit::event::{ElementState, WindowEvent};
 use winit::event_loop::ActiveEventLoop;
@@ -129,7 +123,6 @@ use crate::view;
 #[derive(Debug)]
 pub enum UserEvent {
     /// 打开或另存为面板已关闭；取消时路径为 `None`。
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     Picked(Pick, Option<PathBuf>),
     /// 全局搜索产生了新结果，或已搜索完成。
     Searched,
@@ -138,44 +131,24 @@ pub enum UserEvent {
     /// macOS 上按下 ⌘Q（或程序坞中的「退出」）。
     ///
     /// 系统侧的退出已被取消，由事件循环按关闭窗口的规则处理。
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     QuitRequested,
     /// 菜单栏的「设置…」（或 ⌘,）被触发；设置已打开时关闭设置。
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     OpenSettings,
-    /// macOS 应用菜单中的「检查更新…」被触发。
-    #[cfg(target_os = "macos")]
-    CheckForUpdates,
     /// macOS 标题栏重排或全屏过渡后，校正红绿灯位置并重新布局（见 `crate::macos::TrafficLights`）。
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     TrafficLightsMoved,
     /// 询问是否将应用移到「应用程序」文件夹（见 `crate::macos::install`）；在窗口显示后处理，
     /// 提示框依附于窗口。
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     OfferMoveToApplications,
     /// 「移到「应用程序」文件夹」提示框中的选择：是否移动，以及是否勾选「不再询问」。
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     MoveToApplications(bool, bool),
-    /// 选择面板无法打开：参数为对应的选择与原因（没有桌面门户时原因为 `None`）。
-    ///
-    /// 仅出现在通过桌面门户选择文件的平台上。
-    #[cfg(all(unix, not(target_os = "macos")))]
-    PickFailed(Pick, Option<String>),
     /// 后台检查更新发现了新版本（参数为版本号），或状态栏上的更新提示需要收起（`None`）。
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     UpdateFound(Option<String>),
     /// 定时检查更新的时刻已到；设置中开启自动检查时执行检查。
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     UpdateTick,
     /// 应用内更新的状态发生变化。
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     UpdateState(crate::plinth::UpdateState),
     /// 右键菜单中选中一项，参数是 `AppKit` 菜单项的编号（`tag`）。
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     MenuCommand(isize),
-    /// An action chosen from the macOS menu bar.
-    #[cfg(target_os = "macos")]
-    DesktopMenuAction(crate::keymap::Action),
     /// 删除确认框中确认了删除，参数是要删除的各个路径，以及是否不经废纸篓直接删除。
     Delete(Vec<PathBuf>, bool),
     /// 确认框中确认了把这些库外图片复制进库。
@@ -191,7 +164,6 @@ pub enum UserEvent {
     /// 「要保存修改吗」提示框中的一个按钮被点击。
     SaveChoice(SaveChoice),
     /// 状态栏路径的目录菜单中选中了一个文件。
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     FolderItem(PathBuf),
     /// 文件树拖动后确认了「移动」：第一个参数中的各个路径移入第二个参数指定的目录；
     /// 勾选「不再询问」时第三个参数为 `true`。
@@ -203,7 +175,6 @@ pub enum UserEvent {
     /// 已打开目录中有文件被外部修改。
     FilesChanged,
     /// 后台读到一段标准输入（`plinth -`）。
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     StdinRead,
     /// 新启动的 `plinth` 进程交来要打开的目录、文件及其激活令牌（见 [`crate::instance`]）。
     ///
@@ -213,10 +184,8 @@ pub enum UserEvent {
     /// `plinth://` 链接）。
     ///
     /// 处理方式同 [`UserEvent::Launched`]：由应用层决定在哪个窗口打开。
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     Opened(Vec<crate::cli::Target>),
     /// 程序坞菜单中选择了「新建窗口」。
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     NewWindow,
     /// 保存磁盘上已被修改的文档时，提示框上选择了是否覆盖。
     Overwrite(DocumentId, OverwriteChoice),
@@ -232,14 +201,12 @@ pub enum UserEvent {
     /// 拖进文件树的文件和目录已在后台复制完成：各个副本的路径、复制失败的说明，以及这次复制。
     Copied(Vec<PathBuf>, Vec<String>, Arc<plinth_editor::Copying>),
     /// 窗口已关闭时点击了程序坞中的图标（macOS）：重新显示窗口。
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     Reopen,
     /// 后台已重新比较完一个差异标签。
     Rediffed,
     /// 后台已提取完大纲的符号。
     Outline,
     /// 需要授权的 `plinth` 命令安装或卸载已结束。
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     ShellCommandDone(crate::shell_command::Done),
     /// 关闭前确认（`confirm_close`）的结果：用户确认时为真，取消时为假。
     CloseConfirmed(bool),
@@ -252,30 +219,23 @@ pub enum UserEvent {
     Reread,
     ReloadFiles(Vec<(DocumentId, u64)>),
     CopiedImage(Result<plinth_preview::image::Pixels, String>),
-    #[cfg(not(target_arch = "wasm32"))]
     CopiedFolderPrompt(plinth_editor::FolderPrompt),
     /// 后台已重读文件树中被其他程序修改的目录。
     TreeScanned,
     /// 本地笔记库的卡片读取完成。
     LibraryScanned,
     /// 后台工作区同步完成。
-    #[cfg(not(target_arch = "wasm32"))]
     SyncDone(Box<crate::app::sync::SyncOutcome>),
     /// 后台批量导入完成。
-    #[cfg(not(target_arch = "wasm32"))]
     ImportDone(Box<crate::app::import::ImportOutcome>),
     /// 后台文档导出完成。
-    #[cfg(not(target_arch = "wasm32"))]
     ExportDone(Box<crate::app::export::ExportOutcome>),
     /// 后台打印 PDF 生成完成。
-    #[cfg(not(target_arch = "wasm32"))]
     PrintDone(Box<crate::app::export::ExportOutcome>),
     /// Permanently remove a confirmed item from Recently Deleted.
     PurgeTrash(plinth_config::sync::trash::Item),
     /// 后台删除或移入废纸篓完成。
     TrashDone(Box<crate::app::input::context_menu::TrashOutcome>),
-    #[cfg(target_os = "macos")]
-    CloudRows,
     NotebookSearchScanned,
     /// 笔记链接索引已在后台更新。
     NoteLinksScanned,
@@ -286,7 +246,6 @@ pub enum UserEvent {
     /// Markdown 英文拼写候选扫描已在后台完成。
     SpellScanned,
     /// 粘贴内容中的网络图片已在后台完成本地化。
-    #[cfg_attr(any(target_arch = "wasm32", test), allow(dead_code))]
     PasteImagesLocalized,
     /// 后台已保存一个大文件。
     Saved,
@@ -929,8 +888,6 @@ impl App {
             UserEvent::Reread => self.poll_rereads(),
             UserEvent::TreeScanned => self.poll_tree_scans(),
             UserEvent::LibraryScanned => self.poll_library(),
-            #[cfg(target_os = "macos")]
-            UserEvent::CloudRows => self.poll_cloud_rows(),
             UserEvent::NotebookSearchScanned => self.poll_notebook_search(),
             UserEvent::NoteLinksScanned => self.poll_note_links(),
             UserEvent::BaseScanned => self.poll_base_scans(),
@@ -964,11 +921,7 @@ impl App {
 
     /// 是否按下主修饰键：macOS 上为 ⌘，其他系统上为 Ctrl（用于单击多选、比较、打开链接）。
     pub(crate) fn command_held(&self) -> bool {
-        if cfg!(target_os = "macos") {
-            self.pointer.modifiers.super_key()
-        } else {
-            self.pointer.modifiers.control_key()
-        }
+        self.pointer.modifiers.control_key()
     }
 
     /// 设置悬停目标。

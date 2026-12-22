@@ -42,7 +42,6 @@ impl App {
                 };
                 normal(label, !installed && bundled)
             }
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::WorkspaceConfig => normal(
                 t!("settings-workspace-config-open"),
                 self.settings_workspace_config().is_some(),
@@ -60,7 +59,6 @@ impl App {
                 )
             }
             Setting::ResetWarnings => normal(t!("settings-reset-warnings-btn"), true),
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::ShellCommand => {
                 let (label, enabled) = match crate::shell_command::placement() {
                     Some(placement) => {
@@ -70,28 +68,22 @@ impl App {
                             (t!("settings-install-cli"), true)
                         }
                     }
-                    None if cfg!(target_os = "macos") => (t!("settings-install-cli"), false),
+                    None if false => (t!("settings-install-cli"), false),
                     None => (t!("settings-cli-installed"), false),
                 };
                 normal(label, enabled)
             }
             Setting::FinderService => normal(t!("settings-finder-service-btn"), true),
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::WorkspaceNewManaged => normal(t!("settings-workspace-new-managed-btn"), true),
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::SyncAddICloudFolder => normal(t!("settings-sync-add-icloud-btn"), true),
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::SyncAddFolder => normal(t!("settings-sync-add-folder-btn"), true),
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::DiscardedDraftsFolder => {
                 normal(t!("settings-discarded-drafts-folder-btn"), true)
             }
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::TemplatesFolder => normal(
                 t!("settings-templates-folder-btn"),
                 self.editor.root().is_some(),
             ),
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::ExportPresetsFile => normal(t!("settings-export-presets-file-btn"), true),
             Setting::CleanUnusedImages => {
                 let has_scope = self.editor.root().is_some()
@@ -132,7 +124,6 @@ impl App {
                 role: ButtonKind::Destructive,
             }),
             Setting::AgentRescan => normal(t!("settings-agent-rescan-btn"), true),
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::OpenLogsDirectory => normal(
                 t!("settings-open-logs-dir-btn"),
                 plinth_config::files::logs_dir().is_some(),
@@ -190,7 +181,6 @@ impl App {
                 self.flash_done(t!("settings-diagnostics-copied"));
                 return;
             }
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::OpenLogsDirectory => {
                 self.settings.selected = setting;
                 match plinth_config::files::ensure_logs_dir() {
@@ -225,37 +215,31 @@ impl App {
                 self.clear_recent();
                 return;
             }
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::WorkspaceNewManaged => {
                 self.settings.selected = setting;
                 self.create_managed_workspace();
                 return;
             }
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::SyncAddICloudFolder => {
                 self.settings.selected = setting;
                 self.add_icloud_sync_folder();
                 return;
             }
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::SyncAddFolder => {
                 self.settings.selected = setting;
                 self.pick(Pick::AddSyncFolder);
                 return;
             }
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::DiscardedDraftsFolder => {
                 self.settings.selected = setting;
                 self.open_discarded_drafts_dir();
                 return;
             }
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::TemplatesFolder => {
                 self.settings.selected = setting;
                 self.open_templates_dir();
                 return;
             }
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::ExportPresetsFile => {
                 self.settings.selected = setting;
                 self.open_export_presets_file();
@@ -291,18 +275,6 @@ impl App {
             }
             Setting::DefaultMarkdownApp => {
                 self.settings.selected = setting;
-                #[cfg(all(target_os = "macos", not(test)))]
-                match crate::macos::set_default_markdown_app() {
-                    Ok(()) => {
-                        self.settings.default_markdown_status =
-                            crate::macos::default_markdown_status();
-                        self.flash_done(t!("settings-default-markdown-app-toast"));
-                    }
-                    Err(e) => self.notify(
-                        NoticeKind::Error,
-                        t!("settings-default-markdown-app-failed", error = e),
-                    ),
-                }
                 #[cfg(test)]
                 if self.settings.default_markdown_status == DefaultMarkdownStatus::Available {
                     self.settings.default_markdown_status = DefaultMarkdownStatus::Default;
@@ -321,7 +293,6 @@ impl App {
                 self.request_redraw();
                 return;
             }
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::ShellCommand => {
                 self.settings.selected = setting;
                 if let Some(placement) = crate::shell_command::placement() {
@@ -335,18 +306,6 @@ impl App {
             }
             Setting::FinderService => {
                 self.settings.selected = setting;
-                #[cfg(all(target_os = "macos", not(test)))]
-                {
-                    let url = "x-apple.systempreferences:com.apple.Keyboard-Settings.extension";
-                    let res = crate::system::open_url(url).or_else(|_| {
-                        crate::system::open_with_default_app(std::path::Path::new(
-                            "/System/Applications/System Settings.app",
-                        ))
-                    });
-                    if let Err(error) = res {
-                        self.flash(t!("settings-link-open-failed", error = error.to_string()));
-                    }
-                }
                 self.request_redraw();
                 return;
             }

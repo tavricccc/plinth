@@ -9,23 +9,20 @@
 //! （`Session::pdf_places`）保存，再次打开时回到原处。
 
 use crate::app::ScrollTarget;
-#[cfg(not(target_arch = "wasm32"))]
 use std::collections::VecDeque;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, mpsc};
-use web_time::Instant;
+use std::time::Instant;
 
 use plinth_editor::{DocumentId, Unsupported};
 use plinth_preview::image::Pixels;
-#[cfg(not(target_arch = "wasm32"))]
 use plinth_preview::pdf::Document;
 use plinth_preview::pdf::{OutlineItem, PageSize};
 use plinth_render::{Rect, Renderer};
 use winit::keyboard::{Key, NamedKey};
 
 use crate::app::App;
-#[cfg(not(target_arch = "wasm32"))]
 use crate::app::UserEvent;
 use crate::app::animation::{Clock, PDF_MOTION};
 
@@ -117,7 +114,6 @@ pub(crate) struct ZoomMotion {
 }
 
 /// 渲染线程的请求：页号（从 0 起）、位图大小（物理像素），以及是否为缩略图。
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 struct Request {
     page: usize,
     width: u32,
@@ -126,7 +122,6 @@ struct Request {
 }
 
 /// 渲染线程送回的结果，带有打开时的序号：序号与当前序号不同时说明文档已经更换，结果丢弃。
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 enum Done {
     /// 打开的结果：各页大小，或失败的原因。
     Opened(u64, Result<Vec<PageSize>, String>),
@@ -342,7 +337,7 @@ impl PdfPreview {
     }
 
     /// 是否还在等渲染线程的结果（测试中等待用）。
-    #[cfg(all(test, any(target_os = "macos", windows)))]
+    #[cfg(test)]
     pub(crate) fn is_busy(&self) -> bool {
         self.requests.is_some() && (self.pages.is_none() || !self.requested.is_empty())
     }
@@ -389,98 +384,87 @@ impl App {
         if scroll.is_none() {
             self.reveal_pdf_tools();
         }
-        #[cfg(target_arch = "wasm32")]
-        {
-            let _ = self.preview.pdf.sender.send(Done::Opened(
-                self.preview.pdf.generation,
-                Err("PDF preview unavailable in web build".to_owned()),
-            ));
-            return;
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            let pdf = &mut self.preview.pdf;
-            let (requests, queue) = mpsc::channel::<Request>();
-            pdf.requests = Some(requests);
-            let (generation, sender, wanted, proxy) = (
-                pdf.generation,
-                pdf.sender.clone(),
-                Arc::clone(&pdf.wanted),
-                self.link.proxy.clone(),
-            );
-            let notify = move || {
-                if let Some(proxy) = &proxy {
-                    let _ = proxy.send_event(UserEvent::ImageReady);
+        let pdf = &mut self.preview.pdf;
+        let (requests, queue) = mpsc::channel::<Request>();
+        pdf.requests = Some(requests);
+        let (generation, sender, wanted, proxy) = (
+            pdf.generation,
+            pdf.sender.clone(),
+            Arc::clone(&pdf.wanted),
+            self.link.proxy.clone(),
+        );
+        let notify = move || {
+            if let Some(proxy) = &proxy {
+                let _ = proxy.send_event(UserEvent::ImageReady);
+            }
+        };
+        // 目录直接读文件，与系统的渲染器无关：另开一个线程，不耽误第一页的渲染。
+        let (outline_path, outline_sender, outline_notify) =
+            (path.clone(), pdf.sender.clone(), notify.clone());
+        let _ = std::thread::Builder::new()
+            .name("plinth-pdf-outline".to_owned())
+            .spawn(move || {
+                let items = plinth_preview::pdf::read_outline(&outline_path);
+                if outline_sender
+                    .send(Done::Outline(generation, items))
+                    .is_ok()
+                {
+                    outline_notify();
                 }
-            };
-            // 目录直接读文件，与系统的渲染器无关：另开一个线程，不耽误第一页的渲染。
-            let (outline_path, outline_sender, outline_notify) =
-                (path.clone(), pdf.sender.clone(), notify.clone());
-            let _ = std::thread::Builder::new()
-                .name("plinth-pdf-outline".to_owned())
-                .spawn(move || {
-                    let items = plinth_preview::pdf::read_outline(&outline_path);
-                    if outline_sender
-                        .send(Done::Outline(generation, items))
-                        .is_ok()
-                    {
-                        outline_notify();
+            });
+        // 系统的 PDF 对象只能在打开它的线程上使用：文档在线程里打开，请求通道关闭时线程结束。
+        let spawned = std::thread::Builder::new()
+            .name("plinth-pdf".to_owned())
+            .spawn(move || {
+                let document = match Document::open(&path) {
+                    Ok(document) => document,
+                    Err(reason) => {
+                        let _ = sender.send(Done::Opened(generation, Err(reason)));
+                        notify();
+                        return;
                     }
-                });
-            // 系统的 PDF 对象只能在打开它的线程上使用：文档在线程里打开，请求通道关闭时线程结束。
-            let spawned = std::thread::Builder::new()
-                .name("plinth-pdf".to_owned())
-                .spawn(move || {
-                    let document = match Document::open(&path) {
-                        Ok(document) => document,
-                        Err(reason) => {
-                            let _ = sender.send(Done::Opened(generation, Err(reason)));
-                            notify();
-                            return;
+                };
+                let pages = document.pages().to_vec();
+                if sender.send(Done::Opened(generation, Ok(pages))).is_err() {
+                    return;
+                }
+                notify();
+                let mut pending: VecDeque<Request> = VecDeque::new();
+                loop {
+                    if pending.is_empty() {
+                        match queue.recv() {
+                            Ok(request) => pending.push_back(request),
+                            Err(_) => return,
                         }
+                    }
+                    pending.extend(queue.try_iter());
+                    // Use the latest viewport priorities, including for already queued pages.
+                    let best = wanted.lock().ok().and_then(|wanted| {
+                        pending.retain(|r| wanted.contains_key(&(r.page, r.width)));
+                        pending
+                            .iter()
+                            .enumerate()
+                            .min_by_key(|(_, r)| wanted.get(&(r.page, r.width)).copied())
+                            .map(|(index, _)| index)
+                    });
+                    let Some(request) = best.and_then(|index| pending.remove(index)) else {
+                        continue;
                     };
-                    let pages = document.pages().to_vec();
-                    if sender.send(Done::Opened(generation, Ok(pages))).is_err() {
+                    let pixels = document
+                        .render(request.page, request.width, request.height)
+                        .map(Arc::new);
+                    let (page, width, thumb) = (request.page, request.width, request.thumb);
+                    let done = Done::Rendered(generation, page, width, thumb, pixels);
+                    if sender.send(done).is_err() {
                         return;
                     }
                     notify();
-                    let mut pending: VecDeque<Request> = VecDeque::new();
-                    loop {
-                        if pending.is_empty() {
-                            match queue.recv() {
-                                Ok(request) => pending.push_back(request),
-                                Err(_) => return,
-                            }
-                        }
-                        pending.extend(queue.try_iter());
-                        // Use the latest viewport priorities, including for already queued pages.
-                        let best = wanted.lock().ok().and_then(|wanted| {
-                            pending.retain(|r| wanted.contains_key(&(r.page, r.width)));
-                            pending
-                                .iter()
-                                .enumerate()
-                                .min_by_key(|(_, r)| wanted.get(&(r.page, r.width)).copied())
-                                .map(|(index, _)| index)
-                        });
-                        let Some(request) = best.and_then(|index| pending.remove(index)) else {
-                            continue;
-                        };
-                        let pixels = document
-                            .render(request.page, request.width, request.height)
-                            .map(Arc::new);
-                        let (page, width, thumb) = (request.page, request.width, request.thumb);
-                        let done = Done::Rendered(generation, page, width, thumb, pixels);
-                        if sender.send(done).is_err() {
-                            return;
-                        }
-                        notify();
-                    }
-                });
-            if spawned.is_err() {
-                pdf.requests = None;
-                pdf.first_open_since = None;
-                pdf.pages = Some(Err(plinth_i18n::t!("preview-pdf-render-failed").to_owned()));
-            }
+                }
+            });
+        if spawned.is_err() {
+            pdf.requests = None;
+            pdf.first_open_since = None;
+            pdf.pages = Some(Err(plinth_i18n::t!("preview-pdf-render-failed").to_owned()));
         }
     }
 
@@ -824,7 +808,7 @@ impl App {
     }
 
     /// 测试中模拟渲染线程送回第 `page` 页（请求宽度 `width`）渲染失败的结果。
-    #[cfg(all(test, any(target_os = "macos", windows)))]
+    #[cfg(test)]
     pub(crate) fn fail_pdf_page(&mut self, page: usize, width: u32, reason: &str) {
         let failed = Err(reason.to_owned());
         let done = Done::Rendered(self.preview.pdf.generation, page, width, false, failed);
@@ -833,13 +817,13 @@ impl App {
     }
 
     /// 测试中等渲染线程完成打开和已发出的渲染请求，并收下结果；目录也一并等到。
-    #[cfg(all(test, any(target_os = "macos", windows)))]
+    #[cfg(test)]
     pub(crate) fn wait_for_pdf(&mut self) {
         self.advance_pdf();
-        let deadline = web_time::Instant::now() + std::time::Duration::from_secs(10);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
         let busy =
             |pdf: &PdfPreview| pdf.is_busy() || (pdf.requests.is_some() && pdf.outline.is_none());
-        while busy(&self.preview.pdf) && web_time::Instant::now() < deadline {
+        while busy(&self.preview.pdf) && std::time::Instant::now() < deadline {
             std::thread::sleep(std::time::Duration::from_millis(5));
             self.poll_pdf();
         }

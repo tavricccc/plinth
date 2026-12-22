@@ -70,7 +70,6 @@ impl App {
     }
 
     /// 在系统文件管理器中打开「未保存草稿恢复目录」（不存在时先创建并顺带清理过期文件）。
-    #[cfg(not(target_arch = "wasm32"))]
     pub(in crate::app) fn open_discarded_drafts_dir(&mut self) {
         let dir = self
             .discarded_drafts_dir()

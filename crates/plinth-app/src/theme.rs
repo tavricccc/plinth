@@ -637,10 +637,6 @@ pub const TRAFFIC_LIGHT_SPACING: f32 = 20.0;
 ///
 /// 窗口创建后按系统实际摆放的位置更新（[`crate::layout::set_traffic_lights_end`]）。非 macOS
 /// 没有红绿灯，为 0。
-pub const TRAFFIC_LIGHTS_END: f32 = if cfg!(any(target_os = "macos", target_arch = "wasm32")) {
-    TRAFFIC_LIGHT_LEFT + TRAFFIC_LIGHT_SPACING * 2.0 + 14.0
-} else {
-    0.0
-};
+pub const TRAFFIC_LIGHTS_END: f32 = 0.0;
 /// 红绿灯与右侧第一个图标之间的距离（逻辑像素，按两者可见的边缘计算）。
 pub const LIGHTS_GAP: f32 = 12.0;

@@ -10,7 +10,6 @@
 
 use std::io;
 use std::path::{Path, PathBuf};
-#[cfg(not(target_arch = "wasm32"))]
 use std::process::Command;
 
 /// 返回「显示文件所在位置」按钮上的文字（按当前界面语言）。
@@ -18,11 +17,7 @@ use std::process::Command;
 /// 文字随平台改变：macOS 上取自 `common-reveal-in-finder`，其他平台取自
 /// `common-reveal-in-folder`。
 pub fn reveal_label() -> &'static str {
-    if cfg!(target_os = "macos") {
-        plinth_i18n::t!("common-reveal-in-finder")
-    } else {
-        plinth_i18n::t!("common-reveal-in-folder")
-    }
+    plinth_i18n::t!("common-reveal-in-folder")
 }
 
 /// 用系统为该类文件设置的默认应用打开 `path`。
@@ -31,28 +26,14 @@ pub fn reveal_label() -> &'static str {
 ///
 /// 无法启动系统的打开命令（`open`、`rundll32`、`xdg-open`）时返回 `io::Error`。
 pub fn open_with_default_app(path: &Path) -> io::Result<()> {
-    #[cfg(target_arch = "wasm32")]
-    {
-        let _ = path;
-        return Err(io::Error::from(io::ErrorKind::Unsupported));
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        if cfg!(target_os = "macos") {
-            spawn(Command::new("open").arg(path))
-        } else if cfg!(windows) {
-            // 不经过 `cmd /C start`：`cmd` 会解释参数中的 `&`、`|`、`%`，网址或文件名中的这些
-            // 字符可以拼出另一条命令。`url.dll` 的 `FileProtocolHandler` 按默认应用打开网址和文件，
-            // 参数原样交给它，不再经过任何解释。
-            spawn(
-                Command::new("rundll32.exe")
-                    .arg("url.dll,FileProtocolHandler")
-                    .arg(path),
-            )
-        } else {
-            spawn(Command::new("xdg-open").arg(path))
-        }
-    }
+    // 不经过 `cmd /C start`：`cmd` 会解释参数中的 `&`、`|`、`%`，网址或文件名中的这些
+    // 字符可以拼出另一条命令。`url.dll` 的 `FileProtocolHandler` 按默认应用打开网址和文件，
+    // 参数原样交给它，不再经过任何解释。
+    spawn(
+        Command::new("rundll32.exe")
+            .arg("url.dll,FileProtocolHandler")
+            .arg(path),
+    )
 }
 
 /// 目录当前所属的同步提供方（本地路径或系统云盘客户端托管）。
@@ -67,7 +48,6 @@ pub(crate) enum SyncProvider {
 
 impl SyncProvider {
     /// 是否由操作系统的云盘客户端托管；为真时禁止叠加内置后台同步。
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub(crate) fn is_system_managed(self) -> bool {
         !matches!(self, Self::Local)
     }
@@ -86,19 +66,17 @@ impl SyncProvider {
 
 /// macOS stores iCloud Drive and app containers under the user's Library/Mobile Documents.
 pub(crate) fn is_icloud_folder(path: &Path) -> bool {
-    if cfg!(target_os = "macos")
+    if false
         && path
             .ancestors()
             .any(|dir| dir.ends_with("Library/Mobile Documents"))
     {
         return true;
     }
-    if cfg!(windows) {
-        return path.components().any(|comp| {
-            let text = comp.as_os_str().to_string_lossy();
-            text.eq_ignore_ascii_case("iCloudDrive") || text.eq_ignore_ascii_case("iCloud Drive")
-        });
-    }
+    return path.components().any(|comp| {
+        let text = comp.as_os_str().to_string_lossy();
+        text.eq_ignore_ascii_case("iCloudDrive") || text.eq_ignore_ascii_case("iCloud Drive")
+    });
     false
 }
 
@@ -129,64 +107,34 @@ pub(crate) fn detect_sync_provider(path: &Path) -> SyncProvider {
 }
 
 /// 返回本机已登录且可访问的标准 iCloud 云盘根目录。
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(crate) fn icloud_drive_root() -> Option<PathBuf> {
-    #[cfg(target_os = "macos")]
-    {
-        // 未来具备自有 Apple Developer 账号并随包提供匹配的 Provisioning Profile 时，
-        // 可在此优先探测专属 iCloud Ubiquity Container（`iCloud.<bundle-id>/Documents`），
-        // 不可用时自动回退至标准 iCloud 云盘目录。
-        let home = std::env::var_os("HOME")?;
-        let root = PathBuf::from(home).join("Library/Mobile Documents/com~apple~CloudDocs");
-        root.is_dir().then_some(root)
-    }
-    #[cfg(windows)]
-    {
-        let home = std::env::var_os("USERPROFILE")?;
-        let root = PathBuf::from(home).join("iCloudDrive");
-        root.is_dir().then_some(root)
-    }
-    #[cfg(not(any(target_os = "macos", windows)))]
-    {
-        None
-    }
+    let home = std::env::var_os("USERPROFILE")?;
+    let root = PathBuf::from(home).join("iCloudDrive");
+    root.is_dir().then_some(root)
 }
 
 /// 本机 iCloud 快捷目录来源类型（已签名专属图标容器 或 无签名回退标准云盘）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(any(target_arch = "wasm32", test), allow(dead_code))]
 pub(crate) enum IcloudFolderKind {
-    /// Apple Developer ID + iCloud Entitlements 专属图标容器 (`iCloud.<bundle-id>/Documents`)。
-    #[cfg(target_os = "macos")]
-    UbiquityContainer,
     /// 无签名 / ad-hoc 构建下的标准 iCloud 云盘 `Plinth` 目录。
     StandardDrive,
 }
 
 /// 优先探测 macOS 专属 iCloud Ubiquity Container；未签名或无容器权限时平滑回退至标准 iCloud Drive `Plinth`。
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(crate) fn resolve_icloud_folder() -> Option<(PathBuf, IcloudFolderKind)> {
-    #[cfg(all(target_os = "macos", not(test)))]
-    if let Some(container_docs) = crate::macos::ubiquity_documents_dir() {
-        return Some((container_docs, IcloudFolderKind::UbiquityContainer));
-    }
     icloud_drive_root().map(|root| (root.join("Plinth"), IcloudFolderKind::StandardDrive))
 }
 
 /// 返回本机一键创建或接入的标准 iCloud `Plinth` 工作区路径（专属容器可用时自动升级）。
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(crate) fn default_icloud_folder() -> Option<PathBuf> {
     resolve_icloud_folder().map(|(path, _)| path)
 }
 
 /// 返回当前用户的主目录：Unix 取 `HOME`，Windows 优先取 `USERPROFILE`（其次 `HOME`）。
 pub(crate) fn home_dir() -> Option<PathBuf> {
-    #[cfg(windows)]
     let home = std::env::var_os("USERPROFILE")
         .filter(|h| !h.is_empty())
         .or_else(|| std::env::var_os("HOME").filter(|h| !h.is_empty()));
-    #[cfg(not(windows))]
-    let home = std::env::var_os("HOME").filter(|h| !h.is_empty());
     home.map(PathBuf::from)
 }
 
@@ -199,7 +147,6 @@ pub(crate) fn abbreviate_home(path: &Path) -> String {
             return "~".to_owned();
         }
         let rel = rel.display().to_string();
-        #[cfg(windows)]
         let rel = rel.replace('\\', "/");
         return format!("~/{rel}");
     }
@@ -207,13 +154,7 @@ pub(crate) fn abbreviate_home(path: &Path) -> String {
 }
 
 pub(crate) fn is_dataless(metadata: &std::fs::Metadata) -> bool {
-    #[cfg(not(target_arch = "wasm32"))]
     return plinth_backend::is_cloud_placeholder(metadata);
-    #[cfg(target_arch = "wasm32")]
-    {
-        let _ = metadata;
-        false
-    }
 }
 
 /// 用默认浏览器打开本地网页 `path`。
@@ -225,10 +166,6 @@ pub(crate) fn is_dataless(metadata: &std::fs::Metadata) -> bool {
 ///
 /// 无法启动系统的打开命令时返回 `io::Error`。
 pub fn open_in_browser(path: &Path) -> io::Result<()> {
-    #[cfg(target_os = "macos")]
-    if let Some(browser) = crate::macos::default_browser() {
-        return spawn(Command::new("open").arg("-a").arg(browser).arg(path));
-    }
     open_with_default_app(path)
 }
 
@@ -245,19 +182,6 @@ pub fn openable_url(url: &str) -> bool {
         .is_some_and(|(scheme, _)| URL_SCHEMES.iter().any(|s| s.eq_ignore_ascii_case(scheme)))
 }
 
-#[cfg(target_arch = "wasm32")]
-static PENDING_OPEN_URLS: std::sync::Mutex<std::collections::VecDeque<String>> =
-    std::sync::Mutex::new(std::collections::VecDeque::new());
-
-/// 取出一条待由浏览器宿主打开的外部链接。
-#[cfg(target_arch = "wasm32")]
-pub(crate) fn take_open_url() -> Option<String> {
-    PENDING_OPEN_URLS
-        .lock()
-        .ok()
-        .and_then(|mut q| q.pop_front())
-}
-
 /// 用系统的默认应用打开链接 `url`，只打开 [`URL_SCHEMES`] 中的协议。
 ///
 /// # Errors
@@ -271,14 +195,6 @@ pub fn open_url(url: &str) -> io::Result<()> {
             plinth_i18n::t!("common-link-scheme-not-allowed"),
         ));
     }
-    #[cfg(target_arch = "wasm32")]
-    {
-        if let Ok(mut queue) = PENDING_OPEN_URLS.lock() {
-            queue.push_back(url.to_owned());
-        }
-        return Ok(());
-    }
-    #[cfg(not(target_arch = "wasm32"))]
     open_with_default_app(Path::new(url))
 }
 
@@ -292,29 +208,7 @@ pub fn open_url(url: &str) -> io::Result<()> {
 /// 系统拒绝移动、用户取消、`path` 无法转换时返回 `io::Error`；平台没有回收站时返回
 /// `io::ErrorKind::Unsupported`。
 pub fn move_to_trash(path: &Path) -> io::Result<()> {
-    #[cfg(target_os = "macos")]
-    {
-        crate::macos::move_to_trash(path)
-    }
-
-    #[cfg(all(unix, not(target_os = "macos")))]
-    {
-        crate::trash::move_to_trash(path).map(|_| ())
-    }
-
-    #[cfg(windows)]
-    {
-        crate::windows::move_to_recycle_bin(path)
-    }
-
-    #[cfg(not(any(unix, windows)))]
-    {
-        let _ = path;
-        Err(io::Error::new(
-            io::ErrorKind::Unsupported,
-            plinth_i18n::t!("common-trash-unsupported"),
-        ))
-    }
+    crate::windows::move_to_recycle_bin(path)
 }
 
 /// 在文件管理器中显示并选中 `path`。
@@ -326,52 +220,18 @@ pub fn move_to_trash(path: &Path) -> io::Result<()> {
 ///
 /// 无法启动系统的文件管理器命令时返回 `io::Error`；D-Bus 的调用在后台进行，不报告错误。
 pub fn reveal_in_file_manager(path: &Path) -> io::Result<()> {
-    #[cfg(target_arch = "wasm32")]
-    {
-        let _ = path;
-        return Err(io::Error::from(io::ErrorKind::Unsupported));
+    if !path.exists() {
+        let folder = path.parent().unwrap_or(path);
+        return open_with_default_app(folder);
     }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        if !path.exists() {
-            let folder = path.parent().unwrap_or(path);
-            return open_with_default_app(folder);
-        }
 
-        if cfg!(target_os = "macos") {
-            spawn(Command::new("open").arg("-R").arg(path))
-        } else if cfg!(windows) {
-            #[cfg(windows)]
-            {
-                use std::os::windows::process::CommandExt;
-                spawn(Command::new("explorer").raw_arg(explorer_select(path)))
-            }
-            #[cfg(not(windows))]
-            Ok(())
-        } else {
-            #[cfg(all(unix, not(target_os = "macos")))]
-            if !cfg!(test) {
-                let path = std::path::absolute(path)?;
-                std::thread::spawn(move || {
-                    if show_items(&path).is_err() {
-                        let folder = path.parent().unwrap_or(&path);
-                        if let Err(e) = spawn(Command::new("xdg-open").arg(folder)) {
-                            eprintln!("plinth: 无法打开文件管理器：{e}");
-                        }
-                    }
-                });
-                return Ok(());
-            }
-            let folder = path.parent().unwrap_or(path);
-            spawn(Command::new("xdg-open").arg(folder))
-        }
-    }
+    use std::os::windows::process::CommandExt;
+    spawn(Command::new("explorer").raw_arg(explorer_select(path)))
 }
 
 /// 返回让资源管理器选中 `path` 的命令行参数，原样传给 `explorer`。
 ///
 /// 引号只包含路径：整个参数加引号时 `explorer` 无法解析，会改为打开默认的目录。
-#[cfg_attr(not(windows), allow(dead_code))]
 fn explorer_select(path: &Path) -> std::ffi::OsString {
     let mut select = std::ffi::OsString::from("/select,\"");
     select.push(path);
@@ -379,25 +239,9 @@ fn explorer_select(path: &Path) -> std::ffi::OsString {
     select
 }
 
-/// 请桌面的文件管理器打开 `path` 所在的目录并选中 `path`（接口方法 `ShowItems`）。
-#[cfg(all(unix, not(target_os = "macos")))]
-fn show_items(path: &Path) -> zbus::Result<()> {
-    let connection = zbus::blocking::Connection::session()?;
-    let uri = format!("file://{}", crate::trash::encode_path(path));
-    connection.call_method(
-        Some("org.freedesktop.FileManager1"),
-        "/org/freedesktop/FileManager1",
-        Some("org.freedesktop.FileManager1"),
-        "ShowItems",
-        &(vec![uri.as_str()], ""),
-    )?;
-    Ok(())
-}
-
 /// 启动子进程，并在后台线程中等待其结束，避免留下僵尸进程。
 ///
 /// 测试中不实际启动：测试会模拟按键和菜单操作，真实启动会弹出文件管理器、浏览器或终端的窗口。
-#[cfg(not(target_arch = "wasm32"))]
 fn spawn(command: &mut Command) -> io::Result<()> {
     if cfg!(test) {
         return Ok(());
@@ -408,38 +252,6 @@ fn spawn(command: &mut Command) -> io::Result<()> {
 }
 
 /// 返回当前本地时间：年、月、日、时、分、秒。
-#[cfg(unix)]
-pub fn local_time() -> (i32, i32, i32, i32, i32, i32) {
-    let now = web_time::SystemTime::now()
-        .duration_since(web_time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs()) as i64;
-    local_time_from_secs(now)
-}
-
-/// 将 Unix 秒时间戳换算为本地时间：年、月、日、时、分、秒。
-#[cfg(unix)]
-#[allow(unsafe_code)] // localtime_r
-pub fn local_time_from_secs(secs: i64) -> (i32, i32, i32, i32, i32, i32) {
-    #[allow(
-        irrefutable_let_patterns,
-        reason = "time_t may be narrower than i64 on 32-bit unix"
-    )]
-    let Ok(now) = libc::time_t::try_from(secs) else {
-        return civil_from_unix_secs(secs);
-    };
-    let mut tm = std::mem::MaybeUninit::<libc::tm>::zeroed();
-    // SAFETY: `localtime_r` 只读 `now`、只写传入的结构体，失败时返回空指针。
-    if unsafe { libc::localtime_r(&now, tm.as_mut_ptr()).is_null() } {
-        return (1970, 1, 1, 0, 0, 0);
-    }
-    // SAFETY: 调用成功时结构体已初始化。
-    let tm = unsafe { tm.assume_init() };
-    let (y, mo) = (tm.tm_year + 1900, tm.tm_mon + 1);
-    (y, mo, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec)
-}
-
-/// 返回当前本地时间：年、月、日、时、分、秒。
-#[cfg(windows)]
 #[allow(unsafe_code)] // GetLocalTime
 pub fn local_time() -> (i32, i32, i32, i32, i32, i32) {
     let mut t = std::mem::MaybeUninit::zeroed();
@@ -452,17 +264,7 @@ pub fn local_time() -> (i32, i32, i32, i32, i32, i32) {
     (y, mo, d, field(t.wHour), field(t.wMinute), field(t.wSecond))
 }
 
-/// 返回当前日期时间：年、月、日、时、分、秒（`wasm32` 使用 UTC）。
-#[cfg(target_arch = "wasm32")]
-pub fn local_time() -> (i32, i32, i32, i32, i32, i32) {
-    let secs = web_time::SystemTime::now()
-        .duration_since(web_time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs()) as i64;
-    local_time_from_secs(secs)
-}
-
 /// 将 Unix 秒时间戳换算为本地时间：年、月、日、时、分、秒。
-#[cfg(windows)]
 #[allow(unsafe_code)] // FileTimeToSystemTime / SystemTimeToTzSpecificLocalTime
 pub fn local_time_from_secs(secs: i64) -> (i32, i32, i32, i32, i32, i32) {
     use windows_sys::Win32::Foundation::{FILETIME, SYSTEMTIME};
@@ -498,13 +300,6 @@ pub fn local_time_from_secs(secs: i64) -> (i32, i32, i32, i32, i32, i32) {
     (y, mo, d, field(t.wHour), field(t.wMinute), field(t.wSecond))
 }
 
-/// 将 Unix 秒时间戳换算为日期时间：年、月、日、时、分、秒（`wasm32` 使用 UTC）。
-#[cfg(target_arch = "wasm32")]
-pub fn local_time_from_secs(secs: i64) -> (i32, i32, i32, i32, i32, i32) {
-    civil_from_unix_secs(secs)
-}
-
-#[allow(dead_code)]
 fn civil_from_unix_secs(secs: i64) -> (i32, i32, i32, i32, i32, i32) {
     let days = secs.div_euclid(86_400);
     let rem = secs.rem_euclid(86_400);

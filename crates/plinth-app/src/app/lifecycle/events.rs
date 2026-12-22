@@ -1,9 +1,7 @@
 //! 事件循环：处理窗口事件和后台送回的事件，并安排下一次唤醒。
 
-#[cfg(not(target_arch = "wasm32"))]
 use plinth_config::WindowFrame;
 
-#[cfg(not(target_arch = "wasm32"))]
 use super::placement::{
     DEFAULT_HEIGHT, DEFAULT_WIDTH, MIN_HEIGHT, MIN_WIDTH, NEARBY_WIDTH, place, screens,
     window_position,
@@ -17,344 +15,247 @@ impl ApplicationHandler<UserEvent> for App {
     }
 
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        #[cfg(target_arch = "wasm32")]
-        {
-            let _ = event_loop;
+        if self.window.handle.is_some() {
+            return;
         }
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            if self.window.handle.is_some() {
-                return;
-            }
 
-            let settings = self.settings.standalone;
-            let standalone_doc = self.window.standalone_doc;
-            let title = if settings {
-                plinth_i18n::t!("settings-title")
-            } else if standalone_doc {
-                self.editor
-                    .active()
-                    .and_then(|d| d.path.as_deref()?.file_name()?.to_str())
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or(crate::layout::PRODUCT_NAME)
-            } else {
-                self.editor
-                    .workspace
-                    .as_ref()
-                    .map_or(crate::layout::PRODUCT_NAME, |w| w.name.as_str())
-            };
-            let saved = self.saved_window_frame();
-            // A folder that remembers where its own window was opens there again. Any other window
-            // opened from an existing one uses the last recorded size and sits beside its source.
-            // Both positions are checked against the current screens.
-            let screens = screens(event_loop);
-            let own = self
-                .folder_window_frame()
-                .filter(|frame| place(frame, &screens).position.is_some());
-            let (default_w, default_h) = if standalone_doc {
-                (660.0, 880.0)
-            } else {
-                (DEFAULT_WIDTH, DEFAULT_HEIGHT)
-            };
-            let cascade = self.opening.cascade.take().map(|(at, scale)| WindowFrame {
-                position: Some(at),
+        let settings = self.settings.standalone;
+        let standalone_doc = self.window.standalone_doc;
+        let title = if settings {
+            plinth_i18n::t!("settings-title")
+        } else if standalone_doc {
+            self.editor
+                .active()
+                .and_then(|d| d.path.as_deref()?.file_name()?.to_str())
+                .filter(|s| !s.is_empty())
+                .unwrap_or(crate::layout::PRODUCT_NAME)
+        } else {
+            self.editor
+                .workspace
+                .as_ref()
+                .map_or(crate::layout::PRODUCT_NAME, |w| w.name.as_str())
+        };
+        let saved = self.saved_window_frame();
+        // A folder that remembers where its own window was opens there again. Any other window
+        // opened from an existing one uses the last recorded size and sits beside its source.
+        // Both positions are checked against the current screens.
+        let screens = screens(event_loop);
+        let own = self
+            .folder_window_frame()
+            .filter(|frame| place(frame, &screens).position.is_some());
+        let (default_w, default_h) = if standalone_doc {
+            (660.0, 880.0)
+        } else {
+            (DEFAULT_WIDTH, DEFAULT_HEIGHT)
+        };
+        let cascade = self.opening.cascade.take().map(|(at, scale)| WindowFrame {
+            position: Some(at),
+            scale,
+            maximized: false,
+            ..saved.unwrap_or(WindowFrame {
+                position: None,
+                width: default_w,
+                height: default_h,
                 scale,
                 maximized: false,
-                ..saved.unwrap_or(WindowFrame {
-                    position: None,
-                    width: default_w,
-                    height: default_h,
-                    scale,
-                    maximized: false,
-                })
-            });
-            let frame = own.or(cascade).or(saved);
-            let placed = frame.map(|frame| place(&frame, &screens));
-            let (width, height) = if settings {
-                let side = f64::from(crate::theme::SETTINGS_W);
-                (side, side)
-            } else {
-                placed.map_or((default_w, default_h), |p| (p.width, p.height))
-            };
-            // The list beside the note needs room of its own.
-            let width = if standalone_doc
-                && self.nearby_notes_open()
-                && width < f64::from(crate::theme::SIDEBAR_AUTO_HIDE_WIDTH)
-            {
-                NEARBY_WIDTH
-            } else {
-                width
-            };
-            let min = if settings {
-                (620.0, 410.0)
-            } else {
-                (MIN_WIDTH, MIN_HEIGHT)
-            };
-            let mut attributes = Window::default_attributes()
-                .with_title(title)
-                .with_inner_size(LogicalSize::new(width, height))
-                .with_min_inner_size(LogicalSize::new(min.0, min.1))
-                .with_theme(forced_theme(&self.theme_choice))
-                .with_visible(false);
-            let settings_owner = self.opening.settings_owner.take();
-            // 先在来源窗口所在的显示器上创建，原生边框与缩放比例确定后再按实际外框居中。
-            if let Some(owner) = &settings_owner
-                && owner.is_minimized() != Some(true)
-                && let Ok(at) = owner.outer_position()
-            {
-                let (at, scale) = owner
-                    .current_monitor()
-                    .map_or((at, owner.scale_factor()), |m| {
-                        (m.position(), m.scale_factor())
-                    });
-                attributes = attributes
-                    .with_position(window_position((f64::from(at.x), f64::from(at.y)), scale));
-            }
-            if let (Some(frame), Some(placed)) = (frame, placed) {
-                attributes = attributes.with_maximized(frame.maximized);
-                if let Some(at) = placed.position {
-                    attributes = attributes.with_position(window_position(at, frame.scale));
-                }
-            }
-
-            // 由应用绘制标题栏时不使用系统的边框和标题栏（见 `App::sync_title_bar`）。
-            self.sync_title_bar();
-            attributes = attributes.with_decorations(!self.window.controls);
-            // Windows 上去除系统边框的窗口默认没有阴影，与其他窗口重叠时无法区分边界。
-            #[cfg(windows)]
-            {
-                use winit::platform::windows::{IconExtWindows, WindowAttributesExtWindows};
-                attributes = attributes.with_undecorated_shadow(true);
-                // 图标由构建脚本嵌入可执行文件；窗口类没有默认图标，需要在此处指定。
-                if let Ok(icon) = winit::window::Icon::from_resource(1, None) {
-                    attributes = attributes
-                        .with_window_icon(Some(icon.clone()))
-                        .with_taskbar_icon(Some(icon));
-                }
-            }
-            // Wayland 的 app_id 和 X11 的 WM_CLASS 取自窗口名称，需与桌面项 `plinth.desktop` 一致：
-            // 任务栏、停靠栏据此找到图标并归组，窗口规则据此匹配。未设置时 Wayland 不上报 app_id。
-            #[cfg(all(unix, not(target_os = "macos")))]
-            {
-                use winit::platform::startup_notify::WindowAttributesExtStartupNotify;
-                use winit::platform::wayland::{
-                    ActiveEventLoopExtWayland, WindowAttributesExtWayland,
-                };
-                attributes = attributes.with_name("plinth", "plinth");
-                // Wayland 下只有窗口声明支持透明且走 `Argb8888` 缓冲时，合成器才不会截断透明外圆角。
-                if event_loop.is_wayland() && self.window.controls {
-                    attributes = attributes.with_transparent(true);
-                }
-                // 激活令牌：Wayland 上新窗口凭该令牌切换到前台，X11 上凭该令牌结束启动通知。
-                if let Some(token) = self.opening.activation.take() {
-                    attributes = attributes.with_activation_token(token);
-                }
-            }
-            #[cfg(target_os = "macos")]
-            {
-                use winit::platform::macos::WindowAttributesExtMacOS;
-                attributes = attributes
-                    .with_titlebar_transparent(true)
-                    .with_title_hidden(true)
-                    .with_fullsize_content_view(true);
-            }
-
-            let window = match event_loop.create_window(attributes) {
-                Ok(window) => Arc::new(window),
-                Err(e) => {
-                    eprintln!("plinth: 无法创建窗口：{e}");
-                    self.give_up_window(event_loop);
-                    return;
-                }
-            };
-
-            if let Some(owner) = settings_owner {
-                super::placement::center_settings(&window, &owner);
-            }
-
-            #[cfg(target_os = "macos")]
-            {
-                crate::macos::keep_title_bar_drags(&window);
-                if settings {
-                    crate::macos::hide_titlebar_separator(&window);
-                }
-                crate::macos::capture_inserted_text(&window);
-                crate::macos::capture_left_click_count(&window);
-            }
-
-            // 窗口初始即为最大化时无法测量还原后的大小，先使用记录的大小。
-            self.window.frame = saved;
-
-            // 测量时窗口透明且鼠标点击穿透，必须在显示之前设置，保证没有任何一帧可见。
-            #[cfg(target_os = "macos")]
-            if self.frame.bench.silent() {
-                crate::macos::make_invisible(&window);
-            }
-
-            // 没有固定主题时读取系统当前的外观，此后系统切换外观时会收到 `ThemeChanged`。
-            let dark = match forced_theme(&self.theme_choice) {
-                Some(theme) => theme == Theme::Dark,
-                None => window.theme() != Some(Theme::Light),
-            };
-            self.select_theme(dark);
-
-            let [mono, ui, body, heading, body_cjk, heading_cjk, mono_cjk] = self.font_specs();
-
-            // 配置中的字体找不到或无法绘制时仍使用默认字体启动，并提示用户；否则手动修改配置时写错
-            // 字体名，用户只能看到设置未生效而不知道原因。仅在配置了字体时才解析字体。
-            // 列表中的字体逐个检查，提示第一个不可用的。
-            let missing: Vec<String> = [
-                ("editor.font", &self.config.editor_font),
-                ("ui.font", &self.config.ui_font),
-                ("markdown.bodyFont", &self.config.markdown_body_font),
-                ("markdown.headingFont", &self.config.markdown_heading_font),
-            ]
-            .into_iter()
-            .filter_map(|(key, value)| {
-                let (_, name, _) = unusable_font(value)?;
-                Some(plinth_i18n::t!(
-                    "workspace-font-missing-item",
-                    key = key,
-                    name = name
-                ))
             })
-            .collect();
-
-            // 同一进程中新开的窗口复用来源窗口的字体和字形缓存，两者配置相同，无需重新加载。
-            #[cfg(not(target_arch = "wasm32"))]
-            let renderer = match self.opening.glyphs_from.take() {
-                Some(glyphs) => {
-                    Renderer::with_glyphs(window.clone(), self.palette.frame_bg, glyphs)
-                }
-                _ => Renderer::new(
-                    window.clone(),
-                    self.palette.frame_bg,
-                    plinth_render::FontSet {
-                        mono: &mono,
-                        ui: &ui,
-                        body: &body,
-                        heading: &heading,
-                        body_cjk: &body_cjk,
-                        heading_cjk: &heading_cjk,
-                        mono_cjk: &mono_cjk,
-                    },
-                    self.font_weight(),
-                ),
-            };
-            #[cfg(target_arch = "wasm32")]
-            let renderer: Result<Renderer, std::io::Error> =
-                Err(std::io::Error::from(std::io::ErrorKind::Unsupported));
-            let renderer = match renderer {
-                Ok(renderer) => renderer,
-                Err(e) => {
-                    eprintln!("plinth: 无法初始化渲染：{e}");
-                    self.give_up_window(event_loop);
-                    return;
-                }
-            };
-
-            self.frame.renderer = Some(renderer);
-            self.measure_fonts();
-            self.window.handle = Some(window.clone());
-            self.sync_window_corners();
-            #[cfg(windows)]
-            {
-                self.touch.window_input = crate::windows::WindowInput::new(&window);
-            }
-            self.note_window_frame();
-            window.set_ime_allowed(true);
-            #[cfg(target_os = "macos")]
-            if !settings {
-                let proxy = self.link.proxy.clone();
-                self.link.traffic_lights = crate::macos::TrafficLights::new(
-                    &window,
-                    // 这三个按钮在卡片顶部的顶栏里垂直居中：顶栏上方有 `ISLAND_MARGIN` 的留白，
-                    // 按钮按高度为留白两倍加顶栏高度的区域居中。
-                    f64::from(2.0 * crate::theme::ISLAND_MARGIN + crate::theme::TOP_BAR),
-                    f64::from(crate::theme::TRAFFIC_LIGHT_LEFT),
-                    move || {
-                        if let Some(proxy) = &proxy {
-                            let _ = proxy.send_event(UserEvent::TrafficLightsMoved);
-                        }
-                    },
-                );
-            }
-            self.sync_zoom();
-            self.place_traffic_lights();
-            if !settings {
-                // 在窗口显示后询问：提示框依附于窗口。
-                #[cfg(target_os = "macos")]
-                if let Some(proxy) = &self.link.proxy {
-                    let _ = proxy.send_event(UserEvent::OfferMoveToApplications);
-                }
-                self.install_system_hooks();
-                // 启动时恢复的目录在事件循环创建之前打开，此时才能开始监视、恢复侧栏。
-                self.watch_folder();
-                self.restore_sidebar_for_window();
-            }
-
-            if self.editor.active.is_none()
-                && self.editor.workspace.is_some()
-                && self.panels.sidebar.visible
-            {
-                self.focus = Focus::Tree;
-            }
-
-            self.announce_readonly();
-
-            if !missing.is_empty() {
-                let fonts = missing.join(plinth_i18n::t!("workspace-list-separator"));
-                let message = match crate::keymap::shortcut(crate::keymap::Action::Settings) {
-                    Some(key) => {
-                        plinth_i18n::t!("workspace-font-missing-key", fonts = fonts, key = key)
-                    }
-                    None => plinth_i18n::t!("workspace-font-missing", fonts = fonts),
-                };
-                eprintln!("plinth: {message}");
-                self.notify(NoticeKind::Warning, message);
-            }
-
-            self.relayout();
-            self.ensure_caret_visible();
-
-            // 先在尚未显示的窗口上绘制第一帧，再显示窗口，避免出现一帧白屏。
-            self.redraw();
-            #[cfg(windows)]
-            self.sync_window_input();
-
-            #[cfg(target_os = "macos")]
-            if self.frame.bench.silent() {
-                // 测量时窗口显示但不抢占焦点（窗口已设为透明）。
-                crate::macos::show_without_focus(&window);
-            } else {
-                window.set_visible(true);
-            }
-            #[cfg(not(target_os = "macos"))]
-            window.set_visible(true);
-            if std::mem::take(&mut self.opening.fullscreen) {
-                self.enter_fullscreen();
-            }
-
-            // 显示链接绑定窗口所在的屏幕，因此在窗口显示之后才创建。
-            #[cfg(target_os = "macos")]
-            {
-                let redraw = window.clone();
-                self.frame.display_link =
-                    crate::macos::DisplayLink::new(&window, move || redraw.request_redraw());
-            }
-            #[cfg(windows)]
-            {
-                let redraw = window.clone();
-                self.frame.display_link = crate::windows::DisplayLink::new(
-                    super::window::frame_interval(&window),
-                    move || {
-                        redraw.request_redraw();
-                    },
-                );
-            }
-
-            window.request_redraw();
+        });
+        let frame = own.or(cascade).or(saved);
+        let placed = frame.map(|frame| place(&frame, &screens));
+        let (width, height) = if settings {
+            let side = f64::from(crate::theme::SETTINGS_W);
+            (side, side)
+        } else {
+            placed.map_or((default_w, default_h), |p| (p.width, p.height))
+        };
+        // The list beside the note needs room of its own.
+        let width = if standalone_doc
+            && self.nearby_notes_open()
+            && width < f64::from(crate::theme::SIDEBAR_AUTO_HIDE_WIDTH)
+        {
+            NEARBY_WIDTH
+        } else {
+            width
+        };
+        let min = if settings {
+            (620.0, 410.0)
+        } else {
+            (MIN_WIDTH, MIN_HEIGHT)
+        };
+        let mut attributes = Window::default_attributes()
+            .with_title(title)
+            .with_inner_size(LogicalSize::new(width, height))
+            .with_min_inner_size(LogicalSize::new(min.0, min.1))
+            .with_theme(forced_theme(&self.theme_choice))
+            .with_visible(false);
+        let settings_owner = self.opening.settings_owner.take();
+        // 先在来源窗口所在的显示器上创建，原生边框与缩放比例确定后再按实际外框居中。
+        if let Some(owner) = &settings_owner
+            && owner.is_minimized() != Some(true)
+            && let Ok(at) = owner.outer_position()
+        {
+            let (at, scale) = owner
+                .current_monitor()
+                .map_or((at, owner.scale_factor()), |m| {
+                    (m.position(), m.scale_factor())
+                });
+            attributes = attributes
+                .with_position(window_position((f64::from(at.x), f64::from(at.y)), scale));
         }
+        if let (Some(frame), Some(placed)) = (frame, placed) {
+            attributes = attributes.with_maximized(frame.maximized);
+            if let Some(at) = placed.position {
+                attributes = attributes.with_position(window_position(at, frame.scale));
+            }
+        }
+
+        // 由应用绘制标题栏时不使用系统的边框和标题栏（见 `App::sync_title_bar`）。
+        self.sync_title_bar();
+        attributes = attributes.with_decorations(!self.window.controls);
+        // Windows 上去除系统边框的窗口默认没有阴影，与其他窗口重叠时无法区分边界。
+        {
+            use winit::platform::windows::{IconExtWindows, WindowAttributesExtWindows};
+            attributes = attributes.with_undecorated_shadow(true);
+            // 图标由构建脚本嵌入可执行文件；窗口类没有默认图标，需要在此处指定。
+            if let Ok(icon) = winit::window::Icon::from_resource(1, None) {
+                attributes = attributes
+                    .with_window_icon(Some(icon.clone()))
+                    .with_taskbar_icon(Some(icon));
+            }
+        }
+
+        let window = match event_loop.create_window(attributes) {
+            Ok(window) => Arc::new(window),
+            Err(e) => {
+                eprintln!("plinth: 无法创建窗口：{e}");
+                self.give_up_window(event_loop);
+                return;
+            }
+        };
+
+        if let Some(owner) = settings_owner {
+            super::placement::center_settings(&window, &owner);
+        }
+
+        // 窗口初始即为最大化时无法测量还原后的大小，先使用记录的大小。
+        self.window.frame = saved;
+
+        // 没有固定主题时读取系统当前的外观，此后系统切换外观时会收到 `ThemeChanged`。
+        let dark = match forced_theme(&self.theme_choice) {
+            Some(theme) => theme == Theme::Dark,
+            None => window.theme() != Some(Theme::Light),
+        };
+        self.select_theme(dark);
+
+        let [mono, ui, body, heading, body_cjk, heading_cjk, mono_cjk] = self.font_specs();
+
+        // 配置中的字体找不到或无法绘制时仍使用默认字体启动，并提示用户；否则手动修改配置时写错
+        // 字体名，用户只能看到设置未生效而不知道原因。仅在配置了字体时才解析字体。
+        // 列表中的字体逐个检查，提示第一个不可用的。
+        let missing: Vec<String> = [
+            ("editor.font", &self.config.editor_font),
+            ("ui.font", &self.config.ui_font),
+            ("markdown.bodyFont", &self.config.markdown_body_font),
+            ("markdown.headingFont", &self.config.markdown_heading_font),
+        ]
+        .into_iter()
+        .filter_map(|(key, value)| {
+            let (_, name, _) = unusable_font(value)?;
+            Some(plinth_i18n::t!(
+                "workspace-font-missing-item",
+                key = key,
+                name = name
+            ))
+        })
+        .collect();
+
+        // 同一进程中新开的窗口复用来源窗口的字体和字形缓存，两者配置相同，无需重新加载。
+        let renderer = match self.opening.glyphs_from.take() {
+            Some(glyphs) => Renderer::with_glyphs(window.clone(), self.palette.frame_bg, glyphs),
+            _ => Renderer::new(
+                window.clone(),
+                self.palette.frame_bg,
+                plinth_render::FontSet {
+                    mono: &mono,
+                    ui: &ui,
+                    body: &body,
+                    heading: &heading,
+                    body_cjk: &body_cjk,
+                    heading_cjk: &heading_cjk,
+                    mono_cjk: &mono_cjk,
+                },
+                self.font_weight(),
+            ),
+        };
+        let renderer = match renderer {
+            Ok(renderer) => renderer,
+            Err(e) => {
+                eprintln!("plinth: 无法初始化渲染：{e}");
+                self.give_up_window(event_loop);
+                return;
+            }
+        };
+
+        self.frame.renderer = Some(renderer);
+        self.measure_fonts();
+        self.window.handle = Some(window.clone());
+        self.sync_window_corners();
+        self.touch.window_input = crate::windows::WindowInput::new(&window);
+        self.note_window_frame();
+        window.set_ime_allowed(true);
+        self.sync_zoom();
+        self.place_traffic_lights();
+        if !settings {
+            self.install_system_hooks();
+            // 启动时恢复的目录在事件循环创建之前打开，此时才能开始监视、恢复侧栏。
+            self.watch_folder();
+            self.restore_sidebar_for_window();
+        }
+
+        if self.editor.active.is_none()
+            && self.editor.workspace.is_some()
+            && self.panels.sidebar.visible
+        {
+            self.focus = Focus::Tree;
+        }
+
+        self.announce_readonly();
+
+        if !missing.is_empty() {
+            let fonts = missing.join(plinth_i18n::t!("workspace-list-separator"));
+            let message = match crate::keymap::shortcut(crate::keymap::Action::Settings) {
+                Some(key) => {
+                    plinth_i18n::t!("workspace-font-missing-key", fonts = fonts, key = key)
+                }
+                None => plinth_i18n::t!("workspace-font-missing", fonts = fonts),
+            };
+            eprintln!("plinth: {message}");
+            self.notify(NoticeKind::Warning, message);
+        }
+
+        self.relayout();
+        self.ensure_caret_visible();
+
+        // 先在尚未显示的窗口上绘制第一帧，再显示窗口，避免出现一帧白屏。
+        self.redraw();
+        self.sync_window_input();
+
+        window.set_visible(true);
+        if std::mem::take(&mut self.opening.fullscreen) {
+            self.enter_fullscreen();
+        }
+
+        {
+            let redraw = window.clone();
+            self.frame.display_link = crate::windows::DisplayLink::new(
+                super::window::frame_interval(&window),
+                move || {
+                    redraw.request_redraw();
+                },
+            );
+        }
+
+        window.request_redraw();
     }
 
     fn user_event(&mut self, _event_loop: &ActiveEventLoop, event: UserEvent) {
@@ -429,7 +330,6 @@ impl ApplicationHandler<UserEvent> for App {
                     let ids: Vec<DocumentId> = self.editor.documents.iter().map(|d| d.id).collect();
                     self.auto_save(&ids);
                     // 保存之后马上同步，其他设备上马上能看到。
-                    #[cfg(not(target_arch = "wasm32"))]
                     self.auto_sync(Instant::now());
                     self.drop_drags();
                 }
@@ -460,9 +360,6 @@ impl ApplicationHandler<UserEvent> for App {
                 is_synthetic: false,
                 ..
             } => {
-                // 以输入法在按键时直接提交的文字（如拼音输入法下的中文标点）代替按键本身的字符。
-                #[cfg(target_os = "macos")]
-                let event = crate::macos::with_inserted_text(event);
                 self.on_key(&event);
             }
             WindowEvent::Ime(ime) => self.on_ime(ime),
@@ -486,15 +383,6 @@ impl ApplicationHandler<UserEvent> for App {
                 self.on_mouse_move(position.x as f32 / scale, position.y as f32 / scale);
             }
             WindowEvent::CursorLeft { .. } => self.cursor_left(),
-            #[cfg(target_os = "macos")]
-            WindowEvent::MouseInput {
-                state: ElementState::Pressed,
-                button: winit::event::MouseButton::Left,
-                ..
-            } => self.on_mouse_down_with_click_count(
-                winit::event::MouseButton::Left,
-                crate::macos::take_left_click_count(),
-            ),
             WindowEvent::MouseInput {
                 state: ElementState::Pressed,
                 button,
@@ -528,13 +416,8 @@ impl App {
     pub(in crate::app) fn handle_event(&mut self, event: UserEvent) {
         match event {
             UserEvent::Picked(kind, path) => self.on_picked(kind, path),
-            #[cfg(all(unix, not(target_os = "macos")))]
-            UserEvent::PickFailed(kind, error) => self.pick_failed(kind, error.as_deref()),
             UserEvent::Searched => self.poll_global(),
             UserEvent::FilesChanged => self.files_changed(),
-            #[cfg(not(target_arch = "wasm32"))]
-            #[cfg(target_os = "macos")]
-            UserEvent::CloudRows => self.finished(UserEvent::CloudRows),
             done @ (UserEvent::Reread
             | UserEvent::TreeScanned
             | UserEvent::LibraryScanned
@@ -553,7 +436,6 @@ impl App {
             UserEvent::Rediffed => self.poll_rediffs(),
             UserEvent::ReloadFiles(files) => self.reload_files(files),
             UserEvent::CopiedImage(pixels) => self.finish_copy_image(pixels),
-            #[cfg(not(target_arch = "wasm32"))]
             UserEvent::CopiedFolderPrompt(prompt) => self.finish_folder_prompt(prompt),
             UserEvent::Outline => self.poll_outline(),
             UserEvent::ReplaceAllConfirmed(plan) => self.replace_all_confirmed(&plan),
@@ -593,14 +475,7 @@ impl App {
                 self.copied_into_tree(copies, failures);
             }
             UserEvent::Reopen => self.reopen_window(),
-            #[cfg(target_os = "macos")]
-            UserEvent::OfferMoveToApplications => self.offer_move_to_applications(),
-            #[cfg(target_os = "macos")]
-            UserEvent::MoveToApplications(accept, never) => {
-                self.answer_move_to_applications(accept, never);
-            }
             // 只有 macOS 发出这两个事件。
-            #[cfg(not(target_os = "macos"))]
             UserEvent::OfferMoveToApplications | UserEvent::MoveToApplications(..) => {}
             UserEvent::TrafficLightsMoved => {
                 self.place_traffic_lights();
@@ -608,16 +483,6 @@ impl App {
                 self.request_redraw();
             }
             UserEvent::OpenSettings => self.open_settings(),
-            #[cfg(target_os = "macos")]
-            UserEvent::CheckForUpdates => {
-                if self.can_check_updates() {
-                    self.settings_check_updates();
-                } else {
-                    self.open_settings_page(Some(crate::layout::SettingsPage::General));
-                }
-            }
-            #[cfg(target_os = "macos")]
-            UserEvent::DesktopMenuAction(action) => self.run_desktop_menu_action(action),
             // 编号为所弹出菜单中的序号，按记录的菜单查找对应的命令。
             UserEvent::MenuCommand(tag) => {
                 let command = self.overlays.context_menu.as_ref().and_then(|menu| {
@@ -638,13 +503,9 @@ impl App {
             }
             UserEvent::StdinRead => self.poll_stdin(),
             UserEvent::ReopenEncoding(id, encoding) => self.reopen_with_encoding(id, encoding),
-            #[cfg(not(target_arch = "wasm32"))]
             UserEvent::SyncDone(outcome) => self.finish_sync_workspace(*outcome),
-            #[cfg(not(target_arch = "wasm32"))]
             UserEvent::ImportDone(outcome) => self.finish_import_done(*outcome),
-            #[cfg(not(target_arch = "wasm32"))]
             UserEvent::ExportDone(outcome) => self.finish_export_done(*outcome),
-            #[cfg(not(target_arch = "wasm32"))]
             UserEvent::PrintDone(outcome) => self.finish_print_done(*outcome),
             UserEvent::PurgeTrash(item) => self.finish_trash_item(&item, true),
             UserEvent::TrashDone(outcome) => self.finish_delete_entries(*outcome),
@@ -731,7 +592,6 @@ impl App {
         earliest(&mut wake, self.reading_tick(now));
         earliest(&mut wake, self.cloud_rows_tick(now));
         earliest(&mut wake, self.auto_save_tick(now));
-        #[cfg(not(target_arch = "wasm32"))]
         earliest(&mut wake, self.auto_sync_tick(now));
         earliest(&mut wake, self.saved_notice_tick(now));
         earliest(&mut wake, self.status_fade_tick(now));
@@ -851,7 +711,6 @@ impl App {
             }
         }
 
-        #[cfg(any(target_os = "macos", windows))]
         if self.frame.dirty
             && (self.scroll_input_live() || self.scroll.wheel.glide.is_some())
             && self

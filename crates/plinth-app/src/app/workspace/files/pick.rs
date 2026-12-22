@@ -1,31 +1,14 @@
 //! 系统文件面板的回调处理：路径选中、导入/导出/保存续接与门户失败提示。
 
-#[cfg(all(unix, not(target_os = "macos")))]
-use plinth_i18n::t;
-
 use super::*;
 
 impl App {
-    /// 选择面板打不开：按取消处理，并说明原因；没有门户（`error` 为 `None`）时说明替代的办法。
-    #[cfg(all(unix, not(target_os = "macos")))]
-    pub(in crate::app) fn pick_failed(&mut self, kind: Pick, error: Option<&str>) {
-        self.on_picked(kind, None);
-        self.notify(
-            NoticeKind::Error,
-            match error {
-                Some(error) => t!("workspace-picker-failed", error = error),
-                None => t!("workspace-picker-unavailable").to_owned(),
-            },
-        );
-    }
-
     /// 处理系统面板的选择结果：`path` 为选中的路径，用户取消时为 `None`。
     pub(in crate::app) fn on_picked(&mut self, kind: Pick, path: Option<PathBuf>) {
         // 关闭流程中的「保存」在等待这次另存为：保存成功后继续处理剩下的文档；
         // 取消或保存失败时放弃整个关闭。
         let continuation = match kind {
             Pick::SaveAs(_) => self.closing.continuation.take(),
-            #[cfg(not(target_arch = "wasm32"))]
             Pick::AddSyncFolder
             | Pick::DefaultFileLocation
             | Pick::Export(..)
@@ -55,9 +38,7 @@ impl App {
                 self.note_opened_file(&path);
             }
             Pick::OpenFolder => self.open_path(&path),
-            #[cfg(not(target_arch = "wasm32"))]
             Pick::AddSyncFolder => self.add_sync_folder(&path),
-            #[cfg(not(target_arch = "wasm32"))]
             Pick::DefaultFileLocation => self.set_default_file_location(Some(path)),
             Pick::AddFolder => self.add_folder(&path),
             Pick::InsertImage(id) | Pick::AttachFile(id) => {
@@ -93,19 +74,15 @@ impl App {
                     }
                 }
             }
-            #[cfg(not(target_arch = "wasm32"))]
             Pick::Export(format, id) => {
                 self.finish_export(format, id, path);
             }
-            #[cfg(not(target_arch = "wasm32"))]
             Pick::ExportPath(format, source_path) => {
                 self.finish_export_path(format, source_path, path);
             }
-            #[cfg(not(target_arch = "wasm32"))]
             Pick::Import(format) => {
                 self.finish_import(format, path);
             }
-            #[cfg(not(target_arch = "wasm32"))]
             Pick::MoveTo(paths) => {
                 self.move_paths_to_dir(paths, path);
             }

@@ -72,53 +72,6 @@ pub(crate) enum MenuAnchorIcon {
 }
 
 impl MenuAnchorIcon {
-    /// Native Apple SF Symbol name rendered on macOS top menu bar items.
-    #[cfg(target_os = "macos")]
-    pub(crate) const fn sf_symbol(self) -> &'static str {
-        match self {
-            Self::Settings => "gearshape",
-            Self::NewFile => "plus",
-            Self::OpenFolder => "folder",
-            Self::Save => "square.and.arrow.down",
-            Self::Trash => "trash",
-            Self::Export => "square.and.arrow.up",
-            Self::Print => "printer",
-            Self::Undo => "arrow.uturn.backward",
-            Self::Redo => "arrow.uturn.forward",
-            Self::Cut => "scissors",
-            Self::Copy => "doc.on.doc",
-            Self::Paste => "doc.on.clipboard",
-            Self::Search => "magnifyingglass",
-            Self::Heading => "number",
-            Self::Bold => "bold",
-            Self::Italic => "italic",
-            Self::Underline => "underline",
-            Self::Strikethrough => "strikethrough",
-            Self::Highlight => "highlighter",
-            Self::Code => "chevron.left.forwardslash.chevron.right",
-            Self::List => "list.bullet",
-            Self::Quote => "text.quote",
-            Self::Table => "tablecells",
-            Self::Link => "link",
-            Self::Image => "photo",
-            Self::ClearFormatting => "eraser",
-            Self::Theme => "circle.lefthalf.filled",
-            Self::Sidebar => "sidebar.left",
-            Self::Back => "chevron.left",
-            Self::Forward => "chevron.right",
-            Self::ZoomIn => "plus.magnifyingglass",
-            Self::ZoomOut => "minus.magnifyingglass",
-            Self::NewFolder => "folder.badge.plus",
-            Self::Bookmark => "bookmark",
-            Self::Close => "xmark",
-            Self::SplitRight => "rectangle.split.2x1",
-            Self::SplitDown => "rectangle.split.1x2",
-            Self::SortAsc => "arrow.up",
-            Self::SortDesc => "arrow.down",
-            Self::Pin => "pin",
-        }
-    }
-
     /// Matching bundled SVG UI icon for non-macOS menu renderers and unit tests.
     pub(crate) const fn icon(self) -> crate::icons::UiIcon {
         use crate::icons::UiIcon;

@@ -52,7 +52,7 @@ fn remote_images_come_from_the_cache_and_can_be_turned_off() {
 #[test]
 fn the_image_cache_drops_old_and_partial_files() {
     use crate::app::preview::markdown::{CACHE_AGE, clean_cache};
-    use web_time::{Duration, SystemTime};
+    use std::time::{Duration, SystemTime};
 
     let dir = sample_folder("md-cache");
     std::fs::write(dir.join("used.png"), b"x").unwrap();

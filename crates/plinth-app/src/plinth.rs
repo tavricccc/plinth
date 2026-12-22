@@ -10,12 +10,10 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use web_time::Instant;
+use std::time::Instant;
 
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, WindowEvent};
-#[cfg(all(unix, not(target_os = "macos")))]
-use winit::event_loop::AsyncRequestSerial;
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoopClosed, EventLoopProxy};
 use winit::window::WindowId;
 
@@ -74,7 +72,6 @@ impl WindowProxy {
     }
 
     /// 同一个事件循环、交给当前窗口的代理：菜单栏、⌘Q、程序坞的回调用它。
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub fn active(&self) -> WindowProxy {
         WindowProxy {
             to: Recipient::Active,
@@ -118,7 +115,6 @@ pub enum Request {
 ///
 /// 由安装包安装时由应用自己更新（`updates.rs`），其他安装方式同样检查、只提醒；没有配置更新通道时总是
 /// [`UpdateState::Off`]。
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum UpdateState {
     /// 当前版本不检查更新：没有配置更新通道（例如 `cargo run`）。
@@ -136,13 +132,10 @@ pub enum UpdateState {
     Failed(Option<crate::web::Failure>),
     /// 正在下载找到的新版本（版本号，已下载的百分比 0 到 100）；macOS 上这一段交给 Sparkle，由它
     /// 显示进度。
-    #[cfg_attr(target_os = "macos", allow(dead_code))]
     Downloading(String, u8),
     /// 新版本（版本号）已经装好（Windows 上为已下载，退出时安装），重新启动后生效。
-    #[cfg_attr(target_os = "macos", allow(dead_code))]
     Ready(String),
     /// 下载或安装失败（原因）；状态栏上仍提示有新版本，点击后重新下载。
-    #[cfg_attr(target_os = "macos", allow(dead_code))]
     InstallFailed(String),
 }
 
@@ -269,13 +262,6 @@ struct Asking {
     deferred: bool,
 }
 
-#[cfg(all(unix, not(target_os = "macos")))]
-#[derive(Debug, Clone)]
-enum ActivationTarget {
-    Settings(WindowKey, Option<SettingsPage>),
-    Window(WindowKey),
-}
-
 /// 整个应用：所有窗口，和当前是哪个（最近获得焦点或按下鼠标的）。
 pub struct Plinth {
     /// 事件循环的代理；测试中没有事件循环，为 `None`。
@@ -300,8 +286,6 @@ pub struct Plinth {
     /// 在整个应用的套接字上等之后启动的 `plinth` 交来的目录和文件（见 `instance`）；另一个
     /// plinth 已经在等、或者不能新建窗口时没有。
     launches: Option<(Listener, AppLock)>,
-    #[cfg(all(unix, not(target_os = "macos")))]
-    pending_activations: Vec<(AsyncRequestSerial, ActivationTarget)>,
 }
 
 impl Plinth {
@@ -320,8 +304,6 @@ impl Plinth {
             template,
             quitting: None,
             launches: None,
-            #[cfg(all(unix, not(target_os = "macos")))]
-            pending_activations: Vec::new(),
         }
     }
 
@@ -432,19 +414,6 @@ impl Plinth {
             Recipient::Active => self.active_key()?,
         };
         self.by_key(key)
-    }
-
-    /// The key window for document commands, including the real settings window.
-    #[cfg(target_os = "macos")]
-    fn desktop_menu_window(&self) -> Option<WindowKey> {
-        self.menu_window
-            .filter(|&key| {
-                self.windows
-                    .iter()
-                    .chain(&self.settings)
-                    .any(|slot| slot.key == key && !slot.app.window.hidden)
-            })
-            .or_else(|| self.active_key())
     }
 
     /// 当前窗口；已经关掉时取第一个窗口。
@@ -597,7 +566,6 @@ impl Plinth {
     fn cancel_quit(&mut self) {
         self.quitting = None;
         // 为完成更新而发起的退出（`updates::restart`）被取消后，之后的退出不再启动新版本。
-        #[cfg(all(not(target_os = "macos"), not(target_arch = "wasm32")))]
         crate::updates::cancel_restart();
         for slot in &mut self.windows {
             slot.app.closing.quit_requested = false;
@@ -657,13 +625,7 @@ impl Plinth {
                         let recreate_wayland = self.settings.as_ref().is_some_and(|slot| {
                             slot.app.is_wayland_window() && !slot.app.window.focused
                         });
-                        if recreate_wayland
-                            && self.request_wayland_activation(
-                                from,
-                                #[cfg(all(unix, not(target_os = "macos")))]
-                                ActivationTarget::Settings(from, page),
-                            )
-                        {
+                        if recreate_wayland && self.request_wayland_activation(from) {
                             continue;
                         }
                         self.open_or_raise_settings(event_loop, from, page, None);
@@ -693,11 +655,7 @@ impl Plinth {
                             .is_some_and(|app| app.is_wayland_window() && !app.window.focused);
                         if need_activation
                             && let Some(source) = self.active_key()
-                            && self.request_wayland_activation(
-                                source,
-                                #[cfg(all(unix, not(target_os = "macos")))]
-                                ActivationTarget::Window(key),
-                            )
+                            && self.request_wayland_activation(source)
                         {
                             self.active = Some(key);
                             continue;
@@ -737,11 +695,7 @@ impl Plinth {
                         };
                         if need_activation
                             && let Some(source) = self.active_key()
-                            && self.request_wayland_activation(
-                                source,
-                                #[cfg(all(unix, not(target_os = "macos")))]
-                                ActivationTarget::Window(key),
-                            )
+                            && self.request_wayland_activation(source)
                         {
                             self.active = Some(key);
                             if let Some(app) = self.by_key(key) {
@@ -788,7 +742,7 @@ impl Plinth {
             return;
         }
         // 不带目标再次启动：Windows 和 macOS 回到当前窗口。
-        if launch.targets.is_empty() && !cfg!(any(windows, target_os = "macos")) {
+        if launch.targets.is_empty() && false {
             self.new_window(event_loop, None, launch.token, true);
             if let Some(app) = self.active_key().and_then(|key| self.by_key(key)) {
                 app.raise();
@@ -1211,19 +1165,6 @@ impl Plinth {
         }
     }
 
-    #[cfg(all(unix, not(target_os = "macos")))]
-    fn request_wayland_activation(&mut self, from: WindowKey, target: ActivationTarget) -> bool {
-        let Some(serial) = self
-            .by_key(from)
-            .and_then(|app| app.request_wayland_activation_token())
-        else {
-            return false;
-        };
-        self.pending_activations.push((serial, target));
-        true
-    }
-
-    #[cfg(not(all(unix, not(target_os = "macos"))))]
     fn request_wayland_activation(&mut self, _from: WindowKey) -> bool {
         false
     }

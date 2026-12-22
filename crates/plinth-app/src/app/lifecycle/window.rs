@@ -21,11 +21,6 @@ impl App {
     /// 只在 macOS 上查询，见 [`under_cursor`](crate::macos::under_cursor)；其他系统只把鼠标移动
     /// 发给光标下最上层的窗口，恒为是。
     pub(crate) fn under_cursor(&self) -> bool {
-        #[cfg(target_os = "macos")]
-        if let Some(window) = &self.window.handle {
-            let log = &self.frame.frame_log;
-            return log.time_query(|| crate::macos::under_cursor(window));
-        }
         true
     }
 
@@ -57,13 +52,8 @@ impl App {
             return;
         };
 
-        #[cfg(target_os = "macos")]
-        crate::macos::title_bar_double_click(window);
-        #[cfg(not(target_os = "macos"))]
-        {
-            let _ = window;
-            self.toggle_maximized();
-        }
+        let _ = window;
+        self.toggle_maximized();
     }
 
     /// 告诉渲染器窗口是否在前台（有焦点且没有被完全遮住）：转入后台时马上把空闲的呈现缓冲
@@ -209,10 +199,6 @@ impl App {
         self.show_window();
         if let Some(window) = &self.window.handle {
             window.set_minimized(false);
-            #[cfg(all(unix, not(target_os = "macos")))]
-            let activated = (self.opening.activation.take())
-                .is_some_and(|token| crate::wayland::activate(window, token));
-            #[cfg(not(all(unix, not(target_os = "macos"))))]
             let activated = false;
             if !activated {
                 window.focus_window();
@@ -223,31 +209,7 @@ impl App {
 
     /// 当前窗口是否运行在 Wayland 后端上。
     pub(crate) fn is_wayland_window(&self) -> bool {
-        #[cfg(all(unix, not(target_os = "macos")))]
-        {
-            self.window
-                .handle
-                .as_ref()
-                .is_some_and(|window| crate::wayland::is_wayland(window))
-        }
-        #[cfg(not(all(unix, not(target_os = "macos"))))]
-        {
-            false
-        }
-    }
-
-    /// 在 Wayland 上从当前窗口请求激活令牌，用于随后把另一个窗口切到前台。
-    #[cfg(all(unix, not(target_os = "macos")))]
-    pub(crate) fn request_wayland_activation_token(
-        &self,
-    ) -> Option<winit::event_loop::AsyncRequestSerial> {
-        use winit::platform::startup_notify::WindowExtStartupNotify;
-        let window = self
-            .window
-            .handle
-            .as_ref()
-            .filter(|window| crate::wayland::is_wayland(window))?;
-        window.request_activation_token().ok()
+        false
     }
 
     /// 释放系统窗口句柄与渲染表面，但保留 `App` 内部界面状态（用于 Wayland 下重建设置窗口并置顶）。
@@ -267,11 +229,6 @@ impl App {
     /// 记下新启动的 plinth 交来的激活令牌 `token`（见 [`crate::instance::launch_token`]），在下一次
     /// 建系统窗口或切到前台时使用一次。不使用 X11、Wayland 的平台上忽略。
     pub(crate) fn set_activation(&mut self, token: Option<String>) {
-        #[cfg(all(unix, not(target_os = "macos")))]
-        {
-            self.opening.activation = token.map(winit::window::ActivationToken::from_raw);
-        }
-        #[cfg(not(all(unix, not(target_os = "macos"))))]
         let _ = token;
     }
 
@@ -387,7 +344,6 @@ impl App {
 
     /// 窗口建不起来（系统窗口或渲染器）：还有别的窗口时只放弃这一个（标成关掉，应用层去掉它），
     /// 否则结束。
-    #[cfg(not(target_arch = "wasm32"))]
     pub(super) fn give_up_window(&mut self, event_loop: &ActiveEventLoop) {
         if self.settings.standalone || self.link.shared.others() {
             self.window.handle = None;
@@ -461,16 +417,7 @@ impl App {
     ///
     /// 切换窗口外观、修改标题或改变窗口大小后 `AppKit` 会把它们恢复到默认位置，因此需要再次
     /// 摆放。
-    pub(super) fn place_traffic_lights(&self) {
-        #[cfg(target_os = "macos")]
-        if let (Some(window), Some(lights)) = (&self.window.handle, &self.link.traffic_lights)
-            && let Some(end) = lights.place()
-            && crate::layout::set_traffic_lights_end(end as f32)
-        {
-            // 每次重绘都会重新计算布局。
-            window.request_redraw();
-        }
-    }
+    pub(super) fn place_traffic_lights(&self) {}
 }
 
 /// 返回窗口所在显示器相邻两帧的间隔。

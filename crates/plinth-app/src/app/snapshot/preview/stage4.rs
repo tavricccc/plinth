@@ -13,10 +13,10 @@ use super::*;
 fn hover_block_handle(app: &mut App, x: f32, y: f32) {
     app.on_mouse_move(x, y);
     if let Some(since) = app.preview.markdown.blocks.hover_since.as_mut() {
-        *since =
-            web_time::Instant::now() - crate::app::preview::markdown::block_ops::HANDLE_HOVER_DELAY;
+        *since = std::time::Instant::now()
+            - crate::app::preview::markdown::block_ops::HANDLE_HOVER_DELAY;
     }
-    let _ = app.block_handle_hover_tick(web_time::Instant::now());
+    let _ = app.block_handle_hover_tick(std::time::Instant::now());
     paint(app);
 }
 

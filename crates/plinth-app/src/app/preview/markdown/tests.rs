@@ -58,23 +58,13 @@ fn file_links_stay_local() {
         local_target(doc, "guide.md"),
         Some(PathBuf::from("/repo/docs/guide.md"))
     );
-    let (abs_guide, abs_file_url, abs_app, abs_img, abs_img_url) = if cfg!(windows) {
-        (
-            "C:/abs/path/guide.md",
-            "file:///C:/Applications/Calculator.app",
-            "C:/Applications/Calculator.app",
-            "C:/abs/img.png",
-            "file:///C:/abs/img.png",
-        )
-    } else {
-        (
-            "/abs/path/guide.md",
-            "file:///Applications/Calculator.app",
-            "/Applications/Calculator.app",
-            "/abs/img.png",
-            "file:///abs/img.png",
-        )
-    };
+    let (abs_guide, abs_file_url, abs_app, abs_img, abs_img_url) = (
+        "C:/abs/path/guide.md",
+        "file:///C:/Applications/Calculator.app",
+        "C:/Applications/Calculator.app",
+        "C:/abs/img.png",
+        "file:///C:/abs/img.png",
+    );
     assert_eq!(
         local_target(None, abs_guide),
         Some(PathBuf::from(abs_guide))
@@ -119,7 +109,7 @@ fn image_pool_coalesces_loading_batch_and_defers_during_typing() {
     pool.insert_for_test(p2.clone(), ImageSlot::Loading);
     assert!(pool.has_loading());
 
-    let t0 = web_time::Instant::now();
+    let t0 = std::time::Instant::now();
     let dims = Dimensions {
         width: 100,
         height: 80,
@@ -156,7 +146,7 @@ fn probed_image_with_corrupt_body_transitions_to_failed_on_draw() {
     let mut pool = ImagePool::default();
     let p = PathBuf::from("/tmp/corrupt-body.png");
     pool.insert_for_test(p.clone(), ImageSlot::Loading);
-    let t0 = web_time::Instant::now();
+    let t0 = std::time::Instant::now();
     assert!(pool.finish_load(
         p.clone(),
         Ok(LoadedImage::Probed(

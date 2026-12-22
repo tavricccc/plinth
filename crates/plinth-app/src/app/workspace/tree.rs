@@ -369,7 +369,6 @@ impl App {
     /// 窗口建好时按现场恢复侧栏的开关：启动时恢复的目录在窗口创建之前打开。
     ///
     /// 侧栏直接到位，没有收起动画。
-    #[cfg(not(target_arch = "wasm32"))]
     pub(in crate::app) fn restore_sidebar_for_window(&mut self) {
         if self.window.standalone_doc {
             self.panels.sidebar.visible = self.nearby_notes_open();
@@ -587,7 +586,7 @@ impl App {
                 self.update_state(|state| state.nearby_notes_hidden = !opening);
             }
             if opening && self.panels.sidebar.view == SidebarView::Outline {
-                self.sync_outline(web_time::Instant::now());
+                self.sync_outline(std::time::Instant::now());
                 self.focus = Focus::Outline;
             } else {
                 self.focus = Focus::Editor;
@@ -1340,7 +1339,7 @@ pub struct TreeState {
     pub(crate) labels: crate::app::workspace::tree_label::TreeLabels,
     /// 文件树中连续键入的字符与最后一次键入的时刻，用于跳到名称以这些字符开头的行
     /// （`App::on_key_tree`）。
-    pub(crate) typed: Option<(String, web_time::Instant)>,
+    pub(crate) typed: Option<(String, std::time::Instant)>,
     /// 目录展开、收起的动画。
     pub(crate) motion: Option<TreeMotion>,
     /// 在文件树中按住的项；拖动该项可移动到其他目录。

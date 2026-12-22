@@ -503,9 +503,7 @@ pub(crate) fn local_target(doc: Option<&Path>, url: &str) -> Option<PathBuf> {
     if path.is_empty() {
         return None;
     }
-    #[cfg_attr(not(windows), allow(unused_mut))]
     let mut path = percent_decode(path);
-    #[cfg(windows)]
     if is_file_url
         && matches!(
             path.as_bytes(),
@@ -514,8 +512,6 @@ pub(crate) fn local_target(doc: Option<&Path>, url: &str) -> Option<PathBuf> {
     {
         path.remove(0);
     }
-    #[cfg(not(windows))]
-    let _ = is_file_url;
     let path = Path::new(&path);
     Some(if path.is_absolute() {
         path.to_path_buf()

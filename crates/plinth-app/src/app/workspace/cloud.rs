@@ -1,17 +1,13 @@
 //! iCloud status for the visible file tree. File metadata is read on a worker.
 
 use std::collections::HashMap;
-use web_time::Instant;
+use std::time::Instant;
 
 use plinth_i18n::t;
 
 use super::*;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-#[cfg_attr(
-    not(target_os = "macos"),
-    allow(dead_code, reason = "iCloud statuses come from macOS")
-)]
 pub(crate) enum CloudStatus {
     OnlineOnly,
     Downloading,
@@ -37,8 +33,6 @@ impl CloudStatus {
 #[derive(Default)]
 pub(crate) struct CloudRows {
     statuses: HashMap<PathBuf, CloudStatus>,
-    #[cfg(target_os = "macos")]
-    probe: Probe,
 }
 
 impl App {
@@ -56,12 +50,6 @@ impl App {
     }
 }
 
-#[cfg(target_os = "macos")]
-mod polling;
-#[cfg(target_os = "macos")]
-use polling::Probe;
-
-#[cfg(not(target_os = "macos"))]
 impl App {
     pub(in crate::app) fn cloud_rows_tick(&mut self, _: Instant) -> Option<Instant> {
         None

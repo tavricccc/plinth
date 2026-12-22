@@ -129,7 +129,6 @@ impl App {
                     MenuCommand::StatusOpenHistory,
                     doc.path.is_some(),
                 ));
-                #[cfg(not(target_arch = "wasm32"))]
                 entries.push(MenuEntry::Item(
                     MenuCommand::StatusRevealFile,
                     doc.path.is_some(),
@@ -349,15 +348,12 @@ impl App {
                 self.open_local_history();
                 true
             }
-            #[cfg(not(target_arch = "wasm32"))]
             MenuCommand::StatusRevealFile => {
                 if let Some(path) = self.editor.active().and_then(|d| d.path.clone()) {
                     let _ = crate::system::reveal_in_file_manager(&path);
                 }
                 true
             }
-            #[cfg(target_arch = "wasm32")]
-            MenuCommand::StatusRevealFile => true,
             MenuCommand::StatusToggleReadOnly => {
                 if let Some(doc) = self.editor.active() {
                     let id = doc.id;

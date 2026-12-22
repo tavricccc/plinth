@@ -9,7 +9,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::fmt::Write as _;
-use web_time::{Duration, Instant};
+use std::time::{Duration, Instant};
 
 /// 两次输出之间的时长。
 ///
@@ -343,10 +343,6 @@ impl FrameLog {
     }
 
     /// 执行查询光标下的窗口的 `query`，启用时记录其耗时。
-    #[cfg_attr(
-        not(any(target_os = "macos", test)),
-        allow(dead_code, reason = "仅 macOS 使用")
-    )]
     pub fn time_query<T>(&self, query: impl FnOnce() -> T) -> T {
         if !self.enabled {
             return query();

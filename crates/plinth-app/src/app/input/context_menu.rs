@@ -10,8 +10,6 @@ use std::path::{Path, PathBuf};
 use plinth_core::{Indent, LineEnding};
 use plinth_editor::{DocumentId, EntryKind};
 use plinth_i18n::t;
-#[cfg(target_os = "macos")]
-use plinth_render::Image;
 
 use super::*;
 use crate::icons;
@@ -180,7 +178,6 @@ pub enum MenuCommand {
     NewWindow,
     OpenFolder,
     OpenDefaultApp,
-    #[cfg(not(target_arch = "wasm32"))]
     CopyFolderPrompt,
     CloseFolder,
     Cut,
@@ -206,7 +203,6 @@ pub enum MenuCommand {
     /// 设置中「默认文件位置」菜单中的预设目录（下标指向 `App::default_file_location_options`）。
     DefaultFileLocationPreset(usize),
     /// 设置中「默认文件位置」菜单的「选择文件夹…」。
-    #[cfg(not(target_arch = "wasm32"))]
     DefaultFileLocationChoose,
     /// 设置中「向正文拖入普通文件」菜单的一项，参数为
     /// [`DropFileAction::ALL`](plinth_config::DropFileAction::ALL) 中的序号（从 0 起）。
@@ -241,7 +237,6 @@ pub enum MenuCommand {
     /// 状态栏保存状态弹窗：浏览本地版本历史。
     StatusOpenHistory,
     /// 状态栏保存状态弹窗：在文件管理器中显示。
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     StatusRevealFile,
     /// 状态栏保存状态弹窗：切换只读状态。
     StatusToggleReadOnly,
@@ -484,7 +479,6 @@ impl MenuCommand {
             MenuCommand::GroupFolder(..) => "",
             MenuCommand::Reveal => crate::system::reveal_label(),
             MenuCommand::OpenDefaultApp => t!("menu-open-default-app"),
-            #[cfg(not(target_arch = "wasm32"))]
             MenuCommand::CopyFolderPrompt => t!("menu-copy-folder-prompt"),
             MenuCommand::FindInFolder => t!("cmd-find-in-folder"),
             MenuCommand::CopyPath => t!("cmd-copy-path"),
@@ -559,7 +553,6 @@ impl MenuCommand {
                 .map_or("", |&choice| crate::layout::startup_behavior_label(choice)),
             MenuCommand::DefaultFileLocationNone => t!("settings-default-file-location-none"),
             MenuCommand::DefaultFileLocationPreset(_) => "",
-            #[cfg(not(target_arch = "wasm32"))]
             MenuCommand::DefaultFileLocationChoose => t!("settings-default-file-location-choose"),
             MenuCommand::MarkdownDropFileAction(i) => plinth_config::DropFileAction::ALL
                 .get(i)
@@ -909,7 +902,6 @@ pub enum MenuTarget {
     /// 无工作区侧栏「最近打开」的一行右键菜单。
     RecentFolder(usize),
     /// 设置页「常用文件夹与同步」的一行右键菜单。
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     SyncFolder(usize),
     /// 状态栏中一个文档的只读标记。
     ReadOnly(DocumentId),

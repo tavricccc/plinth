@@ -56,20 +56,12 @@ impl App {
                     self.focus == Focus::Editor && doc.is_some_and(|d| !d.selection.is_empty())
                 }
                 ConvertFullHalfWidth => self.focus == Focus::Editor && writable_text,
-                DuplicateFile => {
-                    !cfg!(target_arch = "wasm32")
-                        && (self.shortcut_target().is_some() || doc.is_some())
-                }
+                DuplicateFile => (self.shortcut_target().is_some() || doc.is_some()),
                 MoveFile => {
-                    !cfg!(target_arch = "wasm32")
-                        && (self.shortcut_target().is_some()
-                            || doc.is_some_and(|d| d.path.is_some()))
+                    true && (self.shortcut_target().is_some()
+                        || doc.is_some_and(|d| d.path.is_some()))
                 }
-                ExportLastSettings => {
-                    !cfg!(target_arch = "wasm32")
-                        && doc.is_some()
-                        && self.tasks.last_export_format.is_some()
-                }
+                ExportLastSettings => doc.is_some() && self.tasks.last_export_format.is_some(),
                 Copy | SelectAll => accepts_copy,
                 Paste => {
                     field
@@ -89,20 +81,17 @@ impl App {
                             && (writable_text || self.editable_diff_active())
                 }
                 ImportAuto | ImportNotion | ImportFeishu | ImportDocx | ImportMarkdownFolder => {
-                    !cfg!(target_arch = "wasm32")
+                    true
                 }
                 CleanUnusedImages => {
-                    !cfg!(target_arch = "wasm32")
-                        && (self.editor.root().is_some() || doc.is_some_and(|d| d.path.is_some()))
+                    true && (self.editor.root().is_some() || doc.is_some_and(|d| d.path.is_some()))
                 }
                 Save | SaveAs | SaveAll | ExportPdf | ExportHtml | ExportImage | ExportMarkdown
                 | ExportDocx | ExportEpub | ExportLatex | ExportRtf | MarkdownCopyPlain
                 | MarkdownCopyHtml | MarkdownCopyRich | CloseTab => doc.is_some(),
-                Print => !cfg!(target_arch = "wasm32") && doc.is_some(),
+                Print => doc.is_some(),
                 ClearRecent => !self.state.recent.is_empty() || !self.state.recent_files.is_empty(),
-                LocalHistory => {
-                    !cfg!(target_arch = "wasm32") && doc.is_some_and(|d| d.path.is_some())
-                }
+                LocalHistory => doc.is_some_and(|d| d.path.is_some()),
                 SaveWithEncoding => doc.is_some_and(|d| d.encoding.writable()),
                 ReopenWithEncoding => doc.is_some_and(|d| d.path.is_some()),
                 ReloadAll => self.editor.documents.iter().any(|d| d.path.is_some()),

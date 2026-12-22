@@ -17,7 +17,7 @@ mod localize;
 use super::*;
 use crate::app::UserEvent;
 use crate::app::workspace::copying::copy_outcome;
-#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[cfg(not(test))]
 use localize::localize_remote_markdown_with_options;
 pub(crate) use localize::{image_link, remote_image_name};
 
@@ -498,11 +498,11 @@ impl App {
     }
 
     fn maybe_schedule_remote_image_localization(&mut self, before: Option<(DocumentId, usize)>) {
-        #[cfg(any(target_arch = "wasm32", test))]
+        #[cfg(test)]
         {
             let _ = before;
         }
-        #[cfg(all(not(target_arch = "wasm32"), not(test)))]
+        #[cfg(not(test))]
         {
             let Some((doc_id, start)) = before else {
                 return;

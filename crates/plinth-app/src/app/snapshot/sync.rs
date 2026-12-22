@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use plinth_config::SyncConflictPolicy;
 use plinth_editor::{Changes, Command};
-use web_time::{Duration, SystemTime};
+use std::time::{Duration, SystemTime};
 
 use super::*;
 use crate::app::NoticeKind;
@@ -33,14 +33,6 @@ fn double_sync_guard_blocks_system_cloud_folders() {
         err.contains("OneDrive"),
         "error should name system provider: {err}"
     );
-
-    #[cfg(target_os = "macos")]
-    {
-        let icloud =
-            PathBuf::from("/Users/test/Library/Mobile Documents/com~apple~CloudDocs/Notes");
-        let err = validate_sync_binding(&icloud).expect_err("iCloud Drive must be rejected");
-        assert!(err.contains("iCloud"), "unexpected iCloud message: {err}");
-    }
 
     let local = dir.join("LocalNotes");
     std::fs::create_dir_all(&local).unwrap();

@@ -84,7 +84,7 @@ fn auto_save_writes_on_switching_tabs_and_leaving_the_window() {
     // 自动保存不覆盖，留待用户决定。
     app.open_path(&b);
     app.run(Command::Insert("w".into()));
-    let later = web_time::SystemTime::now() + std::time::Duration::from_secs(5);
+    let later = std::time::SystemTime::now() + std::time::Duration::from_secs(5);
     std::fs::write(&b, "theirs\n").unwrap();
     std::fs::File::options()
         .write(true)
@@ -126,7 +126,7 @@ fn auto_save_writes_on_switching_tabs_and_leaving_the_window() {
 #[test]
 fn auto_save_writes_when_the_editor_loses_focus_and_after_typing_stops() {
     use plinth_config::AutoSave;
-    use web_time::{Duration, Instant};
+    use std::time::{Duration, Instant};
     let dir = plinth_config::files::canonicalize(sample_folder("auto-save-focus")).unwrap();
     let mut app = app_with(&dir, false);
     let a = dir.join("a.txt");

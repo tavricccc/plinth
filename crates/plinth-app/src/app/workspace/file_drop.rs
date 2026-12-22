@@ -7,7 +7,7 @@
 //! 查询鼠标位置，落点随之更新。
 
 use std::path::{Path, PathBuf};
-use web_time::{Duration, Instant};
+use std::time::{Duration, Instant};
 
 use super::*;
 
@@ -22,7 +22,6 @@ pub enum DropZone {
     /// 文件树中的目录：文件复制进去。
     Tree(PathBuf),
     /// 我的文档：打开这个目录并切换工作区，不复制。
-    #[allow(dead_code)]
     NotebookSwitch,
     /// 将图片嵌入当前正在编辑的 Markdown 笔记中。
     EmbedImage,
@@ -126,11 +125,6 @@ impl App {
         self.panels.file_hover_image |=
             plinth_backend::fs::is_file(path) && plinth_editor::paste::is_markdown_image(path);
         self.panes.dropped_into = None;
-        // 从 Plinth 拖出的文件不放回 Plinth 的窗口，不标出落点。
-        #[cfg(target_os = "macos")]
-        if crate::macos::dragging_out() {
-            return;
-        }
         self.update_file_hover();
     }
 
@@ -171,13 +165,7 @@ impl App {
     /// 系统在拖动期间不发送鼠标移动事件，需要向系统查询；查不到时（测试中没有窗口）使用最后一次
     /// 鼠标移动的位置。Wayland 上 winit 不传递拖入的文件，不会走到这里。
     fn drop_point(&self) -> (f32, f32) {
-        #[cfg(target_os = "macos")]
-        let query = crate::macos::mouse_location;
-        #[cfg(windows)]
         let query = crate::windows::mouse_location;
-        #[cfg(all(unix, not(target_os = "macos")))]
-        let query = crate::x11::mouse_location;
-        #[cfg(any(unix, windows))]
         if let Some((x, y)) = self.window.handle.as_ref().and_then(|w| query(w)) {
             return (x / self.zoom(), y / self.zoom());
         }

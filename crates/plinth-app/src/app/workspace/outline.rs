@@ -14,7 +14,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
-use web_time::{Duration, Instant};
+use std::time::{Duration, Instant};
 
 use plinth_editor::DocumentId;
 use plinth_editor::symbols::{self, Symbol};

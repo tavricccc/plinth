@@ -735,11 +735,7 @@ impl App {
             self.request_redraw();
             return true;
         }
-        let zooming = if cfg!(target_os = "macos") {
-            self.pointer.modifiers.super_key()
-        } else {
-            self.pointer.modifiers.control_key()
-        };
+        let zooming = self.pointer.modifiers.control_key();
         if zooming {
             self.zoom_diagram((dy * WHEEL_ZOOM).exp(), Some((x, y)));
         } else {

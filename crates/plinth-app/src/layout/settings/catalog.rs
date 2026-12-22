@@ -288,13 +288,10 @@ pub enum Setting {
     ImageName,
     MarkdownDropFileAction,
     /// 在 Plinth 数据目录下新建独立托管工作区并自动生成 `Welcome.md`。
-    #[cfg(not(target_arch = "wasm32"))]
     WorkspaceNewManaged,
     /// 一键创建或打开 iCloud 云盘中的 Plinth 常用目录。
-    #[cfg(not(target_arch = "wasm32"))]
     SyncAddICloudFolder,
     /// 通过系统面板将本机或云盘文件夹加入常用列表。
-    #[cfg(not(target_arch = "wasm32"))]
     SyncAddFolder,
     WorkspaceConfig,
     /// 导入时自动将外链图片本地化。
@@ -304,7 +301,6 @@ pub enum Setting {
     /// 当前启用的导出预设方案。
     ExportPreset,
     /// 打开或编辑导出预设配置文件（`export-presets.json`）。
-    #[cfg(not(target_arch = "wasm32"))]
     ExportPresetsFile,
     /// 默认导出 PDF 纸张尺寸。
     ExportPdfPageSize,
@@ -313,7 +309,6 @@ pub enum Setting {
     /// 导出标准 Markdown 时对 YAML Front Matter 的处理。
     ExportMarkdownFrontMatter,
     /// 外部 Pandoc 可执行文件路径。
-    #[cfg(not(target_arch = "wasm32"))]
     ExportPandocPath,
     /// 深浅卡片：自动、浅色、深色。
     Theme,
@@ -354,10 +349,8 @@ pub enum Setting {
     /// 是否将打开过的文件夹与外部文件记入最近列表。
     RememberRecentFiles,
     /// 打开放弃（不保存）草稿的临时恢复目录。
-    #[cfg(not(target_arch = "wasm32"))]
     DiscardedDraftsFolder,
     /// 打开当前工作区新建笔记的自定义模板目录。
-    #[cfg(not(target_arch = "wasm32"))]
     TemplatesFolder,
     /// 保存时自动在末尾补充换行符。
     InsertFinalNewline,
@@ -402,7 +395,6 @@ pub enum Setting {
     /// 重置所有确认弹窗的「不再询问」记录。
     ResetWarnings,
     /// 将 `plinth` 命令行工具安装到系统 PATH 或卸载。
-    #[cfg(not(target_arch = "wasm32"))]
     ShellCommand,
     /// 打开 macOS 系统设置管理「访达」服务菜单入口。
     FinderService,

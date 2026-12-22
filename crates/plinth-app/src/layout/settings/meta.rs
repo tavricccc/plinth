@@ -30,26 +30,19 @@ impl Setting {
             Setting::ImageStorage => t!("settings-image-storage"),
             Setting::ImageName => t!("settings-image-name"),
             Setting::MarkdownDropFileAction => t!("settings-drop-file-action"),
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::WorkspaceNewManaged => t!("settings-workspace-new-managed"),
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::SyncAddICloudFolder => t!("settings-sync-add-icloud"),
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::SyncAddFolder => t!("settings-sync-add-folder"),
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::DiscardedDraftsFolder => t!("settings-discarded-drafts-folder"),
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::TemplatesFolder => t!("settings-templates-folder"),
             Setting::WorkspaceConfig => t!("settings-workspace-config"),
             Setting::ImportLocalizeImages => t!("settings-import-localize-images"),
             Setting::ImportOpenAfter => t!("settings-import-open-after"),
             Setting::ExportPreset => t!("settings-export-preset"),
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::ExportPresetsFile => t!("settings-export-presets-file"),
             Setting::ExportPdfPageSize => t!("settings-export-pdf-page-size"),
             Setting::ExportHtmlInlineAssets => t!("settings-export-html-inline-assets"),
             Setting::ExportMarkdownFrontMatter => t!("settings-export-markdown-front-matter"),
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::ExportPandocPath => t!("settings-export-pandoc-path"),
             Setting::Theme => t!("settings-theme"),
             Setting::AccentColor => t!("settings-accent-color"),
@@ -103,7 +96,6 @@ impl Setting {
             Setting::ReleaseNotes => t!("settings-release-notes"),
             Setting::NetworkProxy => t!("settings-network-proxy"),
             Setting::ResetWarnings => t!("settings-reset-warnings"),
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::ShellCommand => t!("settings-shell-command"),
             Setting::FinderService => t!("settings-finder-service"),
             Setting::KeySearch => t!("settings-key-search"),
@@ -206,9 +198,7 @@ impl Setting {
     /// 返回名称下方的说明文字；没有说明时返回 `None`。
     pub fn description(self) -> Option<&'static str> {
         match self {
-            Setting::Language if cfg!(target_os = "macos") => {
-                Some(t!("settings-language-menu-desc"))
-            }
+            Setting::Language if false => Some(t!("settings-language-menu-desc")),
             Setting::AppMenuButton => Some(t!("settings-app-menu-button-desc")),
             Setting::MarkdownHideSyntax => Some(t!("settings-markdown-hide-syntax-desc")),
             Setting::MarkdownAutoPair => Some(t!("settings-markdown-auto-pair-desc")),
@@ -220,21 +210,16 @@ impl Setting {
             Setting::ImageStorage => Some(t!("settings-image-storage-desc")),
             Setting::ImageName => Some(t!("settings-image-name-desc")),
             Setting::MarkdownDropFileAction => Some(t!("settings-drop-file-action-desc")),
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::WorkspaceNewManaged => Some(t!("settings-workspace-new-managed-desc")),
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::SyncAddICloudFolder => Some(t!("settings-sync-add-icloud-desc")),
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::SyncAddFolder => Some(t!("settings-sync-add-folder-desc")),
             Setting::WorkspaceConfig => Some(t!("settings-workspace-config-path")),
             Setting::ImportLocalizeImages => Some(t!("settings-import-localize-images-desc")),
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::ExportPresetsFile => Some(t!("settings-export-presets-file-desc")),
             Setting::ExportHtmlInlineAssets => Some(t!("settings-export-html-inline-assets-desc")),
             Setting::ExportMarkdownFrontMatter => {
                 Some(t!("settings-export-markdown-front-matter-desc"))
             }
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::ExportPandocPath => Some(t!("settings-export-pandoc-path-desc")),
             Setting::ContentWidth => Some(t!("settings-content-width-desc")),
             Setting::FirstLineIndent => Some(t!("settings-first-line-indent-desc")),
@@ -245,9 +230,7 @@ impl Setting {
             Setting::LetterSpacing => Some(t!("settings-letter-spacing-desc")),
             Setting::HotExit => Some(t!("settings-hot-exit-desc")),
             Setting::RememberRecentFiles => Some(t!("settings-remember-recent-files-desc")),
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::DiscardedDraftsFolder => Some(t!("settings-discarded-drafts-folder-desc")),
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::TemplatesFolder => Some(t!("settings-templates-folder-desc")),
             Setting::TabWidth => Some(t!("settings-tab-width-desc")),
             Setting::DefaultLineEnding => Some(t!("settings-default-eol-desc")),
@@ -270,15 +253,13 @@ impl Setting {
             Setting::Updates => Some(t!("settings-updates-off")),
             Setting::NetworkProxy => Some(t!("settings-network-proxy-desc")),
             Setting::ResetWarnings => Some(t!("settings-reset-warnings-desc")),
-            #[cfg(not(target_arch = "wasm32"))]
             // The row is as high as the text that is shown, so the state is told apart here.
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::ShellCommand => Some(match crate::shell_command::placement() {
                 Some(placement) if crate::shell_command::is_installed(&placement) => {
                     t!("settings-shell-command-installed")
                 }
                 Some(_) => t!("settings-shell-command-desc"),
-                None if cfg!(target_os = "macos") => t!("settings-shell-command-unbundled"),
+                None if false => t!("settings-shell-command-unbundled"),
                 None => t!("settings-shell-command-managed"),
             }),
             Setting::FinderService => Some(t!("settings-finder-service-desc")),
@@ -387,7 +368,6 @@ impl Setting {
             | Setting::ExportSubpageName
             | Setting::SyncFormRemoteUrl
             | Setting::SyncFormToken => SettingControl::Text,
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::ExportPandocPath => SettingControl::Text,
             Setting::ContentWidth
             | Setting::LayoutPreset
@@ -518,14 +498,12 @@ impl Setting {
             | Setting::Repository
             | Setting::License
             | Setting::AgentInstallGuide => SettingControl::Link,
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::WorkspaceNewManaged
             | Setting::SyncAddICloudFolder
             | Setting::SyncAddFolder
             | Setting::DiscardedDraftsFolder
             | Setting::TemplatesFolder
             | Setting::ExportPresetsFile => SettingControl::Button,
-            #[cfg(not(target_arch = "wasm32"))]
             Setting::ShellCommand => SettingControl::Button,
             Setting::Updates
             | Setting::DefaultMarkdownApp

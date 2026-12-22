@@ -250,14 +250,7 @@ impl App {
 
     /// macOS 上没有标签时，⌘W 关闭窗口；其余情况原样返回 `action`。
     pub(super) fn keyboard_action(&self, action: Action) -> Action {
-        if cfg!(target_os = "macos")
-            && action == Action::CloseTab
-            && self.editor.documents.is_empty()
-        {
-            Action::CloseWindow
-        } else {
-            action
-        }
+        action
     }
 
     /// 坐标 `(x, y)` 是否落在文件树溢出全名的矩形内。
@@ -421,11 +414,9 @@ impl App {
                 }
             }
             DuplicateFile => {
-                #[cfg(not(target_arch = "wasm32"))]
                 self.duplicate_active_or_selected();
             }
             MoveFile => {
-                #[cfg(not(target_arch = "wasm32"))]
                 self.move_active_or_selected();
             }
             NewNoteFromSelection => self.new_note_from_selection(),

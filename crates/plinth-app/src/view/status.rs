@@ -415,7 +415,6 @@ fn update_button(app: &App) -> Option<UpdateButton> {
 
 /// 找到新版本 `version` 时的说明：不由应用自己更新的安装写明从哪里取得。
 fn found_text(version: &str) -> String {
-    #[cfg(all(not(target_os = "macos"), not(target_arch = "wasm32")))]
     {
         use crate::updates::Delivery;
         match crate::updates::delivery() {

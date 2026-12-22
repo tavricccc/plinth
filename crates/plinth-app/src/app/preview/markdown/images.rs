@@ -41,7 +41,7 @@ const RECENT_IMAGE_BYTES: usize = 16 * 1024 * 1024;
 /// 当前活动文档内保留的已绘制图片像素总字节预算（超出后按 LRU 淘汰离屏图片）。
 const ACTIVE_DOC_IMAGE_BYTES: usize = 64 * 1024 * 1024;
 /// 打开文档时同步预探测本地图片头的总时间预算。
-const PREPROBE_BUDGET: web_time::Duration = web_time::Duration::from_millis(6);
+const PREPROBE_BUDGET: std::time::Duration = std::time::Duration::from_millis(6);
 /// 首帧同步解码可见本地图片的最大张数。
 const FIRST_PAINT_WARM_MAX: usize = 4;
 
@@ -123,7 +123,7 @@ pub(super) enum LoadedImage {
 }
 
 /// 批量读取多张图片时合并触发重排的等待窗口。
-const IMAGE_LOAD_COALESCE: web_time::Duration = web_time::Duration::from_millis(50);
+const IMAGE_LOAD_COALESCE: std::time::Duration = std::time::Duration::from_millis(50);
 
 /// Markdown 预览的图片缓存池：统一管理图片槽位、原始地址、内嵌媒体和失效版本。
 #[derive(Default)]
@@ -139,7 +139,7 @@ pub(crate) struct ImagePool {
     /// 刚读取完成（或读取失败）的图片：只重排用到这些图片的块，无需整份重排。
     loaded: Vec<PathBuf>,
     /// 当前批次最早一张已加载图片入队的时间，用于合并突发 `ImageReady` 触发的重排。
-    loaded_since: Option<web_time::Instant>,
+    loaded_since: Option<std::time::Instant>,
     /// 处于 [`ImageSlot::Loading`] 状态的槽位数量，用于判断后台批量读图是否仍在进行。
     loading_count: usize,
     /// 最近访问文档中已按显示尺寸渲染好的本地图片，用于文档来回切换时首帧直接复用。
@@ -397,7 +397,7 @@ impl ImagePool {
         &mut self,
         path: PathBuf,
         result: Result<LoadedImage, String>,
-        now: web_time::Instant,
+        now: std::time::Instant,
     ) -> bool {
         if !matches!(self.slots.get(&path), Some(ImageSlot::Loading)) {
             return false;
@@ -439,7 +439,7 @@ impl ImagePool {
     }
 
     /// 本批已加载图片是否可以触发重排：全部读取完成，或距离本批首张入队已满合并窗口。
-    pub(crate) fn ready_to_relayout(&self, now: web_time::Instant) -> bool {
+    pub(crate) fn ready_to_relayout(&self, now: std::time::Instant) -> bool {
         !self.loaded.is_empty()
             && (!self.has_loading()
                 || self
@@ -448,12 +448,12 @@ impl ImagePool {
     }
 
     /// 若有待合并应用的图片重排，返回应唤醒重绘的时刻。
-    pub(crate) fn relayout_due(&self) -> Option<web_time::Instant> {
+    pub(crate) fn relayout_due(&self) -> Option<std::time::Instant> {
         if self.loaded.is_empty() {
             return None;
         }
         if !self.has_loading() {
-            return Some(self.loaded_since.unwrap_or_else(web_time::Instant::now));
+            return Some(self.loaded_since.unwrap_or_else(std::time::Instant::now));
         }
         self.loaded_since.map(|t| t + IMAGE_LOAD_COALESCE)
     }
@@ -497,7 +497,8 @@ impl ImagePool {
                 if !self.loaded.iter().any(|p| p == path) {
                     self.loaded.push(path.to_path_buf());
                 }
-                self.loaded_since.get_or_insert_with(web_time::Instant::now);
+                self.loaded_since
+                    .get_or_insert_with(std::time::Instant::now);
                 self.paint_rev = self.paint_rev.wrapping_add(1);
             }
         }
@@ -506,7 +507,7 @@ impl ImagePool {
     /// 排版开始前取出当前图片版本号并按合并/延后策略取出本帧新读好的图片队列。
     pub(crate) fn begin_layout(
         &mut self,
-        now: web_time::Instant,
+        now: std::time::Instant,
         defer_loaded: bool,
     ) -> (u64, Vec<PathBuf>) {
         if defer_loaded || !self.ready_to_relayout(now) {
@@ -885,7 +886,7 @@ impl App {
             return;
         }
 
-        let deadline = web_time::Instant::now() + PREPROBE_BUDGET;
+        let deadline = std::time::Instant::now() + PREPROBE_BUDGET;
         let mut seen = HashSet::new();
         for (url, _) in urls {
             if is_remote(&url) || is_data_image(&url) {
@@ -929,7 +930,7 @@ impl App {
                 images.slots.insert(path.clone(), slot);
                 images.urls.insert(path, url);
             }
-            if web_time::Instant::now() >= deadline {
+            if std::time::Instant::now() >= deadline {
                 break;
             }
         }
@@ -1021,23 +1022,16 @@ impl App {
         };
 
         let results: Vec<_> = {
-            #[cfg(not(target_arch = "wasm32"))]
-            {
-                if jobs.len() == 1 {
-                    jobs.into_iter().map(render_job).collect()
-                } else {
-                    std::thread::scope(|scope| {
-                        let handles: Vec<_> = jobs
-                            .into_iter()
-                            .map(|item| scope.spawn(move || render_job(item)))
-                            .collect();
-                        handles.into_iter().filter_map(|h| h.join().ok()).collect()
-                    })
-                }
-            }
-            #[cfg(target_arch = "wasm32")]
-            {
+            if jobs.len() == 1 {
                 jobs.into_iter().map(render_job).collect()
+            } else {
+                std::thread::scope(|scope| {
+                    let handles: Vec<_> = jobs
+                        .into_iter()
+                        .map(|item| scope.spawn(move || render_job(item)))
+                        .collect();
+                    handles.into_iter().filter_map(|h| h.join().ok()).collect()
+                })
             }
         };
 
@@ -1075,7 +1069,7 @@ impl App {
         });
         let (version, mut loaded) = md
             .images
-            .begin_layout(web_time::Instant::now(), defer_loaded);
+            .begin_layout(std::time::Instant::now(), defer_loaded);
         if !loaded.is_empty()
             && md
                 .session
@@ -1143,11 +1137,9 @@ fn collect_inline_images(
 const REMOTE_CACHE: &str = "plinth-markdown-images";
 
 /// 下载一张图片的最长等待时间（秒），传给 `curl` 的 `--max-time`。
-#[cfg(not(target_arch = "wasm32"))]
 const REMOTE_TIMEOUT: &str = "20";
 
 /// 单张图片的最大下载大小（字节，20 MB），传给 `curl` 的 `--max-filesize`。
-#[cfg(not(target_arch = "wasm32"))]
 const REMOTE_MAX: &str = "20000000";
 
 /// `url` 是否为需要联网的地址。
@@ -1291,12 +1283,10 @@ pub(crate) fn image_path(doc: Option<&Path>, url: &str, remote: bool) -> Option<
 }
 
 /// 缓存图片的最长未使用时间（30 天），超过时删除。
-#[cfg(not(target_arch = "wasm32"))]
 pub(in crate::app) const CACHE_AGE: std::time::Duration =
     std::time::Duration::from_secs(30 * 24 * 3600);
 
 /// 缓存目录占用的磁盘上限（字节），200 MB。
-#[cfg(not(target_arch = "wasm32"))]
 const CACHE_MAX: u64 = 200 * 1024 * 1024;
 
 /// 把 `url` 下载到 `path`。
@@ -1306,67 +1296,53 @@ const CACHE_MAX: u64 = 200 * 1024 * 1024;
 /// （[`clean_cache`]）。
 #[allow(clippy::disallowed_methods, reason = "只访问本机：图片缓存在本机")]
 fn download(url: &str, path: &Path) -> Result<(), String> {
-    #[cfg(target_arch = "wasm32")]
-    {
-        let _ = (url, path);
-        return Err("remote images unavailable in web preview".to_owned());
+    let dir = path
+        .parent()
+        .ok_or(t!("preview-markdown-cache-folder-invalid"))?;
+    static CLEANED: std::sync::Once = std::sync::Once::new();
+    CLEANED.call_once(|| clean_cache(dir, std::time::SystemTime::now()));
+    if path.is_file() {
+        if let Ok(file) = std::fs::File::options().write(true).open(path) {
+            let _ = file.set_modified(std::time::SystemTime::now());
+        }
+        return Ok(());
     }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let dir = path
-            .parent()
-            .ok_or(t!("preview-markdown-cache-folder-invalid"))?;
-        static CLEANED: std::sync::Once = std::sync::Once::new();
-        CLEANED.call_once(|| clean_cache(dir, web_time::SystemTime::now()));
-        if path.is_file() {
-            if let Ok(file) = std::fs::File::options().write(true).open(path) {
-                let _ = file.set_modified(std::time::SystemTime::now());
-            }
-            return Ok(());
-        }
-        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
-        }
-        static PART_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-        let seq = PART_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let part = path.with_extension(format!("part{}-{seq}", std::process::id()));
-        let mut command = crate::web::curl();
-        #[cfg(test)]
-        if url.starts_with("http://127.0.0.1:") {
-            command.args(["--noproxy", "127.0.0.1"]);
-        }
-        command
-            .args(["--proto", "=http,https", "--proto-redir", "=http,https"])
-            .args([
-                "-fsSL",
-                "--globoff",
-                "--max-time",
-                REMOTE_TIMEOUT,
-                "--max-filesize",
-                REMOTE_MAX,
-                "-o",
-            ])
-            .arg(&part)
-            .args(["--", url])
-            .stdin(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null());
-        let status = command.status().map_err(|e| e.to_string())?;
-        if !status.success() {
-            let _ = std::fs::remove_file(&part);
-            return Err(t!("preview-markdown-download-failed").to_owned());
-        }
-        plinth_config::files::replace_file(&part, path).map_err(|e| e.to_string())
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    static PART_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let seq = PART_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let part = path.with_extension(format!("part{}-{seq}", std::process::id()));
+    let mut command = crate::web::curl();
+    #[cfg(test)]
+    if url.starts_with("http://127.0.0.1:") {
+        command.args(["--noproxy", "127.0.0.1"]);
     }
+    command
+        .args(["--proto", "=http,https", "--proto-redir", "=http,https"])
+        .args([
+            "-fsSL",
+            "--globoff",
+            "--max-time",
+            REMOTE_TIMEOUT,
+            "--max-filesize",
+            REMOTE_MAX,
+            "-o",
+        ])
+        .arg(&part)
+        .args(["--", url])
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
+    let status = command.status().map_err(|e| e.to_string())?;
+    if !status.success() {
+        let _ = std::fs::remove_file(&part);
+        return Err(t!("preview-markdown-download-failed").to_owned());
+    }
+    plinth_config::files::replace_file(&part, path).map_err(|e| e.to_string())
 }
 
 /// 删除 `dir` 中超过 [`CACHE_AGE`] 未使用的图片，以及超过一小时未下载完成的临时文件；
 /// 剩余文件超过 [`CACHE_MAX`] 时从最久未使用的开始删除。
-#[cfg(not(target_arch = "wasm32"))]
 #[allow(clippy::disallowed_methods, reason = "只访问本机：图片缓存在本机")]
-pub(in crate::app) fn clean_cache(dir: &Path, now: web_time::SystemTime) {
+pub(in crate::app) fn clean_cache(dir: &Path, now: std::time::SystemTime) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };

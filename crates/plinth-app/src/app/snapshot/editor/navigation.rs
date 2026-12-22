@@ -266,11 +266,7 @@ fn shortcuts_come_from_the_keymap() {
     app.open_path(&dir.join("main.py"));
 
     // 两段组合键（通过自定义配置验证）：按下第一段后在状态栏提示等待第二段，`⌘K ⌘S` 打开设置中的「快捷键」页。
-    let cmd = if cfg!(target_os = "macos") {
-        "cmd"
-    } else {
-        "ctrl"
-    };
+    let cmd = "ctrl";
     let chord_map = [(
         "keyboardShortcuts".to_owned(),
         vec![format!("{cmd}+k {cmd}+s")],
@@ -328,25 +324,6 @@ fn shortcuts_come_from_the_keymap() {
     assert!(press(&mut app, &[], KeyCode::Space));
     assert_eq!(active_name(&app), "main.py");
     assert_eq!(app.focus, Focus::Tree);
-
-    // 同一个键在编辑区和文件树中的含义不同（macOS 上 ⌘⌫：编辑区删除到行首，文件树删除文件）。
-    if cfg!(target_os = "macos") {
-        app.focus = Focus::Editor;
-        let end = app.editor.active().unwrap().text().line_len(0);
-        app.select(end, end);
-        assert!(press(&mut app, &["cmd"], KeyCode::Backspace));
-        assert_eq!(app.editor.active().unwrap().text().line_len(0), 0);
-        // 文件树中 ↩ 触发原地重命名。
-        app.focus = Focus::Tree;
-        assert!(press(&mut app, &[], KeyCode::Enter));
-        assert!(
-            app.panels
-                .name_input
-                .as_ref()
-                .is_some_and(|n| n.renaming.as_ref().is_some_and(|p| p.ends_with("main.py")))
-        );
-        assert_eq!(app.focus, Focus::Prompt);
-    }
 
     std::fs::remove_dir_all(&dir).unwrap();
 }

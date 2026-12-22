@@ -21,10 +21,6 @@ impl App {
         if let Some(renderer) = &mut self.frame.renderer {
             renderer.set_zoom(zoom);
         }
-        #[cfg(target_os = "macos")]
-        if let Some(lights) = &self.link.traffic_lights {
-            lights.set_zoom(f64::from(zoom));
-        }
         self.measure_fonts();
         self.ime.last_area = None;
     }

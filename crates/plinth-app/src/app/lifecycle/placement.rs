@@ -2,7 +2,7 @@
 
 #![cfg_attr(target_arch = "wasm32", allow(dead_code))]
 
-use web_time::{Duration, Instant};
+use std::time::{Duration, Instant};
 
 use plinth_config::WindowFrame;
 use winit::dpi::{LogicalPosition, PhysicalPosition, PhysicalSize, Position};
@@ -108,11 +108,7 @@ pub(super) fn cascaded((x, y): (f64, f64), scale: f64) -> (f64, f64) {
 /// macOS 的坐标按各显示器自己的缩放比例换算，建窗口时不知道窗口会落在哪一台，用记录时的比例
 /// 换回逻辑坐标；其他系统的物理坐标在所有显示器之间是连续的，直接使用。
 pub(super) fn window_position((x, y): (f64, f64), scale: f64) -> Position {
-    if cfg!(target_os = "macos") {
-        LogicalPosition::new(x / scale, y / scale).into()
-    } else {
-        PhysicalPosition::new(x, y).into()
-    }
+    PhysicalPosition::new(x, y).into()
 }
 
 /// 新建的设置窗口按来源窗口的外框居中，并限制在来源显示器内。
@@ -171,16 +167,8 @@ fn centered(
 
 /// 返回显示器 `monitor` 可用区域的宽度和高度（物理像素）；只在 Windows 上读取。
 fn work_size(monitor: &winit::monitor::MonitorHandle) -> Option<(f64, f64)> {
-    #[cfg(windows)]
-    {
-        use winit::platform::windows::MonitorHandleExtWindows;
-        crate::windows::work_size(monitor.hmonitor())
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = monitor;
-        None
-    }
+    use winit::platform::windows::MonitorHandleExtWindows;
+    crate::windows::work_size(monitor.hmonitor())
 }
 
 /// 当前连接的显示器。

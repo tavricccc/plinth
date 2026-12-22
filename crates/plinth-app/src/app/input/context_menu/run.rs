@@ -348,7 +348,6 @@ impl App {
                         self.set_default_file_location(Some(path));
                     }
                 }
-                #[cfg(not(target_arch = "wasm32"))]
                 MenuCommand::DefaultFileLocationChoose => {
                     self.pick(crate::app::Pick::DefaultFileLocation);
                 }
@@ -956,8 +955,7 @@ impl App {
         self.refresh_writing_index();
         self.invalidate_flat_notes();
         self.request_redraw();
-        #[cfg(not(target_arch = "wasm32"))]
-        self.auto_sync(web_time::Instant::now());
+        self.auto_sync(std::time::Instant::now());
     }
 
     /// The library whose Recently Deleted takes `paths`, or `None` if any of them lies outside.
@@ -1201,8 +1199,7 @@ impl App {
         if moved {
             self.refresh_writing_index();
             self.refresh_library();
-            #[cfg(not(target_arch = "wasm32"))]
-            self.auto_sync(web_time::Instant::now());
+            self.auto_sync(std::time::Instant::now());
         }
         self.picker_touched(deleted_orig);
         self.files_changed_under_results();

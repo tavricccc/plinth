@@ -407,11 +407,7 @@ impl Action {
             RevealInFinder => crate::system::reveal_label(),
             CopyActivePath => t!("cmd-copy-active-path"),
             RevealActiveFile => {
-                if cfg!(target_os = "macos") {
-                    t!("cmd-reveal-active-file-in-finder")
-                } else {
-                    t!("cmd-reveal-active-file-in-folder")
-                }
+                t!("cmd-reveal-active-file-in-folder")
             }
             Quit => t!("cmd-quit"),
             Undo => t!("cmd-undo"),

@@ -46,11 +46,7 @@ fn files_lines_and_options() {
 #[test]
 fn plinth_links_open_files_at_a_line() {
     // 绝对路径：Windows 上带盘符，链接写作 `plinth://file/C:/…`。
-    let (url, dir) = if cfg!(windows) {
-        ("plinth://file/C:/no/such", "C:/no/such")
-    } else {
-        ("plinth://file/no/such", "/no/such")
-    };
+    let (url, dir) = ("plinth://file/C:/no/such", "C:/no/such");
     assert_eq!(
         link(&format!("{url}/a%20b.rs:12:3?windowId=1#x")),
         Some(at(&format!("{dir}/a b.rs"), Some(11), Some(2)))
@@ -60,9 +56,7 @@ fn plinth_links_open_files_at_a_line() {
         link(&format!("{upper}/dir")),
         Some(at(&format!("{dir}/dir"), None, None))
     );
-    if cfg!(windows) {
-        assert_eq!(link("plinth://file/no/drive"), None);
-    }
+    assert_eq!(link("plinth://file/no/drive"), None);
     for bad in [
         "plinth://file".to_owned(),
         "plinth://open/no/such/a.rs".to_owned(),

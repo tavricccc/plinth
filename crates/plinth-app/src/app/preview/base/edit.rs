@@ -334,11 +334,7 @@ impl App {
             .get(&prop_name)
             .copied()
             .unwrap_or_else(|| infer_kind_from_cell(&current));
-        let cmd_held = if cfg!(target_os = "macos") {
-            self.pointer.modifiers.super_key()
-        } else {
-            self.pointer.modifiers.control_key()
-        };
+        let cmd_held = self.pointer.modifiers.control_key();
         if cmd_held {
             if let CellValue::Link(target) = &current {
                 self.open_markdown_link_target(&format!(

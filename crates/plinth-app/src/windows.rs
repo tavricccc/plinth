@@ -3,7 +3,6 @@
 
 mod display_link;
 // 测试中以 `TreeState::dragged_out` 代替系统的拖放。
-#[cfg_attr(test, allow(dead_code))]
 mod drag;
 mod jump_list;
 mod pointer;

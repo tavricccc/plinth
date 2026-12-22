@@ -6,7 +6,7 @@
 use std::collections::VecDeque;
 use std::io;
 
-use web_time::{Duration, Instant};
+use std::time::{Duration, Instant};
 
 use plinth_config::AutoSave;
 use plinth_i18n::t;
@@ -55,32 +55,24 @@ pub enum Pick {
     /// 把文档另存为，参数为要保存的文档。
     SaveAs(DocumentId),
     /// Export a document to the given target format and save path.
-    #[cfg(not(target_arch = "wasm32"))]
     Export(crate::app::export::ExportFormat, DocumentId),
     /// Export an arbitrary Markdown file path in the tree to the given target format and save path.
-    #[cfg(not(target_arch = "wasm32"))]
     ExportPath(crate::app::export::ExportFormat, PathBuf),
     /// Import notes from a file, archive, or folder using the specified importer mode.
-    #[cfg(not(target_arch = "wasm32"))]
     Import(crate::app::import::ImportFormat),
     /// 选择要加为附加目录的目录。
     AddFolder,
     /// Choose a destination directory for moving selected files or folders.
-    #[cfg(not(target_arch = "wasm32"))]
     MoveTo(Vec<PathBuf>),
     /// 选择要加入「常用文件夹与同步」列表的目录。
-    #[cfg(not(target_arch = "wasm32"))]
     AddSyncFolder,
     /// 选择「默认文件位置」设置项指向的目录。
-    #[cfg(not(target_arch = "wasm32"))]
     DefaultFileLocation,
     /// 在 Markdown 文档中插入图片或媒体文件。
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     InsertImage(DocumentId),
     /// 替换 Markdown 文档中指定范围内的图片（文档、版本号、所在块字节起止）。
     ReplaceImage(DocumentId, u64, usize, usize),
     /// 在 Markdown 文档中附加任意文件。
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     AttachFile(DocumentId),
 }
 
@@ -723,15 +715,6 @@ impl App {
     /// 时不提示，失败时仍然提示。
     pub(in crate::app) fn auto_save(&mut self, ids: &[DocumentId]) {
         if self.effective_auto_save() == AutoSave::Off {
-            return;
-        }
-        #[cfg(target_os = "macos")]
-        if self
-            .window
-            .handle
-            .as_deref()
-            .is_some_and(crate::macos::has_sheet)
-        {
             return;
         }
         for &id in ids {

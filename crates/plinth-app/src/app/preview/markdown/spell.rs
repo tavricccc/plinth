@@ -32,23 +32,6 @@ impl SpellCache {
     pub(crate) fn clear(&mut self) {
         self.results.clear();
     }
-
-    #[cfg(all(target_os = "macos", not(test)))]
-    pub(in crate::app) fn is_correct(&mut self, word: &str, custom_dict: &[String]) -> bool {
-        if spell::is_whitelisted_word(word, custom_dict) {
-            return true;
-        }
-        let key = word.to_ascii_lowercase();
-        if let Some(&cached) = self.results.get(&key) {
-            return cached;
-        }
-        let ok = crate::macos::spell_is_word_correct(word);
-        if self.results.len() >= 8192 {
-            self.results.clear();
-        }
-        self.results.insert(key, ok);
-        ok
-    }
 }
 
 /// 后台拼写扫描结果：离线过滤内置词表与自定义词典后剩余的待确认单词区间。
@@ -172,25 +155,13 @@ impl App {
         }
 
         let color = self.palette.error.alpha(0.85);
-        #[cfg(not(all(target_os = "macos", not(test))))]
         let _ = &result.custom_dict;
         let built: Vec<_> = result
             .candidates
             .into_iter()
             .filter(|(_, word)| {
-                #[cfg(all(target_os = "macos", not(test)))]
-                {
-                    !self
-                        .preview
-                        .markdown
-                        .spell_cache
-                        .is_correct(word, &result.custom_dict)
-                }
-                #[cfg(not(all(target_os = "macos", not(test))))]
-                {
-                    let _ = word;
-                    true
-                }
+                let _ = word;
+                true
             })
             .enumerate()
             .map(|(idx, (range, _))| {
@@ -227,30 +198,7 @@ impl App {
             .markdown_spell_check_dictionary
             .as_deref()
             .unwrap_or(&[]);
-        #[cfg(all(target_os = "macos", not(test)))]
-        {
-            let mac_guesses = crate::macos::spell_guesses(word, 5);
-            if mac_guesses.is_empty() {
-                spell::suggest_words(word, custom_dict, 5)
-            } else {
-                // 若自定义词典里有极相近的词，优先排在前面。
-                let mut suggestions = spell::suggest_from_list(word, custom_dict, 5);
-                for guess in mac_guesses {
-                    if !suggestions.iter().any(|s| s.eq_ignore_ascii_case(&guess)) {
-                        suggestions.push(guess);
-                        if suggestions.len() >= 5 {
-                            break;
-                        }
-                    }
-                }
-                suggestions.truncate(5);
-                suggestions
-            }
-        }
-        #[cfg(not(all(target_os = "macos", not(test))))]
-        {
-            spell::suggest_words(word, custom_dict, 5)
-        }
+        spell::suggest_words(word, custom_dict, 5)
     }
 
     /// 用建议词替换当前激活文档中 `range` 对应的拼写错误词，并请求刷新装饰层。

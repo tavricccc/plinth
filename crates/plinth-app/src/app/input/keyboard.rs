@@ -3,12 +3,11 @@
 //! 设置浮层打开时只处理浮层自己的按键；否则先匹配键位表中的快捷键，再按焦点分发给编辑区、
 //! 各输入框、文件树和搜索结果。
 
-use web_time::Instant;
+use std::time::Instant;
 
 use winit::dpi::{LogicalPosition, LogicalSize};
 use winit::event::{ElementState, Ime, KeyEvent};
 use winit::keyboard::{Key, KeyLocation, NamedKey, PhysicalKey};
-#[cfg(not(target_arch = "wasm32"))]
 use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
 
 use plinth_core::Selection;
@@ -44,10 +43,7 @@ impl App {
     /// 处理顺序：取消文件树拖动、关闭「⋯」菜单、设置浮层（模态）、键位表中的快捷键，
     /// 最后按焦点分发。
     pub(in crate::app) fn on_key(&mut self, event: &KeyEvent) {
-        #[cfg(not(target_arch = "wasm32"))]
         let base_key = event.key_without_modifiers();
-        #[cfg(target_arch = "wasm32")]
-        let base_key = event.logical_key.clone();
         let base = match base_key {
             Key::Character(s) => s.to_lowercase(),
             _ => String::new(),
@@ -71,11 +67,7 @@ impl App {
         }
         self.scroll.wheel.pull = None;
         let m = self.pointer.modifiers;
-        let cmd = if cfg!(target_os = "macos") {
-            m.super_key()
-        } else {
-            m.control_key()
-        };
+        let cmd = m.control_key();
 
         self.reset_blink();
         self.request_redraw();
@@ -354,17 +346,13 @@ impl App {
 
         let shift = self.pointer.modifiers.shift_key();
         // 带 `⌘` / `Ctrl` 但键位表中没有的组合不处理，不会被当作输入或移动。
-        let control = cmd || (cfg!(target_os = "macos") && self.pointer.modifiers.control_key());
+        let control = cmd || (false && self.pointer.modifiers.control_key());
 
         // macOS：`⌘←` / `⌘→` 到行首行尾，`⌘↑` / `⌘↓` 到文件首尾，`⌥←` / `⌥→` 按词移动；
         // 其他平台用 `Ctrl←` / `Ctrl→` 按词移动。
         let extend = shift;
-        let word = if cfg!(target_os = "macos") {
-            self.pointer.modifiers.alt_key()
-        } else {
-            cmd
-        };
-        let jump = cfg!(target_os = "macos") && cmd;
+        let word = cmd;
+        let jump = false && cmd;
 
         let command = match &event.logical_key {
             Key::Named(NamedKey::ArrowLeft) if jump => Command::LineStart { extend },
@@ -827,7 +815,7 @@ impl App {
     /// `↑` `↓`（macOS 上还有 `⌃P` / `⌃N`）在结果之间移动选中项，`↩` 打开，`Esc` 关闭面板。
     /// 其余按键交给输入框，因为面板的输入部分就是一个普通的单行输入框。
     fn on_key_picker(&mut self, event: &KeyPress, base: &str, cmd: bool) {
-        let ctrl = cfg!(target_os = "macos") && self.pointer.modifiers.control_key();
+        let ctrl = false && self.pointer.modifiers.control_key();
 
         if self.overlays.picker.input.is_multiline() && self.overlays.picker.property.is_some() {
             match event.logical_key {
@@ -922,7 +910,7 @@ impl App {
     /// `⌘V` 粘贴是全局快捷键，按焦点分派，见 `App::paste`。
     pub(in crate::app) fn on_key_field(&mut self, event: &KeyPress, base: &str, cmd: bool) {
         let shift = self.pointer.modifiers.shift_key();
-        let mac = cfg!(target_os = "macos");
+        let mac = false;
         let unit = if mac && cmd {
             Unit::Line
         } else if (mac && self.pointer.modifiers.alt_key()) || (!mac && cmd) {

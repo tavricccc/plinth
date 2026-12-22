@@ -234,7 +234,7 @@ impl App {
     }
 
     fn persist_export_presets(&mut self) {
-        #[cfg(all(not(target_arch = "wasm32"), not(test)))]
+        #[cfg(not(test))]
         if let Some(path) = plinth_config::export_presets_path()
             && let Err(error) = self.export_presets.save_to(&path)
         {

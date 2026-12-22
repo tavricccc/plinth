@@ -510,9 +510,7 @@ impl App {
                         .shortcut(context)
                         .map(|s| s.label(keymap::Os::CURRENT))
                         .unwrap_or_default();
-                    if key.is_empty()
-                        && matches!(command, MenuCommand::DesktopAction(Action::Quit))
-                        && cfg!(target_os = "windows")
+                    if key.is_empty() && matches!(command, MenuCommand::DesktopAction(Action::Quit))
                     {
                         key = "Alt+F4".to_owned();
                     }
@@ -684,9 +682,7 @@ impl App {
             Some(MenuTarget::NotebookWorkspaces { .. })
         );
         let right_click = button == MouseButton::Right
-            || (cfg!(target_os = "macos")
-                && button == MouseButton::Left
-                && self.pointer.modifiers.control_key());
+            || (false && button == MouseButton::Left && self.pointer.modifiers.control_key());
         if is_workspace_menu && right_click {
             let hit_tag = {
                 let Some(popup) = self.popup() else {
@@ -875,9 +871,7 @@ impl App {
     /// 同 [`App::popup_key`]，给的是按键的逻辑键。
     pub(in crate::app) fn popup_logical_key(&mut self, key: &Key) -> bool {
         let mods = self.pointer.modifiers;
-        let shortcut = mods.control_key()
-            || mods.super_key()
-            || (!cfg!(target_os = "macos") && mods.alt_key());
+        let shortcut = mods.control_key() || mods.super_key() || (mods.alt_key());
         let Some(popup) = self.popup_mut() else {
             return false;
         };

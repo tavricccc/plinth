@@ -73,9 +73,6 @@ impl App {
             return self.open_settings();
         }
         if item == StatusItem::Update {
-            #[cfg(target_os = "macos")]
-            crate::macos::check_for_updates(true);
-            #[cfg(all(not(target_os = "macos"), not(target_arch = "wasm32")))]
             self.click_update();
             return;
         }
@@ -432,7 +429,6 @@ impl App {
 impl App {
     /// 点了状态栏上的更新提示（macOS 以外的平台）：新版本已经准备好时重新启动，正在下载时不
     /// 处理，否则开始下载安装。不由应用自己更新的安装改为打开下载页，Arch 包和 Scoop 装的提示用各自的命令更新。
-    #[cfg(all(not(target_os = "macos"), not(target_arch = "wasm32")))]
     pub(in crate::app) fn click_update(&mut self) {
         use crate::plinth::UpdateState;
         use crate::updates::Delivery;

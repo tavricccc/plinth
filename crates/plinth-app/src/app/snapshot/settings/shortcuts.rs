@@ -7,11 +7,7 @@ use crate::keymap::{Action, Context, Custom, KeyCode, Lookup, Mods, Stroke};
 
 /// 主修饰键：macOS 上是 ⌘，其他系统上是 Ctrl。
 fn command() -> Mods {
-    if cfg!(target_os = "macos") {
-        Mods::META
-    } else {
-        Mods::CTRL
-    }
+    Mods::CTRL
 }
 
 fn key(key: KeyCode, mods: Mods) -> Stroke {

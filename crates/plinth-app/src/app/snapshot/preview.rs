@@ -20,9 +20,7 @@ mod navigation;
 mod note_embeds;
 mod options;
 mod paste;
-#[cfg(any(target_os = "macos", windows))]
 mod pdf;
-#[cfg(any(target_os = "macos", windows))]
 mod pdf_places;
 mod performance;
 mod properties;
@@ -125,8 +123,6 @@ fn html_preview_renders_static_content_and_preserves_the_source() {
     std::fs::write(&path, html).unwrap();
     std::fs::write(pages.join("logo.svg"), LOGO).unwrap();
     std::fs::write(dir.join("outside.svg"), LOGO).unwrap();
-    #[cfg(unix)]
-    std::os::unix::fs::symlink(dir.join("outside.svg"), pages.join("external-link.svg")).unwrap();
 
     let mut app = blank_app(false);
     App::apply_preview_state(&mut app.editor, &app.state);
@@ -195,11 +191,7 @@ fn html_preview_renders_static_content_and_preserves_the_source() {
 
 /// 按住 ⌘（其他平台为 Ctrl）在 `at` 处单击。
 fn command_click(app: &mut App, at: (f32, f32)) {
-    app.pointer.modifiers = if cfg!(target_os = "macos") {
-        command_modifiers()
-    } else {
-        winit::keyboard::ModifiersState::CONTROL
-    };
+    app.pointer.modifiers = winit::keyboard::ModifiersState::CONTROL;
     super::click(app, at);
     app.pointer.modifiers = winit::keyboard::ModifiersState::empty();
 }
@@ -361,44 +353,6 @@ fn a_new_note_can_be_written_saved_and_reopened_in_the_single_view() {
 }
 
 #[test]
-#[cfg(target_os = "macos")]
-fn command_slash_toggles_markdown_source_and_still_comments_code() {
-    use crate::keymap::{KeyCode, Mods, Stroke};
-
-    let source = "---\ntitle: 标题\n---\n\n## 正文\n";
-    let (mut app, dir) = live_doc("md-source-shortcut", source);
-    app.config.markdown_shortcuts = Some(false);
-    put_caret(&mut app, "正文", true);
-    let selection = app.editor.active().unwrap().selection;
-    let slash = Stroke {
-        key: KeyCode::Char('/'),
-        mods: Mods::META,
-    };
-
-    assert!(app.on_shortcut(slash));
-    paint(&mut app);
-    let doc = app.editor.active().unwrap();
-    assert_eq!(doc.preview_mode(), PreviewMode::Source);
-    assert_eq!(doc.selection, selection);
-    assert!(doc.shows_text());
-    assert_eq!(doc_text(&app), source);
-    assert!(app.on_shortcut(slash));
-    settle(&mut app);
-    assert!(app.markdown_live());
-    assert_eq!(doc_text(&app), source);
-
-    let code = dir.join("hello.py");
-    std::fs::write(&code, "print('hello')\n").unwrap();
-    app.open_path(&code);
-    paint(&mut app);
-    assert!(!app.on_shortcut(slash));
-    assert_eq!(doc_text(&app), "print('hello')\n");
-    assert!(app.run_action(crate::keymap::Action::ToggleComment));
-    assert_eq!(doc_text(&app), "# print('hello')\n");
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[test]
 fn each_kind_of_file_keeps_its_own_preview_mode() {
     use plinth_editor::PreviewMode;
 
@@ -523,14 +477,12 @@ fn sample_docx() -> Vec<u8> {
 
 /// 写一份 `count` 页的 PDF（每页 US Letter 大小，612 × 792 点）：每页顶部用 Helvetica 写页号，
 /// 下方绘制一条长度随页号变化的红色横条。交叉引用表按各对象的实际偏移写出。
-#[cfg(any(target_os = "macos", windows))]
 fn sample_pdf(count: usize) -> Vec<u8> {
     outlined_pdf(count, &[])
 }
 
 /// 与 [`sample_pdf`] 相同，另带目录：`outline` 的各项为标题、层级（顶层为 0）、指向的页
 /// （从 0 起）和页内的高度（页面坐标，792 为上沿）。
-#[cfg(any(target_os = "macos", windows))]
 fn outlined_pdf(count: usize, outline: &[(&str, usize, usize, u32)]) -> Vec<u8> {
     let mut objects: Vec<String> = vec![
         "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
@@ -608,7 +560,6 @@ fn outlined_pdf(count: usize, outline: &[(&str, usize, usize, u32)]) -> Vec<u8> 
 }
 
 /// 打开 `path`，等待渲染线程完成打开和视口附近各页的渲染。
-#[cfg(any(target_os = "macos", windows))]
 fn open_pdf(path: &Path, dark: bool) -> App {
     let mut app = app_with(path, dark);
     for _ in 0..3 {

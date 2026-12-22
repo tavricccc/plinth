@@ -136,7 +136,6 @@ impl App {
     }
 
     /// 在系统文件管理器中打开当前工作区自定义模板目录（优先沿用 `.templates`，否则自动创建 `templates`）。
-    #[cfg(not(target_arch = "wasm32"))]
     pub(in crate::app) fn open_templates_dir(&mut self) {
         let Some(root) = self.editor.root() else {
             return;

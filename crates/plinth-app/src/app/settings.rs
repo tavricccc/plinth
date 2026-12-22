@@ -36,16 +36,11 @@ use super::*;
 use crate::keymap::{self, Os, Stroke};
 use crate::layout::{KeyRows, KeysLayout, SettingsMeasure, SettingsView};
 
-#[cfg(target_os = "macos")]
-pub use crate::macos::DefaultMarkdownStatus;
-
-#[cfg(not(target_os = "macos"))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum DefaultMarkdownStatus {
     Default,
     #[default]
     Available,
-    #[allow(dead_code)]
     Unavailable,
 }
 
@@ -185,18 +180,11 @@ impl App {
         self.settings.keyboard = false;
         self.settings.hover = None;
         self.reset_settings_demos();
-        #[cfg(all(target_os = "macos", not(test)))]
-        {
-            self.settings.default_markdown_status = crate::macos::default_markdown_status();
-        }
         // 列出字体要读取字体文件，先在后台读好，打开字体菜单时不必等待；「默认 Shell」菜单中的
         // shell 同样在后台检测。
-        #[cfg(not(target_arch = "wasm32"))]
         std::thread::spawn(|| {
             let _ = plinth_render::installed_fonts();
         });
-        #[cfg(target_arch = "wasm32")]
-        let _ = plinth_render::installed_fonts();
         self.focus = Focus::Settings;
         self.set_hover(Hover::None);
         self.request_redraw();
@@ -305,7 +293,6 @@ impl App {
             {
                 None
             }
-            #[cfg(not(target_arch = "wasm32"))]
             SettingsPart::Action(Setting::ShellCommand)
                 if crate::shell_command::placement().is_none() =>
             {
@@ -423,11 +410,7 @@ impl App {
         if self.settings.standalone {
             // macOS draws the native buttons over the content. Keep their clearance
             // constant in window points even when Plinth's UI zoom changes.
-            let chrome = if cfg!(target_os = "macos") {
-                30.0 / self.zoom()
-            } else {
-                0.0
-            };
+            let chrome = 0.0;
             SettingsLayout::compute_window(self.layout.window, chrome, &view, &mut measure)
         } else {
             SettingsLayout::compute(self.layout.window, &view, &mut measure)
@@ -568,11 +551,6 @@ impl App {
             return;
         }
         self.settings.recording = on;
-        // 没有窗口（测试中）时没有菜单栏，也不在主线程上。
-        #[cfg(target_os = "macos")]
-        if self.window.handle.is_some() {
-            crate::macos::suspend_menu_shortcuts(on);
-        }
     }
 
     /// 开始或停止录制按键；开始时清空搜索框。
@@ -602,32 +580,23 @@ impl App {
     /// 当前版本不检查更新，或正在检查、下载时忽略本次点击。
     pub(in crate::app) fn settings_check_updates(&mut self) {
         self.settings.selected = Setting::Updates;
-        #[cfg(all(not(target_os = "macos"), not(target_arch = "wasm32")))]
         if self.settings_update_action().is_some() {
             self.click_update();
             return;
         }
         if self.can_check_updates() {
-            #[cfg(target_os = "macos")]
-            crate::macos::check_for_updates(true);
-            #[cfg(all(not(target_os = "macos"), not(target_arch = "wasm32")))]
             crate::updates::check();
         }
     }
 
     pub(crate) fn settings_update_action(&self) -> Option<&'static str> {
-        #[cfg(all(not(target_os = "macos"), not(target_arch = "wasm32")))]
-        {
-            use crate::plinth::UpdateState;
-            match &*self.link.shared.update_state.borrow() {
-                UpdateState::Found(_) => Some(t!("workspace-status-update")),
-                UpdateState::Ready(_) => Some(t!("workspace-status-update-restart")),
-                UpdateState::InstallFailed(_) => Some(t!("workspace-status-update-retry")),
-                _ => None,
-            }
+        use crate::plinth::UpdateState;
+        match &*self.link.shared.update_state.borrow() {
+            UpdateState::Found(_) => Some(t!("workspace-status-update")),
+            UpdateState::Ready(_) => Some(t!("workspace-status-update-restart")),
+            UpdateState::InstallFailed(_) => Some(t!("workspace-status-update-retry")),
+            _ => None,
         }
-        #[cfg(any(target_os = "macos", target_arch = "wasm32"))]
-        None
     }
 
     /// 是否可以检查更新：当前版本启用了更新检查，且没有正在检查、下载或已下载完成的更新。
@@ -651,16 +620,7 @@ impl App {
     /// 将当前更新通道同步到后台更新器（macOS Sparkle / 非 macOS 更新器）。
     pub(crate) fn sync_update_channel(&self) {
         let channel = self.effective_update_channel();
-        #[cfg(target_os = "macos")]
-        {
-            crate::macos::set_update_channel(channel);
-        }
-        #[cfg(all(not(target_os = "macos"), not(target_arch = "wasm32")))]
-        {
-            crate::updates::set_channel(channel);
-        }
-        #[cfg(target_arch = "wasm32")]
-        let _ = channel;
+        crate::updates::set_channel(channel);
     }
 
     /// 切换应用内更新通道（稳定版 / 测试版）并写回配置。

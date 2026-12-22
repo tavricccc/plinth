@@ -24,7 +24,6 @@ const FOLDER_MENU_MAX: usize = 300;
 pub(super) const MENU_TITLE_INSET: f32 = 21.0;
 
 /// 目录菜单里图标的大小（逻辑像素）。
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 const FOLDER_ICON: f32 = 16.0;
 
 /// 目录菜单里的图标：和文件树、改动列表同一套（目录、各类文件的记号），不用系统的
@@ -32,7 +31,6 @@ const FOLDER_ICON: f32 = 16.0;
 ///
 /// 子菜单在菜单跟踪期间才读，那时拿不到渲染器，所以弹出菜单前把每种记号用白色画一张，读子菜单
 /// 时按文件类型的颜色染色。图标只有一种颜色加不同的透明度，染色与直接用那个颜色画效果相同。
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 struct FolderIcons {
     /// 深色配色：文件类型的颜色按它取。
     dark: bool,
@@ -48,7 +46,6 @@ thread_local! {
 }
 
 /// 把白色画的 `image`（预乘的 ARGB）染成 `color`。
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn tint(image: &Image, color: Color) -> Image {
     let channel = |c: f32, a: u32| ((c.clamp(0.0, 1.0) * a as f32).round() as u32).min(a);
     let pixels = image
@@ -67,7 +64,6 @@ fn tint(image: &Image, color: Color) -> Image {
 }
 
 /// 目录菜单里 `name` 这一项的图标；菜单没有画好图标时为 `None`。
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn folder_icon(name: &str, is_dir: bool) -> Option<Image> {
     FOLDER_ICONS.with_borrow(|icons| {
         let icons = icons.as_ref()?;
@@ -168,43 +164,6 @@ fn crumb_folder<'a>(crumb: &'a Path, current: &Path) -> Option<&'a Path> {
     }
 }
 
-/// 把 [`folder_entries`] 的结果转换为 macOS 目录菜单的菜单项，`None` 表示分隔线。
-///
-/// 弹出菜单和展开子菜单时都会调用。
-#[cfg(target_os = "macos")]
-pub(in crate::app) fn macos_folder_items(
-    dir: &Path,
-    current: &Path,
-) -> Vec<Option<crate::macos::FolderItem>> {
-    use crate::macos::FolderItem;
-
-    folder_entries(dir, current)
-        .into_iter()
-        .map(|entry| match entry {
-            FolderEntry::Item {
-                name,
-                path,
-                kind,
-                checked,
-            } => Some(FolderItem {
-                icon: folder_icon(&name, kind == EntryKind::Dir),
-                title: name,
-                path: Some(path),
-                is_dir: kind == EntryKind::Dir,
-                checked,
-            }),
-            FolderEntry::Separator => None,
-            FolderEntry::Note(text) => Some(FolderItem {
-                icon: None,
-                title: text,
-                path: None,
-                is_dir: false,
-                checked: false,
-            }),
-        })
-        .collect()
-}
-
 impl App {
     /// 返回当前文件在状态栏上显示的路径段；没有活动文档时返回空列表。
     ///
@@ -285,7 +244,6 @@ impl App {
     }
 
     /// 用白色画好目录菜单要的图标（见 [`FolderIcons`]）；没有渲染器时为 `None`，菜单没有图标。
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     fn folder_icons(&mut self) -> Option<FolderIcons> {
         let (dark, folder_color) = (self.palette.dark, self.palette.folder);
         let renderer = self.frame.renderer.as_mut()?;
@@ -333,7 +291,7 @@ impl App {
         };
 
         let top_crumb = rect.y < self.layout.window.h * 0.5;
-        if !cfg!(target_os = "macos") || self.window.handle.is_none() {
+        if true || self.window.handle.is_none() {
             // 打勾那一行的文字对准被点击的段：文字前面是打勾和图标两列；顶部面包屑则向下展开。
             let (at, flags) = if top_crumb {
                 ((rect.x - POPUP_TEXT_X, rect.bottom() + 4.0), (false, false))
@@ -361,20 +319,6 @@ impl App {
         self.overlays.menu_button = Some(MenuButton::Crumb(index));
         self.paint_now();
 
-        #[cfg(target_os = "macos")]
-        if let Some(window) = self.window.handle.clone() {
-            let icons = self.folder_icons();
-            FOLDER_ICONS.set(icons);
-            let anchor_y = if top_crumb {
-                f64::from(rect.bottom() + 4.0)
-            } else {
-                f64::from(rect.y)
-            };
-            let at = (f64::from(rect.x - MENU_TITLE_INSET), anchor_y);
-            crate::macos::popup_folder_menu(&window, dir, &current, at);
-            FOLDER_ICONS.set(None);
-        }
-        #[cfg(not(target_os = "macos"))]
         let _ = (dir, rect);
 
         self.overlays.menu_button = None;

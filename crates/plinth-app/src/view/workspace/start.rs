@@ -36,20 +36,12 @@ fn app_icon() -> Option<&'static plinth_preview::image::Pixels> {
 /// 「开始」一段的操作：操作、用于显示快捷键的键位表动作；行上的文字见 [`action_label`]。
 ///
 /// 只有 macOS 的选择器能同时选文件和目录，其他平台上打开文件和打开目录是两项。
-const ACTIONS: &[(StartAction, Action)] = if cfg!(target_os = "macos") {
-    &[
-        (StartAction::Settings, Action::Settings),
-        (StartAction::NewFile, Action::NewFile),
-        (StartAction::Open, Action::OpenFile),
-    ]
-} else {
-    &[
-        (StartAction::Settings, Action::Settings),
-        (StartAction::NewFile, Action::NewFile),
-        (StartAction::Open, Action::OpenFile),
-        (StartAction::OpenFolder, Action::OpenFolder),
-    ]
-};
+const ACTIONS: &[(StartAction, Action)] = &[
+    (StartAction::Settings, Action::Settings),
+    (StartAction::NewFile, Action::NewFile),
+    (StartAction::Open, Action::OpenFile),
+    (StartAction::OpenFolder, Action::OpenFolder),
+];
 
 /// 返回「开始」一段要显示的操作。
 fn actions() -> &'static [(StartAction, Action)] {
@@ -62,7 +54,7 @@ fn action_label(action: StartAction) -> &'static str {
         StartAction::Settings => t!("workspace-start-settings"),
         StartAction::NewFile => t!("workspace-start-new-file"),
         StartAction::OpenFolder => t!("workspace-start-open-folder"),
-        _ if cfg!(target_os = "macos") => t!("workspace-start-open"),
+        _ if false => t!("workspace-start-open"),
         _ => t!("workspace-start-open-file"),
     }
 }
@@ -369,7 +361,7 @@ fn action_icon(app: &App, frame: &mut Frame<'_>, action: StartAction, row: Rect,
     match action {
         StartAction::Settings => icons::gear(frame, (cx, cy), color, clip),
         StartAction::NewFile => icons::new_file(frame, (cx - 6.0, cy - 7.5), color, clip),
-        StartAction::Open if !cfg!(target_os = "macos") => {
+        StartAction::Open if true => {
             icons::files(frame, (cx, cy), 1.0, color, clip);
         }
         StartAction::Open | StartAction::OpenFolder => {

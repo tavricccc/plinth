@@ -92,12 +92,8 @@ fn enter_after_a_task_with_children_inserts_directly_below_the_task() {
     let first = shown.find("First").unwrap();
     let point = point_of(&app, shown[..first].chars().count() + 2);
     super::click(&mut app, point);
-    let end = if cfg!(target_os = "macos") {
-        NamedKey::ArrowRight
-    } else {
-        NamedKey::End
-    };
-    assert!(app.markdown_key(&Key::Named(end), cfg!(target_os = "macos")));
+    let end = NamedKey::End;
+    assert!(app.markdown_key(&Key::Named(end), false));
     assert_eq!(with_caret(&app), source.replacen("First", "First|", 1));
     assert!(app.markdown_key(&Key::Named(NamedKey::Enter), false));
     assert_eq!(
@@ -433,14 +429,12 @@ fn input_rules_support_single_step_undo_and_respect_ime_preedit() {
     }
 
     // 4. IME 组字期间不得触发空格任务框或围栏输入规则。
-    {
-        let (mut app, dir) = live_doc("md-rule-ime-guard", "前文\n\n[]\n\n后文\n");
-        put_caret(&mut app, "[]", true);
-        app.ime.preedit = "kong".into();
-        assert!(!app.markdown_key(&space, false));
-        assert_eq!(doc_text(&app), "前文\n\n[]\n\n后文\n");
-        let _ = std::fs::remove_dir_all(&dir);
-    }
+    let (mut app, dir) = live_doc("md-rule-ime-guard", "前文\n\n[]\n\n后文\n");
+    put_caret(&mut app, "[]", true);
+    app.ime.preedit = "kong".into();
+    assert!(!app.markdown_key(&space, false));
+    assert_eq!(doc_text(&app), "前文\n\n[]\n\n后文\n");
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

@@ -4,7 +4,7 @@
 //! 从系统文件管理器等来源拖入窗口的文件和目录见 `file_drop.rs`。
 
 use std::path::PathBuf;
-use web_time::{Duration, Instant};
+use std::time::{Duration, Instant};
 
 use plinth_editor::{EntryKind, Workspace};
 use plinth_i18n::t;
@@ -477,12 +477,7 @@ impl App {
     /// 把 `paths` 交给系统的拖放，返回系统是否开始拖放。
     #[cfg(not(test))]
     fn start_drag_out(&mut self, paths: &[PathBuf]) -> bool {
-        #[cfg(target_os = "macos")]
-        let start = crate::macos::drag_files;
-        #[cfg(windows)]
         let start = crate::windows::drag_files;
-        #[cfg(not(any(target_os = "macos", windows)))]
-        let start = |_: &winit::window::Window, _: &[PathBuf]| false;
         self.window.handle.as_ref().is_some_and(|w| start(w, paths))
     }
 
@@ -806,7 +801,6 @@ impl App {
     }
 
     /// Creates sibling copies of `paths` with incremented names, opening the new file if one was duplicated.
-    #[cfg(not(target_arch = "wasm32"))]
     pub(in crate::app) fn duplicate_paths(&mut self, paths: Vec<PathBuf>) {
         if paths.is_empty() {
             return;
@@ -868,7 +862,6 @@ impl App {
     }
 
     /// Duplicates the focused tree selection or the active document.
-    #[cfg(not(target_arch = "wasm32"))]
     pub(in crate::app) fn duplicate_active_or_selected(&mut self) {
         if self.focus == Focus::Tree
             && let Some(ws) = &self.editor.workspace
@@ -899,7 +892,6 @@ impl App {
     }
 
     /// Prompts for a destination folder and moves the focused tree selection or active file there.
-    #[cfg(not(target_arch = "wasm32"))]
     pub(in crate::app) fn move_active_or_selected(&mut self) {
         let paths = if self.focus == Focus::Tree
             && let Some(ws) = &self.editor.workspace
@@ -921,7 +913,6 @@ impl App {
     }
 
     /// Moves `paths` into `dest`, delegating workspace-internal moves to `move_entries`.
-    #[cfg(not(target_arch = "wasm32"))]
     pub(in crate::app) fn move_paths_to_dir(&mut self, paths: Vec<PathBuf>, dest: PathBuf) {
         if paths.is_empty() || !plinth_backend::fs::is_dir(&dest) {
             return;

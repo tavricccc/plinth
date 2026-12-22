@@ -6,7 +6,7 @@
 
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
-use web_time::{Duration, Instant};
+use std::time::{Duration, Instant};
 
 use windows_sys::Win32::Graphics::Dwm::DwmFlush;
 

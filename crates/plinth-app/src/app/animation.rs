@@ -6,7 +6,7 @@
 //! 文件树工具栏的收起动画目标随宽度连续变化，不使用时钟，见 `tool_fold.rs`；
 //! 随状态出现、消失的界面元素见 `presence.rs`。
 
-use web_time::{Duration, Instant};
+use std::time::{Duration, Instant};
 
 use super::*;
 
@@ -297,24 +297,13 @@ impl App {
     /// 没有窗口，或动态效果已关闭（见 [`App::animations_on`]）时返回 `None`，调用方应直接跳到
     /// 动画终点。
     pub(super) fn clock(&mut self, duration: Duration) -> Option<Clock> {
-        #[cfg(target_arch = "wasm32")]
-        {
-            if !self.animations_on() {
-                return None;
-            }
-            self.frame.frame_interval = Duration::from_millis(16);
-            return Some(Clock::new(duration));
+        let window = self.window.handle.as_ref()?;
+        if !self.animations_on() {
+            return None;
         }
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            let window = self.window.handle.as_ref()?;
-            if !self.animations_on() {
-                return None;
-            }
 
-            self.frame.frame_interval = frame_interval(window);
-            Some(Clock::new(duration))
-        }
+        self.frame.frame_interval = frame_interval(window);
+        Some(Clock::new(duration))
     }
 
     /// 是否播放过渡动画：以设置（`ui.animations`）为准，没有设置时跟随系统的「减弱动态效果」。
@@ -448,7 +437,6 @@ impl App {
     /// 在本帧开始时刻 `started` 之后经过一个 `frame_interval` 唤醒。
     pub(super) fn schedule_frame(&mut self, started: Instant) {
         let animating = self.animating();
-        #[cfg(any(target_os = "macos", windows))]
         if let Some(link) = &mut self.frame.display_link {
             link.set_running(animating);
             self.frame.next_frame = None;
@@ -463,7 +451,6 @@ impl App {
     /// 显示链接没有回调时（窗口被遮挡），由计时器在两个 `frame_interval` 后重试，
     /// 绘制成功后 [`Self::schedule_frame`] 会取消该计时器。
     pub(super) fn retry_frame(&mut self, started: Instant) {
-        #[cfg(any(target_os = "macos", windows))]
         if let Some(link) = &mut self.frame.display_link {
             link.set_running(true);
             self.frame.next_frame = Some(started + self.frame.frame_interval * 2);
@@ -685,18 +672,7 @@ impl Default for Blink {
 
 /// 系统是否开启了「减弱动态效果」（Windows 上是关闭「动画效果」）；没有读取该设置的平台上为否。
 fn system_reduces_motion() -> bool {
-    #[cfg(target_os = "macos")]
-    {
-        crate::macos::reduce_motion()
-    }
-    #[cfg(windows)]
-    {
-        !crate::windows::client_area_animation()
-    }
-    #[cfg(not(any(target_os = "macos", windows)))]
-    {
-        false
-    }
+    !crate::windows::client_area_animation()
 }
 
 /// 界面各处出现、消失与折叠的过渡动画。

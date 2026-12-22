@@ -7,7 +7,7 @@
 //! 项目等操作产生的密集改动合并为一批，只更新一次。
 
 use std::sync::mpsc;
-use web_time::{Duration, Instant};
+use std::time::{Duration, Instant};
 
 use plinth_editor::{
     AutoMergeOutcome, Changes, DirListing, DiskChange, DiskRead, DiskSync, DiskTaken, EncodingRead,

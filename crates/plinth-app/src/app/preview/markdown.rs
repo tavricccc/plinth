@@ -29,7 +29,7 @@ pub(crate) mod block_ops;
 mod book;
 mod decorations;
 mod images;
-#[cfg(all(test, not(target_arch = "wasm32")))]
+#[cfg(test)]
 pub(in crate::app) use images::{CACHE_AGE, clean_cache};
 pub(crate) use images::{image_path, is_remote};
 mod interaction;
@@ -99,7 +99,7 @@ pub(crate) struct MarkdownPreview {
     pub(crate) pending: Option<u64>,
     /// 首次为当前文档发起后台解析的时刻：在该文档拿到第一份解析结果前，用于配合
     /// [`App::holding_frame`] 保留上一帧，避免大文档切换时闪出一帧空白。
-    pub(crate) first_parse_since: Option<(DocumentId, web_time::Instant)>,
+    pub(crate) first_parse_since: Option<(DocumentId, std::time::Instant)>,
     /// 已判断过是否自动聚焦的文档及当时是否为可编辑预览：每次切入文档（或切换为可编辑预览）
     /// 只判断一次，之后焦点移到侧栏、搜索框等处时不再被抢回编辑区。
     pub(crate) auto_focus_seen: Option<(DocumentId, bool)>,

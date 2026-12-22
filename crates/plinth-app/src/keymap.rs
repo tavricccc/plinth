@@ -38,13 +38,7 @@ pub enum Os {
 
 impl Os {
     /// 当前编译目标对应的系统。
-    pub const CURRENT: Os = if cfg!(target_os = "macos") {
-        Os::Mac
-    } else if cfg!(windows) {
-        Os::Windows
-    } else {
-        Os::Linux
-    };
+    pub const CURRENT: Os = Os::Windows;
 }
 
 /// 修饰键的位集合。

@@ -66,17 +66,17 @@ impl App {
                 config_rev: 0,
             },
             config,
-            #[cfg(any(test, target_arch = "wasm32"))]
+            #[cfg(test)]
             export_presets: plinth_config::ExportPresets::defaults(),
-            #[cfg(not(any(test, target_arch = "wasm32")))]
+            #[cfg(not(test))]
             export_presets: plinth_config::ExportPresets::load(),
-            #[cfg(any(test, target_arch = "wasm32"))]
+            #[cfg(test)]
             sync_profiles: plinth_config::sync::SyncProfiles::defaults(),
-            #[cfg(not(any(test, target_arch = "wasm32")))]
+            #[cfg(not(test))]
             sync_profiles: plinth_config::sync::SyncProfiles::load(),
-            #[cfg(any(test, target_arch = "wasm32"))]
+            #[cfg(test)]
             workspaces: plinth_config::WorkspaceRegistry::default(),
-            #[cfg(not(any(test, target_arch = "wasm32")))]
+            #[cfg(not(test))]
             workspaces: plinth_config::WorkspaceRegistry::load(),
             theme_choice,
             state: State::default(),
@@ -239,7 +239,6 @@ impl App {
             frame: crate::app::lifecycle::FrameState {
                 renderer: None,
                 next_frame: None,
-                #[cfg(any(target_os = "macos", windows))]
                 display_link: None,
                 frame_interval: Duration::from_micros(16_667),
                 bench,
@@ -252,8 +251,6 @@ impl App {
             },
             link: crate::app::lifecycle::AppLink {
                 proxy,
-                #[cfg(target_os = "macos")]
-                traffic_lights: None,
                 key: None,
                 shared: Default::default(),
             },
@@ -262,8 +259,6 @@ impl App {
                 cascade: None,
                 fullscreen: false,
                 glyphs_from: None,
-                #[cfg(all(unix, not(target_os = "macos")))]
-                activation: None,
             },
             tasks: Default::default(),
         }
@@ -274,13 +269,11 @@ impl App {
     ///
     /// 回调只向事件循环发送一个事件，由事件循环处理。没有需要询问的内容（未保存的修改）时，`⌘Q` 的拦截回调返回 `true`，允许退出；否则返回 `false` 取消本次退出，并
     /// 发送 `QuitRequested`，由事件循环询问。
-    #[cfg(not(target_arch = "wasm32"))]
     pub(super) fn install_system_hooks(&mut self) {
         // 其他平台：以 AppImage 运行或由安装包安装时由应用自行更新（`updates.rs`），
         // 结果同样交给应用层。
         if crate::SHOW_UPDATES {
             self.sync_update_channel();
-            #[cfg(all(not(target_os = "macos"), not(target_arch = "wasm32")))]
             if let Some(proxy) = self
                 .link
                 .proxy
@@ -304,75 +297,5 @@ impl App {
         // 系统中的最近目录（程序坞菜单、任务栏跳转列表）独立保存：启动时按当前的最近列表核对
         // 一次，之后随列表变化重写。
         self.sync_system_recents();
-        #[cfg(target_os = "macos")]
-        // 以下回调属于整个应用（菜单栏、程序坞、`⌘Q`），交由当前窗口处理。
-        if let Some(proxy) = self
-            .link
-            .proxy
-            .as_ref()
-            .map(crate::plinth::WindowProxy::active)
-        {
-            let settings = proxy.clone();
-            crate::macos::add_settings_menu(move || {
-                let _ = settings.send_event(UserEvent::OpenSettings);
-            });
-            if crate::SHOW_UPDATES {
-                let updates = proxy.clone();
-                crate::macos::add_check_updates_menu(move || {
-                    let _ = updates.send_event(UserEvent::CheckForUpdates);
-                });
-            }
-            // 菜单在事件回调中弹出，选中结果不能在该回调内直接处理，因此转成用户事件。
-            let menu = proxy.clone();
-            crate::macos::on_menu_command(move |tag| {
-                let _ = menu.send_event(UserEvent::MenuCommand(tag));
-            });
-            let folder = proxy.clone();
-            crate::macos::on_folder_menu(status::breadcrumb::macos_folder_items, move |path| {
-                let _ = folder.send_event(UserEvent::FolderItem(path));
-            });
-
-            let windows = proxy.clone();
-            crate::macos::add_window_menus(move || {
-                let _ = windows.send_event(UserEvent::NewWindow);
-            });
-
-            let desktop_menu = proxy.clone();
-            crate::macos::install_desktop_menu(move |action| {
-                let _ = desktop_menu.send_event(UserEvent::DesktopMenuAction(action));
-            });
-
-            let reopen = proxy.clone();
-            crate::macos::on_reopen(move || {
-                let _ = reopen.send_event(UserEvent::Reopen);
-            });
-
-            // 应用内更新：后台检查的结果和定时检查都交给应用层（`Plinth`），各窗口一起提示。
-            if crate::SHOW_UPDATES {
-                let found = proxy.clone();
-                let state = proxy.clone();
-                let tick = proxy.clone();
-                crate::macos::start_updates(
-                    move |version| {
-                        let _ = found.send_event(UserEvent::UpdateFound(version));
-                    },
-                    move |update| {
-                        let _ = state.send_event(UserEvent::UpdateState(update));
-                    },
-                    move || {
-                        let _ = tick.send_event(UserEvent::UpdateTick);
-                    },
-                );
-            }
-            let ask = Arc::clone(&self.ask_on_quit);
-            crate::macos::intercept_quit(move || {
-                if !ask.load(Ordering::Relaxed) {
-                    return true;
-                }
-
-                let _ = proxy.send_event(UserEvent::QuitRequested);
-                false
-            });
-        }
     }
 }

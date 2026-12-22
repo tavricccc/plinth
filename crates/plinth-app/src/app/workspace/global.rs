@@ -7,7 +7,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
-use web_time::{Duration, Instant};
+use std::time::{Duration, Instant};
 
 use plinth_core::text::line_slice;
 use plinth_editor::{

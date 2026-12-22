@@ -7,7 +7,7 @@
 //! 运行；`find:<内容>`、`highlight` 输出耗时、帧数和 CPU 时间后退出；其他值只输出时间戳并保持
 //! 运行。保持运行的模式由外部进程采样内存；未设置时不测量。
 
-use web_time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::frame_log::FramePhases;
 
@@ -391,19 +391,6 @@ impl Bench {
 /// 返回进程启动以来消耗的 CPU 时间（用户态加内核态，包含所有线程）。
 #[allow(unsafe_code)] // getrusage
 fn cpu_time() -> Duration {
-    #[cfg(unix)]
-    {
-        let mut usage = std::mem::MaybeUninit::<libc::rusage>::uninit();
-        // SAFETY: `getrusage` 只写入传入的结构体。
-        if unsafe { libc::getrusage(libc::RUSAGE_SELF, usage.as_mut_ptr()) } == 0 {
-            // SAFETY: `getrusage` 返回 0 表示调用成功，此时结构体已完整写入。
-            let usage = unsafe { usage.assume_init() };
-            let time = |t: libc::timeval| {
-                Duration::from_secs(t.tv_sec as u64) + Duration::from_micros(t.tv_usec as u64)
-            };
-            return time(usage.ru_utime) + time(usage.ru_stime);
-        }
-    }
     Duration::ZERO
 }
 

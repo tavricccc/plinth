@@ -40,7 +40,6 @@ struct PageBand {
 }
 
 /// 将当前文档渲染为高清 PNG 长图并写入 `snapshot.target`。
-#[cfg(not(target_arch = "wasm32"))]
 pub(super) fn export_png(snapshot: &ExportSnapshot) -> Result<(), String> {
     let layout_w = snapshot.content_width.clamp(360.0, 960.0);
     let doc = layout_offscreen(snapshot, layout_w)?;
@@ -80,7 +79,6 @@ pub(super) fn export_png(snapshot: &ExportSnapshot) -> Result<(), String> {
 }
 
 /// 将当前文档分页渲染为标准 PDF 1.4（含 `/Outlines` 书签大纲与可选页脚页码）并写入 `snapshot.target`。
-#[cfg(not(target_arch = "wasm32"))]
 pub(super) fn export_pdf(snapshot: &ExportSnapshot) -> Result<(), String> {
     let options = &snapshot.options;
     let (page_w_pt, page_h_pt) = page_dimensions_pt(options.pdf_page_size);

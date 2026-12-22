@@ -12,7 +12,7 @@ impl App {
             Some(MenuTarget::NotebookWorkspaces { .. } | MenuTarget::NotebookWorkspaceItem(_))
         );
         match command {
-            MenuCommand::Reveal if workspace_menu && cfg!(target_os = "macos") => {
+            MenuCommand::Reveal if workspace_menu && false => {
                 MenuLabel::plain(t!("workspace-show-in-finder"))
             }
             MenuCommand::WorkspacePinToggle => {

@@ -5,61 +5,6 @@ use plinth_i18n::t;
 use super::popup::PopupAnchorMode;
 use super::*;
 
-/// 菜单中一项需要的数据，由 `Prepared` 持有，弹出菜单时借给系统菜单。
-#[cfg(target_os = "macos")]
-struct Prepared {
-    label: MenuLabel,
-    /// 快捷键的按键字符和修饰键位。
-    key: (String, usize),
-    icon: Option<Image>,
-    /// 原生 SF Symbol 锚点名称（当 `icon` 为 `None` 且该菜单启用克制锚点图标时设置）。
-    sf_symbol: Option<&'static str>,
-    /// 图标的逻辑尺寸（宽，高）。
-    icon_size: (f32, f32),
-    enabled: bool,
-    checked: bool,
-    /// 按住 `⌥` 时代替前一项（[`MenuEntry::Alternate`]）。
-    alternate: bool,
-    tag: isize,
-    children: Vec<Option<Prepared>>,
-}
-
-#[cfg(target_os = "macos")]
-impl Prepared {
-    fn item(&self) -> crate::macos::MenuItem<'_> {
-        crate::macos::MenuItem {
-            title: &self.label.title,
-            detail: self.label.detail.as_deref(),
-            subtitle: self.label.subtitle.as_deref(),
-            tooltip: self.label.tooltip.as_deref(),
-            icon: self.icon.as_ref().map(|image| crate::macos::MenuIcon {
-                image,
-                size: self.icon_size,
-            }),
-            sf_symbol: self.sf_symbol,
-            key: &self.key.0,
-            modifiers: self.key.1,
-            enabled: self.enabled,
-            checked: self.checked,
-            alternate: self.alternate,
-            tag: self.tag,
-            submenu: self
-                .children
-                .iter()
-                .map(|c| c.as_ref().map(Prepared::item))
-                .collect(),
-        }
-    }
-}
-
-/// 命令 `command` 的菜单项图标的逻辑尺寸（宽，高）。
-#[cfg(target_os = "macos")]
-fn menu_icon_size(command: MenuCommand) -> (f32, f32) {
-    match command {
-        _ => MENU_ICON,
-    }
-}
-
 impl App {
     fn add_link_copy_entries(&self, menu: &mut Vec<MenuEntry>) {
         if let Some((_, text)) = &self.preview.markdown.menu_link {
@@ -86,7 +31,6 @@ impl App {
                     self.open_context_menu(MenuTarget::Shortcut(action), (x, y));
                     return;
                 }
-                #[cfg(not(target_arch = "wasm32"))]
                 SettingsPart::SyncFolderOpen(index) => {
                     self.open_context_menu(MenuTarget::SyncFolder(index), (x, y));
                     return;
@@ -197,7 +141,7 @@ impl App {
             return;
         } else if self.markdown_context_target(x, y) {
             MenuTarget::Markdown
-        } else if !cfg!(target_arch = "wasm32")
+        } else if true
             && self
                 .shown_picture()
                 .is_some_and(|(_, area)| area.contains(x, y))
@@ -419,14 +363,11 @@ impl App {
                         }),
                     );
                 }
-                #[cfg(not(target_arch = "wasm32"))]
-                {
-                    entries.push(MenuEntry::Separator);
-                    entries.push(MenuEntry::Item(
-                        MenuCommand::DefaultFileLocationChoose,
-                        true,
-                    ));
-                }
+                entries.push(MenuEntry::Separator);
+                entries.push(MenuEntry::Item(
+                    MenuCommand::DefaultFileLocationChoose,
+                    true,
+                ));
                 entries
             }
             MenuTarget::MarkdownDropFileAction => (0..plinth_config::DropFileAction::ALL.len())
@@ -516,9 +457,7 @@ impl App {
                     MenuEntry::Separator,
                     MenuEntry::Item(MenuCommand::Reveal, true),
                 ];
-                if !cfg!(target_arch = "wasm32") {
-                    menu.push(MenuEntry::Item(MenuCommand::OpenDefaultApp, true));
-                }
+                menu.push(MenuEntry::Item(MenuCommand::OpenDefaultApp, true));
                 menu
             }
             MenuTarget::Editor(id) => {
@@ -605,9 +544,7 @@ impl App {
                 }
                 if picture {
                     menu.push(MenuEntry::Item(MenuCommand::OpenImage, true));
-                    if !cfg!(target_arch = "wasm32") {
-                        menu.push(MenuEntry::Item(MenuCommand::CopyImagePixels, true));
-                    }
+                    menu.push(MenuEntry::Item(MenuCommand::CopyImagePixels, true));
                 }
                 if self.menu_remote_image().is_some() {
                     menu.push(MenuEntry::Item(MenuCommand::SaveImageToVault, true));
@@ -656,9 +593,7 @@ impl App {
                         MenuEntry::Separator,
                         MenuEntry::Item(MenuCommand::OpenImage, true),
                     ]);
-                    if !cfg!(target_arch = "wasm32") {
-                        menu.push(MenuEntry::Item(MenuCommand::CopyImagePixels, true));
-                    }
+                    menu.push(MenuEntry::Item(MenuCommand::CopyImagePixels, true));
                 }
                 if self
                     .editor
@@ -883,12 +818,7 @@ impl App {
             self.overlays.context_menu.as_ref().map(|m| &m.target),
             Some(MenuTarget::CaptureTemplate)
         );
-        if app_menu
-            || workspace_menu
-            || in_capture
-            || !cfg!(target_os = "macos")
-            || self.window.handle.is_none()
-        {
+        if app_menu || workspace_menu || in_capture || true || self.window.handle.is_none() {
             let mut rows = self.popup_rows(&entries, context, popup_anchor_mode, &mut 0);
             if app_menu {
                 rows.insert(0, PopupRow::Query(String::new()));
@@ -905,118 +835,9 @@ impl App {
             return;
         }
 
-        #[cfg(target_os = "macos")]
-        let prepared = self.prepare_menu(&entries, context, allow_anchors, &mut 0);
-
         // 菜单打开期间系统在跟踪菜单事件，窗口不会重绘，因此先把选中的行同步绘制一次，
         // 再弹出菜单。
         self.paint_now();
-
-        #[cfg(target_os = "macos")]
-        if let Some(window) = self.window.handle.clone() {
-            let items: Vec<_> = prepared
-                .iter()
-                .map(|p| p.as_ref().map(Prepared::item))
-                .collect();
-            // 界面的逻辑像素乘以界面缩放倍数得到 `AppKit` 的点。
-            let zoom = f64::from(self.zoom());
-            let at = (f64::from(at.0) * zoom, f64::from(at.1) * zoom);
-            let place = crate::macos::MenuPlace {
-                at,
-                at_checked,
-                right_aligned,
-                min_width: f64::from(min_width) * zoom,
-            };
-            let picked = crate::macos::popup_menu(&window, &items, place);
-            if !picked {
-                // 系统菜单被取消（Esc 或点击菜单外）时不会派发 `MenuCommand`，立即清理状态并刷新悬停。
-                self.overlays.context_menu = None;
-                self.overlays.menu_button = None;
-                self.refresh_pointer_hover();
-                self.request_redraw();
-            }
-        }
-    }
-
-    /// 先算好各菜单项需要的数据（标题、快捷键、图标、是否打勾），再借给系统菜单。
-    ///
-    /// 菜单项按显示顺序从 1 起编号，和 [`MenuEntry::command_at`] 数的一样。
-    /// `numbered` 是已经编到的号。
-    #[cfg(target_os = "macos")]
-    fn prepare_menu(
-        &mut self,
-        entries: &[MenuEntry],
-        context: Context,
-        allow_anchors: bool,
-        numbered: &mut isize,
-    ) -> Vec<Option<Prepared>> {
-        use crate::app::desktop_menu::spec::MenuAnchorIcon;
-        use crate::macos::key_equivalent;
-
-        entries
-            .iter()
-            .map(|entry| match entry {
-                MenuEntry::Item(command, enabled) | MenuEntry::Alternate(command, enabled) => {
-                    let icon = self.menu_icon(*command);
-                    let sf_symbol = (allow_anchors && icon.is_none())
-                        .then(|| {
-                            super::anchors::command_anchor_icon(*command)
-                                .map(MenuAnchorIcon::sf_symbol)
-                        })
-                        .flatten();
-                    Some(Prepared {
-                        tag: {
-                            *numbered += 1;
-                            *numbered
-                        },
-                        label: self.menu_label(*command),
-                        key: command
-                            .shortcut(context)
-                            .and_then(key_equivalent)
-                            .unwrap_or_default(),
-                        icon,
-                        sf_symbol,
-                        icon_size: menu_icon_size(*command),
-                        enabled: *enabled,
-                        checked: self.menu_checked(*command),
-                        alternate: matches!(entry, MenuEntry::Alternate(..)),
-                        children: Vec::new(),
-                    })
-                }
-                MenuEntry::Submenu(title, submenu_icon, items) => {
-                    let icon = super::popup::submenu_lead(items).and_then(|c| self.menu_icon(c));
-                    let sf_symbol = (allow_anchors && icon.is_none())
-                        .then(|| submenu_icon.map(MenuAnchorIcon::sf_symbol))
-                        .flatten();
-                    Some(Prepared {
-                        label: MenuLabel::plain(title),
-                        key: Default::default(),
-                        icon,
-                        sf_symbol,
-                        icon_size: super::popup::submenu_lead(items)
-                            .map_or(MENU_ICON, menu_icon_size),
-                        enabled: true,
-                        checked: false,
-                        alternate: false,
-                        tag: 0,
-                        children: self.prepare_menu(items, context, false, numbered),
-                    })
-                }
-                MenuEntry::Heading(title) => Some(Prepared {
-                    label: MenuLabel::plain(title),
-                    key: Default::default(),
-                    icon: None,
-                    sf_symbol: None,
-                    icon_size: MENU_ICON,
-                    enabled: false,
-                    checked: false,
-                    alternate: false,
-                    tag: 0,
-                    children: Vec::new(),
-                }),
-                MenuEntry::Separator => None,
-            })
-            .collect()
     }
 
     /// 是否给菜单项 `command` 打勾。
@@ -1077,20 +898,6 @@ impl App {
                 );
             }
         }
-    }
-
-    /// 把菜单项 `command` 的图标画成图片，交给系统菜单；没有图标或没有渲染器时为 `None`。
-    #[cfg(target_os = "macos")]
-    pub(in crate::app) fn menu_icon(&mut self, command: MenuCommand) -> Option<Image> {
-        let icon = self.menu_icon_kind(command)?;
-        let (w, h) = icon.size();
-        let clip = Rect::new(0.0, 0.0, w, h);
-        let mut renderer = self.frame.renderer.take()?;
-        let image = renderer.draw_transparent(w, h, |frame| {
-            self.draw_menu_icon(frame, icon, (0.0, 0.0), clip);
-        });
-        self.frame.renderer = Some(renderer);
-        Some(image)
     }
 
     /// 文件树工具栏「⋯」的菜单：列出收起的各个工具，按工具栏中的顺序排列。

@@ -5,7 +5,7 @@
 //! 会在动画途中反复改变，所以不用一段固定的时钟，而是每帧把程度匀速推向目标：途中改了方向
 //! 也是从当前位置继续，不会跳。
 
-use web_time::{Duration, Instant};
+use std::time::{Duration, Instant};
 
 use super::*;
 

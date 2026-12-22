@@ -59,7 +59,6 @@ impl App {
         items
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     pub(in crate::app) fn add_icloud_sync_folder(&mut self) {
         let Some(path) = crate::system::default_icloud_folder() else {
             self.notify(NoticeKind::Warning, t!("settings-sync-icloud-unavailable"));
@@ -75,7 +74,6 @@ impl App {
         self.add_sync_folder(&path);
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
     pub(in crate::app) fn add_sync_folder(&mut self, path: &Path) {
         let canonical = plinth_config::files::canonicalize(path);
         let path = canonical.as_deref().unwrap_or(path);

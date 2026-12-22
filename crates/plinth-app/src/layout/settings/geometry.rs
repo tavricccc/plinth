@@ -363,7 +363,6 @@ impl SettingsLayout {
         let mut typography_reset = None;
         let mut status_bar_reset = None;
         let mut status_bar_panel = super::status_bar::StatusBarPanelLayout::default();
-        #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
         let mut sync_folders = SyncFoldersLayout::default();
 
         let active_font_subpage = (!searching && page == SettingsPage::Appearance)
@@ -469,17 +468,13 @@ impl SettingsLayout {
                 y += SETTINGS_TITLE;
             }
             let in_group = section.items;
-            #[cfg(not(target_arch = "wasm32"))]
             let has_sync_folders = !searching && in_group.contains(&Setting::SyncAddFolder);
 
-            #[cfg(not(target_arch = "wasm32"))]
             if has_sync_folders {
                 sync_folders = sync::compute(x, &mut y, group_w, sync_items, &mut |text| {
                     measure(SettingsMeasure::SmallText(text))
                 });
             }
-            #[cfg(target_arch = "wasm32")]
-            let _ = sync_items;
 
             let top = y;
             let status_bar_section = !searching && section.demo == Some(SettingDemo::StatusBar);

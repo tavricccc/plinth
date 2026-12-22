@@ -9,7 +9,7 @@
 
 use std::collections::HashMap;
 use std::sync::mpsc;
-use web_time::{Duration, Instant};
+use std::time::{Duration, Instant};
 
 use plinth_editor::{LoadedFile, ReadProgress};
 

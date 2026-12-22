@@ -476,20 +476,12 @@ fn click_part(app: &mut App, part: SettingsPart) {
 
 /// 主修饰键（macOS 上是 ⌘，其他系统上是 Ctrl）按下时的修饰键状态：⌘ 单击、⌘ 悬停用。
 fn command_modifiers() -> winit::keyboard::ModifiersState {
-    if cfg!(target_os = "macos") {
-        winit::keyboard::ModifiersState::SUPER
-    } else {
-        winit::keyboard::ModifiersState::CONTROL
-    }
+    winit::keyboard::ModifiersState::CONTROL
 }
 
 /// 测试中的界面文字中回收站的叫法（中文）：macOS 上叫「废纸篓」，其他系统叫「回收站」。
 fn trash_name() -> &'static str {
-    if cfg!(target_os = "macos") {
-        "废纸篓"
-    } else {
-        "回收站"
-    }
+    "回收站"
 }
 
 /// 在 `(x, y)` 处按下并释放左键。

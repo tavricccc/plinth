@@ -36,11 +36,7 @@ fn closing_one_of_two_windows_drops_it_and_the_last_one_stays_hidden() {
     plinth.app(a).request_close_window();
     let (_, exit) = plinth.settle_for_test();
     assert_eq!(plinth.keys(), [a]);
-    if cfg!(target_os = "macos") {
-        assert!(plinth.app(a).window.hidden && !exit);
-    } else {
-        assert!(plinth.app(a).closing.quit_requested);
-    }
+    assert!(plinth.app(a).closing.quit_requested);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

@@ -276,8 +276,8 @@ pub const SPIN_SPEED: f32 = 1.25;
 
 /// 返回加载图标当前旋转到的圈数，按进程启动以来的时间计算，各处的加载图标转速一致。
 pub fn spin_turn() -> f32 {
-    static START: std::sync::OnceLock<web_time::Instant> = std::sync::OnceLock::new();
-    let start = START.get_or_init(web_time::Instant::now);
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    let start = START.get_or_init(std::time::Instant::now);
     start.elapsed().as_secs_f32() * SPIN_SPEED
 }
 

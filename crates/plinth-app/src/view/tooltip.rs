@@ -165,11 +165,7 @@ pub(super) fn draw_tooltip(app: &App, frame: &mut Frame<'_>) {
                     Some(broken) => format!("{text}\n{}", broken.reason()),
                     None => text,
                 };
-                let key = if cfg!(target_os = "macos") {
-                    "⌘"
-                } else {
-                    "Ctrl"
-                };
+                let key = "Ctrl";
                 match app.pointer.hover {
                     Hover::MarkdownLinkText(_) => {
                         let hint = t!("preview-markdown-link-hint", key = key);

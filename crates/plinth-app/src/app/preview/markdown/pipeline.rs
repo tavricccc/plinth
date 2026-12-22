@@ -82,7 +82,7 @@ impl App {
     /// 或启动后台解析并记录起始时刻（供 [`App::holding_frame`] 在首次解析完成前保留上一帧）。
     pub(in crate::app) fn prepare_markdown_after_switch(
         &mut self,
-        hold_since: Option<web_time::Instant>,
+        hold_since: Option<std::time::Instant>,
     ) {
         if self.settings.standalone || self.settings.open {
             return;
@@ -115,7 +115,7 @@ impl App {
     pub(in crate::app) fn markdown_holding_first_parse(
         &self,
         id: DocumentId,
-    ) -> Option<web_time::Instant> {
+    ) -> Option<std::time::Instant> {
         if self.settings.standalone || self.settings.open || self.library_shown() {
             return None;
         }
@@ -281,7 +281,7 @@ impl App {
         self.advance_markdown_with_since(None);
     }
 
-    fn advance_markdown_with_since(&mut self, hold_since: Option<web_time::Instant>) {
+    fn advance_markdown_with_since(&mut self, hold_since: Option<std::time::Instant>) {
         let shown = self.markdown_shown_area().is_some();
         let Some(doc) = self.editor.active().filter(|_| shown) else {
             if self.preview.markdown.doc.is_some() {
@@ -341,7 +341,7 @@ impl App {
             md.pending = Some(revision);
             if md.session.parsed.is_none() && md.first_parse_since.is_none_or(|(s, _)| s != id) {
                 md.first_parse_since =
-                    Some((id, hold_since.unwrap_or_else(web_time::Instant::now)));
+                    Some((id, hold_since.unwrap_or_else(std::time::Instant::now)));
             }
             let (sender, proxy) = (md.sender.clone(), self.link.proxy.clone());
             plinth_editor::background::spawn(move || {
@@ -400,7 +400,7 @@ impl App {
             && md.cost.is_none()
             && bytes <= INLINE_FIRST_PARSE_BYTES
         {
-            let started = web_time::Instant::now();
+            let started = std::time::Instant::now();
             let text = reading.map_or_else(|| rope.to_string(), |text| text.to_string());
             let parsed = crate::frame_log::time_parse(|| markdown::parse_with_options(&text, opts));
             md.commit_parsed(revision, Some(parsed), Some(started.elapsed()));
@@ -408,12 +408,12 @@ impl App {
         }
         md.pending = Some(revision);
         if md.session.parsed.is_none() && md.first_parse_since.is_none_or(|(s, _)| s != id) {
-            md.first_parse_since = Some((id, hold_since.unwrap_or_else(web_time::Instant::now)));
+            md.first_parse_since = Some((id, hold_since.unwrap_or_else(std::time::Instant::now)));
         }
         let (sender, proxy) = (md.sender.clone(), self.link.proxy.clone());
         let html_path = md.doc_path.as_ref().filter(|_| html).cloned();
         plinth_editor::background::spawn(move || {
-            let started = web_time::Instant::now();
+            let started = std::time::Instant::now();
             let text = reading.map_or_else(|| rope.to_string(), |text| text.to_string());
             let parsed = if html {
                 parse_html_preview(&text, html_path.as_deref())
@@ -477,7 +477,7 @@ impl App {
         {
             return false;
         }
-        let started = web_time::Instant::now();
+        let started = std::time::Instant::now();
         let parsed = crate::frame_log::time_parse(|| {
             markdown::parse_with_options(&rope.to_string(), md.parse_options)
         });
@@ -490,7 +490,7 @@ impl App {
         let mut changed = false;
         let mut converted = false;
         let mut book = None;
-        let now = web_time::Instant::now();
+        let now = std::time::Instant::now();
         while let Ok(done) = self.preview.markdown.receiver.try_recv() {
             let md = &mut self.preview.markdown;
             match done {
@@ -572,8 +572,8 @@ impl App {
     /// 检查被合批或打字延后的图片加载队列是否到达触发重排的时刻。
     pub(in crate::app) fn markdown_image_tick(
         &mut self,
-        now: web_time::Instant,
-    ) -> Option<web_time::Instant> {
+        now: std::time::Instant,
+    ) -> Option<std::time::Instant> {
         let due = self.preview.markdown.images.relayout_due()?;
         if now >= due {
             self.request_redraw();

@@ -168,11 +168,7 @@ impl App {
             return;
         };
         let kind = self.property_kind(&field);
-        let cmd_held = if cfg!(target_os = "macos") {
-            self.pointer.modifiers.super_key()
-        } else {
-            self.pointer.modifiers.control_key()
-        };
+        let cmd_held = self.pointer.modifiers.control_key();
         if input == PropertyInput::Value && cmd_held {
             if let Some(target) = properties::wikilink_target(&field.input) {
                 self.open_markdown_link_target(&format!(

@@ -4,7 +4,6 @@
 use super::*;
 
 /// Linux Wayland 浮动窗口的外圆角半径（系统逻辑像素，对齐 GNOME / libadwaita）。
-#[cfg_attr(not(all(unix, not(target_os = "macos"))), allow(dead_code))]
 pub(crate) const LINUX_WINDOW_RADIUS: f32 = 12.0;
 
 impl App {
@@ -12,31 +11,7 @@ impl App {
     ///
     /// 在窗口创建、渲染器初始化、大小改变与窗口装饰改变时调用。
     pub(in crate::app) fn sync_window_corners(&mut self) {
-        #[cfg(all(unix, not(target_os = "macos")))]
-        {
-            let rounded = self.window.controls
-                && !self.is_fullscreen()
-                && !self.window_maximized()
-                && self
-                    .frame
-                    .renderer
-                    .as_ref()
-                    .is_some_and(Renderer::supports_window_alpha);
-            self.window.corner_radii = if rounded {
-                [LINUX_WINDOW_RADIUS; 4]
-            } else {
-                [0.0; 4]
-            };
-            if let Some(window) = &self.window.handle
-                && crate::wayland::is_wayland(window)
-            {
-                window.set_transparent(rounded);
-            }
-        }
-        #[cfg(not(all(unix, not(target_os = "macos"))))]
-        {
-            self.window.corner_radii = [0.0; 4];
-        }
+        self.window.corner_radii = [0.0; 4];
     }
 
     /// 返回客户端绘制的窗口外框参数 `(系统逻辑像素圆角半径, 是否裁成透明圆角)`；不需要客户端
@@ -45,22 +20,14 @@ impl App {
         if !self.window.controls || self.window_maximized() || self.is_fullscreen() {
             return None;
         }
-        #[cfg(all(unix, not(target_os = "macos")))]
+        #[cfg(test)]
         {
             let radius = self.window.corner_radii[0];
-            Some((radius, radius > 0.5))
+            (radius > 0.5).then_some((radius, true))
         }
-        #[cfg(not(all(unix, not(target_os = "macos"))))]
+        #[cfg(not(test))]
         {
-            #[cfg(test)]
-            {
-                let radius = self.window.corner_radii[0];
-                (radius > 0.5).then_some((radius, true))
-            }
-            #[cfg(not(test))]
-            {
-                None
-            }
+            None
         }
     }
 }

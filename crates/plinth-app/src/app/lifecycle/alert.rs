@@ -177,47 +177,6 @@ impl App {
         suppression: Option<(&str, bool)>,
         done: impl Fn(usize, bool) -> Option<UserEvent> + 'static,
     ) -> bool {
-        #[cfg(target_os = "macos")]
-        if let (Some(window), Some(proxy)) = (self.window.handle.clone(), self.link.proxy.clone()) {
-            use crate::macos::{MOD_COMMAND, alert};
-            let keys: Vec<Option<String>> = buttons
-                .iter()
-                .map(|b| match b.key {
-                    Some(AlertKey::Escape) => Some("\u{1b}".to_owned()),
-                    Some(AlertKey::Command(c)) => Some(c.to_string()),
-                    None => None,
-                })
-                .collect();
-            let native: Vec<crate::macos::AlertButton<'_>> = buttons
-                .iter()
-                .zip(&keys)
-                .map(|(b, key)| crate::macos::AlertButton {
-                    title: &b.title,
-                    key: key.as_deref().map(|k| {
-                        let modifiers = if b.key == Some(AlertKey::Escape) {
-                            0
-                        } else {
-                            MOD_COMMAND
-                        };
-                        (k, modifiers)
-                    }),
-                    destructive: b.destructive,
-                })
-                .collect();
-            return alert(
-                &window,
-                message,
-                detail,
-                &native,
-                suppression,
-                move |i, c| {
-                    if let Some(event) = done(i, c) {
-                        let _ = proxy.send_event(event);
-                    }
-                },
-            );
-        }
-
         if self.overlays.alert.is_some() {
             return false;
         }

@@ -134,7 +134,7 @@ impl App {
 
     /// 关闭最后一个窗口时是否自动退出进程（macOS 取决于设置，其余平台恒为是）。
     pub(crate) fn quits_on_last_window_close(&self) -> bool {
-        !cfg!(target_os = "macos") || self.config.quit_on_last_window_close == Some(true)
+        true || self.config.quit_on_last_window_close == Some(true)
     }
 
     /// 开了关闭前确认时弹出确认框并返回真，确认后由 [`UserEvent::CloseConfirmed`] 继续

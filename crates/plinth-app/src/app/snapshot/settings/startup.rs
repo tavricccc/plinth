@@ -85,13 +85,10 @@ fn settings_reorganized_pages_toggles_subpage_and_templates_folder() {
     assert_eq!(app.word_count_unit(), WordCountUnit::Characters);
 
     // 2. Activating TemplatesFolder creates `<root>/templates` when absent.
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        app.settings_show_page(SettingsPage::Workspace);
-        app.settings.selected = Setting::TemplatesFolder;
-        app.settings_activate();
-        assert!(dir.join("templates").is_dir());
-    }
+    app.settings_show_page(SettingsPage::Workspace);
+    app.settings.selected = Setting::TemplatesFolder;
+    app.settings_activate();
+    assert!(dir.join("templates").is_dir());
 
     // 3. ClearRecentFiles clears recent history when non-empty.
     app.state.recent.push(dir.clone());

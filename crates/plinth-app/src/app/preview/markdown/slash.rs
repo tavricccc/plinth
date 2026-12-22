@@ -223,7 +223,6 @@ impl App {
         let Some(id) = self.editor.active().map(|d| d.id) else {
             return;
         };
-        #[cfg(not(target_arch = "wasm32"))]
         {
             if self.link.proxy.is_some() {
                 let kind = if image {

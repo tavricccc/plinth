@@ -5,7 +5,7 @@
 
 use std::collections::HashSet;
 use std::sync::{Arc, mpsc};
-use web_time::Instant;
+use std::time::Instant;
 
 use plinth_config::State;
 use plinth_editor::{DocumentId, Editor, PictureState, PreviewKind, PreviewMode};

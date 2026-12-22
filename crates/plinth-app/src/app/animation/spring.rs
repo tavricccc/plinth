@@ -95,7 +95,6 @@ impl Fade {
     }
 
     /// Clamps current value into `0.0..=1.0`.
-    #[allow(dead_code)]
     pub(crate) fn unit(&self) -> f32 {
         self.p.clamp(0.0, 1.0)
     }

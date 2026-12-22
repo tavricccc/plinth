@@ -14,7 +14,7 @@ mod window_hit;
 use scrollbar_hit::thumb_grab;
 use target::*;
 
-use web_time::Instant;
+use std::time::Instant;
 
 use winit::event::{MouseButton, MouseScrollDelta, TouchPhase};
 use winit::window::CursorIcon;
@@ -140,10 +140,7 @@ impl App {
     ///
     /// 触控板的手势阶段 `phase` 用于区分两次手势：调整字号与滚动的方向都在手势开始时确定。
     pub(in crate::app) fn on_wheel_event(&mut self, delta: MouseScrollDelta, phase: TouchPhase) {
-        #[cfg(windows)]
-        {
-            self.scroll.wheel.touchpad = crate::windows::from_touchpad();
-        }
+        self.scroll.wheel.touchpad = crate::windows::from_touchpad();
         let fresh = self.note_wheel_gesture(delta, phase);
         let wheel = move |app: &mut App| {
             let (mx, my) = app.pointer.mouse;
@@ -203,11 +200,7 @@ impl App {
                     return false;
                 }
                 // macOS 按滚动速度给出不足一格的量，每个事件按一格计。
-                if cfg!(target_os = "macos") {
-                    y.signum()
-                } else {
-                    y
-                }
+                y
             }
             MouseScrollDelta::PixelDelta(delta) => {
                 if fresh {
@@ -269,7 +262,7 @@ impl App {
     /// macOS 上该动作由系统偏好决定，任何位置都执行；其他系统上见
     /// [`Self::title_bar_double_click_zooms`]。
     pub(in crate::app) fn title_bar_zooms_at(&self, x: f32) -> bool {
-        cfg!(target_os = "macos") || self.title_bar_double_click_zooms(x)
+        self.title_bar_double_click_zooms(x)
     }
 
     /// 记录顶栏空白处按下的位置和时刻，返回本次按下是否构成双击。
