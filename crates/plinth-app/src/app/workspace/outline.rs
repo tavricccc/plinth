@@ -43,18 +43,10 @@ const OUTLINE_MIN: f32 = 3.0 * TREE_ROW;
 /// 与全局搜索合并连续输入的延迟（`SEARCH_DELAY`）相同：连续键入时只在停顿之后提取一次。
 pub(crate) const OUTLINE_DELAY: Duration = super::global::SEARCH_DELAY;
 
-/// 大纲面板展示的标签页：文档结构大纲或反向链接。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum OutlineMode {
-    /// 当前文档标题或符号结构。
-    #[default]
-    Outline,
-    /// 引用当前笔记的反向链接列表。
-    Backlinks,
-}
-
 /// 每个反向链接行的高度（逻辑像素）。
 pub(crate) const BACKLINK_ROW_H: f32 = 40.0;
+/// The heading above the notes that link here, with the space that parts it from the outline.
+pub(crate) const BACKLINKS_HEAD_H: f32 = 40.0;
 
 /// 大纲里可以点击的位置，绘制时记下矩形（见 [`OutlineState::hits`]）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -69,8 +61,8 @@ pub enum OutlineTarget {
     FoldAll,
     /// 页内目录顶部右端的收起按钮。
     Close,
-    /// 大纲面板顶部「大纲 / 反向链接」切换分段按钮。
-    Tab(OutlineMode),
+    /// The heading of the notes that link here: opens or closes the list below it.
+    Backlinks,
     /// 反向链接列表中的第几条：打开对应的来源笔记。
     Backlink(usize),
 }
@@ -185,10 +177,32 @@ pub struct OutlineState {
     pub selected: Option<usize>,
     /// 上次滚动到可见的光标所在符号：光标移到另一个符号时才再次滚动，用户滚动列表后不被拉回。
     revealed: Option<usize>,
-    /// 大纲侧栏视图当前选中的模式（大纲或反向链接）。
-    pub mode: OutlineMode,
+    /// Whether the list of notes that link here is closed.
+    pub backlinks_closed: bool,
+    /// Scroll to the notes that link here once they are laid out.
+    pub reveal_backlinks: bool,
     /// 当前激活 Markdown 笔记的反向链接缓存。
     pub(crate) backlinks: Vec<crate::app::workspace::note_links::BacklinkEntry>,
+}
+
+impl OutlineState {
+    /// Height of the headings of a note (logical pixels).
+    pub(crate) fn headings_height(&self) -> f32 {
+        match &self.heading_layout {
+            Some(layout) if !self.items.is_empty() => layout.height,
+            _ => 0.0,
+        }
+    }
+
+    /// Height of the headings of a note and the notes that link to it (logical pixels).
+    pub(crate) fn note_height(&self) -> f32 {
+        let links = match self.backlinks.len() {
+            0 => 0.0,
+            _ if self.backlinks_closed => BACKLINKS_HEAD_H,
+            count => BACKLINKS_HEAD_H + count as f32 * BACKLINK_ROW_H + 8.0,
+        };
+        self.headings_height() + links
+    }
 }
 
 impl Default for OutlineState {
@@ -213,7 +227,8 @@ impl Default for OutlineState {
             scroll: 0.0,
             selected: None,
             revealed: None,
-            mode: OutlineMode::Outline,
+            backlinks_closed: false,
+            reveal_backlinks: false,
             backlinks: Vec::new(),
             kind: OutlineKind::Symbols,
             anchor_tops: std::cell::RefCell::new(None),
@@ -494,22 +509,18 @@ impl App {
         }
     }
 
-    /// 打开大纲并将焦点交给大纲（`⌘7`）；独立文档窗口中用作开关纯大纲侧栏。
-    pub(crate) fn outline_shows_backlinks_tabs(&self) -> bool {
+    /// Whether the notes that link here belong below the outline: only a library knows them.
+    fn outline_lists_backlinks(&self) -> bool {
         !self.window.standalone_doc && self.library_root().is_some()
     }
 
     pub(in crate::app) fn refresh_outline_backlinks(&mut self) {
         if (self.panels.sidebar.view == SidebarView::Outline
             || (self.in_document_outline() && self.panels.outline.open))
-            && self.outline_shows_backlinks_tabs()
+            && self.outline_lists_backlinks()
         {
             self.ensure_note_links();
-            self.panels.outline.backlinks = if self.panels.outline.mode == OutlineMode::Backlinks {
-                self.active_backlinks().unwrap_or_default()
-            } else {
-                Vec::new()
-            };
+            self.panels.outline.backlinks = self.active_backlinks().unwrap_or_default();
         } else if !self.panels.outline.backlinks.is_empty() {
             self.panels.outline.backlinks.clear();
         }
@@ -1020,17 +1031,8 @@ impl App {
     pub(crate) fn outline_max_scroll(&self) -> f32 {
         let heading_view =
             self.panels.sidebar.view == SidebarView::Outline || self.in_document_outline();
-        let content = if heading_view
-            && self.outline_shows_backlinks_tabs()
-            && self.panels.outline.mode == OutlineMode::Backlinks
-        {
-            self.panels.outline.backlinks.len() as f32 * BACKLINK_ROW_H
-        } else if heading_view {
-            self.panels
-                .outline
-                .heading_layout
-                .as_ref()
-                .map_or(0.0, |layout| layout.height)
+        let content = if heading_view {
+            self.panels.outline.note_height()
         } else {
             (self.outline_rows().len() as f32 + 1.0) * TREE_ROW
         };
@@ -1188,13 +1190,12 @@ impl App {
                 self.relayout();
                 self.request_redraw();
             }
-            OutlineTarget::Tab(mode) => {
-                if self.panels.outline.mode != mode {
-                    self.panels.outline.mode = mode;
-                    self.panels.outline.scroll = 0.0;
-                    self.refresh_outline_backlinks();
-                    self.request_redraw();
-                }
+            OutlineTarget::Backlinks => {
+                let o = &mut self.panels.outline;
+                o.backlinks_closed = !o.backlinks_closed;
+                self.panels.outline.scroll =
+                    self.panels.outline.scroll.min(self.outline_max_scroll());
+                self.request_redraw();
             }
             OutlineTarget::Backlink(i) => {
                 if let Some(path) = self.panels.outline.backlinks.get(i).map(|e| e.path.clone()) {

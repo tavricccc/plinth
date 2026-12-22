@@ -681,8 +681,7 @@ workspace-picker-no-matching-themes = No matching themes
 workspace-picker-theme-builtin = Built-in
 workspace-picker-theme-custom = Custom
 
-workspace-backlinks-title = Backlinks
-workspace-backlinks-empty = No backlinks to this note
+workspace-backlinks-title = Linked from
 workspace-status-backlinks = { $count ->
         [one] 1 backlink
        *[other] { $count } backlinks

@@ -49,10 +49,7 @@ impl App {
     /// 处理点击右上角操作按钮或页内目录开关的动作。
     pub(in crate::app) fn click_doc_action(&mut self, button: DocActionButton) {
         match button {
-            DocActionButton::Outline => {
-                self.panels.outline.mode = crate::app::OutlineMode::Outline;
-                self.show_outline();
-            }
+            DocActionButton::Outline => self.show_outline(),
             DocActionButton::More => self.open_doc_more_menu(),
         }
     }

@@ -54,7 +54,7 @@ fn notebook_defaults_to_home_tab_and_returns_to_home_tab_on_last_doc_close() {
 
 #[test]
 fn in_document_outline_toggles_and_collapses_overlay_on_outside_click() {
-    use crate::app::{OutlineMode, OutlineTarget};
+    use crate::app::OutlineTarget;
 
     let (mut app, root) = note_app("in-doc-toc");
     let doc_path = root.join("toc-demo.md");
@@ -71,7 +71,7 @@ fn in_document_outline_toggles_and_collapses_overlay_on_outside_click() {
     let toggle = app.layout.doc_outline_toggle;
     assert!(toggle.w > 0.0 && app.layout.outline.w == 0.0);
 
-    // 1. Wide window: clicking the toggle opens side-by-side TOC, switches tabs, jumps to heading, and closes.
+    // 1. Wide window: clicking the toggle opens side-by-side TOC, jumps to heading, and closes.
     press(&mut app, toggle);
     for _ in 0..40 {
         paint(&mut app);
@@ -91,16 +91,6 @@ fn in_document_outline_toggles_and_collapses_overlay_on_outside_click() {
             .unwrap_or_else(|| panic!("missing outline hit target {target:?}"))
             .0
     };
-    let backlinks = hit_rect(&app, OutlineTarget::Tab(OutlineMode::Backlinks));
-    press(&mut app, backlinks);
-    paint(&mut app);
-    assert_eq!(app.panels.outline.mode, OutlineMode::Backlinks);
-
-    let outline = hit_rect(&app, OutlineTarget::Tab(OutlineMode::Outline));
-    press(&mut app, outline);
-    paint(&mut app);
-    assert_eq!(app.panels.outline.mode, OutlineMode::Outline);
-
     let row1 = hit_rect(&app, OutlineTarget::Row(1));
     press(&mut app, row1);
     for _ in 0..3 {

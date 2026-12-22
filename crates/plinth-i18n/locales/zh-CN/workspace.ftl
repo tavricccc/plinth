@@ -555,8 +555,7 @@ workspace-picker-no-matching-themes = 无匹配的主题
 workspace-picker-theme-builtin = 内置
 workspace-picker-theme-custom = 自定义
 
-workspace-backlinks-title = 反向链接
-workspace-backlinks-empty = 暂无指向当前笔记的反向链接
+workspace-backlinks-title = 链接到这里的笔记
 workspace-status-backlinks = { $count } 条反向链接
 workspace-status-words-tip = 切换字数统计单位
 workspace-status-zoom-tip = 调整界面缩放比例

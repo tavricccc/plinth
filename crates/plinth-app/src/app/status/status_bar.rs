@@ -80,7 +80,8 @@ impl App {
             return;
         }
         if item == StatusItem::Backlinks {
-            self.panels.outline.mode = crate::app::OutlineMode::Backlinks;
+            self.panels.outline.backlinks_closed = false;
+            self.panels.outline.reveal_backlinks = true;
             self.show_outline();
             self.refresh_outline_backlinks();
             self.request_redraw();

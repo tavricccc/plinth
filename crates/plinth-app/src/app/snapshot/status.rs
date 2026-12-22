@@ -37,7 +37,7 @@ fn hidden_updater_keeps_the_preference_and_suppresses_status_prompts() {
 #[test]
 fn clicking_words_zoom_and_backlinks_status_pills_opens_expected_targets() {
     use crate::app::input::context_menu::{MenuCommand, MenuEntry, MenuTarget};
-    use crate::app::{OutlineMode, OutlineTarget, SidebarView, StatusItem};
+    use crate::app::{OutlineTarget, SidebarView, StatusItem};
 
     let dir = sample_folder("status-words-zoom-backlinks");
     std::fs::write(dir.join("target.md"), "# Target\n\nBody text here.\n").unwrap();
@@ -94,9 +94,19 @@ fn clicking_words_zoom_and_backlinks_status_pills_opens_expected_targets() {
     assert!(app.panels.outline.open);
     assert!(app.in_document_outline());
     assert_eq!(app.panels.sidebar.view, SidebarView::Files);
-    assert_eq!(app.panels.outline.mode, OutlineMode::Backlinks);
     paint(&mut app);
     assert_eq!(app.panels.outline.backlinks.len(), 1);
+    crate::app::snapshot::shoot(&mut app, "backlinks");
+
+    // The heading closes and opens the list below the outline.
+    let listed = |app: &App, target| app.hits.outline.iter().any(|&(_, t)| t == target);
+    assert!(listed(&app, OutlineTarget::Row(0)));
+    assert!(listed(&app, OutlineTarget::Backlink(0)));
+    app.press_outline(OutlineTarget::Backlinks);
+    paint(&mut app);
+    assert!(listed(&app, OutlineTarget::Backlinks));
+    assert!(!listed(&app, OutlineTarget::Backlink(0)));
+    app.press_outline(OutlineTarget::Backlinks);
     app.press_outline(OutlineTarget::Backlink(0));
     assert_eq!(
         app.editor
@@ -106,6 +116,10 @@ fn clicking_words_zoom_and_backlinks_status_pills_opens_expected_targets() {
             .and_then(|n| n.to_str()),
         Some("linker.md")
     );
+
+    // Nothing links to this note, so nothing is listed.
+    paint(&mut app);
+    assert!(!listed(&app, OutlineTarget::Backlinks));
 
     let _ = std::fs::remove_dir_all(&dir);
 }
