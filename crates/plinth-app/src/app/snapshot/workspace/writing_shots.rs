@@ -350,6 +350,16 @@ fn capture_panel_starts_notes_of_their_own() {
     assert_eq!(app.templates()[0].id, used.id);
     assert_eq!(app.capture_target_folder(), "小說");
 
+    // A Typst document is a note like the others.
+    app.open_capture(Some(CaptureMode::Note));
+    paint(&mut app);
+    shoot(&mut app, "05-quick-capture-note");
+    press(&mut app, NoteStart::Typst);
+    let document = app.editor.active().and_then(|d| d.path.clone()).unwrap();
+    assert_eq!(document.file_name().unwrap(), "未命名.typ");
+    assert_eq!(app.capture_target_folder(), "小說");
+    app.open_path(&path);
+
     // Only new notes have something to start from.
     paint(&mut app);
     assert!(app.writing.area_bar_hits.plus.w > 0.0);
@@ -599,4 +609,35 @@ fn a_note_in_two_versions_asks_which_one_to_keep() {
             }
         }
     }
+}
+
+#[test]
+fn typst_documents_are_cards_without_markup() {
+    use crate::app::workspace::library::{CardContent, PreviewLine};
+    let root = build_demo_notebook("typst-cards");
+    let text = "#set page(paper: \"a5\")\n= 山上的一天 <day>\n\n清晨出發，沿著*溪谷*往上走，#link(\"https://a.b\")[詳情]在這裡。\n\n- 登山口到瀑布\n- 瀑布到山頂\n\n$ v = s / t $\n";
+    std::fs::write(root.join("山上的一天.typ"), text).unwrap();
+    let mut app = new_demo_app(&root, false);
+    app.browse_library_folder(root.clone(), crate::app::Focus::Editor);
+    wait_for_library(&mut app);
+    paint(&mut app);
+    let card = app.library.cards.iter().find(|c| c.name == "山上的一天");
+    let CardContent::Note(lines) = &card.unwrap().content else {
+        panic!("not a note");
+    };
+    let line = |s: &str| s.to_owned();
+    assert_eq!(
+        lines[..],
+        [
+            PreviewLine::Heading(line("山上的一天")),
+            PreviewLine::Text(line("清晨出發，沿著溪谷往上走，詳情在這裡。")),
+            PreviewLine::List(line("登山口到瀑布")),
+            PreviewLine::List(line("瀑布到山頂")),
+            PreviewLine::Code(line("v = s / t")),
+        ]
+    );
+    shoot(&mut app, "typst-card");
+
+    let index = crate::app::workspace::note_search::index_notes(&root);
+    assert!(index.notes.iter().any(|note| note.title == "山上的一天"));
 }

@@ -234,7 +234,7 @@ impl App {
     pub(crate) fn key_context(&self) -> Context {
         match self.focus {
             Focus::Editor if self.area_page_shown() => Context::Other,
-            Focus::Editor if self.markdown_keys() => Context::Markdown,
+            Focus::Editor if self.markdown_keys() || self.typst_keys() => Context::Markdown,
             Focus::Editor => Context::Editor,
             Focus::Search => Context::Find,
             Focus::Replace => Context::Replace,

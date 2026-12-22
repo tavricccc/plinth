@@ -82,14 +82,18 @@ impl App {
             MenuEntry::Item(MenuCommand::LayoutPreset(LayoutPreset::Document), true),
             MenuEntry::Item(MenuCommand::LayoutPreset(LayoutPreset::Workbench), true),
         ];
-        let export = vec![
-            MenuEntry::Item(
-                MenuCommand::DesktopAction(Action::ExportMarkdown),
-                can_export,
-            ),
-            MenuEntry::Item(MenuCommand::DesktopAction(Action::ExportHtml), can_export),
-            MenuEntry::Item(MenuCommand::DesktopAction(Action::ExportPdf), can_export),
-        ];
+        let formats = if self.active_is_typst() {
+            [Action::ExportPdf, Action::ExportImage, Action::ExportSvg]
+        } else {
+            [
+                Action::ExportMarkdown,
+                Action::ExportHtml,
+                Action::ExportPdf,
+            ]
+        };
+        let export = formats
+            .map(|format| MenuEntry::Item(MenuCommand::DesktopAction(format), can_export))
+            .into();
         let mut items = Vec::new();
         if !self.window.standalone_doc {
             items.push(MenuEntry::Submenu(

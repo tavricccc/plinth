@@ -219,6 +219,14 @@ impl App {
         })
     }
 
+    /// 当前活动文档是否为 Typst。
+    pub(crate) fn active_is_typst(&self) -> bool {
+        self.editor.active().is_some_and(|doc| {
+            doc.preview_kind() == Some(plinth_editor::PreviewKind::Typst)
+                || doc.path.as_deref().is_some_and(plinth_typst::is_typst)
+        })
+    }
+
     /// 是否处于没有打开目录、也没有显示文档的起始主页。
     pub(crate) fn is_start_home(&self) -> bool {
         self.writing_workspace() && self.editor.workspace.is_none() && self.editor.active.is_none()

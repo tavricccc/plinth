@@ -99,6 +99,11 @@ impl App {
             Target::BlockHandle(_) => Hover::BlockHandle,
             Target::MarkdownText(None) | Target::PdfThumb(_) | Target::Picture => Hover::None,
             Target::PdfTool(tool) => Hover::PdfTool(tool),
+            Target::TypstPages => (self.typst_link_at(x, y))
+                .map_or(Hover::None, |(page, link)| Hover::TypstLink(page, link)),
+            Target::TypstMessage => Hover::TypstMessage,
+            Target::Editor => crate::layout::hit(&self.hits.typst_marks, x, y)
+                .map_or(Hover::None, Hover::TypstMark),
             Target::Crumb(index) => Hover::Crumb(index),
             Target::Status(item) => Hover::Status(item),
             Target::TreeDisclosure(row) => Hover::TreeRow(row),
@@ -115,9 +120,7 @@ impl App {
             Target::SplitDivider => Hover::SplitDivider,
             Target::PaneDivider(index) => Hover::PaneDivider(index),
             // 遮挡下方但没有按钮的区域，以及没有悬停效果的部件：输入条、顶栏空白、编辑区文字。
-            Target::Blocked | Target::Prompt | Target::TitleBar | Target::Editor | Target::None => {
-                Hover::None
-            }
+            Target::Blocked | Target::Prompt | Target::TitleBar | Target::None => Hover::None,
         }
     }
 
@@ -401,6 +404,8 @@ impl App {
             self.pointer.hover,
             Hover::Diff(crate::app::DiffTarget::Sticky(..))
                 | Hover::MarkdownLink(_)
+                | Hover::TypstLink(..)
+                | Hover::TypstMessage
                 | Hover::ImageAction(_)
                 | Hover::PickerPart(_)
                 | Hover::Library(_)

@@ -722,7 +722,7 @@ impl App {
                         || p.parent() == Some(folder)
                         || p.parent().and_then(Path::parent) == Some(folder)
                         || (p.starts_with(folder)
-                            && (is_markdown(p)
+                            && (is_note(p)
                                 || is_docxml_candidate(p)
                                 || AttachmentKind::of(p).is_some()))
                 })
@@ -989,7 +989,7 @@ fn placeholder_card(entry: &DirEntry) -> Card {
             content: CardContent::Folder(None),
             modified: None,
         }
-    } else if !entry.symlink && is_markdown(&entry.path) {
+    } else if !entry.symlink && is_note(&entry.path) {
         Card {
             path: entry.path.clone(),
             name: note_name(entry),
@@ -1148,13 +1148,18 @@ fn scan_library(
     Ok(snapshot)
 }
 
+/// Whether `path` is named like a note: a Markdown file or a Typst document.
+pub(in crate::app) fn is_note(path: &Path) -> bool {
+    is_markdown(path) || plinth_typst::is_typst(path)
+}
+
 fn is_docxml_candidate(path: &Path) -> bool {
     plinth_preview::docxml::is_docxml_extension(path)
 }
 
 fn file_card(root: &Path, entry: DirEntry) -> Card {
     let (name, content) = if !entry.symlink
-        && (is_markdown(&entry.path) || is_docxml_candidate(&entry.path))
+        && (is_note(&entry.path) || is_docxml_candidate(&entry.path))
         && let Some(lines) = read_page(root, &entry.path)
     {
         (note_name(&entry), CardContent::Note(lines))
@@ -1193,12 +1198,10 @@ fn visible_entries(folder: &Path, show_hidden: bool) -> io::Result<Vec<DirEntry>
 }
 
 pub(super) fn entries(folder: &Path) -> io::Result<Vec<DirEntry>> {
-    // 笔记索引只包含可见的 Markdown 文件，不跟随符号链接。
+    // 笔记索引只包含可见的笔记，不跟随符号链接。
     Ok(visible_entries(folder, false)?
         .into_iter()
-        .filter(|entry| {
-            !entry.symlink && (entry.kind == EntryKind::Dir || is_markdown(&entry.path))
-        })
+        .filter(|entry| !entry.symlink && (entry.kind == EntryKind::Dir || is_note(&entry.path)))
         .collect())
 }
 
@@ -1233,7 +1236,7 @@ fn folder_preview(root: &Path, folder: &Path, show_hidden: bool) -> Option<Folde
                     pending.push_back((children, depth + 1));
                 }
             } else if entry.kind == EntryKind::File
-                && (is_markdown(&entry.path)
+                && (is_note(&entry.path)
                     || plinth_preview::docxml::is_docxml_file(&entry.path)
                     || AttachmentKind::of(&entry.path).is_some())
                 && let Ok(meta) = plinth_backend::fs::symlink_metadata(&entry.path)
@@ -1251,7 +1254,7 @@ fn folder_preview(root: &Path, folder: &Path, show_hidden: bool) -> Option<Folde
     }
     files.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.path.cmp(&b.1.path)));
     let papers = files.len().min(3);
-    let notes = files.is_empty() || files.iter().any(|(_, entry)| is_markdown(&entry.path));
+    let notes = files.is_empty() || files.iter().any(|(_, entry)| is_note(&entry.path));
     let seeds = std::array::from_fn(|i| {
         files.get(i).map_or(1, |(_, entry)| {
             std::hash::BuildHasherDefault::<std::collections::hash_map::DefaultHasher>::default()
@@ -1303,7 +1306,7 @@ fn read_page(root: &Path, path: &Path) -> Option<Vec<PreviewLine>> {
         return Some(preview_lines(&converted.markdown));
     }
     let text = plinth_editor::encoding::decode_prefix(&bytes, metadata.len() > bytes.len() as u64);
-    Some(preview_lines(&text))
+    Some(page_lines(path, &text))
 }
 
 #[cfg(test)]
@@ -1323,6 +1326,22 @@ fn library_preview_reads_multilingual_utf16() {
             preview_lines(text)
         );
     }
+}
+
+/// 笔记 `path` 的开头，去掉标记后的各行；`text` 是其开头的文字，可以在任意处截断。
+pub(crate) fn page_lines(path: &Path, text: &str) -> Vec<PreviewLine> {
+    use plinth_typst::Excerpt;
+    if !plinth_typst::is_typst(path) {
+        return preview_lines(text);
+    }
+    let lines = plinth_typst::excerpt(text.trim_start_matches('\u{feff}'), PREVIEW_LINES);
+    let line = |line| match line {
+        Excerpt::Heading(text) => PreviewLine::Heading(preview_text(&text)),
+        Excerpt::Text(text) => PreviewLine::Text(preview_text(&text)),
+        Excerpt::Item(text) => PreviewLine::List(preview_text(&text)),
+        Excerpt::Code(text) => PreviewLine::Code(preview_text(&text)),
+    };
+    lines.into_iter().map(line).collect()
 }
 
 pub(crate) fn preview_lines(text: &str) -> Vec<PreviewLine> {

@@ -735,7 +735,7 @@ impl App {
             self.apply_outline(Some(id), Vec::new(), Some(OutlineEmpty::NoFile));
             return;
         }
-        if notebook && doc.highlighter.language().id != "markdown" {
+        if notebook && !matches!(doc.highlighter.language().id, "markdown" | "typst") {
             self.apply_outline(Some(id), Vec::new(), Some(OutlineEmpty::NotText));
             return;
         }

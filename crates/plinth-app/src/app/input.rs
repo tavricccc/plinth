@@ -3,6 +3,7 @@
 //! 快捷键来自键位表；鼠标事件按绘制时记下的可点击区域找到目标。
 
 use super::*;
+use crate::app::editor::typst::typst_format;
 
 pub(super) mod context_menu;
 pub(crate) mod desktop_menu;
@@ -343,6 +344,13 @@ impl App {
             return true;
         }
 
+        if self.typst_keys()
+            && let Some(format) = typst_format(action)
+        {
+            self.format_typst(format);
+            return true;
+        }
+
         match action {
             QuickOpen => {
                 if self.overlays.picker.open
@@ -426,6 +434,7 @@ impl App {
             ExportPdf => self.start_export(crate::app::export::ExportFormat::Pdf),
             ExportHtml => self.start_export(crate::app::export::ExportFormat::Html),
             ExportImage => self.start_export(crate::app::export::ExportFormat::Png),
+            ExportSvg => self.start_export(crate::app::export::ExportFormat::Svg),
             ExportMarkdown => self.start_export(crate::app::export::ExportFormat::Markdown),
             ExportDocx => self.start_export(crate::app::export::ExportFormat::Docx),
             ExportEpub => self.start_export(crate::app::export::ExportFormat::Epub),
@@ -803,7 +812,34 @@ impl App {
         {
             return false;
         }
+        let typst = self.active_is_typst();
+        if typst && action.markdown_only() {
+            return self.typst_keys() && typst_format(action).is_some();
+        }
         match action {
+            Action::ExportSvg if !typst => return false,
+            Action::ExportHtml
+            | Action::ExportMarkdown
+            | Action::ExportDocx
+            | Action::ExportEpub
+            | Action::ExportLatex
+            | Action::ExportRtf
+                if typst =>
+            {
+                return false;
+            }
+            Action::ExportLastSettings
+                if (self.tasks.last_export_format).is_some_and(|format| {
+                    let typst_only = format == crate::app::export::ExportFormat::Svg;
+                    if typst {
+                        !crate::app::export::typst::FORMATS.contains(&format)
+                    } else {
+                        typst_only
+                    }
+                }) =>
+            {
+                return false;
+            }
             // The rendered note shows neither other cursors nor bookmarks, only its source does.
             Action::AddCursorAbove
             | Action::AddCursorBelow

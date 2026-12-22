@@ -130,6 +130,7 @@ pub(super) fn draw_editor(app: &mut App, frame: &mut Frame<'_>) -> PaneView {
         JsonPreview,
         MermaidPreview,
         BasePreview,
+        TypstPreview,
         Diff,
         Loading,
         Unsupported(Unsupported),
@@ -148,6 +149,7 @@ pub(super) fn draw_editor(app: &mut App, frame: &mut Frame<'_>) -> PaneView {
         TabSurface::JsonPreview => DrawPlan::JsonPreview,
         TabSurface::MermaidPreview => DrawPlan::MermaidPreview,
         TabSurface::BasePreview => DrawPlan::BasePreview,
+        TabSurface::TypstPreview => DrawPlan::TypstPreview,
         TabSurface::Diff => DrawPlan::Diff,
         TabSurface::Loading => DrawPlan::Loading,
         TabSurface::Unsupported(reason) => DrawPlan::Unsupported(reason.clone()),
@@ -292,6 +294,11 @@ pub(super) fn draw_editor(app: &mut App, frame: &mut Frame<'_>) -> PaneView {
                     super::preview::base::draw(app, frame, app.layout.editor);
                     return PaneView::Drawn;
                 }
+                DrawPlan::TypstPreview => {
+                    super::preview::pdf::draw(app, frame, app.layout.editor);
+                    draw_message(app, frame);
+                    return PaneView::Drawn;
+                }
                 DrawPlan::Diff => return PaneView::Diff(index),
                 // 文件仍在读取（仅读取耗时较长时执行到此处）：提示正在读取的文件名和读了多少。
                 DrawPlan::Loading => {
@@ -338,6 +345,7 @@ pub(super) fn draw_editor(app: &mut App, frame: &mut Frame<'_>) -> PaneView {
 
     app.restore_text_scroll();
     draw_text_area(app, frame, index);
+    draw_message(app, frame);
     PaneView::Drawn
 }
 

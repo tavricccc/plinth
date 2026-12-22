@@ -183,11 +183,13 @@ pub enum PreviewKind {
     Base,
     /// Standalone HTML rendered as a read-only document.
     Html,
+    /// Typst：预览为排好版的各页，由界面排版和绘制。
+    Typst,
 }
 
 impl PreviewKind {
     /// 全部种类。
-    pub const ALL: [PreviewKind; 7] = [
+    pub const ALL: [PreviewKind; 8] = [
         Self::Svg,
         Self::Markdown,
         Self::Table,
@@ -195,6 +197,7 @@ impl PreviewKind {
         Self::Mermaid,
         Self::Base,
         Self::Html,
+        Self::Typst,
     ];
 
     /// 返回语言 `language` 的文本可以预览成哪一种；不能预览的语言返回 `None`。
@@ -207,6 +210,7 @@ impl PreviewKind {
             "mermaid" => Some(PreviewKind::Mermaid),
             "base" => Some(PreviewKind::Base),
             "html" => Some(PreviewKind::Html),
+            "typst" => Some(PreviewKind::Typst),
             _ => None,
         }
     }

@@ -276,7 +276,7 @@ impl App {
         let notes_only = self.product_search_dialog();
         let listed = |app: &App, file: IndexedFile<'_>| {
             app.file_in_picker_scope(file.path)
-                && (!notes_only || plinth_preview::markdown::is_markdown(Path::new(file.path)))
+                && (!notes_only || crate::app::workspace::library::is_note(Path::new(file.path)))
         };
         let index_listed = |app: &App, index: usize| {
             let file = app.overlays.picker.index.file(index);

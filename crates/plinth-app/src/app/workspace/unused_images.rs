@@ -1,4 +1,4 @@
-//! 扫描并清理工作区或当前笔记目录下未被任何 Markdown 文档引用的本地图片。
+//! 扫描并清理工作区或当前笔记目录下未被任何笔记（Markdown、Typst）引用的本地图片。
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
@@ -12,6 +12,11 @@ use super::*;
 const IGNORED_DIRS: &[&str] = &["node_modules", "target"];
 const MARKDOWN_EXTS: &[&str] = &["md", "markdown", "mdown", "mkd", "mkdn"];
 const MAX_PREVIEW_LIST: usize = 10;
+
+/// 可能引用图片的笔记。
+fn is_note(path: &Path) -> bool {
+    is_markdown_file(path) || plinth_typst::is_typst(path)
+}
 
 fn is_markdown_file(path: &Path) -> bool {
     path.extension()
@@ -75,7 +80,7 @@ pub(super) fn collect_dir(
                 collect_dir(&path, collect_markdown, visited_dirs, md_files, images);
             }
         } else if plinth_backend::fs::is_file(&path) {
-            if collect_markdown && is_markdown_file(&path) {
+            if collect_markdown && is_note(&path) {
                 md_files.push(path);
             } else if plinth_editor::paste::is_markdown_image(&path) {
                 images.push(path);
@@ -225,7 +230,7 @@ pub(crate) fn scan_unused_images_checked(
         if let Some(path) = maybe_path {
             let key = canonical_or_lexical(path);
             open_map.insert(key.clone(), text.as_str());
-            if is_markdown_file(path) && seen_md.insert(key) {
+            if is_note(path) && seen_md.insert(key) {
                 md_files.push(path.clone());
             }
         } else {
@@ -264,6 +269,17 @@ pub(crate) fn scan_unused_images_checked(
             &owned
         };
         let md_dir = md.parent().unwrap_or(scope_root);
+        if plinth_typst::is_typst(&md) {
+            for target in plinth_typst::strings(text) {
+                // 以 `/` 开头的路径从库的根目录算起。
+                let file = match target.strip_prefix('/') {
+                    Some(rest) => scope_root.join(rest),
+                    None => md_dir.join(&target),
+                };
+                referenced.insert(canonical_or_lexical(&file));
+            }
+            continue;
+        }
         for target in extract_doc_image_targets(text) {
             mark_referenced(
                 &target,

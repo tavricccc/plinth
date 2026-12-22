@@ -19,7 +19,7 @@ const LAYERS: &[(&str, &[&str])] = &[
         "plinth-app",
         &[
             "backend", "config", "core", "cpui", "editor", "emoji", "i18n", "markdown", "preview",
-            "render", "richtext", "syntax", "theme", "typeset", "version",
+            "render", "richtext", "syntax", "theme", "typeset", "typst", "version",
         ],
     ),
     ("plinth-cpui", &["render"]),

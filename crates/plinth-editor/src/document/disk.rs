@@ -977,6 +977,7 @@ impl Document {
                         | PreviewKind::Mermaid
                         | PreviewKind::Base
                         | PreviewKind::Html
+                        | PreviewKind::Typst
                 )
             )
         {

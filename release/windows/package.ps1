@@ -31,6 +31,8 @@ Copy-Item "$PSScriptRoot/icons/*.ico" "$stage/icons" -Force
 # The fonts of notes, shared with the iOS app; plinth reads them from fonts/.
 New-Item -ItemType Directory -Force "$stage/fonts" | Out-Null
 Copy-Item "$root/release/windows/fonts/ResourceHanRoundedTW-Regular.ttf", "$root/release/windows/fonts/ResourceHanRoundedTW-Bold.ttf", "$root/release/windows/fonts/OFL-ResourceHanRounded.txt", "$root/ios/Plinth/Resources/SweiInter-Regular.ttf", "$root/ios/Plinth/Resources/SweiInter-Bold.ttf", "$root/ios/Plinth/Resources/OFL.txt" "$stage/fonts" -Force
+# The fonts of Typst documents: those of the official app, with their licenses.
+Copy-Item "$root/release/windows/fonts/LibertinusSerif-*.otf", "$root/release/windows/fonts/NewCMMath-*.otf", "$root/release/windows/fonts/DejaVuSansMono*.ttf", "$root/release/windows/fonts/OFL-LibertinusSerif.txt", "$root/release/windows/fonts/LICENSE-*.txt" "$stage/fonts" -Force
 if ($Phase -eq 'portable') {
     $portable = "$bundle/portable"
     New-Item -ItemType Directory -Force $portable | Out-Null

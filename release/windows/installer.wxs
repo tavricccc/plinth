@@ -203,6 +203,28 @@
               <File Id="ResourceHanBold" Source="$(var.Source)\fonts\ResourceHanRoundedTW-Bold.ttf"/>
               <File Id="ResourceHanLicense" Source="$(var.Source)\fonts\OFL-ResourceHanRounded.txt"/>
             </Component>
+            <!-- The fonts of Typst documents: those of the official app. -->
+            <Component Id="TypstSerif" Guid="*" Win64="yes">
+              <File Id="LibertinusSerifBold" Source="$(var.Source)\fonts\LibertinusSerif-Bold.otf" KeyPath="yes"/>
+              <File Id="LibertinusSerifBoldItalic" Source="$(var.Source)\fonts\LibertinusSerif-BoldItalic.otf"/>
+              <File Id="LibertinusSerifItalic" Source="$(var.Source)\fonts\LibertinusSerif-Italic.otf"/>
+              <File Id="LibertinusSerifRegular" Source="$(var.Source)\fonts\LibertinusSerif-Regular.otf"/>
+              <File Id="LibertinusSerifSemibold" Source="$(var.Source)\fonts\LibertinusSerif-Semibold.otf"/>
+              <File Id="LibertinusSerifSemiboldItalic" Source="$(var.Source)\fonts\LibertinusSerif-SemiboldItalic.otf"/>
+              <File Id="OFLLibertinusSerif" Source="$(var.Source)\fonts\OFL-LibertinusSerif.txt"/>
+            </Component>
+            <Component Id="TypstMath" Guid="*" Win64="yes">
+              <File Id="NewCMMathBold" Source="$(var.Source)\fonts\NewCMMath-Bold.otf" KeyPath="yes"/>
+              <File Id="NewCMMathBook" Source="$(var.Source)\fonts\NewCMMath-Book.otf"/>
+              <File Id="LICENSENewComputerModern" Source="$(var.Source)\fonts\LICENSE-NewComputerModern.txt"/>
+            </Component>
+            <Component Id="TypstMono" Guid="*" Win64="yes">
+              <File Id="DejaVuSansMonoBold" Source="$(var.Source)\fonts\DejaVuSansMono-Bold.ttf" KeyPath="yes"/>
+              <File Id="DejaVuSansMonoBoldOblique" Source="$(var.Source)\fonts\DejaVuSansMono-BoldOblique.ttf"/>
+              <File Id="DejaVuSansMonoOblique" Source="$(var.Source)\fonts\DejaVuSansMono-Oblique.ttf"/>
+              <File Id="DejaVuSansMono" Source="$(var.Source)\fonts\DejaVuSansMono.ttf"/>
+              <File Id="LICENSEDejaVu" Source="$(var.Source)\fonts\LICENSE-DejaVu.txt"/>
+            </Component>
           </Directory>
           <Directory Id="BINFOLDER" Name="bin">
             <Component Id="CommandLine" Guid="*" Win64="yes">
@@ -230,7 +252,7 @@
     <Feature Id="Main" Title="plinth" Level="1">
       <ComponentRef Id="Application"/><ComponentRef Id="InstallationKind"/>
       <ComponentRef Id="FileAssociations"/><ComponentRef Id="ContextMenu"/><ComponentRef Id="UrlScheme"/>
-      <ComponentRef Id="CommandLine"/><ComponentRef Id="CommandLineCmd"/><ComponentRef Id="NoteFont"/>
+      <ComponentRef Id="CommandLine"/><ComponentRef Id="CommandLineCmd"/><ComponentRef Id="NoteFont"/><ComponentRef Id="NoteFontRounded"/><ComponentRef Id="TypstSerif"/><ComponentRef Id="TypstMath"/><ComponentRef Id="TypstMono"/>
       <ComponentRef Id="License"/><ComponentRef Id="Notice"/><ComponentRef Id="StartMenu"/>
       <ComponentRef Id="Icon_markdown"/><ComponentRef Id="Icon_json"/><ComponentRef Id="Icon_config"/><ComponentRef Id="Icon_markup"/><ComponentRef Id="Icon_style"/><ComponentRef Id="Icon_script"/><ComponentRef Id="Icon_table"/><ComponentRef Id="Icon_text"/><ComponentRef Id="Icon_javascript"/><ComponentRef Id="Icon_typescript"/><ComponentRef Id="Icon_python"/><ComponentRef Id="Icon_rust"/><ComponentRef Id="Icon_go"/><ComponentRef Id="Icon_c"/><ComponentRef Id="Icon_code"/><ComponentRef Id="Icon_file"/>
     </Feature>

@@ -472,6 +472,34 @@ fn layered_fill_matches_filling_then_drawing_each_rect() {
     canvas(&mut [], 0, 4).fill_layered(0x123456, &rects, &mut row);
 }
 
+/// 整行不透明时直接写入，结果与逐像素混合相同；含透明像素的行、带不透明度的绘制仍然混合。
+#[test]
+fn opaque_bitmap_rows_match_blending() {
+    let (w, h) = (5usize, 3usize);
+    // 第二行有一个半透明像素，另外两行不透明。
+    let data: Vec<u8> = (0..w * h)
+        .flat_map(|i| {
+            let v = i as u8 * 13;
+            [v, v ^ 0x5a, 255 - v, if i == w + 2 { 96 } else { 255 }]
+        })
+        .collect();
+    let area = IRect::new(-1, 1, w as i32, h as i32);
+    for opacity in [255, 128] {
+        let mut got = vec![0xff20_4060; 6 * 5];
+        let mut want = got.clone();
+        canvas(&mut got, 6, 5).rgba(area, &data, opacity, ALL);
+        for (i, px) in data.as_chunks::<4>().0.iter().enumerate() {
+            let (x, y) = ((i % w) as i32 - 1, i / w + 1);
+            if x >= 0 {
+                let [r, g, b, a] = px.map(u32::from);
+                let out = &mut want[y * 6 + x as usize];
+                *out = blend(*out, (a << 24) | (r << 16) | (g << 8) | b, opacity);
+            }
+        }
+        assert_eq!(got, want, "opacity {opacity}");
+    }
+}
+
 /// 回归：`paste` 不先裁剪到画布内时，`area` 超出画布会导致越界 panic 或写入下一行。
 #[test]
 fn pasting_clips_to_the_canvas() {

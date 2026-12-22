@@ -86,7 +86,7 @@ pub(crate) fn note_in(root: &Path, path: &Path) -> bool {
             && relative
                 .components()
                 .all(|part| !part.as_os_str().to_string_lossy().starts_with('.'))
-            && plinth_preview::markdown::is_markdown(path)
+            && super::library::is_note(path)
     })
 }
 

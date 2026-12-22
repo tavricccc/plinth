@@ -206,7 +206,7 @@ fn scan(root: &Path, notes: &mut BTreeMap<PathBuf, Arc<Vec<Citation>>>, start: &
         for entry in library::entries(&dir).unwrap_or_default() {
             if entry.kind == EntryKind::Dir {
                 dirs.push(entry.path);
-            } else {
+            } else if plinth_preview::markdown::is_markdown(&entry.path) {
                 read_note(notes, entry.path);
             }
         }
@@ -258,7 +258,10 @@ fn update(root: &Path, previous: Option<&Index>, changes: Changes) -> Index {
                 }
                 if path.is_dir() {
                     scan(root, &mut notes, &path);
-                } else if notebook::note_in(root, &path) && path.is_file() {
+                } else if notebook::note_in(root, &path)
+                    && plinth_preview::markdown::is_markdown(&path)
+                    && path.is_file()
+                {
                     read_note(&mut notes, path);
                 }
             }

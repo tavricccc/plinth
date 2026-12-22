@@ -1,4 +1,4 @@
-//! PDF 预览的绘制：各页从上到下居中排列，按显示宽度渲染，位图与物理像素一一对应。
+//! PDF 与 Typst 预览的绘制：各页从上到下居中排列，按显示宽度渲染，位图与物理像素一一对应。
 //!
 //! 页面的位置由 `PdfPreview::lay_out` 排出；只请求视口内和视口上下各半屏范围内的页（见
 //! `App::request_pdf_pages`），尚未渲染的页显示白色底，渲染失败的页在页面中央显示原因。缩放后
@@ -35,7 +35,8 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
 
     // 只有一页，或预览区域过窄时没有缩略图栏。滑入、滑出期间栏的可见宽度逐帧变化；正文按最终
     // 的宽度排版，只随栏平移，页面的大小不在过渡中反复改变。
-    let strip_fits = pages.len() > 1 && area.w >= STRIP_MIN_AREA;
+    // 页面与文字并排时地方留给页面，也没有。
+    let strip_fits = pages.len() > 1 && area.w >= STRIP_MIN_AREA && !app.pages_beside_text();
     let open = strip_fits && !app.state.pdf_thumbnails_hidden;
     let shown = match app.preview.pdf.strip_motion.filter(|_| strip_fits) {
         Some((true, clock)) => clock.between(0.0, STRIP_WIDTH),

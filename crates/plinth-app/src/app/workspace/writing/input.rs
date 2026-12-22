@@ -311,6 +311,7 @@ impl App {
             if rect.contains(x, y) {
                 match start {
                     NoteStart::Template(i) => self.start_note(i),
+                    NoteStart::Typst => self.start_typst_document(),
                     NoteStart::More => self.open_context_menu(
                         crate::app::input::context_menu::MenuTarget::CaptureTemplate,
                         crate::app::input::context_menu::menu_below(rect),

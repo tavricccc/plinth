@@ -833,11 +833,18 @@ impl Canvas<'_> {
         for y in v.y0..v.y1 {
             let src = ((y - area.y0) as usize * w + (v.x0 - area.x0) as usize) * 4;
 
-            for (p, rgba) in self
-                .row(y, v)
-                .iter_mut()
-                .zip(data[src..src + cols * 4].as_chunks::<4>().0)
-            {
+            let line = data[src..src + cols * 4].as_chunks::<4>().0;
+            let row = self.row(y, v);
+
+            // 整行不透明（文档页面、照片）时直接写入，不逐像素混合。
+            if opacity == 255 && line.iter().fold(255, |all, px| all & px[3]) == 255 {
+                for (p, &[r, g, b, a]) in row.iter_mut().zip(line) {
+                    *p = u32::from_be_bytes([a, r, g, b]);
+                }
+                continue;
+            }
+
+            for (p, rgba) in row.iter_mut().zip(line) {
                 let [r, g, b, a] = rgba.map(u32::from);
                 *p = blend(*p, (a << 24) | (r << 16) | (g << 8) | b, opacity);
             }

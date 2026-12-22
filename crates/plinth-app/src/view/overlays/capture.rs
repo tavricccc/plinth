@@ -23,12 +23,14 @@ use crate::view::{draw_card, draw_card_ghost, draw_moving_card};
 
 const PANEL_W: f32 = 560.0;
 
-/// Templates that a new note can start from, with the label of each.
+/// What a new note can start from, with the label of each: Typst instead of Markdown, or a template.
 fn note_starts(app: &App) -> Vec<(String, NoteStart)> {
     let templates = &app.writing.capture.templates;
-    let mut starts: Vec<_> = (templates.iter().take(SHOWN_TEMPLATES).enumerate())
-        .map(|(i, template)| (template.title.clone(), NoteStart::Template(i)))
-        .collect();
+    let mut starts = vec![("Typst".to_owned(), NoteStart::Typst)];
+    starts.extend(
+        (templates.iter().take(SHOWN_TEMPLATES).enumerate())
+            .map(|(i, template)| (template.title.clone(), NoteStart::Template(i))),
+    );
     if templates.len() > SHOWN_TEMPLATES {
         starts.push((t!("capture-all-templates").to_owned(), NoteStart::More));
     }

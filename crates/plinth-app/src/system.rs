@@ -271,6 +271,23 @@ pub fn local_time_from_secs(secs: i64) -> (i32, i32, i32, i32, i32, i32) {
     (y, mo, d, field(t.wHour), field(t.wMinute), field(t.wSecond))
 }
 
+/// 本地时间比 UTC 快多少分钟。
+pub fn utc_offset_minutes() -> i32 {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    let secs = now.map_or(0, |d| d.as_secs() as i64);
+    let minutes =
+        |(_, _, day, hour, minute, _): (i32, i32, i32, i32, i32, i32)| (day, hour * 60 + minute);
+    let (day, local) = minutes(local_time_from_secs(secs));
+    let (utc_day, utc) = minutes(civil_from_unix_secs(secs));
+    // 日期不同时差一天；跨月时日期倒过来。
+    let days = match day - utc_day {
+        0 => 0,
+        1 | ..=-2 => 1,
+        _ => -1,
+    };
+    days * 1440 + local - utc
+}
+
 fn civil_from_unix_secs(secs: i64) -> (i32, i32, i32, i32, i32, i32) {
     let days = secs.div_euclid(86_400);
     let rem = secs.rem_euclid(86_400);

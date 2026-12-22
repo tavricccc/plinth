@@ -90,6 +90,25 @@ pub(super) fn draw_tooltip(app: &App, frame: &mut Frame<'_>) {
                 }
                 .to_owned(),
             ),
+            Hover::TypstMark(i) => {
+                let (x, y) = app.mouse();
+                let at = (app.hits.typst_marks.iter())
+                    .find(|(rect, mark)| *mark == i && rect.contains(x, y));
+                match (at, app.typst_marks().get(i)) {
+                    (Some(&(rect, _)), Some(mark)) => (rect, mark.tip()),
+                    _ => return,
+                }
+            }
+            Hover::TypstMessage => {
+                match app.typst_message().and_then(|i| app.typst_marks().get(i)) {
+                    Some(mark) => (app.layout.message, mark.tip()),
+                    None => return,
+                }
+            }
+            Hover::TypstLink(page, link) => match app.typst_link((page, link)) {
+                Some((rect, url)) => (rect, url.to_owned()),
+                None => return,
+            },
             Hover::Browser => (app.layout.browser, t!("preview-browser-open").to_owned()),
             Hover::Preview(mode) => {
                 use plinth_editor::PreviewMode::*;

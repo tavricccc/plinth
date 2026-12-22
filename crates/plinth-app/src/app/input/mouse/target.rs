@@ -326,6 +326,12 @@ impl App {
                 .find(|(rect, _)| rect.contains(x, y));
             return thumb.map_or(Target::Blocked, |&(_, to)| Target::PdfThumb(to));
         }
+        if self.on_typst_pages(x, y) {
+            return Target::TypstPages;
+        }
+        if l.message.contains(x, y) {
+            return Target::TypstMessage;
+        }
         // 表格或行内链接之外的块级左侧手柄。
         if let Some(handle) = self.block_handle_at(x, y) {
             return Target::BlockHandle(handle);
@@ -581,6 +587,10 @@ pub(super) enum Target {
     PdfThumb(f32),
     /// PDF 预览右下角工具栏上的按钮。
     PdfTool(crate::app::preview::pdf::PdfTool),
+    /// Typst 的页面。
+    TypstPages,
+    /// 编辑区下方的 Typst 提示。
+    TypstMessage,
     /// 跳转条，或正在输入名称的行。
     Prompt,
     Search,

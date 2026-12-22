@@ -479,21 +479,22 @@ impl App {
 
     /// 直接在 `dir` 中创建一篇空笔记（默认扩展名由 `files.defaultExtension` 决定）并在编辑区打开。
     pub(in crate::app) fn create_note_in_dir(&mut self, dir: PathBuf) -> bool {
-        self.create_note_with(dir, None, &[])
+        self.create_note_with(dir, None, self.default_file_extension().dot_ext(), &[])
     }
 
-    /// Like [`Self::create_note_in_dir`], for a note named `stem` that already says `contents`. A
-    /// number is added when the name is taken.
+    /// Like [`Self::create_note_in_dir`], for a note named `stem` with the extension
+    /// `extension` (with its dot) that already says `contents`. A number is added when the name is
+    /// taken.
     pub(in crate::app) fn create_note_with(
         &mut self,
         dir: PathBuf,
         stem: Option<&str>,
+        extension: &str,
         contents: &[u8],
     ) -> bool {
         let Some(root) = self.editor.root().map(Path::to_path_buf) else {
             return false;
         };
-        let default_ext = self.default_file_extension().dot_ext();
         let created = (|| {
             let root = plinth_config::files::canonicalize(&root)?;
             let dir = plinth_config::files::canonicalize(&dir)?;
@@ -502,10 +503,10 @@ impl App {
             }
             for n in 1..=1000 {
                 let name = match (stem, n) {
-                    (Some(stem), 1) => format!("{stem}{default_ext}"),
-                    (Some(stem), _) => format!("{stem} {n}{default_ext}"),
-                    (None, 1) => format!("untitled{default_ext}"),
-                    (None, _) => format!("untitled-{n}{default_ext}"),
+                    (Some(stem), 1) => format!("{stem}{extension}"),
+                    (Some(stem), _) => format!("{stem} {n}{extension}"),
+                    (None, 1) => format!("untitled{extension}"),
+                    (None, _) => format!("untitled-{n}{extension}"),
                 };
                 match plinth_editor::create_at(&root, &dir, &name, EntryKind::File, contents) {
                     Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
@@ -942,6 +943,7 @@ impl App {
     pub(in crate::app) fn check_disk(&mut self) {
         self.sync_documents(|_| true);
         self.preview.markdown.images.evict_changed_local();
+        self.refresh_typst();
         let live = self
             .disk
             .watcher

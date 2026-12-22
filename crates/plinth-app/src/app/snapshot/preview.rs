@@ -31,6 +31,7 @@ mod selection;
 mod stage3;
 mod stage4;
 mod tables;
+mod typst;
 mod writing;
 
 /// 覆盖常用 Markdown 写法的 README 样本。
@@ -391,6 +392,7 @@ fn each_kind_of_file_keeps_its_own_preview_mode() {
             PreviewMode::Preview,
             PreviewMode::Preview,
             PreviewMode::Preview,
+            PreviewMode::Split,
         ]
     );
     let _ = std::fs::remove_dir_all(&dir);
