@@ -381,7 +381,7 @@ private struct TableView: View {
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            Grid(alignment: .leading, horizontalSpacing: 20, verticalSpacing: 0) {
+            Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
                 ForEach(table.rows.indices, id: \.self) { row in
                     GridRow {
                         ForEach(table.rows[row].indices, id: \.self) { column in
@@ -392,7 +392,7 @@ private struct TableView: View {
                             .frame(maxWidth: 260, alignment: alignment(of: column))
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.vertical, 8)
-                            .padding(.horizontal, 8)
+                            .padding(.horizontal, 14)
                             .gridColumnAlignment(alignment(of: column).horizontal)
                         }
                     }
