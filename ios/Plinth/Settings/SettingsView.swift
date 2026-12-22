@@ -15,10 +15,6 @@ struct SettingsView: View {
                 Section("外觀") {
                     ThemePicker()
                     HuePicker()
-                }
-                .listRowBackground(theme.popupBg.color)
-
-                Section("文字") {
                     TextSample()
                     NavigationLink { FontPicker() } label: {
                         LabeledContent { Text(appearance.typeface.name) } label: {
