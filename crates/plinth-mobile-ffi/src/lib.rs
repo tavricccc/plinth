@@ -1,4 +1,4 @@
-//! C ABI bridge that lets the iOS app use Plinth's Markdown, theme, merge and sync code.
+//! C ABI bridge that lets the iOS app use Plinth's Markdown, Typst, theme, merge and sync code.
 
 pub mod blocks;
 pub mod bridge;
@@ -11,4 +11,5 @@ pub mod spans;
 pub mod sync;
 pub mod templates;
 pub mod theme;
+pub mod typst;
 pub mod utf16;

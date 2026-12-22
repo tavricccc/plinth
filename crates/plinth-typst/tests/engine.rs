@@ -37,6 +37,62 @@ fn typesets_pages_and_draws_them() {
 }
 
 #[test]
+fn a_part_of_a_page_is_cut_out_of_its_picture() {
+    let mut engine = loose();
+    let fill = "gradient.linear(yellow, blue)";
+    good(&engine.typeset(&format!("#set page(width: 200pt, height: 100pt, margin: 10pt, fill: {fill})\n標題 Text #circle(fill: red)")));
+    let whole = engine.picture(0, 800, 400).unwrap();
+    let part = engine.part(0, (40.0, 5.0), 4.0, 200, 120).unwrap();
+    assert_eq!((part.width, part.height), (200, 120));
+    for y in 0..120 {
+        for x in 0..200 {
+            let a = (y * 200 + x) * 4;
+            let b = ((y + 20) * 800 + x + 160) * 4;
+            for c in 0..4 {
+                let difference = part.rgba[a + c].abs_diff(whole.rgba[b + c]);
+                assert!(difference < 12, "{difference} at {x} {y}");
+            }
+        }
+    }
+    // Beside the page there is nothing, and nonsense is refused.
+    let edge = engine.part(0, (190.0, 0.0), 1.0, 20, 5).unwrap();
+    assert_eq!(edge.rgba[15 * 4..16 * 4], [255; 4]);
+    assert_eq!(engine.part(1, (0.0, 0.0), 1.0, 5, 5), None);
+    assert_eq!(engine.part(0, (0.0, 0.0), f64::NAN, 5, 5), None);
+    assert_eq!(engine.part(0, (0.0, 0.0), 1.0, 50_000, 50_000), None);
+}
+
+/// The font of the iPhone app is another file with the same letters.
+#[test]
+fn pages_look_the_same_with_the_font_of_ios() {
+    let folder =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ios/Plinth/Resources");
+    let mut mobile = files();
+    mobile.retain(|file| !file.to_string_lossy().contains("ResourceHanRounded"));
+    mobile.extend(
+        ["Regular", "Bold"].map(|style| folder.join(format!("PlinthHanRounded-{style}.ttc"))),
+    );
+    let mobile = Fonts::new(&mobile)
+        .without("Plinth Han Rounded")
+        .with_folders(Vec::new());
+    let mut mobile = Engine::new(std::sync::Arc::new(mobile), &Place::default());
+    let mut desktop = loose();
+    for text in [
+        "= 標題 Title\n一段*粗體*與 Latin，「引號」——“quotes”… ①※→ `code 碼` $x \"中\"$",
+        "#set text(font: \"Resource Han Rounded TW\")\n= 標題 AB\n*bold 12* ① 中文",
+        "#set text(top-edge: \"ascender\", bottom-edge: \"descender\")\n中文\n\n第二行",
+    ] {
+        good(&desktop.typeset(text));
+        good(&mobile.typeset(text));
+        assert_eq!(
+            desktop.picture(0, 595, 842),
+            mobile.picture(0, 595, 842),
+            "{text}"
+        );
+    }
+}
+
+#[test]
 fn only_changed_pages_get_a_new_print() {
     let mut engine = loose();
     engine.typeset("First #pagebreak() Second");

@@ -8,10 +8,10 @@ use std::path::Path;
 use serde::Serialize;
 
 use crate::sync::{Reply, Request};
-use crate::{blocks, edit, export, markdown, properties, spans, sync, templates, theme};
+use crate::{blocks, edit, export, markdown, properties, spans, sync, templates, theme, typst};
 
 /// Version of the interface in `plinth_mobile.h`.
-pub const ABI_VERSION: u32 = 10;
+pub const ABI_VERSION: u32 = 11;
 
 /// Bytes borrowed for the duration of a call. A null `ptr` means "absent".
 #[repr(C)]
@@ -103,6 +103,15 @@ pub extern "C" fn plinth_abi_version() -> u32 {
     ABI_VERSION
 }
 
+fn packed(spans: Vec<spans::Span>) -> PlinthBuffer {
+    let bytes = spans
+        .into_iter()
+        .flat_map(|s| [s.kind as usize, s.start, s.end, s.a, s.b])
+        .flat_map(|v| (v as u32).to_ne_bytes())
+        .collect();
+    PlinthBuffer::new(bytes)
+}
+
 /// Editor styling of `text`: five native-endian `u32` per span (`kind`, `start`, `end`, `a`, `b`).
 ///
 /// # Safety
@@ -111,13 +120,7 @@ pub extern "C" fn plinth_abi_version() -> u32 {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn plinth_spans(text: PlinthBytes) -> PlinthBuffer {
     // SAFETY: guaranteed by the caller.
-    let text = unsafe { text.text() };
-    let bytes = spans::spans(&text)
-        .into_iter()
-        .flat_map(|s| [s.kind as usize, s.start, s.end, s.a, s.b])
-        .flat_map(|v| (v as u32).to_ne_bytes())
-        .collect();
-    PlinthBuffer::new(bytes)
+    packed(spans::spans(&unsafe { text.text() }))
 }
 
 /// Title, outline, word count and reading blocks of `text` as JSON.
@@ -494,6 +497,179 @@ pub unsafe extern "C" fn plinth_export(
     export::write(&text, &title, Path::new(&*folder), Path::new(&*target)).is_ok()
 }
 
+/// An open Typst document; see [`typst::Document`].
+pub struct PlinthTypst(typst::Document);
+
+/// Colours of the source of a Typst document, in the form of [`plinth_spans`].
+///
+/// # Safety
+///
+/// `text` is valid for the duration of the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plinth_typst_spans(text: PlinthBytes) -> PlinthBuffer {
+    // SAFETY: guaranteed by the caller.
+    packed(typst::spans(&unsafe { text.text() }))
+}
+
+/// Outline, words and the first `lines` paragraphs of a Typst document, in the form of [`plinth_parse`].
+///
+/// # Safety
+///
+/// `text` is valid for the duration of the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plinth_typst_parse(text: PlinthBytes, lines: usize) -> PlinthBuffer {
+    // SAFETY: guaranteed by the caller.
+    let text = unsafe { text.text() };
+    PlinthBuffer::json(&typst::parse(&text, lines))
+}
+
+/// Plans an editing command in a Typst document, in the form of [`plinth_edit`].
+///
+/// # Safety
+///
+/// `text` and `command` are valid for the duration of the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plinth_typst_edit(
+    text: PlinthBytes,
+    start: usize,
+    end: usize,
+    command: PlinthBytes,
+) -> PlinthBuffer {
+    // SAFETY: guaranteed by the caller.
+    let (text, command) = unsafe { (text.text(), command.text()) };
+    typst::edit(&text, start, end, &command)
+        .map_or_else(PlinthBuffer::none, |edit| PlinthBuffer::json(&edit))
+}
+
+/// Opens the document `file` in the library `root`; an empty `root` allows it no other files. The bundled
+/// fonts are in the folder `fonts`. Released with [`plinth_typst_close`].
+///
+/// # Safety
+///
+/// The paths are valid for the duration of the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plinth_typst_open(
+    root: PlinthBytes,
+    file: PlinthBytes,
+    fonts: PlinthBytes,
+) -> *mut PlinthTypst {
+    // SAFETY: guaranteed by the caller.
+    let [root, file, fonts] = unsafe { [root, file, fonts].map(|b| b.text()) };
+    Box::into_raw(Box::new(PlinthTypst(typst::Document::new(
+        &root, &file, &fonts,
+    ))))
+}
+
+/// Closes a document.
+///
+/// # Safety
+///
+/// `document` comes from [`plinth_typst_open`], is not closed yet, and no other call uses it.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plinth_typst_close(document: *mut PlinthTypst) {
+    // SAFETY: guaranteed by the caller.
+    drop(unsafe { Box::from_raw(document) });
+}
+
+/// Typesets `text` as [`typst::Typeset`] in JSON.
+///
+/// # Safety
+///
+/// `document` is open and used by no other call at the same time; `text` is valid for the duration of
+/// the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plinth_typst_typeset(
+    document: *mut PlinthTypst,
+    text: PlinthBytes,
+    utc_offset: i32,
+) -> PlinthBuffer {
+    // SAFETY: guaranteed by the caller.
+    let (document, text) = unsafe { (&mut *document, text.text()) };
+    PlinthBuffer::json(&document.0.typeset(&text, utc_offset))
+}
+
+/// The pixels of the part of a page at `x`, `y` points, `width` times `height` in RGBA; no result if
+/// there is no such page or it would be too large.
+///
+/// # Safety
+///
+/// `document` is open and not being typeset.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plinth_typst_picture(
+    document: *const PlinthTypst,
+    page: usize,
+    x: f64,
+    y: f64,
+    scale: f64,
+    width: u32,
+    height: u32,
+) -> PlinthBuffer {
+    // SAFETY: guaranteed by the caller.
+    let document = unsafe { &*document };
+    (document.0.picture(page, (x, y), scale, width, height))
+        .map_or_else(PlinthBuffer::none, PlinthBuffer::new)
+}
+
+/// Where a tap on a page leads, as [`typst::Goal`] in JSON.
+///
+/// # Safety
+///
+/// `document` is open and not being typeset.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plinth_typst_click(
+    document: *const PlinthTypst,
+    page: usize,
+    x: f64,
+    y: f64,
+) -> PlinthBuffer {
+    // SAFETY: guaranteed by the caller.
+    let document = unsafe { &*document };
+    (document.0.click(page, x, y)).map_or_else(PlinthBuffer::none, |goal| PlinthBuffer::json(&goal))
+}
+
+/// Where the text at UTF-16 offset `at` is on the pages, as [`typst::PagePlace`] in JSON.
+///
+/// # Safety
+///
+/// `document` is open and not being typeset.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plinth_typst_find(
+    document: *const PlinthTypst,
+    at: usize,
+) -> PlinthBuffer {
+    // SAFETY: guaranteed by the caller.
+    let document = unsafe { &*document };
+    (document.0.find(at)).map_or_else(PlinthBuffer::none, |place| PlinthBuffer::json(&place))
+}
+
+/// The document as PDF; no result if there is none.
+///
+/// # Safety
+///
+/// `document` is open and not being typeset.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plinth_typst_pdf(document: *const PlinthTypst) -> PlinthBuffer {
+    // SAFETY: guaranteed by the caller.
+    let document = unsafe { &*document };
+    (document.0.pdf()).map_or_else(|_| PlinthBuffer::none(), PlinthBuffer::new)
+}
+
+/// Page `page` as PNG with `scale` pixels per point; no result if there is no such page.
+///
+/// # Safety
+///
+/// `document` is open and not being typeset.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plinth_typst_png(
+    document: *const PlinthTypst,
+    page: usize,
+    scale: f64,
+) -> PlinthBuffer {
+    // SAFETY: guaranteed by the caller.
+    let document = unsafe { &*document };
+    (document.0.png(page, scale)).map_or_else(PlinthBuffer::none, PlinthBuffer::new)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -529,6 +705,32 @@ mod tests {
             assert!(take(plinth_delete_blocks(bytes("a\n\nb"), at.as_ptr(), 1)).is_some());
             assert!(take(plinth_delete_blocks(bytes("a"), std::ptr::null(), 0)).is_none());
             assert!(take(plinth_merge(bytes("a"), bytes("b"), bytes("c"))).is_none());
+        }
+    }
+
+    #[test]
+    fn a_typst_document_crosses_the_boundary() {
+        // SAFETY: the texts are literals, and the document is used by this thread alone until it is closed.
+        unsafe {
+            assert!(take(plinth_typst_spans(bytes("= a"))).is_some_and(|s| s.len() == 20));
+            assert!(take(plinth_typst_edit(bytes("a"), 0, 1, bytes("bold"))).is_some());
+            assert!(take(plinth_typst_edit(bytes("a"), 0, 1, bytes("task"))).is_none());
+            let document =
+                plinth_typst_open(bytes(""), bytes(""), bytes(typst::tests::FONTS_OF_WINDOWS));
+            assert!(take(plinth_typst_pdf(document)).is_none());
+            let made = take(plinth_typst_typeset(document, bytes("#rect()"), 0)).unwrap();
+            assert!(
+                String::from_utf8(made)
+                    .unwrap()
+                    .contains("\"typeset\":true")
+            );
+            let picture = take(plinth_typst_picture(document, 0, 0.0, 0.0, 1.0, 4, 3));
+            assert_eq!(picture.map(|p| p.len()), Some(4 * 3 * 4));
+            assert!(take(plinth_typst_picture(document, 7, 0.0, 0.0, 1.0, 4, 3)).is_none());
+            assert!(take(plinth_typst_click(document, 7, 0.0, 0.0)).is_none());
+            assert!(take(plinth_typst_find(document, 0)).is_none());
+            assert!(take(plinth_typst_png(document, 0, 1.0)).is_some());
+            plinth_typst_close(document);
         }
     }
 

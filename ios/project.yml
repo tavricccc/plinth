@@ -19,7 +19,13 @@ targets:
   Plinth:
     type: application
     platform: iOS
-    sources: [Plinth]
+    sources:
+      - Plinth
+      # Those of the desktop app for Typst documents. The Chinese one is in Plinth/Resources.
+      - path: ../release/windows/fonts
+        name: TypstFonts
+        buildPhase: resources
+        excludes: ["ResourceHanRounded*", "*.txt"]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.tavricccc.plinth

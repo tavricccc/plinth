@@ -3,7 +3,7 @@
 //! Derived directly from [`plinth_theme::PaperTokens`] so iOS and desktop
 //! always share the exact same cool-gray surfaces and semantic colors.
 
-use plinth_theme::{PaperTokens, Rgba};
+use plinth_theme::{Palette, PaperTokens, Rgba};
 use serde::Serialize;
 
 /// Colors of one appearance as `#RRGGBBAA`.
@@ -56,6 +56,9 @@ pub struct MobileTheme {
     pub highlight: String,
     /// Note, tip, important, warning and caution.
     pub alerts: Vec<String>,
+    /// Source code: plain, keyword, builtin, string, number, comment, function, heading, property.
+    /// The kinds of [`crate::typst::Colour`] count from 0 in this order.
+    pub syntax: Vec<String>,
 }
 
 /// `#RRGGBBAA`.
@@ -71,6 +74,7 @@ pub(crate) fn hex(c: Rgba) -> String {
 }
 
 fn from_tokens(t: &PaperTokens) -> MobileTheme {
+    let code = Palette::for_dark(t.dark);
     MobileTheme {
         id: t.id,
         name_zh_tw: t.name_zh_tw,
@@ -95,6 +99,19 @@ fn from_tokens(t: &PaperTokens) -> MobileTheme {
         rule: hex(t.rule),
         highlight: hex(t.highlight),
         alerts: t.alerts.map(hex).to_vec(),
+        syntax: [
+            code.syntax_text,
+            code.syntax_keyword,
+            code.syntax_builtin,
+            code.syntax_string,
+            code.syntax_number,
+            code.syntax_comment,
+            code.syntax_function,
+            code.syntax_decorator,
+            code.syntax_property,
+        ]
+        .map(hex)
+        .to_vec(),
     }
 }
 

@@ -84,4 +84,28 @@ void plinth_http_respond(PlinthHttpReply *_Nonnull reply,
                          PlinthBytes etag,
                          PlinthBytes body);
 
+/** An open Typst document. Its calls block, and only one may run at a time. Places in the text are
+    UTF-16 offsets, those on a page points; pages count from 0. */
+typedef struct PlinthTypst PlinthTypst;
+
+/** The source of a Typst document in the form of plinth_spans(), plinth_parse() and plinth_edit(). */
+PlinthBuffer plinth_typst_spans(PlinthBytes text);
+PlinthBuffer plinth_typst_parse(PlinthBytes text, size_t lines);
+PlinthBuffer plinth_typst_edit(PlinthBytes text, size_t start, size_t end, PlinthBytes command);
+
+/** An empty `root` allows the document no other files. `fonts` is the folder of the bundled fonts. */
+PlinthTypst *_Nonnull plinth_typst_open(PlinthBytes root, PlinthBytes file, PlinthBytes fonts);
+void plinth_typst_close(PlinthTypst *_Nonnull document);
+/** JSON: typeset, files, pages, messages; see src/typst.rs. */
+PlinthBuffer plinth_typst_typeset(PlinthTypst *_Nonnull document, PlinthBytes text, int32_t utc_offset);
+/** Opaque RGBA pixels of a part of a page, `scale` for each point. */
+PlinthBuffer plinth_typst_picture(const PlinthTypst *_Nonnull document, size_t page, double x, double y,
+                                  double scale, uint32_t width, uint32_t height);
+/** JSON: kind (text, file, page, url) and where a tap leads, or no result. */
+PlinthBuffer plinth_typst_click(const PlinthTypst *_Nonnull document, size_t page, double x, double y);
+/** JSON: page, x, y of the text at `at`, or no result. */
+PlinthBuffer plinth_typst_find(const PlinthTypst *_Nonnull document, size_t at);
+PlinthBuffer plinth_typst_pdf(const PlinthTypst *_Nonnull document);
+PlinthBuffer plinth_typst_png(const PlinthTypst *_Nonnull document, size_t page, double scale);
+
 #endif

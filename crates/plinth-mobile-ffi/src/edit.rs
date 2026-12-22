@@ -26,19 +26,41 @@ pub struct Edit {
 }
 
 /// The same edit in byte offsets; `select` refers to the text after the edit.
-struct Plan {
-    range: Range<usize>,
-    text: String,
-    select: Range<usize>,
+pub(crate) struct Plan {
+    pub(crate) range: Range<usize>,
+    pub(crate) text: String,
+    pub(crate) select: Range<usize>,
 }
 
 impl Plan {
-    fn caret_after(range: Range<usize>, text: String) -> Self {
+    pub(crate) fn caret_after(range: Range<usize>, text: String) -> Self {
         let caret = range.start + text.len();
         Self {
             range,
             text,
             select: caret..caret,
+        }
+    }
+
+    /// The edit in UTF-16 offsets; `index` is that of the text before it.
+    pub(crate) fn resolve(self, index: &Utf16Index) -> Edit {
+        let (start, end) = (index.utf16(self.range.start), index.utf16(self.range.end));
+        let inserted = Utf16Index::new(&self.text);
+        let after = |at: usize| match at.checked_sub(self.range.start) {
+            None => index.utf16(at),
+            Some(at) => match at.checked_sub(self.text.len()) {
+                None => start + inserted.utf16(at),
+                Some(at) => {
+                    index.utf16(self.range.end + at) - end + start + inserted.utf16(usize::MAX)
+                }
+            },
+        };
+        Edit {
+            start,
+            end,
+            select_start: after(self.select.start),
+            select_end: after(self.select.end),
+            text: self.text,
         }
     }
 }
@@ -74,22 +96,7 @@ pub fn edit(text: &str, start: usize, end: usize, command: &str) -> Option<Edit>
         _ => None,
     }?;
 
-    let (start, end) = (index.utf16(plan.range.start), index.utf16(plan.range.end));
-    let inserted = Utf16Index::new(&plan.text);
-    let after = |at: usize| match at.checked_sub(plan.range.start) {
-        None => index.utf16(at),
-        Some(at) => match at.checked_sub(plan.text.len()) {
-            None => start + inserted.utf16(at),
-            Some(at) => index.utf16(plan.range.end + at) - end + start + inserted.utf16(usize::MAX),
-        },
-    };
-    Some(Edit {
-        start,
-        end,
-        select_start: after(plan.select.start),
-        select_end: after(plan.select.end),
-        text: plan.text,
-    })
+    Some(plan.resolve(&index))
 }
 
 /// Destination of the link at UTF-16 offset `at`.

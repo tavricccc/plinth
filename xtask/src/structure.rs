@@ -13,7 +13,9 @@ const LAYERS: &[(&str, &[&str])] = &[
     ("plinth-cli", &["config", "core", "preview"]),
     (
         "plinth-mobile-ffi",
-        &["config", "core", "i18n", "markdown", "preview", "theme"],
+        &[
+            "config", "core", "i18n", "markdown", "preview", "syntax", "theme", "typst",
+        ],
     ),
     (
         "plinth-app",

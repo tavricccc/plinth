@@ -63,6 +63,8 @@ pub enum Kind {
     Task = 24,
     /// What the card of `![[note]]` is called; `a..b` is the target.
     Embed = 25,
+    /// Part of the source of a Typst document; `a` is its colour, see [`crate::typst::Colour`].
+    Token = 26,
 }
 
 /// One styled range in UTF-16 code units; the meaning of `a` and `b` depends on `kind`.

@@ -162,6 +162,26 @@ pub struct RenderedRun {
     pub embed: Option<String>,
 }
 
+impl RenderedRun {
+    /// Text without any style.
+    pub(crate) fn plain(text: String) -> Self {
+        Self {
+            text,
+            strong: false,
+            emphasis: false,
+            strike: false,
+            code: false,
+            mark: false,
+            sup: false,
+            sub: false,
+            math: false,
+            link: None,
+            image: None,
+            embed: None,
+        }
+    }
+}
+
 /// Parses `text` into the structure shown outside the live editor, with its lines as they were typed.
 pub fn parse_for_mobile(text: &str) -> ParsedDocument {
     document(text, &parse_with_line_breaks(text, true))

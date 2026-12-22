@@ -2897,7 +2897,9 @@ dependencies = [
  "plinth-i18n",
  "plinth-markdown",
  "plinth-preview",
+ "plinth-syntax",
  "plinth-theme",
+ "plinth-typst",
  "serde",
  "serde_json",
 ]
