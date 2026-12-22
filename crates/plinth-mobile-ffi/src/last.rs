@@ -9,9 +9,6 @@ use plinth_markdown::{Markdown, ParseOptions, parse, reparse_local_in_place};
 
 static LAST: Mutex<Option<Note>> = Mutex::new(None);
 
-/// Syntax in which a character far away can change what a paragraph means.
-const FAR_REACHING: [&str; 5] = ["$$", "[^", "]:", "<", "\r"];
-
 /// A parsed text.
 pub struct Note {
     text: String,
@@ -19,8 +16,6 @@ pub struct Note {
     pub doc: Markdown,
     /// Inline syntax of the prose leaves seen by [`Self::inline`], by their range.
     inline: Vec<(Range<usize>, RawInlineSyntax)>,
-    /// Whether the text is free of syntax that reaches beyond its paragraph.
-    local: bool,
 }
 
 /// Calls `f` with the parsed `text`. Another thread that comes at the same time parses for itself.
@@ -41,7 +36,6 @@ impl Note {
             text: text.to_owned(),
             doc: parse(text),
             inline: Vec::new(),
-            local: is_local(text),
         }
     }
 
@@ -50,16 +44,6 @@ impl Note {
             return;
         }
         let (old, new) = changed(&self.text, text);
-        let local = self.local
-            && [line(&self.text, &old), line(text, &new)]
-                .iter()
-                .all(|line| {
-                    !line.contains(['\n'])
-                        && !line.trim().is_empty()
-                        && !["```", "~~~", "---"].iter().any(|mark| line.contains(mark))
-                        && is_local(line)
-                });
-
         self.inline.retain_mut(|(range, _)| {
             if range.end <= old.start {
                 return true;
@@ -72,23 +56,21 @@ impl Note {
         });
         self.text.replace_range(old.clone(), &text[new.clone()]);
 
-        let updated = local
-            && reparse_local_in_place(
-                &mut self.doc,
-                old,
-                new,
-                text.len(),
-                |at| {
-                    text.as_bytes()[..at]
-                        .iter()
-                        .filter(|&&b| b == b'\n')
-                        .count()
-                },
-                |range| text[range].to_owned(),
-            );
+        let updated = reparse_local_in_place(
+            &mut self.doc,
+            old,
+            new,
+            text.len(),
+            |at| {
+                text.as_bytes()[..at]
+                    .iter()
+                    .filter(|&&b| b == b'\n')
+                    .count()
+            },
+            |range| text[range].to_owned(),
+        );
         if !updated {
             self.doc = parse(text);
-            self.local = is_local(text);
         }
     }
 
@@ -113,24 +95,6 @@ impl Note {
         }
         &self.inline
     }
-}
-
-/// Whether `text` has none of the [`FAR_REACHING`] syntax and no metadata inside a quote or a list.
-fn is_local(text: &str) -> bool {
-    !FAR_REACHING.iter().any(|mark| text.contains(mark))
-        && !text.match_indices("---").any(|(at, _)| {
-            let line = line(text, &(at..at));
-            !line.starts_with("---") && !line.contains('|')
-        })
-}
-
-/// The lines that `range` touches.
-fn line<'a>(text: &'a str, range: &Range<usize>) -> &'a str {
-    let start = text[..range.start].rfind('\n').map_or(0, |at| at + 1);
-    let end = text[range.end..]
-        .find('\n')
-        .map_or(text.len(), |at| range.end + at);
-    &text[start..end]
 }
 
 /// The smallest ranges of `old` and `new` outside of which both are equal.

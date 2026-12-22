@@ -32,6 +32,94 @@ fn has_global_or_fence_syntax(text: &str) -> bool {
             .any(|w| w.eq_ignore_ascii_case(b"[toc]"))
 }
 
+/// 从第一个后面没有 `\n` 的 `\r` 到文末：编辑器把它算作一行，[`Markdown::lines`] 不算，其后的
+/// 行号对不上。
+pub(super) fn lone_return(text: &str) -> Option<Range<usize>> {
+    memchr::memchr_iter(b'\r', text.as_bytes())
+        .find(|&at| text.as_bytes().get(at + 1) != Some(&b'\n'))
+        .map(|at| at..text.len())
+}
+
+/// 成对出现的记号：少了一个时，前后各块的含义都可能改变。
+pub(super) const PAIRS: [&str; 3] = ["$$", "```", "~~~"];
+
+/// 去掉行首的空白和引用、列表的记号。
+pub(super) fn after_markers(line: &str) -> &str {
+    line.trim_start_matches(|c: char| {
+        c.is_ascii_digit() || matches!(c, ' ' | '\t' | '\r' | '>' | '-' | '*' | '+' | '.' | ')')
+    })
+}
+
+pub(super) fn line_start(text: &str, at: usize) -> usize {
+    text[..at].rfind(['\n', '\r']).map_or(0, |i| i + 1)
+}
+
+/// 从第一个没有配对的 `$$` 或行首围栏到文末；`verbatim` 是代码和公式的范围，按先后排列。
+pub(super) fn unpaired(text: &str, verbatim: &[Range<usize>]) -> Option<Range<usize>> {
+    let single = |&at: &usize| {
+        let next = verbatim.partition_point(|range| range.end <= at);
+        let inside = verbatim.get(next).is_some_and(|range| {
+            range.start <= at
+                && (!text[range.start..].starts_with(['`', '~']) || closes(text, range))
+        });
+        !inside
+    };
+    PAIRS
+        .iter()
+        .filter_map(|mark| {
+            text.match_indices(mark)
+                .map(|(at, _)| at)
+                .filter(|&at| {
+                    *mark == "$$" || after_markers(&text[line_start(text, at)..at]).is_empty()
+                })
+                .find(single)
+        })
+        .min()
+        .map(|at| at..text.len())
+}
+
+/// 位于 `range`、以围栏记号开头的代码是否关上了。
+fn closes(text: &str, range: &Range<usize>) -> bool {
+    let code = text[range.clone()].trim_end();
+    let mark = code.as_bytes()[0] as char;
+    let first = code.lines().next().unwrap_or_default();
+    // 行内代码在同一行关上，或者开头不足三个记号。
+    if !code.starts_with(PAIRS[1]) && !code.starts_with(PAIRS[2])
+        || first.trim_start_matches(mark).contains(mark)
+    {
+        return true;
+    }
+    let quoted = text[line_start(text, range.start)..range.start].contains('>');
+    code.rsplit_once('\n').is_some_and(|(_, last)| {
+        let last = if quoted {
+            after_markers(last)
+        } else {
+            last.trim_start()
+        };
+        last.len() >= 3 && last.chars().all(|c| c == mark)
+    })
+}
+
+/// 从引用或列表里的第一个 `---` 到文末：它可能开始一段元数据，到后面的 `---` 才结束。
+pub(super) fn nested_metadata(text: &str) -> Option<Range<usize>> {
+    let at = text.match_indices("---").map(|(at, _)| at).find(|&at| {
+        let end = text[at..].find('\n').map_or(text.len(), |i| at + i);
+        let start = line_start(text, at);
+        // 整行只有记号和 `---`；行中的 `---` 是破折号，表格的分隔行有 `|`。
+        at > start
+            && after_markers(&text[start..at]).is_empty()
+            && text[at + 3..end].trim().is_empty()
+    })?;
+    Some(at..text.len())
+}
+
+/// `range` 是否碰到与其他块互相影响的原文（见 [`Markdown::far_ranges`]）。
+fn reaches_far(doc: &Markdown, range: &Range<usize>) -> bool {
+    doc.far_ranges
+        .iter()
+        .any(|far| far.start < range.end && far.end > range.start)
+}
+
 /// `bytes` 是否以至少一个完整空白行结尾（用于确认窗口与后一块之间仍由空行隔离）。
 fn ends_with_blank_line(bytes: &[u8]) -> bool {
     let Some(last_nl) = bytes.len().checked_sub(1).filter(|&i| bytes[i] == b'\n') else {
@@ -65,6 +153,15 @@ fn shift_byte(at: usize, delta: isize) -> usize {
 
 fn shift_range(range: &Range<usize>, delta: isize) -> Range<usize> {
     shift_byte(range.start, delta)..shift_byte(range.end, delta)
+}
+
+/// 平移从 `from` 起的 [`Markdown::far_ranges`]。
+fn shift_far_ranges(doc: &mut Markdown, from: usize, delta: isize) {
+    for range in &mut doc.far_ranges {
+        if range.start >= from {
+            *range = shift_range(range, delta);
+        }
+    }
 }
 
 fn is_toc_block(block: &Block) -> bool {
@@ -197,6 +294,18 @@ fn plan_local(
         doc.blank_rows.offsets()[doc.blank_rows.before(b0).start]
     };
 
+    // 列表之后的空行可能归最后一项，在空行或下一块的缩进上编辑会改变它的范围。
+    if b0 > 0
+        && doc.ranges[b0 - 1].end > old_start
+        && doc.ranges[..main].get(b0).is_none_or(|next| {
+            slice(next.start.min(old_edit.start)..old_edit.start)
+                .trim()
+                .is_empty()
+        })
+    {
+        return None;
+    }
+
     // 向后找到与后一块之间存在空行隔离的安全终点。
     let mut b1 = doc.ranges[..main]
         .partition_point(|r| r.start <= old_edit.end)
@@ -269,12 +378,8 @@ fn plan_local(
     if window_text.lines().any(marks_metadata) {
         return None;
     }
-    if doc.has_link_defs
-        && ((!editing_closed_fence && window_text.contains('['))
-            || doc
-                .link_def_ranges
-                .iter()
-                .any(|r| r.start < old_end && r.end > old_start))
+    if (doc.has_link_defs && !editing_closed_fence && window_text.contains('['))
+        || reaches_far(doc, &(old_start..old_end))
     {
         return None;
     }
@@ -282,7 +387,7 @@ fn plan_local(
     let local = super::parse_with_options(&window_text, doc.parse_options);
     if local.blocks.is_empty()
         || local.properties.is_some()
-        || local.has_link_defs
+        || !local.far_ranges.is_empty()
         || local.has_toc
         || local.blank_rows.before_len() != local.blocks.len()
     {
@@ -555,7 +660,9 @@ pub fn reparse_list_items_local(
         let read_end = end.max(previous.range.end);
         let new_end = end.checked_add_signed(delta)?;
         if !meta.plain_line
+            || old.start < start
             || old.end > end
+            || reaches_far(doc, &(start..read_end))
             || meta.range.len().max(new_end.checked_sub(start)?) > max_window_bytes
         {
             return None;
@@ -626,6 +733,7 @@ pub fn reparse_list_items_local(
     }
     doc.leaves[leaf_index] = leaf;
     doc.hashes[block_index] = super::block_hash(block, None);
+    shift_far_ranges(doc, old_edit.end, delta);
     doc.len = new_len;
     true
 }
@@ -700,11 +808,7 @@ pub fn reparse_local_bounded(
                 *range = shift_range(range, byte_delta);
             }
         }
-        for range in &mut doc.link_def_ranges {
-            if range.start >= old_end {
-                *range = shift_range(range, byte_delta);
-            }
-        }
+        shift_far_ranges(doc, old_end, byte_delta);
     }
     let local_ranges = local
         .ranges
@@ -914,8 +1018,50 @@ mod tests {
             ("```rs\nlet a;\n```\n\n尾\n", 16..16, "\t"),
             // `---` 开始一段元数据，到后面的 `---` 才结束。
             ("首\n\n--\n甲\n\n---\n\n尾\n", 5..5, "-"),
+            // 前面没有关上的 `<b>`，直到关上为止的各段都是粗体。
+            ("<b>甲\n\n乙\n\n丙\n", 11..11, "x"),
+            ("<b>甲\n\n乙\n\n丙</b>\n", 11..11, "x"),
+            // 删除脚注引用，其余脚注重新编号。
+            ("甲[^a]\n\n乙[^b]\n\n[^a]: 一\n[^b]: 二\n", 3..7, ""),
+            // 引用、列表里的链接定义，以及标签从上一行开始的定义。
+            ("甲 [r\n\n> [r]: /u\n", 6..6, "]"),
+            ("甲 [r\n\n- [r]: /u\n", 6..6, "]"),
+            ("甲 [a b\n\n[a\nb]: /u\n", 8..8, "]"),
+            // 没有配对的 `$$`，其间的内容决定它与后面的哪一个配对。
+            ("$$\n\n甲\n\n$$\n", 4..7, ""),
+            // 没有关上的围栏。
+            ("```\n甲\n\n乙\n", 9..9, "x"),
+            // 引用里的 `---` 开始一段元数据。
+            ("> ---\n\n甲\n\n---\n", 7..7, "x"),
+            // 单独的 `\r`，之后的行号对不上。
+            ("甲\rb\n\n乙\n", 7..7, "x"),
+            ("甲b\n\n乙\n", 3..3, "\r"),
+            // 空列表项之后的空行归前面的列表。
+            ("1.\n\n * q\n", 5..5, "\n\n"),
         ] {
             apply_and_check(doc, at, insert, false);
+        }
+        // 从空行删到下一项的记号之后：不能从汉字中间开始读这一项。
+        apply_and_check("1. 甲\n\n1. 甲\n2. 乙\n3. 丙\n", 7..11, "", true);
+    }
+
+    #[test]
+    fn syntax_that_is_closed_elsewhere_keeps_edits_local() {
+        for syntax in [
+            "<b>粗</b>",
+            "甲<br>乙[^1]\n\n[^1]: 註",
+            "$$\nx\n$$",
+            "```\n$$\n```",
+            "- 項\n\n  ```\n  x\n  ```",
+            "a --- b",
+            "| a | b |\n| --- | --- |\n| 1 | 2 |",
+            "甲\r\n乙",
+        ] {
+            let doc = format!("首段\n\n{syntax}\n");
+            apply_and_check(&doc, 6..6, "x", true);
+            let doc = format!("{syntax}\n\n尾段\n\n末段\n");
+            let at = doc.find("段").unwrap();
+            apply_and_check(&doc, at..at, "x", !syntax.contains("[^"));
         }
     }
 
