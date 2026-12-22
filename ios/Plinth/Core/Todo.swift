@@ -55,6 +55,9 @@ struct Todo: Identifiable, Hashable, Sendable {
             .compactMap { $0 }.joined(separator: " ")
     }
 
+    /// What a task says, without its tags and its date.
+    static func words(of source: String) -> String { Parts(source).body }
+
     /// `raw` as the name of a tag, or `nil` if nothing is left of it.
     static func tag(from raw: String) -> String? {
         let name = raw.split(whereSeparator: { $0.isWhitespace || $0 == "#" }).joined(separator: "-")

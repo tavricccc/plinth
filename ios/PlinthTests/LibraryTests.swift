@@ -940,4 +940,17 @@ private final class StubProtocol: URLProtocol {
         client?.urlProtocolDidFinishLoading(self)
     }
     override func stopLoading() {}
+
+    func testPreviewsLeaveOutWhatIsForTheApp() async throws {
+        try Vault.write(Data("- [ ] 還書 #生活 @2026-12-21\n- 一般 #字\n\n看[這裡](https://example.com/x)的東西\n".utf8), to: "預覽.md")
+        let index = NoteIndex()
+        let note = await index.refresh().notes.first { $0.id == "預覽.md" }
+        XCTAssertEqual(note?.lines.first?.text, "還書")
+        XCTAssertFalse(note?.excerpt.contains("@2026") ?? true)
+        XCTAssertTrue(note?.excerpt.contains("#字") ?? false)
+        let hit = await index.search("東西").first { $0.id == "預覽.md" }
+        XCTAssertEqual(hit?.excerpt, "看這裡的東西")
+        let address = await index.search("example.com").first { $0.id == "預覽.md" }
+        XCTAssertTrue(address?.excerpt.contains("example.com") ?? false)
+    }
 }
