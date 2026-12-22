@@ -356,7 +356,7 @@ pub enum Action {
 }
 
 impl Action {
-    /// 返回命令在当前界面语言中的名称，命令面板、「快捷键」页和菜单都使用它。
+    /// 返回命令在当前界面语言中的名称，「快捷键」页和菜单都使用它。
     pub fn title(self) -> &'static str {
         use Action::*;
         match self {

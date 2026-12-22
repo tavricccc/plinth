@@ -99,7 +99,7 @@ pub fn welcome_markdown(zh: bool) -> &'static str {
         "# 欢迎来到 Plinth\n\n\
 这是 Plinth 为你准备的默认**个人工作区**——所有笔记都是干净的本地 `.md` 纯文本文件，绝不锁定在专有数据库中。\n\n\
 ## 快速上手\n\n\
-- `⌘P`：统一命令面板（搜索文档、命令与设置，支持拼音首字母，如 `zt` / `sz`）\n\
+- `⌘P`：快速搜索笔记\n\
 - `⌘\\`：收起或展开侧边栏（收起时鼠标悬停窗口最左缘 `5px` 可自动滑出预览）\n\
 - `⌘,`：打开设置与**工作区管理**（可直接打开电脑上的任意文件夹，不复制、不创建隐藏目录）\n\n\
 ## 即时预览与排版示例\n\n\
@@ -122,7 +122,7 @@ fn hello_plinth() {\n\
         "# Welcome to Plinth\n\n\
 This is your default **Personal Workspace** in Plinth. Every note lives as a clean local `.md` plain-text file with zero vendor lock-in.\n\n\
 ## Quick Start\n\n\
-- `⌘P` / `Ctrl+P`: Unified palette across files, commands, and settings (supports Pinyin initials too)\n\
+- `⌘P` / `Ctrl+P`: Quickly find a note\n\
 - `⌘\\` / `Ctrl+B`: Toggle the sidebar (when collapsed, hover the left `5px` window edge to auto-peek)\n\
 - `⌘,` / `Ctrl+,`: Open Settings › **Workspaces** to switch workspaces or open existing folders directly\n\n\
 ## Live Markdown Tryout\n\n\
@@ -169,14 +169,14 @@ pub fn starter_markdown(name: &str, zh: bool) -> String {
         format!(
             "# {name}\n\n\
 这是一个纯文本 Markdown 工作区——所有笔记都直接保存为本地 `.md` 文件。\n\n\
-- 按 `⌘N` / `Ctrl+N` 新建文档，按 `⌘P` / `Ctrl+P` 快速跳转文档、命令或设置\n\
+- 按 `⌘N` / `Ctrl+N` 新建文档，按 `⌘P` / `Ctrl+P` 快速搜索笔记\n\
 - 目录、双向链接与实时预览会随着你的笔记自动同步\n"
         )
     } else {
         format!(
             "# {name}\n\n\
 This is a plain-text Markdown workspace — every note is saved directly as a local `.md` file.\n\n\
-- Press `⌘N` / `Ctrl+N` to create a note, or `⌘P` / `Ctrl+P` to jump to files, commands, or settings\n\
+- Press `⌘N` / `Ctrl+N` to create a note, or `⌘P` / `Ctrl+P` to find a note\n\
 - Outline headings, backlinks, and live formatting update automatically as you write\n"
         )
     }

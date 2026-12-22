@@ -706,7 +706,6 @@ pub(crate) struct Tracked<'a> {
     pub bookmarks: &'a mut Bookmarks,
     /// 需要随修改移动的显示整行的行。
     pub whole: &'a mut WholeLines,
-    /// 需要随修改同步平移、拆分的 AI 归属区间表。
     /// 需要随修改移动的、其他窗格里的视图状态。
     pub parked: &'a mut super::Parked,
     /// 按应用顺序收集本次每步 `replace` 对应的 `(start_byte, old_byte_len, new_byte_len)`。

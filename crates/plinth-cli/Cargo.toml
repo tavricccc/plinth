@@ -1,6 +1,6 @@
 [package]
 name = "plinth-cli"
-description = "Plinth 工作区命令行工具：安全读写 Markdown、并发保护与 AI 内容归属记录。无 GUI 依赖。"
+description = "Plinth 工作区命令行工具：安全读写 Markdown与并发保护。无 GUI 依赖。"
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true

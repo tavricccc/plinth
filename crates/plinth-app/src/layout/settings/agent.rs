@@ -62,8 +62,6 @@ pub(crate) struct CardGeom {
     pub(crate) action: Option<HeaderAction>,
     pub(crate) desc_lines: Vec<String>,
     pub(crate) desc_top: f32,
-    pub(crate) toggles: Vec<ToggleItem>,
-    pub(crate) toggle_group: Option<Rect>,
     pub(crate) snippet: SnippetBox,
 }
 
@@ -537,8 +535,6 @@ fn build_snippet_card(
         action,
         desc_lines,
         desc_top,
-        toggles: Vec::new(),
-        toggle_group: None,
         snippet,
     }
 }
@@ -548,9 +544,6 @@ fn collect_card_parts(card: &CardGeom, parts: &mut Vec<(Rect, SettingsPart)>) {
         && let Some(part) = action.part
     {
         parts.push((action.rect, part));
-    }
-    for toggle in &card.toggles {
-        parts.push((toggle.track, SettingsPart::Switch(toggle.setting)));
     }
     // 复制图标按钮和整个代码框均可点击复制，命中顺序优先匹配更具体的按钮。
     let part = SettingsPart::Action(card.snippet.setting);
