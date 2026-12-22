@@ -19,8 +19,7 @@ const CRUMB_GAP: f32 = 22.0;
 /// 传统底栏右侧相邻两项之间的距离（逻辑像素）。
 const STATUS_GAP: f32 = 15.0;
 
-/// 写作模式状态栏右侧的入口项与传统多标签间隙（保留兼容）。
-#[allow(dead_code)]
+/// 写作模式状态栏右侧相邻入口项之间的距离（逻辑像素）。
 const WRITING_STATUS_GAP: f32 = 11.0;
 
 /// 写作模式悬浮微胶囊高度与内边距（逻辑像素）。
@@ -70,17 +69,6 @@ pub(in crate::view) fn draw_status_pill_alpha(
         (r - 0.5).max(0.5),
     );
     frame.stroke(&outline, 1.0, border.alpha(border.a * alpha), draw_clip);
-}
-
-/// 在 `pill` 区域绘制 Plinth 风格的悬浮微胶囊（全圆角 + 1 px 极细轮廓线）。
-#[allow(dead_code)]
-pub(in crate::view) fn draw_status_pill(
-    frame: &mut Frame<'_>,
-    p: &Palette,
-    pill: Rect,
-    clip: Rect,
-) {
-    draw_status_pill_alpha(frame, p, pill, 1.0, clip);
 }
 
 /// 文档组的项，按从左到右的顺序。

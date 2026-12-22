@@ -1,7 +1,6 @@
 //! Floating Quick Capture panel.
 
 use plinth_i18n::t;
-use plinth_markdown::daily::DateKey;
 use plinth_render::{FontKind, Frame, Rect};
 
 use crate::app::workspace::writing::capture::{
@@ -497,10 +496,4 @@ fn draw_capture_field(
         offset = line_end + 1;
     }
     caret_rect
-}
-
-/// Format a relative date label for display inside `CapturePanel` chips.
-#[allow(dead_code)]
-pub(crate) fn format_capture_day(day: DateKey) -> String {
-    day.label_zh_tw(local_today())
 }
