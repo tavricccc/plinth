@@ -86,7 +86,7 @@ struct TasksView: View {
     }
 
     private func rows(_ todos: [Todo]) -> some View {
-        ForEach(todos) { todo in
+        ForEach(todos, id: \.row) { todo in
             TodoRow(todo: todo) {
                 ticks += 1
                 library.toggle(todo)
@@ -110,4 +110,9 @@ struct TasksView: View {
         .buttonStyle(.plain)
         .accessibilityValue(showsDone ? "已展開" : "已收合")
     }
+}
+
+private extension Todo {
+    /// Another row once it is done: one that moves to the other section keeps an old box.
+    var row: String { isDone ? "done \(id)" : id }
 }

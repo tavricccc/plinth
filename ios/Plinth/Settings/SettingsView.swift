@@ -45,8 +45,12 @@ struct SettingsView: View {
                     if compressesPictures {
                         HStack(spacing: 12) {
                             Text("品質")
-                            Slider(value: $pictureQuality, in: Photo.qualities, step: 1) { Text("圖片品質") }
-                                .tint(theme.accent.fill.color)
+                            // Steps would draw a dot for each percent.
+                            Slider(
+                                value: Binding { pictureQuality } set: { pictureQuality = $0.rounded() },
+                                in: Photo.qualities
+                            ) { Text("圖片品質") }
+                            .tint(theme.accent.fill.color)
                             Text("\(Int(pictureQuality))%").monospacedDigit()
                                 .foregroundStyle(theme.textMuted.color)
                                 .frame(minWidth: 44, alignment: .trailing)
