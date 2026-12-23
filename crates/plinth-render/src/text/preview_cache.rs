@@ -13,6 +13,7 @@ use super::font_list::{FontSpec, find_family};
 #[cfg(test)]
 use super::glyphs::GlyphFormat;
 use super::glyphs::{Glyph, GlyphKey, Scalers, rasterize_with_gamma};
+use super::smoothing::Smoothing;
 use crate::cache::Generations;
 
 /// 一代中最多保留的打开字面数。
@@ -39,6 +40,7 @@ struct PreviewGlyphKey {
     subpixel: u8,
     dark: bool,
     hinted: bool,
+    smoothing: Smoothing,
 }
 
 /// 按需打开系统或自定义字体并为预览文字缓存前进宽度和字形位图。
@@ -173,6 +175,7 @@ impl PreviewFontCache {
         glyph: u16,
         size_px: f32,
         subpixel: u8,
+        smoothing: Smoothing,
         dark: bool,
         gamma: &[u8; 256],
     ) -> Option<&Glyph> {
@@ -187,6 +190,7 @@ impl PreviewFontCache {
             subpixel,
             dark,
             hinted: hinting,
+            smoothing,
         };
         let cost = |g: &Glyph| g.data.len() + std::mem::size_of::<(PreviewGlyphKey, Glyph)>();
         let glyph_key = GlyphKey {
@@ -199,6 +203,7 @@ impl PreviewFontCache {
             dark,
             squeeze: 0,
             hinted: hinting,
+            smoothing,
         };
         let entry = glyphs.get_or_insert_with(key, cost, || {
             rasterize_with_gamma(face, scalers, id, glyph_key, size_px, gamma)
@@ -234,6 +239,7 @@ mod tests {
                 subpixel: 0,
                 dark: false,
                 hinted: false,
+                smoothing: Smoothing::Grey,
             },
             |g| g.data.len() + 1,
             || Glyph {

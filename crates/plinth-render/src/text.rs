@@ -13,4 +13,5 @@ pub(crate) mod outline;
 pub(crate) mod preview_cache;
 pub(crate) mod punctuation;
 pub(crate) mod shaper;
+pub(crate) mod smoothing;
 pub(crate) mod unicode;

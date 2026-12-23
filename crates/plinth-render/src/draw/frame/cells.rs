@@ -78,6 +78,7 @@ impl CellPainter<'_, '_> {
             dark: self.frame.dark,
             squeeze: 0,
             hinted,
+            smoothing: self.frame.smoothing,
         };
         let Some(glyph) = self.frame.glyphs.get(key, self.size_px, self.frame.gamma) else {
             return;
@@ -130,6 +131,7 @@ impl CellPainter<'_, '_> {
             dark: self.frame.dark,
             squeeze: 0,
             hinted,
+            smoothing: self.frame.smoothing,
         };
         let mut draw_size_px = self.size_px;
         let Some(measured) = self.frame.glyphs.get(key, draw_size_px, self.frame.gamma) else {

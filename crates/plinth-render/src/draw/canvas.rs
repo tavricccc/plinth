@@ -801,6 +801,20 @@ impl Canvas<'_> {
         }
     }
 
+    /// 同 [`Canvas::coverage`]，但蒙版每像素 4 字节：红、绿、蓝各用自己的覆盖率。
+    fn subpixels(&mut self, area: IRect, data: &[u8], color: u32, clip: IRect) {
+        let alpha = (color >> 24) & 0xff;
+        let Some(v) = self.visible(area, clip).filter(|_| alpha > 0) else {
+            return;
+        };
+        let (w, cols) = (area.width(), v.width());
+        let rows = (v.y1 - v.y0) as usize;
+        let dst_start = (v.y0 as usize - self.top) * self.stride + v.x0 as usize;
+        let src_start = (v.y0 - area.y0) as usize * w + (v.x0 - area.x0) as usize;
+        let (dst, src) = (&mut self.px[dst_start..], &data[src_start * 4..]);
+        wide::subpixels(dst, src, (self.stride, w), (cols, rows), color, alpha);
+    }
+
     /// 按字形位图格式 `format` 将 `data` 绘制到 `area`：单色按 `color` 着色，
     /// 彩色位图以 `color`（0–255）作为整体不透明度叠加。
     pub(crate) fn glyph(
@@ -813,6 +827,7 @@ impl Canvas<'_> {
     ) {
         match format {
             GlyphFormat::Coverage => self.coverage(area, data, color, clip),
+            GlyphFormat::Subpixel => self.subpixels(area, data, color, clip),
             GlyphFormat::Color => self.rgba(area, data, color, clip),
         }
     }

@@ -57,7 +57,7 @@ fn layered(font: &Font, glyph: u16, size: f32, dx: f32, slant: f32) -> Option<Gl
         .layers
         .iter()
         .map(|(path, color)| {
-            let (coverage, at) = mask(path, Style::Fill(Fill::NonZero), offset);
+            let (coverage, at) = mask(path, Style::Fill(Fill::NonZero), offset, 1.0);
             (coverage, at, color)
         })
         .collect();

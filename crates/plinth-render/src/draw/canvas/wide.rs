@@ -152,3 +152,32 @@ wide! {
         }
     }
 }
+
+wide! {
+    /// 把颜色 `color`（不透明度 `alpha`）按每像素 4 字节的子像素蒙版 `mask` 叠到 `dst`：
+    /// 三个字节依次是红、绿、蓝的覆盖率。
+    fn subpixels(
+        dst: &mut [u32],
+        mask: &[u8],
+        strides: (usize, usize),
+        dims: (usize, usize),
+        color: u32,
+        alpha: u32,
+    ) {
+        let (dst_stride, mask_stride) = strides;
+        let (cols, rows) = dims;
+        let ink = [(color >> 16) & 0xff, (color >> 8) & 0xff, color & 0xff];
+
+        for row in 0..rows {
+            let dst_row = &mut dst[row * dst_stride..][..cols];
+            let mask_row = &mask[row * mask_stride * 4..][..cols * 4];
+            for (p, m) in dst_row.iter_mut().zip(mask_row.as_chunks::<4>().0) {
+                let channel = |shift: u32, i: usize| {
+                    let sa = div255(alpha * u32::from(m[i]));
+                    div255(ink[i] * sa + ((*p >> shift) & 0xff) * (255 - sa)) << shift
+                };
+                *p = 0xff00_0000 | channel(16, 0) | channel(8, 1) | channel(0, 2);
+            }
+        }
+    }
+}

@@ -42,6 +42,7 @@ use present::Presenter;
 use region::{Change, HISTORY, Move, Region};
 use text::font::Fonts;
 use text::glyphs::*;
+use text::smoothing::Smoothing;
 
 /// 渲染器使用的非预乘 sRGB 颜色。
 pub use plinth_theme::Rgba as Color;
@@ -207,12 +208,12 @@ impl Metrics {
     }
 }
 
-/// 字形缓存一代的软上限（字节，2 MiB）。
+/// 字形缓存一代的软上限（字节，4 MiB；子像素位图每像素 4 字节）。
 ///
-/// 缓存分新旧两代（见 `Generations`），通常合计最多约 4 MiB；超过上限时在下一帧开始时换代，
+/// 缓存分新旧两代（见 `Generations`），通常合计最多约 8 MiB；超过上限时在下一帧开始时换代，
 /// 旧一代中再次用到的字形移回新一代，无需重新光栅化。一帧所需的字形多于一代时（中文密集的
 /// 一屏，每个字最多 4 种亚像素位置），该帧用到的字形仍全部保留，最多达到上限的 4 倍。
-const GLYPH_CACHE_BYTES: usize = 2 << 20;
+const GLYPH_CACHE_BYTES: usize = 4 << 20;
 /// 前进宽度缓存的最大项数（项，65536）。
 ///
 /// 每种字号的每个字符各占一项，浏览大量中文或反复切换字号时会持续增长，因此达到上限时整体清空；
@@ -289,6 +290,8 @@ pub struct Renderer {
     gamma: [u8; 256],
     /// `gamma` 是否为深色背景的映射表（见 [`is_dark`]）。
     dark: bool,
+    /// 文字边缘的平滑方式；窗口按系统设置，离屏图像用灰度。
+    smoothing: Smoothing,
     /// 显示器的基础缩放系数（不含用户界面缩放）。
     base_scale: f32,
     /// 逻辑像素到物理像素的倍数：[`Self::base_scale`] 乘以 [`Self::zoom`]；调用 [`Self::resize`] 和
@@ -393,10 +396,10 @@ fn is_dark(background: Color) -> bool {
 
 /// 按背景亮度生成覆盖率映射表。
 ///
-/// 深色背景（[`is_dark`]）取指数 1.25，以补偿深底浅字在 sRGB 下显得偏细的问题；浅色背景取 1.0
-/// （保持原始几何覆盖率），避免浅底深字的抗锯齿边缘被额外加浓。
+/// 深色背景（[`is_dark`]）取指数 1.25，以补偿深底浅字在 sRGB 下显得偏细的问题；浅色背景取 1.2：
+/// 小字号的汉字笔画不足一个像素宽，按原始覆盖率绘制时显得发灰。
 fn gamma_for(background: Color) -> [u8; 256] {
-    let exponent = if is_dark(background) { 1.25 } else { 1.0 };
+    let exponent = if is_dark(background) { 1.25 } else { 1.2 };
 
     std::array::from_fn(|i| {
         let coverage = i as f32 / 255.0;
@@ -439,6 +442,7 @@ impl Renderer {
 
         Ok(Renderer {
             target: Target::Window(window, presenter),
+            smoothing: Smoothing::system(),
             glyphs: fonts.0,
             strokes: StrokeCache::new(),
             gamma: gamma_for(background),
@@ -525,6 +529,7 @@ impl Renderer {
                 drawn: vec![0],
                 serial: 0,
             }),
+            smoothing: Smoothing::Grey,
             glyphs: fonts.0,
             strokes: StrokeCache::new(),
             gamma: gamma_for(background),
@@ -924,6 +929,7 @@ impl Renderer {
         let glyphs = &mut *glyphs;
         let (strokes, gamma, dark) = (&mut self.strokes, &self.gamma, self.dark);
         let (scale, background) = (self.scale, self.background);
+        let smoothing = self.smoothing.at_scale(scale);
         let cover = self.cover.take().map(|rect| {
             let mut area = rect.to_pixels(scale);
             (area.x0, area.y0, area.x1, area.y1) =
@@ -977,6 +983,7 @@ impl Renderer {
                         strokes: &mut *strokes,
                         gamma,
                         dark,
+                        smoothing,
                         scale,
                         bounds,
                         limit: bounds,
@@ -1007,6 +1014,7 @@ impl Renderer {
                 strokes,
                 gamma,
                 dark,
+                smoothing,
                 scale,
                 bounds,
                 limit: bounds,
@@ -1080,6 +1088,8 @@ impl Renderer {
                 strokes: &mut self.strokes,
                 gamma: &self.gamma,
                 dark: self.dark,
+                // 透明度由黑底、白底两次绘制还原，每个像素只能有一个覆盖率。
+                smoothing: Smoothing::Grey,
                 scale: self.scale,
                 bounds: Rect::new(0.0, 0.0, width, height),
                 limit: Rect::new(0.0, 0.0, width, height),

@@ -25,7 +25,11 @@ unicode-properties.workspace = true
 unicode-segmentation.workspace = true
 softbuffer = "0.4"
 # 呈现后调用 `GdiFlush`，等窗口缓冲复制到窗口。
-windows-sys = { workspace = true, features = ["Win32_Graphics_Gdi"] }
+windows-sys = { workspace = true, features = [
+  "Win32_Graphics_Gdi",
+  # 读取系统的文字平滑设置。
+  "Win32_UI_WindowsAndMessaging",
+] }
 
 [lints]
 workspace = true

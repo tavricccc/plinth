@@ -8,6 +8,7 @@ use super::*;
 use crate::draw::canvas::BLEND_COST;
 use crate::draw::vector::VectorScratch;
 use crate::text::complex::{Cluster, needs_shaping};
+use crate::text::smoothing::Smoothing;
 use plinth_emoji as sequence;
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -61,6 +62,8 @@ pub struct Frame<'a> {
     pub(crate) gamma: &'a [u8; 256],
     /// `gamma` 是否为深色背景的映射表，用作字形缓存键的一部分。
     pub(crate) dark: bool,
+    /// 文字边缘的平滑方式。
+    pub(crate) smoothing: Smoothing,
     /// 屏幕缩放系数（每个逻辑像素对应的物理像素数）。
     pub(crate) scale: f32,
     /// 本帧画布的范围（逻辑像素）。
@@ -130,7 +133,7 @@ impl<'a> Frame<'a> {
         let visible = area.intersect(clip).intersect(self.canvas.region);
         let transparent = match format {
             GlyphFormat::Color => packed_color == 0,
-            GlyphFormat::Coverage => (packed_color >> 24) == 0,
+            GlyphFormat::Coverage | GlyphFormat::Subpixel => (packed_color >> 24) == 0,
         };
         if visible.is_empty() || transparent {
             return;
@@ -708,6 +711,7 @@ impl<'a> Frame<'a> {
             dark: self.dark,
             squeeze: 0,
             hinted,
+            smoothing: self.smoothing,
         };
         let glyph = self.glyphs.get(key, size * s, self.gamma)?;
         (glyph.height > 0).then(|| {
@@ -806,6 +810,7 @@ impl<'a> Frame<'a> {
                         glyph_id,
                         size * s,
                         subpixel,
+                        self.smoothing,
                         self.dark,
                         self.gamma,
                     ) {
@@ -1333,6 +1338,7 @@ impl<'a> Frame<'a> {
             dark: self.dark,
             squeeze: 0,
             hinted,
+            smoothing: self.smoothing,
         };
         let Some(glyph) = self.glyphs.get(key, size * s, self.gamma) else {
             return;

@@ -13,7 +13,7 @@ fn next_revision() -> u64 {
 use harfrust::Script;
 use skrifa::raw::types::GlyphId;
 use skrifa::{DrawMemory, Font, HintOptions, RasterTarget, ScalerFont};
-use zeno::{Fill, Format, Join, Mask, Origin, Placement, Stroke, Style, Vector};
+use zeno::{Fill, Format, Join, Mask, Origin, Placement, Stroke, Style, Transform, Vector};
 
 use super::*;
 use crate::cache::FastMap;
@@ -21,6 +21,7 @@ use crate::text::face::{Face, glyph};
 use crate::text::glyph_path::GlyphPath;
 use crate::text::punctuation::{PunctuationContext, contextual};
 use crate::text::shaper::{Settings, Shaper};
+use crate::text::smoothing::Smoothing;
 use plinth_emoji as sequence;
 
 /// 单元格内字形水平压窄的最大十六分之几（最多缩至 11/16）。
@@ -55,6 +56,8 @@ pub(crate) struct GlyphKey {
     pub(crate) squeeze: u8,
     /// 轮廓是否按像素网格微调。
     pub(crate) hinted: bool,
+    /// 边缘的平滑方式。
+    pub(crate) smoothing: Smoothing,
 }
 
 /// 等宽网格单字符热缓存项：一次查找同时拿到字体槽位、字形 id、前进宽度与斜切/emoji 标记。
@@ -82,6 +85,8 @@ fn cell_key(kind: FontKind, c: char) -> u64 {
 pub(crate) enum GlyphFormat {
     /// 每像素 1 字节灰度/单色覆盖率。
     Coverage,
+    /// 每像素 4 字节：红、绿、蓝子像素各自的覆盖率，最后一字节不用。
+    Subpixel,
     /// 直通 RGBA8 彩色像素（如 emoji）。
     Color,
 }
@@ -98,7 +103,7 @@ pub(crate) struct Glyph {
     pub(crate) top: i16,
     /// 位图像素格式。
     pub(crate) format: GlyphFormat,
-    /// 单色每像素 1 字节，彩色为 RGBA8。使用 `Arc` 供延迟字形队列零拷贝共享。
+    /// 灰度每像素 1 字节，子像素和彩色每像素 4 字节，见 [`GlyphFormat`]。使用 `Arc` 供延迟字形队列零拷贝共享。
     pub(crate) data: Arc<[u8]>,
 }
 
@@ -948,8 +953,16 @@ fn outline(scaler: &ScalerFont, glyph: u16) -> Option<GlyphPath> {
 }
 
 /// 用 `zeno::Mask` 把路径 `path` 光栅化为 8 位覆盖率位图。
-pub(crate) fn mask(path: &GlyphPath, style: Style<'_>, offset: Vector) -> (Vec<u8>, Placement) {
+///
+/// 横向先放大到 `stretch` 倍（描边之后），`offset` 按放大后的像素计。
+pub(crate) fn mask(
+    path: &GlyphPath,
+    style: Style<'_>,
+    offset: Vector,
+    stretch: f32,
+) -> (Vec<u8>, Placement) {
     Mask::new(path.data())
+        .transform((stretch != 1.0).then(|| Transform::scale(stretch, 1.0)))
         .format(Format::Alpha)
         .origin(Origin::BottomLeft)
         .style(style)
@@ -1069,12 +1082,65 @@ fn rasterize_face(
             point.x = point.x * squeeze + point.y * slant;
         }
     }
-    let offset = Vector::new(dx, 0.0);
-    let (mut data, mut placement) = mask(&path, Style::Fill(Fill::NonZero), offset);
+    let stretch = match key.smoothing {
+        Smoothing::Grey => 1.0,
+        Smoothing::Rgb | Smoothing::Bgr => 3.0,
+    };
+    let offset = Vector::new(dx * stretch, 0.0);
+    let (mut data, mut placement) = mask(&path, Style::Fill(Fill::NonZero), offset, stretch);
     if widen > 0.0 {
-        (data, placement) = embolden(&path, (data, placement), widen, offset);
+        (data, placement) = embolden(&path, (data, placement), widen, offset, stretch);
     }
-    Some(coverage(data, placement))
+    Some(match key.smoothing {
+        Smoothing::Grey => coverage(data, placement),
+        Smoothing::Rgb => subpixels(&data, placement, [0, 1, 2]),
+        Smoothing::Bgr => subpixels(&data, placement, [2, 1, 0]),
+    })
+}
+
+/// 把横向放大三倍的覆盖率位图收成每像素三个子像素的字形。
+///
+/// 每条子像素取自身和左右相邻两条的平均值，即以它为中心、一个像素宽的覆盖率：三个通道的总墨量
+/// 相同，竖画的彩边因此最淡。`order` 是从左到右三条子像素写入的字节位置。
+fn subpixels(data: &[u8], p: Placement, order: [usize; 3]) -> Glyph {
+    let stride = p.width as usize;
+    // 平均会向两侧各多出一条子像素。
+    let left = (p.left - 1).div_euclid(3);
+    let right = (p.left + p.width as i32 + 1 + 2).div_euclid(3);
+    let width = if stride == 0 {
+        0
+    } else {
+        (right - left) as usize
+    };
+    let mut out = vec![0u8; width * p.height as usize * 4];
+    if width > 0 {
+        let lead = (p.left - left * 3) as usize;
+        for (row, line) in data
+            .chunks_exact(stride)
+            .zip(out.chunks_exact_mut(width * 4))
+        {
+            for (i, &ink) in row.iter().enumerate() {
+                // 每条子像素的墨量平分给自身和两侧；余数留给自身，全覆盖处仍为 255。
+                let (part, rest) = (ink / 3, ink % 3);
+                for (at, add) in [
+                    (i + lead - 1, part),
+                    (i + lead, part + rest),
+                    (i + lead + 1, part),
+                ] {
+                    let byte = &mut line[at / 3 * 4 + order[at % 3]];
+                    *byte = byte.saturating_add(add);
+                }
+            }
+        }
+    }
+    Glyph {
+        width: width as u16,
+        height: p.height as u16,
+        left: left as i16,
+        top: p.top as i16,
+        format: GlyphFormat::Subpixel,
+        data: out.into(),
+    }
 }
 
 fn coverage(data: Vec<u8>, p: Placement) -> Glyph {
@@ -1094,10 +1160,11 @@ fn embolden(
     (fill, at): (Vec<u8>, Placement),
     widen: f32,
     offset: Vector,
+    stretch: f32,
 ) -> (Vec<u8>, Placement) {
     let mut stroke = Stroke::new(widen);
     stroke.join(Join::Miter);
-    let (mut stroked, placement) = mask(path, Style::Stroke(stroke), offset);
+    let (mut stroked, placement) = mask(path, Style::Stroke(stroke), offset, stretch);
     merge_coverage(&mut stroked, placement, &fill, at);
     (stroked, placement)
 }

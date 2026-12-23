@@ -43,6 +43,7 @@
 - **匯出**：HTML 和 iPhone 的 PDF、圖片共用 `crates/plinth-preview/src/export/html.rs`，看起來和 App 裡一樣。電腦版的 PDF、圖片是另一套（`export/raster.rs`）。
 - **間距**：iPhone 在 `Rhythm` 和 `PageMetrics`，Windows 在 `crates/plinth-theme/src/style.rs` 的 SHEET。
 - **字型**：Windows 用資源圓體 TW（`release/windows/fonts/`）。iPhone 用 SF Pro Rounded，缺的字由 `ios/Plinth/Resources/PlinthHanRounded-*.ttc` 補（`scripts/ios-font.py` 產生）。同一個檔案裡有兩套字型：App 用的不含空白和拉丁字母，Typst 用的叫 `Resource Han Rounded TW`，和 Windows 排出來一樣。
+- **Windows 文字平滑**：依系統的 ClearType 設定，紅、綠、藍各算一次邊緣（`text/smoothing.rs`）；縮放 200% 以上、離屏圖片和匯出用灰階。設定在開視窗時讀取。
 - **Typst**：排版、去標記摘要、標記按鍵和匯出都在 `crates/plinth-typst`，不依賴編輯器和介面，iPhone 用同一套。Windows 每份顯示中的文件一條執行緒（`app/preview/pdf/typst.rs`），頁面沿用 PDF 檢視。堆疊固定 64 MB，因為 `third_party/stacker` 不會加大堆疊（iOS 不必編 C）。Typst 的訊息只有英文。
 - **Typst 字型**：和官方 App 相同，放在 `release/windows/fonts/`，中文用資源圓體。沒有附 New Computer Modern 內文字型。
 - **iOS 的 Typst**：介面在 `ios/Plinth/Typst/`，橋接在 `Bridge/TypstCore.swift` 和 `crates/plinth-mobile-ffi/src/typst.rs`（位置在這裡從 UTF-8 換成 UTF-16）。`TypstHost` 每份文件一個引擎，在自己的佇列上只排最新的文字。iPhone 和窄視窗切換原始碼與頁面；iPad 三選一，選擇會記住。並排放不下時先收側邊欄，再收大綱。

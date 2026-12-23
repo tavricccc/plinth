@@ -894,3 +894,40 @@ fn context_sliced_text_in_keeps_consistency_across_split_ranges() {
         split_r.image().unwrap().pixels
     );
 }
+
+/// 子像素平滑不改变文字的总墨量，且竖画的左边缘先盖住靠右的子像素。
+#[test]
+fn subpixel_smoothing_keeps_the_ink_and_follows_the_stripe_order() {
+    let draw = |smoothing: Smoothing| {
+        let mut renderer =
+            Renderer::offscreen(60.0, 40.0, 1.0, Color::hex(0x000000), None, None).unwrap();
+        renderer.smoothing = smoothing;
+        // 只比较几何覆盖率。
+        renderer.gamma = std::array::from_fn(|i| i as u8);
+        renderer.draw(|frame| {
+            let (all, white) = (frame.bounds(), Color::hex(0xffffff));
+            frame.text(FontKind::Ui, 29.0, 5.3, 32.0, "HI", white, all);
+        });
+        renderer.image().unwrap().pixels.clone()
+    };
+    let sum = |pixels: &[u32], shift: u32| -> f32 {
+        pixels.iter().map(|p| ((p >> shift) & 0xff) as f32).sum()
+    };
+    let (grey, rgb, bgr) = (
+        draw(Smoothing::Grey),
+        draw(Smoothing::Rgb),
+        draw(Smoothing::Bgr),
+    );
+    let ink = sum(&grey, 0);
+    for shift in [0, 8, 16] {
+        let share = sum(&rgb, shift) / ink;
+        assert!((0.98..1.02).contains(&share), "{shift}：{share}");
+    }
+    let edge = |pixels: &[u32]| {
+        let p = pixels[20 * 60..].iter().find(|&&p| p & 0xff_ffff != 0);
+        p.map(|p| ((p >> 16) & 0xff, p & 0xff)).unwrap()
+    };
+    let ((r, b), (swapped_r, swapped_b)) = (edge(&rgb), edge(&bgr));
+    assert!(b > r, "{r} {b}");
+    assert_eq!((swapped_r, swapped_b), (b, r));
+}
