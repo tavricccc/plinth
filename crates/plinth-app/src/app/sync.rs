@@ -7,6 +7,7 @@ use std::path::Path;
 use std::path::PathBuf;
 
 use plinth_config::sync::cloud::{Failure, classify};
+use plinth_config::sync::pictures::{self, Swept};
 use plinth_config::sync::{
     CredentialStore, FolderSyncProfile, RemoteStore, SyncCredentials, SyncOptions, SyncSummary,
     baseline_path, sync_with_retries,
@@ -65,6 +66,8 @@ pub(crate) struct SyncOutcome {
     /// What was done, even if the sync failed in the end.
     summary: SyncSummary,
     result: Result<(), String>,
+    /// Pictures that went to the trash because no note uses them, or came back.
+    swept: Swept,
 }
 
 struct RemoteSyncJob {
@@ -73,6 +76,8 @@ struct RemoteSyncJob {
     policy: plinth_config::SyncConflictPolicy,
     profile: FolderSyncProfile,
     cred: SyncCredentials,
+    /// Texts of the open notes, which may not be saved yet.
+    open: Vec<String>,
 }
 
 fn run_sync_job(job: RemoteSyncJob, quiet: bool) -> SyncOutcome {
@@ -82,6 +87,7 @@ fn run_sync_job(job: RemoteSyncJob, quiet: bool) -> SyncOutcome {
         policy,
         profile,
         cred,
+        open,
     } = job;
     let options = SyncOptions {
         key: None,
@@ -93,12 +99,20 @@ fn run_sync_job(job: RemoteSyncJob, quiet: bool) -> SyncOutcome {
         let baseline = baseline_path(&root, &state_dir, &store.identity());
         sync_with_retries(&root, &baseline, &store, &options, &mut summary)
     });
+    // Every note has to be here before its pictures can count as unused.
+    let complete =
+        result.is_ok() && summary.blocked.is_empty() && summary.skipped_placeholders == 0;
+    let swept = complete
+        .then(|| pictures::sweep(&root, &open).ok())
+        .flatten()
+        .unwrap_or_default();
     SyncOutcome {
         root,
         quiet,
         profile,
         summary,
         result,
+        swept,
     }
 }
 
@@ -175,6 +189,9 @@ impl App {
             policy: self.config.sync_conflict_policy.unwrap_or_default(),
             profile,
             cred,
+            open: (self.editor.documents.iter())
+                .filter_map(|doc| Some(doc.text().rope()?.to_string()))
+                .collect(),
         })
     }
 
@@ -303,8 +320,15 @@ impl App {
         self.tasks.auto_sync.last = Some(Instant::now());
         let same_root = self.editor.root() == Some(outcome.root.as_path());
         let summary = outcome.summary;
+        if same_root && outcome.swept.any() {
+            self.sync_soon(None);
+        }
         // A sync that failed half way may have changed files as well.
-        if same_root && (summary.local_changed() || (!outcome.quiet && outcome.result.is_ok())) {
+        if same_root
+            && (summary.local_changed()
+                || outcome.swept.any()
+                || (!outcome.quiet && outcome.result.is_ok()))
+        {
             self.after_workspace_sync();
         }
         let mut profile = outcome.profile;

@@ -8,6 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use plinth_config::SyncConflictPolicy;
 use plinth_config::sync::cloud::{self, Failure};
 use plinth_config::sync::e2ee::sha256_hex;
+use plinth_config::sync::pictures;
 use plinth_config::sync::{RemoteStore, SyncOptions, SyncSummary, sync_with_retries};
 use plinth_core::diff::{Merge3Result, merge3};
 use serde::Serialize;
@@ -42,6 +43,8 @@ pub struct Reply {
 pub struct Outcome {
     /// Whether local files were changed, so open views must reload.
     pub local_changed: bool,
+    /// Whether pictures went to the trash or came back afterwards, which the next sync has to tell.
+    pub swept: bool,
     /// Conflict copies written in this round.
     pub conflicts: usize,
     /// Files that are too large for the server. The others were synced.
@@ -179,9 +182,14 @@ pub fn sync(
     // Counts every attempt: an aborted one may have written files and conflict copies already.
     let mut summary = SyncSummary::default();
     let result = sync_with_retries(root, &baseline, &store, &options, &mut summary);
+    // Every note has to be here before its pictures can count as unused.
+    let complete =
+        result.is_ok() && summary.blocked.is_empty() && summary.skipped_placeholders == 0;
+    let swept = complete && pictures::sweep(root, &[]).is_ok_and(pictures::Swept::any);
     let (error, message) = result.err().map(|error| classify(&error)).unzip();
     Outcome {
-        local_changed: summary.local_changed(),
+        local_changed: summary.local_changed() || swept,
+        swept,
         conflicts: summary.conflicts,
         oversized: summary.oversized,
         blocked: summary.blocked,

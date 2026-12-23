@@ -7,6 +7,7 @@ pub mod cloud;
 pub mod credentials;
 pub mod e2ee;
 pub mod engine;
+pub mod pictures;
 pub mod profiles;
 mod round;
 mod scan;

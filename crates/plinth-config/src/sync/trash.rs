@@ -6,7 +6,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use plinth_backend::fs;
 
 pub(super) const PREFIX: &str = ".plinth/trash/";
-const KEEP: u64 = 30 * 86400;
+pub(super) const KEEP: u64 = 30 * 86400;
 
 pub(super) fn now() -> u64 {
     SystemTime::now()
@@ -51,6 +51,11 @@ fn safe_path(base: &Path, relative: &Path) -> io::Result<PathBuf> {
 /// # Errors
 /// Rejects paths outside the vault and propagates filesystem errors.
 pub fn add(root: &Path, path: &Path) -> io::Result<()> {
+    add_marked(root, path, "")
+}
+
+/// As [`add`], with `mark` in the name of the bucket. [`items`] skips those with one.
+pub(super) fn add_marked(root: &Path, path: &Path, mark: &str) -> io::Result<()> {
     let rel = path.strip_prefix(root).map_err(|_| invalid())?;
     if rel.as_os_str().is_empty() || rel.starts_with(".plinth") {
         return Err(invalid());
@@ -60,7 +65,7 @@ pub fn add(root: &Path, path: &Path) -> io::Result<()> {
     fs::create_dir_all(&bin)?;
     let mut id = [0u8; 16];
     getrandom::getrandom(&mut id).map_err(|_| invalid())?;
-    let bucket = bin.join(format!("{}-{}", now(), super::e2ee::hex_encode(&id)));
+    let bucket = bin.join(format!("{}-{mark}{}", now(), super::e2ee::hex_encode(&id)));
     fs::create_dir(&bucket)?;
     let dest = bucket.join(rel);
     fs::create_dir_all(dest.parent().ok_or_else(invalid)?)?;
