@@ -104,7 +104,10 @@ class FlowTestCase: XCTestCase {
 
     /// Changes the open note without knowing where its text is on screen.
     func replace(_ old: String, with new: String) {
+        // A note that is still sliding in does not take taps.
+        settle()
         app.buttons["更多"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["尋找與取代"].waitForExistence(timeout: 5))
         app.buttons["尋找與取代"].tap()
         settle()
         app.typeText(old)

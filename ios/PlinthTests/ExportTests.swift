@@ -35,7 +35,8 @@ final class ExportTests: XCTestCase {
         let pdf = try XCTUnwrap(PDFDocument(url: url))
         XCTAssertGreaterThan(pdf.pageCount, 2)
         XCTAssertEqual(try XCTUnwrap(pdf.page(at: 0)).bounds(for: .mediaBox).width, 595.2, accuracy: 1)
-        let first = try XCTUnwrap(pdf.page(at: 0)?.string)
+        // The font draws a radical and its character alike, so a PDF can name either.
+        let first = try XCTUnwrap(pdf.page(at: 0)?.string).precomposedStringWithCompatibilityMapping
         XCTAssertTrue(first.contains("雨 夜") && first.contains("粗體"), first)
         XCTAssertFalse(first.contains("day: 1"))
         XCTAssertTrue(try XCTUnwrap(pdf.page(at: pdf.pageCount - 1)?.string).contains("結尾在這裡"))
