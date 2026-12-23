@@ -304,12 +304,10 @@ impl App {
         Some(Clock::new(duration))
     }
 
-    /// 是否播放过渡动画：以设置（`ui.animations`）为准，没有设置时跟随系统的「减弱动态效果」。
-    ///
-    /// 测试中视为系统没有开启，使结果不随运行测试的机器变化。
+    /// Whether transitions play: only the setting (`ui.animations`) counts, and they are on without
+    /// one. That Windows itself has "animation effects" turned off does not matter.
     pub(crate) fn animations_on(&self) -> bool {
-        let reduced = !cfg!(test) && system_reduces_motion();
-        self.config.ui_animations.unwrap_or(!reduced)
+        self.config.ui_animations.unwrap_or(true)
     }
 
     /// Whether something that follows the time by itself, without a [`Clock`], should move: there is a
@@ -657,11 +655,6 @@ impl Default for Blink {
             epoch: Instant::now(),
         }
     }
-}
-
-/// 系统是否开启了「减弱动态效果」（Windows 上是关闭「动画效果」）；没有读取该设置的平台上为否。
-fn system_reduces_motion() -> bool {
-    !crate::windows::client_area_animation()
 }
 
 /// 界面各处出现、消失与折叠的过渡动画。

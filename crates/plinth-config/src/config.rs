@@ -49,7 +49,7 @@ pub struct Config {
     pub ui_menu_button: Option<bool>,
     /// 是否播放界面的过渡动画（面板、弹出层、列表的变化）。
     ///
-    /// 没写时跟随系统的「减弱动态效果」设置；系统没有该设置或未读取时为是。
+    /// 默认为是；不跟随系统的「减弱动态效果」设置。
     pub ui_animations: Option<bool>,
     /// 界面布局预设（minimal / document / workbench），控制顶栏、状态栏与检查器默认组合。
     pub ui_layout_preset: Option<LayoutPreset>,
