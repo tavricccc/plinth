@@ -1,6 +1,7 @@
-//! Tasks view: date-sorted open tasks with horizontal tag filter chips and inline desktop editing.
+//! Tasks view: date-sorted open tasks, the finished ones in a section below them, with
+//! horizontal tag filter chips and inline desktop editing.
 
-use plinth_markdown::todos::sort_by_day;
+use plinth_markdown::todos::{Todo, sort_by_day};
 use plinth_render::{FontKind, Frame, Rect};
 
 use crate::app::workspace::writing::{TODO_ROW_H, TasksHits, local_today};
@@ -13,6 +14,9 @@ use crate::view::writing::bold_text;
 use crate::view::writing::tiles::{
     draw_chip, draw_empty_message, draw_todo_box, flow_chips, measure_chip,
 };
+
+/// The space between the open todos and the header of the finished ones.
+const DONE_GAP: f32 = 12.0;
 
 /// Draw the full Tasks page inside `app.layout.editor`.
 pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
@@ -89,26 +93,23 @@ pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
         y += rows as f32 * 38.0 + 6.0;
     }
 
-    // Build visible open (+ recently ticked) todos sorted by due date.
-    let mut visible: Vec<_> = app
-        .writing
-        .index
-        .todos
-        .iter()
-        .filter(|todo| {
-            (!todo.done || app.writing.tasks.ticked.contains(&todo.id))
-                && app
-                    .writing
-                    .tasks
-                    .tag_filter
-                    .as_deref()
-                    .is_none_or(|tag| todo.tags.iter().any(|t| t == tag))
-        })
+    // The open todos, the earliest on top, then the finished ones, the latest on top.
+    let filter = app.writing.tasks.tag_filter.as_deref();
+    let (mut done, mut open): (Vec<_>, Vec<_>) = (app.writing.index.todos.iter())
+        .filter(|todo| filter.is_none_or(|tag| todo.tags.iter().any(|t| t == tag)))
         .cloned()
-        .collect();
-    sort_by_day(&mut visible);
+        .partition(|todo| todo.done);
+    sort_by_day(&mut open);
+    done.sort_by_key(|todo| std::cmp::Reverse(todo.day.map(|day| day.to_days())));
+    let folded = app.writing.tasks.done_folded;
+    // `None` is the header of the finished ones.
+    let mut rows: Vec<Option<&Todo>> = open.iter().map(Some).collect();
+    if !done.is_empty() {
+        rows.push(None);
+        rows.extend(done.iter().filter(|_| !folded).map(Some));
+    }
 
-    if visible.is_empty() {
+    if rows.is_empty() {
         let rest = Rect::new(area.x, y, area.w, (area.bottom() - y).max(0.0));
         draw_empty_message(frame, &p, rest, UiIcon::SquareCheck, "沒有待辦");
     }
@@ -120,15 +121,46 @@ pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
         .as_ref()
         .map(|(t, _)| t.id.clone());
     frame.within(list_area, |frame| {
-        for (idx, todo) in visible.iter().enumerate() {
+        for todo in rows {
+            if todo.is_none() && !open.is_empty() {
+                y += DONE_GAP;
+            }
             let row = todo_row_rect(inner_x, y, inner_w);
             y += TODO_ROW_H + 2.0;
             if row.bottom() < list_area.y || row.y > list_area.bottom() {
                 continue;
             }
-            if app.writing.tasks.selected == Some(idx) {
-                frame.rect_clipped(row, accent.soft, 8.0, list_area);
-            }
+            let Some(todo) = todo else {
+                if row.contains(mouse.0, mouse.1) {
+                    frame.rect_clipped(row, p.ink_wash(), 8.0, list_area);
+                }
+                let center = (row.x + 18.0, row.y + row.h * 0.5);
+                icons::chevron_turned(
+                    frame,
+                    center,
+                    8.0,
+                    if folded {
+                        0.0
+                    } else {
+                        std::f32::consts::FRAC_PI_2
+                    },
+                    p.text_muted,
+                    list_area,
+                );
+                let title = format!("已完成 {}", done.len());
+                let (x, baseline) = (row.x + 38.0, center.1 + 4.5);
+                frame.text(
+                    FontKind::Ui,
+                    13.0,
+                    x,
+                    baseline,
+                    &title,
+                    p.text_muted,
+                    list_area,
+                );
+                hits.done_header = row.intersect(list_area);
+                continue;
+            };
             if editing_id.as_deref() == Some(todo.id.as_str())
                 && let Some((edited, mut field)) = app.writing.tasks.editing.take()
             {

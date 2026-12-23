@@ -1,40 +1,48 @@
 import SwiftUI
 
-/// The tasks of all notes by when they are due. The tags on top narrow them down.
+/// The tasks of all notes by when they are due, and below them those that are done. The tags on top
+/// narrow them down.
 struct TasksView: View {
     @Environment(Library.self) private var library
     @Environment(Desk.self) private var desk
     @Environment(\.theme) private var theme
 
     @State private var tag: String?
-    /// Ticked off here; they stay until the screen is left.
-    @State private var ticked: Set<String> = []
+    /// Counts the taps on a box, for the feedback.
+    @State private var ticks = 0
+    @AppStorage("showsDoneTasks") private var showsDone = true
 
     /// Those with a date first, the earliest on top.
-    private var todos: [Todo] {
-        library.todos.filter { todo in
-            (!todo.isDone || ticked.contains(todo.id)) && tag.map(todo.tags.contains) ?? true
-        }.byDay
+    private var open: [Todo] { library.todos.filter { !$0.isDone && isChosen($0) }.byDay }
+
+    /// The latest on top, and those without a date last.
+    private var done: [Todo] {
+        let done = library.todos.filter { $0.isDone && isChosen($0) }
+        return done.filter { $0.day != nil }.byDay.reversed() + done.filter { $0.day == nil }
     }
 
+    private func isChosen(_ todo: Todo) -> Bool { tag.map(todo.tags.contains) ?? true }
+
     var body: some View {
-        let todos = todos
+        let (open, done) = (open, done)
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 4) {
                 if !library.tags.isEmpty { tags.padding(.bottom, 10) }
-                ForEach(todos) { todo in
-                    TodoRow(todo: todo) { toggle(todo) }.padding(.trailing, 12)
+                rows(open)
+                if !done.isEmpty {
+                    header(done.count).padding(.top, open.isEmpty ? 0 : 12)
+                    if showsDone { rows(done) }
                 }
             }
             .padding(.horizontal, 10)
             .padding(.bottom, 12)
-            .animation(.glide, value: todos.map(\.id))
+            .animation(.glide, value: open.map(\.id))
             .column()
         }
         .softTopEdge()
         .background { theme.frameBg.color.ignoresSafeArea() }
         .overlay {
-            if todos.isEmpty, library.isLoaded {
+            if open.isEmpty, done.isEmpty, library.isLoaded {
                 EmptyMessage("沒有待辦", symbol: "checkmark.square")
             }
         }
@@ -53,8 +61,7 @@ struct TasksView: View {
                 }
             }
         }
-        .sensoryFeedback(.impact(weight: .light), trigger: ticked)
-        .onDisappear { ticked = [] }
+        .sensoryFeedback(.impact(weight: .light), trigger: ticks)
         .onChange(of: library.tags) { if let tag, !library.tags.contains(tag) { self.tag = nil } }
     }
 
@@ -78,8 +85,29 @@ struct TasksView: View {
             .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
-    private func toggle(_ todo: Todo) {
-        if todo.isDone { ticked.remove(todo.id) } else { ticked.insert(todo.id) }
-        library.toggle(todo)
+    private func rows(_ todos: [Todo]) -> some View {
+        ForEach(todos) { todo in
+            TodoRow(todo: todo) {
+                ticks += 1
+                library.toggle(todo)
+            }
+            .padding(.trailing, 12)
+        }
+    }
+
+    private func header(_ count: Int) -> some View {
+        Button { withAnimation(.glide) { showsDone.toggle() } } label: {
+            HStack(spacing: 0) {
+                Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold))
+                    .rotationEffect(.degrees(showsDone ? 90 : 0))
+                    .frame(width: 44, height: 44)
+                Text("已完成 \(count)").interfaceFont(13, style: .subheadline)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(theme.textMuted.color)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(showsDone ? "已展開" : "已收合")
     }
 }

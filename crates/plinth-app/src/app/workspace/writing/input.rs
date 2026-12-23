@@ -490,14 +490,14 @@ impl App {
         }
         for (r, todo) in hits.todo_boxes {
             if r.contains(x, y) {
-                if todo.done {
-                    self.writing.tasks.ticked.remove(&todo.id);
-                } else {
-                    self.writing.tasks.ticked.insert(todo.id.clone());
-                }
                 self.toggle_writing_todo(&todo);
                 return true;
             }
+        }
+        if hits.done_header.contains(x, y) {
+            self.writing.tasks.done_folded = !self.writing.tasks.done_folded;
+            self.request_redraw();
+            return true;
         }
         for (r, todo) in hits.todo_rows {
             if r.contains(x, y) {

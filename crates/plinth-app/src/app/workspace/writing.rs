@@ -262,17 +262,16 @@ pub(crate) fn rects<T>(hits: &[(Rect, T)]) -> impl Iterator<Item = Rect> {
     hits.iter().map(|(rect, _)| *rect)
 }
 
-/// Tasks view state (filtering, recently ticked, inline editing, keyboard cursor).
+/// Tasks view state (filtering, the finished ones, inline editing).
 #[derive(Debug, Default)]
 pub(crate) struct TasksState {
     pub scroll: f32,
     pub max_scroll: f32,
     pub tag_filter: Option<String>,
-    /// Recently ticked todo IDs kept visible until leaving Tasks view.
-    pub ticked: HashSet<String>,
+    /// Whether only the header of the finished todos is shown.
+    pub done_folded: bool,
     /// Inline-edited todo `(todo, text_field)`.
     pub editing: Option<(Todo, TextField)>,
-    pub selected: Option<usize>,
     pub hits: TasksHits,
 }
 
@@ -282,13 +281,16 @@ pub(crate) struct TasksHits {
     pub tag_chips: Vec<(Rect, Option<String>)>,
     pub todo_boxes: Vec<(Rect, Todo)>,
     pub todo_rows: Vec<(Rect, Todo)>,
+    /// Shows or hides the finished todos.
+    pub done_header: Rect,
     /// The text of the todo being edited in place.
     pub editor: Rect,
 }
 
 impl TasksHits {
     pub(crate) fn buttons(&self) -> impl Iterator<Item = Rect> {
-        std::iter::once(self.open_inbox_btn)
+        [self.open_inbox_btn, self.done_header]
+            .into_iter()
             .chain(rects(&self.tag_chips))
             .chain(rects(&self.todo_boxes))
             .chain(rects(&self.todo_rows))
@@ -608,7 +610,6 @@ impl App {
         }
         self.commit_inline_task_edit();
         self.writing.area_active = false;
-        self.writing.tasks.ticked.clear();
         self.writing.calendar.day_picker = None;
     }
 
@@ -689,7 +690,6 @@ impl App {
     pub(crate) fn go_writing_area(&mut self, area: WritingArea) {
         if self.writing.area == WritingArea::Tasks && area != WritingArea::Tasks {
             self.commit_inline_task_edit();
-            self.writing.tasks.ticked.clear();
         }
         self.cleanup_fresh_empty_diary();
         self.writing.area = area;
