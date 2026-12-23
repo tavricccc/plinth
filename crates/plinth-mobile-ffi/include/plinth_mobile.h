@@ -71,7 +71,17 @@ PlinthBuffer plinth_merge(PlinthBytes base, PlinthBytes ours, PlinthBytes theirs
 /** Returns the pinned path, no buffer if skipped, or ! followed by a filesystem error. */
 PlinthBuffer plinth_install_starter(PlinthBytes root, PlinthBytes support, PlinthBytes date);
 
-/** Blocks until one sync has finished; JSON: localChanged, conflicts, error, message. `support`
+/** Draws a picture in this size into `pixels`: red, green, blue and alpha of each pixel, the alpha not
+    multiplied. Returns whether it could. */
+typedef bool (*PlinthDrawFn)(void *_Nullable context, uint32_t width, uint32_t height, uint8_t *_Nonnull pixels);
+/** WebP file of a picture, smaller if it is too large to sync. `quality` is a percentage. */
+PlinthBuffer plinth_webp(uint32_t width,
+                         uint32_t height,
+                         uint8_t quality,
+                         PlinthDrawFn _Nonnull draw,
+                         void *_Nullable context);
+
+/** Blocks until one sync has finished; JSON: localChanged, swept, conflicts, error, message. `support`
     gets the folders Sync, with the state of the sync, and Trash, with notes deleted elsewhere. */
 PlinthBuffer plinth_sync(PlinthBytes root,
                          PlinthBytes support,

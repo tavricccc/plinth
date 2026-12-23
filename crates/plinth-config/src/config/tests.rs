@@ -255,6 +255,8 @@ fn round_trips_through_json() {
         markdown_auto_pair: Some(false),
         markdown_tab_escape: Some(false),
         markdown_image_name: Some("${date}".to_string()),
+        markdown_compress_images: Some(false),
+        markdown_image_quality: Some(70),
         markdown_escape_image_url: Some(true),
         markdown_image_localize_remote: Some(true),
         markdown_drop_file_action: Some(DropFileAction::InsertLink),

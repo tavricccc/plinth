@@ -24,6 +24,7 @@ pub use plinth_markdown::note_links;
 mod ooxml;
 pub mod pdf;
 mod raster;
+pub mod shrink;
 pub mod svg;
 pub mod table;
 pub mod xml;

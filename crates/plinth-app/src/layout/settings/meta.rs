@@ -156,6 +156,8 @@ impl Setting {
             Setting::FileTreeSortOrder => t!("settings-tree-sort-order"),
             Setting::ClearRecentFiles => t!("settings-clear-recent"),
             Setting::AutoUpdateLinksOnRename => t!("settings-auto-update-links"),
+            Setting::ImageCompress => t!("settings-image-compress"),
+            Setting::ImageQuality => t!("settings-image-quality"),
             Setting::ImageEscapeUrl => t!("settings-image-escape-url"),
             Setting::ImageLocalizeRemote => t!("settings-image-localize-remote"),
             Setting::CleanUnusedImages => t!("settings-clean-unused-images"),
@@ -288,6 +290,7 @@ impl Setting {
             Setting::DefaultFileName => Some(t!("settings-default-file-name-desc")),
             Setting::ClearRecentFiles => Some(t!("settings-clear-recent-desc")),
             Setting::AutoUpdateLinksOnRename => Some(t!("settings-auto-update-links-desc")),
+            Setting::ImageCompress => Some(t!("settings-image-compress-desc")),
             Setting::ImageEscapeUrl => Some(t!("settings-image-escape-url-desc")),
             Setting::CleanUnusedImages => Some(t!("settings-clean-unused-images-desc")),
             Setting::ImportOutsideImages => Some(t!("settings-import-outside-images-desc")),
@@ -334,6 +337,7 @@ impl Setting {
                 | Setting::LetterSpacing
                 | Setting::EditorSize
                 | Setting::TabWidth
+                | Setting::ImageQuality
         )
     }
 
@@ -343,6 +347,7 @@ impl Setting {
             Setting::EditorFont => SettingControl::Font,
             Setting::EditorSize
             | Setting::TabWidth
+            | Setting::ImageQuality
             | Setting::UiZoom
             | Setting::MarkdownFontSize
             | Setting::LineHeight
@@ -447,6 +452,7 @@ impl Setting {
             | Setting::CheckUpdates
             | Setting::ImportLocalizeImages
             | Setting::ImageLocalizeRemote
+            | Setting::ImageCompress
             | Setting::ImageEscapeUrl
             | Setting::ImportOpenAfter
             | Setting::ExportHtmlInlineAssets

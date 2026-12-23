@@ -7,6 +7,8 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var server = ""
     @State private var token = ""
+    @AppStorage(Photo.compressesKey) private var compressesPictures = true
+    @AppStorage(Photo.qualityKey) private var pictureQuality = Photo.defaultQuality
 
     var body: some View {
         @Bindable var appearance = appearance
@@ -32,6 +34,25 @@ struct SettingsView: View {
                         Text("字").font(.document(21))
                     }
                     .frame(minHeight: 44)
+                }
+                .listRowBackground(theme.popupBg.color)
+
+                Section("圖片") {
+                    Toggle(isOn: $compressesPictures.animation(.quick)) {
+                        Label("自動壓縮成 WebP", systemImage: "photo")
+                    }
+                    .tint(theme.accent.fill.color)
+                    if compressesPictures {
+                        HStack(spacing: 12) {
+                            Text("品質")
+                            Slider(value: $pictureQuality, in: Photo.qualities, step: 1) { Text("圖片品質") }
+                                .tint(theme.accent.fill.color)
+                            Text("\(Int(pictureQuality))%").monospacedDigit()
+                                .foregroundStyle(theme.textMuted.color)
+                                .frame(minWidth: 44, alignment: .trailing)
+                        }
+                        .frame(minHeight: 44)
+                    }
                 }
                 .listRowBackground(theme.popupBg.color)
 

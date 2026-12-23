@@ -41,6 +41,7 @@ config-out-of-range = { $setting } 超出{ $label }範圍（{ $range }），已�
 config-label-font-size = 字型大小
 config-label-zoom = 介面縮放
 config-label-tab-width = Tab 寬度
+config-label-image-quality = 圖片品質
 config-label-line-height = 行高
 config-label-content-width = 內容寬度
 config-label-paragraph-spacing = 段落間距

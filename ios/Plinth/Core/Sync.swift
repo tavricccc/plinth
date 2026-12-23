@@ -135,6 +135,7 @@ final class SyncService {
             (oversized, blocked) = (outcome.oversized, outcome.blocked)
         }
         guard let error = outcome.error else {
+            if outcome.swept { schedule() }
             state = .idle(.now)
             UserDefaults.standard.set(Date.now, forKey: "syncedAt")
             return

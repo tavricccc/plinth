@@ -81,6 +81,15 @@ impl App {
                 v >= *Config::LETTER_SPACING_RANGE.end() - 1e-4,
             );
         }
+        if setting == Setting::ImageQuality {
+            let quality = self.chosen_image_quality();
+            let (least, most) = Config::IMAGE_QUALITY_RANGE.into_inner();
+            return (
+                format!("{quality}%"),
+                f32::from(quality) <= least,
+                f32::from(quality) >= most,
+            );
+        }
         let (value, range) = match setting {
             Setting::EditorSize => (
                 self.config.editor_size.unwrap_or(CODE_FONT),
@@ -148,6 +157,11 @@ impl App {
                 self.config.tab_width = Some(next);
                 self.editor.tab_width = next;
                 self.ensure_caret_visible();
+            }
+            Setting::ImageQuality => {
+                let current = f32::from(self.chosen_image_quality());
+                let next = step(current, up, Config::IMAGE_QUALITY_RANGE);
+                self.config.markdown_image_quality = Some(next as u8);
             }
             _ => return,
         }

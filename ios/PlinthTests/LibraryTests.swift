@@ -743,12 +743,40 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(Trash.items(), [])
     }
 
-    func testPicturesOfAllNotesAreInOneFolder() throws {
-        let image = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { _ in }
-        let link = try Photo.store(image, for: "一/二/a.md")
+    @MainActor
+    func testPicturesAreCompressedInOneFolder() async throws {
+        let format = UIGraphicsImageRendererFormat()
+        (format.scale, format.opaque) = (1, false)
+        // The left half is clear, and the right half has colors that a PNG needs a lot of space for.
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 200, height: 100), format: format).image {
+            for x in 100..<200 {
+                for y in 0..<100 {
+                    UIColor(red: 1, green: CGFloat((x * 7 + y * 13) % 50) / 255, blue: 0, alpha: 1).setFill()
+                    $0.fill(CGRect(x: x, y: y, width: 1, height: 1))
+                }
+            }
+        }
+        let data = try XCTUnwrap(image.pngData())
+        let link = try await Photo.store(data, for: "一/二/a.md")
+        XCTAssertTrue(link.hasSuffix(".webp"), link)
+        let file = try XCTUnwrap(files.first { $0.hasSuffix(".webp") })
+        let stored = try Data(contentsOf: Vault.url(file))
+        XCTAssertLessThan(stored.count, data.count)
+        let read = try XCTUnwrap(UIImage(data: stored)?.cgImage)
+        XCTAssertEqual([read.width, read.height], [200, 100])
+        var pixels = [UInt8](repeating: 0, count: 200 * 100 * 4)
+        let context = try XCTUnwrap(CGContext(
+            data: &pixels, width: 200, height: 100, bitsPerComponent: 8, bytesPerRow: 800,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(read, in: CGRect(x: 0, y: 0, width: 200, height: 100))
+        XCTAssertEqual(pixels[50 * 800 + 50 * 4 + 3], 0)
+        XCTAssertGreaterThan(pixels[50 * 800 + 150 * 4], 230)
+        XCTAssertEqual(pixels[50 * 800 + 150 * 4 + 3], 255)
         XCTAssertTrue(link.hasPrefix("../../assets/"), link)
         XCTAssertNotNil(NoteEditor.localImage(link, in: Vault.url("一/二")))
-        XCTAssertTrue(try Photo.store(image, for: "b.md").hasPrefix("assets/"))
+        let other = try await Photo.store(data, for: "b.md")
+        XCTAssertTrue(other.hasPrefix("assets/"))
     }
 
     @MainActor
@@ -774,9 +802,10 @@ final class LibraryTests: XCTestCase {
 
         let span = try XCTUnwrap(editor.spans.first { $0.kind == .image })
         XCTAssertEqual(editor.imageLink(span), link)
-        editor.relinkImage(span, to: try Photo.keep(file, for: "一/a.md"))
-        XCTAssertEqual(editor.text, "![圖](../assets/cover--1.png)\n\n後文")
-        XCTAssertEqual(try Data(contentsOf: Vault.url("assets/cover--1.png")), data)
+        let kept = try await Photo.store(Data(contentsOf: file), named: "cover--1", for: "一/a.md")
+        editor.relinkImage(span, to: kept)
+        XCTAssertEqual(editor.text, "![圖](\(kept))\n\n後文")
+        XCTAssertTrue(kept.hasPrefix("../assets/cover--1."), kept)
     }
 
     func testMovingANoteKeepsItsPictures() throws {

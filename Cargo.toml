@@ -69,6 +69,8 @@ png = "0.18"
 zune-jpeg = { version = "0.5", default-features = false, features = ["std"] }
 gif = { version = "0.14", default-features = false, features = ["std"] }
 image-webp = "0.2"
+# Writes the pictures that are put into a library. Pure Rust, so it also builds for iOS on Windows.
+webp-lossy = { version = "0.2", features = ["simd", "vp8l"] }
 # SVG 预览：XML 解析；路径光栅化用工作区共用的 zeno。
 roxmltree = "0.20"
 # Markdown 预览：CommonMark 加 GitHub 的扩展（表格、任务列表、删除线），纯 Rust 实现，解析速度快；
@@ -236,6 +238,9 @@ opt-level = 2
 
 [profile.release.package.image-webp]
 opt-level = 2
+
+[profile.release.package.webp-lossy]
+opt-level = 3
 
 [profile.release.package.sha2]
 opt-level = 2

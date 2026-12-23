@@ -11,7 +11,7 @@ use crate::sync::{Reply, Request};
 use crate::{blocks, edit, export, markdown, properties, spans, sync, templates, theme, typst};
 
 /// Version of the interface in `plinth_mobile.h`.
-pub const ABI_VERSION: u32 = 11;
+pub const ABI_VERSION: u32 = 12;
 
 /// Bytes borrowed for the duration of a call. A null `ptr` means "absent".
 #[repr(C)]
@@ -401,6 +401,34 @@ pub unsafe extern "C" fn plinth_install_starter(
         Ok(false) => PlinthBuffer::none(),
         Err(e) => PlinthBuffer::new(format!("!{e}").into_bytes()),
     }
+}
+
+/// Draws a picture in the given size into `pixels`, which has room for four bytes for each pixel:
+/// red, green, blue and alpha, not multiplied. Returns whether it could.
+pub type PlinthDrawFn =
+    extern "C" fn(context: *mut c_void, width: u32, height: u32, pixels: *mut u8) -> bool;
+
+/// Encodes a `width` x `height` picture as WebP, smaller if it is too large to sync. `quality` is a
+/// percentage. No result if it cannot be drawn.
+///
+/// # Safety
+///
+/// `draw` may be called with `context` on the calling thread until this function returns, and writes
+/// no more than the pixels it is asked for.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plinth_webp(
+    width: u32,
+    height: u32,
+    quality: u8,
+    draw: PlinthDrawFn,
+    context: *mut c_void,
+) -> PlinthBuffer {
+    let pixels = |width: u32, height: u32| {
+        let mut pixels = vec![0; width as usize * height as usize * 4];
+        draw(context, width, height, pixels.as_mut_ptr()).then_some(pixels)
+    };
+    plinth_preview::shrink::compress(width, height, quality, pixels)
+        .map_or_else(PlinthBuffer::none, PlinthBuffer::new)
 }
 
 /// Runs one sync of the folder `root`, blocking until it finishes. Returns an outcome as JSON.

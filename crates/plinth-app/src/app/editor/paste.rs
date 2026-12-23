@@ -11,6 +11,7 @@ use plinth_core::{Change, EditKind, Selection, Transaction};
 use plinth_editor::paste::{self, CopyError, Snippet};
 use plinth_editor::{DocumentId, Workspace, display_name};
 use plinth_i18n::t;
+use plinth_preview::shrink::shrink_or_keep;
 
 mod localize;
 
@@ -265,7 +266,7 @@ impl App {
                 self.paste_text(text.clone());
             }
         } else if let Some(png) = self.clipboard_png() {
-            self.paste_image(&png);
+            self.paste_image(png);
         }
     }
 
@@ -319,9 +320,10 @@ impl App {
         let root = self.active_library().map(Path::to_path_buf);
         let folder = self.markdown_image_folder();
         let escape_url = self.effective_image_escape_url();
+        let quality = self.image_quality();
         let targets = match (&doc_dir, &folder) {
             (Some(dir), Some(folder)) => {
-                match paste::bring_images(dir, folder, root.as_deref(), files) {
+                match paste::bring_images(dir, folder, root.as_deref(), files, quality) {
                     Ok(targets) => targets,
                     Err(CopyError { path, error, done }) => {
                         self.notify(
@@ -359,10 +361,10 @@ impl App {
         self.files_created(copied);
     }
 
-    /// 把剪贴板中的图片 `png` 存入图片目录，在当前文档中插入 `![主名](…)` 并选中替代文字。
+    /// 把剪贴板中的图片 `png` 按设置压缩后存入图片目录，在当前文档中插入 `![主名](…)` 并选中替代文字。
     ///
     /// 其他文档、尚未保存的 Markdown 文档中不能粘贴图片，提示原因。
-    pub(in crate::app) fn paste_image(&mut self, png: &[u8]) {
+    pub(in crate::app) fn paste_image(&mut self, png: Vec<u8>) {
         let dir = match self.markdown_dir() {
             Some(Some(dir)) => dir,
             Some(None) => {
@@ -386,7 +388,8 @@ impl App {
         };
         let setting = self.effective_image_name();
         let name = paste::image_name(&doc, setting, local_stamp);
-        match paste::save_image(&folder, &name, png) {
+        let (name, bytes) = shrink_or_keep(name, png, self.image_quality());
+        match paste::save_image(&folder, &name, &bytes) {
             Ok(path) => {
                 let root = self.active_library().map(Path::to_path_buf);
                 let escape_url = self.effective_image_escape_url();
@@ -436,11 +439,11 @@ impl App {
             .unwrap_or(example);
         let dir = doc.parent().unwrap_or(Path::new(""));
         let root = self.active_library().unwrap_or(dir);
-        let image = paste::assets_folder(Some(root), &doc).join(paste::image_name(
-            &doc,
-            self.effective_image_name(),
-            local_stamp,
-        ));
+        let name = paste::image_name(&doc, self.effective_image_name(), local_stamp);
+        let mut image = paste::assets_folder(Some(root), &doc).join(name);
+        if self.image_quality().is_some() {
+            image.set_extension("webp");
+        }
         let link = paste::markdown_links_with_options(
             Some(dir),
             Some(root),
@@ -529,6 +532,7 @@ impl App {
             }
             let root = self.active_library().map(Path::to_path_buf);
             let escape_url = self.effective_image_escape_url();
+            let quality = self.image_quality();
             let (tx, rx) = mpsc::channel();
             self.tasks.paste_localize_rxs.push(rx);
             self.spawn_blocking_then(UserEvent::PasteImagesLocalized, move || {
@@ -538,6 +542,7 @@ impl App {
                     root.as_deref(),
                     &folder,
                     escape_url,
+                    quality,
                     &crate::app::import::curl_fetch_image,
                 );
                 let extra_dir = (!created.is_empty() && folder != doc_dir).then_some(folder);

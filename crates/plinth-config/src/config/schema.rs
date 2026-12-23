@@ -661,6 +661,19 @@ impl Config {
         bool_field!("collapseTallBlocks", markdown_collapse_tall_blocks),
         bool_field!("typoraHeadingShortcuts", markdown_heading_shortcuts_typora),
         IMAGE_NAME_FIELD,
+        bool_field!("compressImages", markdown_compress_images),
+        Field {
+            key: "imageQuality",
+            read: |config, value, name, problems| {
+                let label = t!("config-label-image-quality");
+                config.markdown_image_quality =
+                    read_number(value, name, Config::IMAGE_QUALITY_RANGE, label, problems)
+                        .map(|quality| quality.round() as u8)
+            },
+            write: |config| {
+                (config.markdown_image_quality).map(|quality| Json::Number(quality.into()))
+            },
+        },
         ESCAPE_IMAGE_URL_FIELD,
         LOCALIZE_REMOTE_IMAGES_FIELD,
         DROP_FILE_ACTION_FIELD,

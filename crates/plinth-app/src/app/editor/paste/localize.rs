@@ -5,8 +5,10 @@ use std::path::{Path, PathBuf};
 
 use plinth_editor::paste;
 use plinth_markdown::resize::readdress_images;
+use plinth_preview::shrink::shrink_or_keep;
 
 /// 将 Markdown 文本中引用的 `http(s)://` 网络图片拉取并保存到 `folder`，按 `escape_url` 改写本地链接。
+/// 有 `quality` 时压缩成 WebP。
 ///
 /// 跳过代码块与行内代码；单个 URL 下载失败时保留原链接；同一 URL 在一次粘贴内复用同一本地副本。
 pub(crate) fn localize_remote_markdown_with_options(
@@ -15,6 +17,7 @@ pub(crate) fn localize_remote_markdown_with_options(
     root: Option<&Path>,
     folder: &Path,
     escape_url: bool,
+    quality: Option<u8>,
     fetch: &dyn Fn(&str) -> Result<Vec<u8>, String>,
 ) -> (String, Vec<PathBuf>) {
     let mut saved: HashMap<String, Option<PathBuf>> = HashMap::new();
@@ -24,7 +27,9 @@ pub(crate) fn localize_remote_markdown_with_options(
         }
         let path = saved.entry(url.to_owned()).or_insert_with(|| {
             let bytes = fetch(url).ok()?;
-            paste::save_image(folder, &remote_image_name(url, &bytes), &bytes).ok()
+            let name = remote_image_name(url, &bytes);
+            let (name, bytes) = shrink_or_keep(name, bytes, quality);
+            paste::save_image(folder, &name, &bytes).ok()
         });
         Some(image_link(doc_dir, root, path.as_deref()?, escape_url))
     });
@@ -144,6 +149,7 @@ mod tests {
             Some(&root),
             &assets,
             false,
+            None,
             &fetcher,
         );
 

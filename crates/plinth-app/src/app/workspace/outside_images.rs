@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use plinth_editor::{display_name, paste};
 use plinth_i18n::t;
 use plinth_markdown::resize::readdress_images;
+use plinth_preview::shrink::shrink_or_keep;
 
 use super::link_rewrite::LinkRewriteFile;
 use super::unused_images::{canonical_or_lexical, collect_dir};
@@ -86,13 +87,19 @@ pub(crate) fn scan_outside_images(root: &Path, open: &HashMap<PathBuf, String>) 
     found
 }
 
-/// 把 `images` 复制到 `folder`，重名时另取名字，返回复制好的图片和失败的原因。
-fn copy_images(images: BTreeSet<PathBuf>, folder: &Path) -> (CopiedImages, Vec<String>) {
+/// 把 `images` 复制到 `folder`（有 `quality` 时压缩成 WebP），重名时另取名字，返回复制好的图片和失败的原因。
+fn copy_images(
+    images: BTreeSet<PathBuf>,
+    folder: &Path,
+    quality: Option<u8>,
+) -> (CopiedImages, Vec<String>) {
     let (mut copied, mut failed) = (Vec::new(), Vec::new());
     for image in images {
         let name = display_name(&image);
-        let result = plinth_backend::fs::read(&image)
-            .and_then(|bytes| paste::save_image(folder, &name, &bytes));
+        let result = plinth_backend::fs::read(&image).and_then(|bytes| {
+            let (name, bytes) = shrink_or_keep(name.to_string(), bytes, quality);
+            paste::save_image(folder, &name, &bytes)
+        });
         match result {
             Ok(copy) => copied.push((image, copy)),
             Err(error) => failed.push(format!("{name}: {error}")),
@@ -183,13 +190,14 @@ impl App {
             return;
         };
         let folder = root.join(paste::ASSETS);
+        let quality = self.image_quality();
         match self.link.proxy.clone() {
             Some(proxy) => plinth_editor::background::spawn_blocking(move || {
-                let (copied, failed) = copy_images(images, &folder);
+                let (copied, failed) = copy_images(images, &folder, quality);
                 let _ = proxy.send_event(UserEvent::OutsideImagesCopied(root, copied, failed));
             }),
             None => {
-                let (copied, failed) = copy_images(images, &folder);
+                let (copied, failed) = copy_images(images, &folder, quality);
                 self.link_copied_images(&root, copied, failed);
             }
         }

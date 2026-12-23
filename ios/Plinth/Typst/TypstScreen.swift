@@ -357,8 +357,8 @@ struct TypstScreen: View {
         photos = []
         Task {
             for item in items {
-                if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) {
-                    insert(image)
+                if let data = try? await item.loadTransferable(type: Data.self) {
+                    await insert(data)
                 } else {
                     library.notice = .init(text: "無法讀取照片")
                 }
@@ -366,10 +366,10 @@ struct TypstScreen: View {
         }
     }
 
-    private func insert(_ image: UIImage) {
+    private func insert(_ picture: Data) async {
         do {
             // From the top of the library, so that the document can be moved.
-            editor.insertBlock("#image(\"/\(try Photo.save(image))\")\n¦")
+            editor.insertBlock("#image(\"/\(try await Photo.save(picture))\")\n¦")
         } catch {
             library.notice = .init(text: "無法儲存照片")
         }

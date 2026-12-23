@@ -290,6 +290,10 @@ pub struct Config {
     /// 粘贴图片的文件名（不含扩展名），`${filename}` 表示文档主名，`${date}` 表示粘贴时刻，
     /// 未设置时为 `image`。
     pub markdown_image_name: Option<String>,
+    /// Whether pictures become WebP when they are put into a library, default on.
+    pub markdown_compress_images: Option<bool>,
+    /// Quality of these pictures in percent, see [`Config::IMAGE_QUALITY_RANGE`].
+    pub markdown_image_quality: Option<u8>,
     /// 插入图片或附件链接时，是否对空格、`%`、`#`、`()` 等 URL 敏感字符进行百分号编码，默认为否。
     pub markdown_escape_image_url: Option<bool>,
     /// 粘贴含网络图片的网页或 Markdown 时是否自动下载到附件目录并改写为本地链接，默认为否。
@@ -400,6 +404,8 @@ impl Config {
     ///
     /// 超出范围的值在读入时忽略并报告；上下限为经验值。
     pub const TAB_WIDTH_RANGE: std::ops::RangeInclusive<f32> = 1.0..=16.0;
+    /// Range of the quality of compressed pictures in percent. Below it they look bad.
+    pub const IMAGE_QUALITY_RANGE: std::ops::RangeInclusive<f32> = 30.0..=100.0;
     /// Markdown 编辑器字体大小的合法范围（逻辑像素）。
     pub const MARKDOWN_FONT_SIZE_RANGE: std::ops::RangeInclusive<f32> = 12.0..=28.0;
     /// Markdown 正文行高倍数的合法范围。

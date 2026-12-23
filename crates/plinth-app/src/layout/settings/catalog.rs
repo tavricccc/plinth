@@ -526,6 +526,10 @@ pub enum Setting {
     AutoUpdateLinksOnRename,
     /// 图像与附件页：写入图片链接时对空格、`%`、`#` 等字符做百分号编码（`markdown.escapeImageUrl`）。
     ImageEscapeUrl,
+    /// Images page: whether pictures become WebP when they are put into a library.
+    ImageCompress,
+    /// Images page: quality of these pictures.
+    ImageQuality,
     /// 图像与附件页：粘贴含网络图片的网页或 Markdown 时自动下载并本地化。
     ImageLocalizeRemote,
     /// 图像与附件页：扫描工作区并安全清理未被任何笔记引用的本地图片。

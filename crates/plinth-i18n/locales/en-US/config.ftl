@@ -41,6 +41,7 @@ config-out-of-range = { $setting } is outside the { $label } range ({ $range });
 config-label-font-size = font size
 config-label-zoom = zoom
 config-label-tab-width = tab width
+config-label-image-quality = image quality
 config-label-line-height = line height
 config-label-content-width = content width
 config-label-paragraph-spacing = paragraph spacing

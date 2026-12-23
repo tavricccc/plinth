@@ -122,6 +122,25 @@ enum PlinthCore {
         }
     }
 
+    /// A `width` x `height` picture as WebP. `draw` puts its pixels in the size it gets where it is told,
+    /// red, green, blue and alpha of each, and returns whether it could.
+    static func webP(
+        width: Int, height: Int, quality: UInt8,
+        draw: @escaping (Int, Int, UnsafeMutableRawPointer) -> Bool
+    ) -> Data? {
+        let painter = Unmanaged.passRetained(Painter(draw))
+        defer { painter.release() }
+        return plinth_webp(UInt32(width), UInt32(height), quality, { context, width, height, pixels in
+            Unmanaged<Painter>.fromOpaque(context!).takeUnretainedValue()
+                .draw(Int(width), Int(height), pixels)
+        }, painter.toOpaque()).take()
+    }
+
+    private final class Painter {
+        let draw: (Int, Int, UnsafeMutableRawPointer) -> Bool
+        init(_ draw: @escaping (Int, Int, UnsafeMutableRawPointer) -> Bool) { self.draw = draw }
+    }
+
     /// Syncs `root` once. Blocks, and calls `send` on the calling thread.
     static func sync(
         root: URL,
@@ -361,6 +380,8 @@ struct SyncOutcome: Decodable {
     }
 
     var localChanged: Bool
+    /// Pictures that no note uses went to the trash, or came back.
+    var swept = false
     var conflicts: Int
     var oversized: [String] = []
     var blocked: [String] = []

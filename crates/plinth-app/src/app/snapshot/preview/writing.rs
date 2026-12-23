@@ -87,14 +87,14 @@ fn writing_commands_edit_the_markdown_source() {
 #[test]
 fn pasted_images_go_to_assets_and_follow_the_name_setting() {
     let (mut app, dir) = source_doc("md-paste-image", "");
-    app.paste_image(b"one");
+    app.paste_image(b"one".to_vec());
     assert_eq!(marked(&app), "![[image]](assets/image.png)");
     assert!(dir.join("assets/image.png").is_file());
 
     app.config.markdown_image_name = Some("${filename}-shot".into());
     put_caret(&mut app, "png)", true);
     app.run(plinth_editor::Command::Insert("\n".into()));
-    app.paste_image(b"two");
+    app.paste_image(b"two".to_vec());
     let pasted = "![image](assets/image.png)\n![[NOTES-shot]](assets/NOTES-shot.png)";
     assert_eq!(marked(&app), pasted);
     let saved = dir.join("assets/NOTES-shot.png");

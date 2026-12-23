@@ -392,7 +392,13 @@ impl App {
         let files = [picked.to_path_buf()];
         let (target, copied) = match (&doc_dir, &folder) {
             (Some(dir), Some(folder)) => {
-                match plinth_editor::paste::bring_images(dir, folder, root.as_deref(), &files) {
+                match plinth_editor::paste::bring_images(
+                    dir,
+                    folder,
+                    root.as_deref(),
+                    &files,
+                    self.image_quality(),
+                ) {
                     Ok(mut targets) => {
                         let target = targets.pop().unwrap_or_else(|| picked.to_path_buf());
                         let mut copied = if target != picked {
@@ -473,6 +479,8 @@ impl App {
         };
         let saved = plinth_backend::fs::read(&cached).and_then(|bytes| {
             let name = crate::app::editor::paste::remote_image_name(&url, &bytes);
+            let (name, bytes) =
+                plinth_preview::shrink::shrink_or_keep(name, bytes, self.image_quality());
             plinth_editor::paste::save_image(&folder, &name, &bytes)
         });
         let path = match saved {

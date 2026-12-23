@@ -225,6 +225,16 @@ impl App {
             .or(self.config.markdown_image_name.as_deref())
     }
 
+    /// Quality to compress pictures with that are put into a library; `None` keeps them as they are.
+    pub(crate) fn image_quality(&self) -> Option<u8> {
+        (self.config.markdown_compress_images != Some(false)).then(|| self.chosen_image_quality())
+    }
+
+    /// The quality in the settings, whether or not pictures are compressed.
+    pub(in crate::app) fn chosen_image_quality(&self) -> u8 {
+        (self.config.markdown_image_quality).unwrap_or(plinth_preview::shrink::DEFAULT_QUALITY)
+    }
+
     /// 返回当前生效的网络图片本地化开关（工作区 `.plinth/config.json` 优先于全局配置）。
     pub(crate) fn effective_image_localize_remote(&self) -> bool {
         self.panels
@@ -436,6 +446,7 @@ impl App {
             Setting::MarkdownDiagramCollapseTall => self.markdown_diagram_collapse_tall_on(),
             Setting::CheckUpdates => self.config.update_auto_check != Some(false),
             Setting::ImportLocalizeImages => self.config.import_localize_images != Some(false),
+            Setting::ImageCompress => self.image_quality().is_some(),
             Setting::ImageEscapeUrl => self.image_escape_url(),
             Setting::ImportOpenAfter => self.config.import_open_after != Some(false),
             Setting::ExportHtmlInlineAssets => self.config.export_html_inline_assets != Some(false),
@@ -657,6 +668,7 @@ impl App {
             }
             Setting::CheckUpdates => self.config.update_auto_check = Some(on),
             Setting::ImportLocalizeImages => self.config.import_localize_images = Some(on),
+            Setting::ImageCompress => self.config.markdown_compress_images = Some(on),
             Setting::ImageEscapeUrl => self.config.markdown_escape_image_url = Some(on),
             Setting::ImportOpenAfter => self.config.import_open_after = Some(on),
             Setting::ExportHtmlInlineAssets => self.config.export_html_inline_assets = Some(on),

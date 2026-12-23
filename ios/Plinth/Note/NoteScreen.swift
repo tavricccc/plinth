@@ -445,10 +445,8 @@ struct NoteScreen: View {
         photos = []
         Task {
             for item in items {
-                if let data = try? await item.loadTransferable(type: Data.self),
-                    let image = UIImage(data: data)
-                {
-                    insert(image)
+                if let data = try? await item.loadTransferable(type: Data.self) {
+                    await insert(data)
                 } else {
                     library.notice = .init(text: "無法讀取照片")
                 }
@@ -456,9 +454,9 @@ struct NoteScreen: View {
         }
     }
 
-    private func insert(_ image: UIImage) {
+    private func insert(_ picture: Data) async {
         do {
-            editor.insertBlock("![](\(try Photo.store(image, for: document.path)))\n\n¦")
+            editor.insertBlock("![](\(try await Photo.store(picture, for: document.path)))\n\n¦")
         } catch {
             library.notice = .init(text: "無法儲存照片")
         }
@@ -466,12 +464,18 @@ struct NoteScreen: View {
 
     /// Saves the picture on the web at `span` in the vault, and links to that.
     private func keep(_ span: Span) {
-        guard let file = editor.imageLink(span).flatMap(RemotePicture.file) else { return }
-        do {
-            editor.relinkImage(span, to: try Photo.keep(file, for: document.path))
-            library.notice = .init(text: "已存入筆記庫")
-        } catch {
-            library.notice = .init(text: "無法儲存圖片")
+        guard let link = editor.imageLink(span), let file = RemotePicture.file(link) else { return }
+        Task {
+            do {
+                let name = file.deletingPathExtension().lastPathComponent
+                let kept = try await Photo.store(Data(contentsOf: file), named: name, for: document.path)
+                // The text may have changed in the meantime.
+                guard editor.imageLink(span) == link else { return }
+                editor.relinkImage(span, to: kept)
+                library.notice = .init(text: "已存入筆記庫")
+            } catch {
+                library.notice = .init(text: "無法儲存圖片")
+            }
         }
     }
 }

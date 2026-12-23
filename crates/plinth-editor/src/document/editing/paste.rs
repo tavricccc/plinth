@@ -1,5 +1,6 @@
 //! 粘贴文件和图片：复制到目录中时取不重名的名字，粘贴到 Markdown 中时写成图片或链接。
 
+use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::io;
 use std::ops::Range;
@@ -9,6 +10,7 @@ mod rewrite;
 pub use rewrite::rewrite_cross_doc_markdown;
 
 use plinth_i18n::t;
+use plinth_preview::shrink;
 
 use crate::copying::{Copying, copy_item, copy_symlink};
 
@@ -113,7 +115,7 @@ pub fn assets_folder(root: Option<&Path>, doc: &Path) -> PathBuf {
         .join(ASSETS)
 }
 
-/// 按设置 `name`（`markdown.imageName`）返回粘贴图片的文件名（含扩展名 `.png`）。
+/// 按设置 `name`（`markdown.imageName`）返回粘贴图片的文件名（含扩展名 `.png`；压缩后改为 `.webp`）。
 ///
 /// `${filename}` 替换为文档 `doc` 的主名，`${date}` 替换为 `date()`，路径分隔符替换为 `-`；
 /// 未设置时为 `image.png`。
@@ -138,18 +140,18 @@ fn doc_stem(doc: &Path) -> String {
         .unwrap_or_default()
 }
 
-/// 把 PNG 图片 `png` 以 `name` 为名存入目录 `dir`（不存在时创建），返回新文件的路径。
+/// 把图片 `bytes` 以 `name` 为名存入目录 `dir`（不存在时创建），返回新文件的路径。
 ///
 /// 重名时依次加 `-1`、`-2`……，不覆盖已有文件。
 ///
 /// # Errors
 ///
 /// 创建目录、文件或写入失败时返回对应的 `std::io::Error`；写入中途失败时删除未写完的文件。
-pub fn save_image(dir: &Path, name: &str, png: &[u8]) -> io::Result<PathBuf> {
+pub fn save_image(dir: &Path, name: &str, bytes: &[u8]) -> io::Result<PathBuf> {
     plinth_backend::fs::create_dir_all(dir)?;
     loop {
         let path = free_path(dir, OsStr::new(name), false, Naming::Numbered);
-        match plinth_backend::fs::create_new(&path, png) {
+        match plinth_backend::fs::create_new(&path, bytes) {
             Ok(()) => return Ok(path),
             // 取名与创建之间文件名可能已被其他程序占用：此时换下一个名字。
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
@@ -346,7 +348,8 @@ fn inside(path: &Path, dir: &Path) -> bool {
 /// 准备粘贴到 Markdown 文档中的文件，返回要写进链接的路径，顺序与 `files` 相同。
 ///
 /// 位于项目目录 `root`（没有项目时为文档所在的目录 `doc_dir`）之外的图片先复制到图片目录
-/// `into`（不存在时创建），重名时加 `-1`、`-2`……；其余文件直接引用。
+/// `into`（不存在时创建），重名时加 `-1`、`-2`……；其余文件直接引用。有 `quality` 时复制的图片
+/// 压缩成 WebP。
 ///
 /// # Errors
 ///
@@ -356,11 +359,32 @@ pub fn bring_images(
     into: &Path,
     root: Option<&Path>,
     files: &[PathBuf],
+    quality: Option<u8>,
 ) -> Result<Vec<PathBuf>, CopyError> {
     let home = root.unwrap_or(doc_dir);
+    let is_brought = |file: &Path| is_markdown_image(file) && !inside(file, home);
+    let mut small = HashMap::new();
+    if let Some(quality) = quality {
+        let brought: Vec<&Path> = (files.iter().map(PathBuf::as_path))
+            .filter(|file| is_brought(file))
+            .collect();
+        // Decoded photos take a lot of memory, so only a few at the same time.
+        for some in brought.chunks(4) {
+            std::thread::scope(|scope| {
+                let shrink = |file| move || shrink::shrink_file(file, quality);
+                let running: Vec<_> = some.iter().map(|file| scope.spawn(shrink(file))).collect();
+                for (file, done) in some.iter().zip(running) {
+                    small.extend(done.join().ok().flatten().map(|picture| (*file, picture)));
+                }
+            });
+        }
+    }
     each_until_error(files, |file| {
-        if !is_markdown_image(file) || inside(file, home) {
+        if !is_brought(file) {
             return Ok(file.to_path_buf());
+        }
+        if let Some((name, bytes)) = small.get(file) {
+            return save_image(into, name, bytes);
         }
         plinth_backend::fs::create_dir_all(into)?;
         copy_one(file, into, Naming::Numbered, &Copying::default())

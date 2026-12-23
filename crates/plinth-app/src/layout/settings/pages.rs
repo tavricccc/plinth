@@ -410,6 +410,8 @@ impl SettingsPage {
                     t!("settings-section-attachments"),
                     vec![
                         Setting::ImageStorage,
+                        Setting::ImageCompress,
+                        Setting::ImageQuality,
                         Setting::ImageName,
                         Setting::ImageEscapeUrl,
                     ],

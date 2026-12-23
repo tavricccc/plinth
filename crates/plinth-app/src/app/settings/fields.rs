@@ -50,6 +50,7 @@ impl App {
                 "{}",
                 self.config.tab_width.unwrap_or(self.editor.tab_width)
             )),
+            Setting::ImageQuality => Some(self.chosen_image_quality().to_string()),
             Setting::NetworkProxy => self.config.network_proxy.clone(),
             setting if setting.is_sync_form_input() && !self.sync_form_can_edit() => return,
             Setting::ExportSubpageName | Setting::SyncFormRemoteUrl | Setting::SyncFormToken => {
@@ -257,6 +258,18 @@ impl App {
                     self.config.tab_width = Some(next);
                     self.editor.tab_width = next;
                     self.ensure_caret_visible();
+                    self.save_config();
+                }
+                self.finish_setting_edit();
+            }
+            Setting::ImageQuality => {
+                if let Some(raw) = value
+                    && let Ok(parsed) = raw.trim_end_matches('%').trim_end().parse::<f32>()
+                    && parsed.is_finite()
+                {
+                    let (least, most) = Config::IMAGE_QUALITY_RANGE.into_inner();
+                    let quality = parsed.clamp(least, most).round() as u8;
+                    self.config.markdown_image_quality = Some(quality);
                     self.save_config();
                 }
                 self.finish_setting_edit();
