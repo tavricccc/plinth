@@ -187,6 +187,9 @@ final class AppTests: FlowTestCase {
         XCTAssertTrue(done.waitForExistence(timeout: 30))
         capture("40-synced")
         app.buttons["完成"].tap()
+        // iOS offers to save the key as a password, sometimes half a minute later, and covers the app.
+        let notNow = app.buttons["Not Now"]
+        if notNow.waitForExistence(timeout: 45) { notNow.tap() }
         XCTAssertTrue(app.buttons["來自代理"].waitForExistence(timeout: 10))
         capture("41-from-agent")
         let found = try await agent("search_notes", ["query": "黑貓踩過去"])
