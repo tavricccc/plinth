@@ -127,6 +127,7 @@ class FlowTestCase: XCTestCase {
         app.buttons["版本紀錄"].tap()
         XCTAssertTrue(app.navigationBars["版本紀錄"].waitForExistence(timeout: 5))
         settle()
+        settle()
     }
 
     func versions() -> XCUIElementQuery {
