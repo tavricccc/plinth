@@ -36,7 +36,7 @@ enum Photo {
         let quality = defaults.object(forKey: qualityKey) as? Double ?? defaultQuality
         // A large photo takes about a second.
         let file = try await Task.detached(priority: .userInitiated) {
-            try file(of: data, quality: compresses ? UInt8(quality) : nil)
+            try prepared(data, quality: compresses ? UInt8(quality) : nil)
         }.value
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -48,7 +48,7 @@ enum Photo {
         }
     }
 
-    private static func file(of data: Data, quality: UInt8?) throws -> File {
+    private static func prepared(_ data: Data, quality: UInt8?) throws -> File {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
             let type = CGImageSourceGetType(source).flatMap({ UTType($0 as String) })
         else { throw CocoaError(.fileReadCorruptFile) }
