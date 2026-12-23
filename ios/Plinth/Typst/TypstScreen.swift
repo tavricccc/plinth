@@ -175,7 +175,10 @@ struct TypstScreen: View {
 
     private func connect() {
         editor.onOpenLink = { if let url = URL(string: $0) { openURL(url) } }
-        editor.onPasteImages = { images in if acceptsPhotos() { images.forEach(insert) } }
+        editor.onPasteImages = { pictures in
+            guard acceptsPhotos() else { return }
+            Task { for picture in pictures { await insert(picture) } }
+        }
         editor.textView.onPickPhoto = { if acceptsPhotos() { isPickingPhotos = true } }
         editor.onCaret = {
             let now = editor.problemAtCaret?.message

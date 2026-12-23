@@ -1,4 +1,5 @@
 import UIKit
+import UniformTypeIdentifiers
 
 /// Text view of `NoteEditor`: caret, taps, pasted pictures and hardware keyboard shortcuts.
 final class MarkdownTextView: UITextView {
@@ -306,7 +307,7 @@ final class MarkdownTextView: UITextView {
     override func paste(_ sender: Any?) {
         let pasteboard = UIPasteboard.general
         if pasteboard.hasImages, !pasteboard.hasStrings {
-            editor?.onPasteImages(pasteboard.images ?? [])
+            insert(picturesOf: pasteboard.itemProviders)
         } else if let text = pasteboard.string {
             insert(pasted: text)
         }
@@ -328,11 +329,22 @@ final class MarkdownTextView: UITextView {
             }
             return
         }
-        for provider in providers where provider.canLoadObject(ofClass: UIImage.self) {
-            _ = provider.loadObject(ofClass: UIImage.self) { [weak self] image, _ in
-                guard let image = image as? UIImage else { return }
-                Task { @MainActor in self?.editor?.onPasteImages([image]) }
+        insert(picturesOf: providers)
+    }
+
+    /// The files as they were copied, not what the system makes of them.
+    private func insert(picturesOf providers: [NSItemProvider]) {
+        Task { [weak self] in
+            var pictures: [Data] = []
+            for provider in providers {
+                let type = provider.registeredTypeIdentifiers.first { UTType($0)?.conforms(to: .image) == true }
+                guard let type else { continue }
+                let picture = await withCheckedContinuation { done in
+                    _ = provider.loadDataRepresentation(forTypeIdentifier: type) { data, _ in done.resume(returning: data) }
+                }
+                if let picture { pictures.append(picture) }
             }
+            self?.editor?.onPasteImages(pictures)
         }
     }
 

@@ -189,7 +189,10 @@ struct NoteScreen: View {
         editor.onOpenLink = { follow($0) }
         editor.embed = { embed($0) }
         editor.embedsChanged()
-        editor.onPasteImages = { images in if acceptsPhotos() { images.forEach(insert) } }
+        editor.onPasteImages = { pictures in
+            guard acceptsPhotos() else { return }
+            Task { for picture in pictures { await insert(picture) } }
+        }
         editor.onNotice = { text, undo in library.notice = .init(text: text, undo: undo) }
         editor.suggestions.notes = { library.notes.filter { $0.id != document.path && $0.isMarkdown } }
         editor.suggestions.link = { Links.markdown(to: $0, in: library.notes.map(\.id)) }

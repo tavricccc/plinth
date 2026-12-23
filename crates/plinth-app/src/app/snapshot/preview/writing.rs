@@ -138,8 +138,9 @@ fn remote_images_are_saved_to_the_library_from_the_menu() {
     assert!(menu_commands(&app).contains(&(MenuCommand::SaveImageToVault, true)));
     app.run_menu_command(MenuCommand::SaveImageToVault);
     settle(&mut app);
-    assert_eq!(doc_text(&app), before.replace(&url, "../assets/cover.png"));
-    assert_eq!(std::fs::read(dir.join("assets/cover.png")).unwrap(), png);
+    assert_eq!(doc_text(&app), before.replace(&url, "../assets/cover.webp"));
+    let saved = std::fs::read(dir.join("assets/cover.webp")).unwrap();
+    assert!(saved.starts_with(b"RIFF") && saved.len() < png.len());
 
     // 已经是库内的图片，不再提供这一项。
     let (image, _) = app.hits.markdown_pictures[0].clone();

@@ -29,7 +29,7 @@ final class NoteEditor: NSObject {
     /// What `![[…]]` leads to.
     var embed: (String) -> NoteEmbed = { _ in .missing }
     /// Pictures were pasted.
-    var onPasteImages: ([UIImage]) -> Void = { _ in }
+    var onPasteImages: ([Data]) -> Void = { _ in }
     /// Something was done that can be taken back with the closure.
     var onNotice: (String, @escaping @MainActor () -> Void) -> Void = { _, _ in }
     /// Show the keyboard as soon as the note is on screen.

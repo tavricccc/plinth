@@ -28,8 +28,8 @@ fn dropped_images_go_to_the_library_assets_and_preserve_sources() {
     assert_eq!(
         app.image_storage_preview(),
         (
-            "assets/image.png".to_owned(),
-            "![image](../assets/image.png)".to_owned()
+            "assets/image.webp".to_owned(),
+            "![image](../assets/image.webp)".to_owned()
         )
     );
 
@@ -42,7 +42,7 @@ fn dropped_images_go_to_the_library_assets_and_preserve_sources() {
     assert_eq!(app.file_hover(), Some(&crate::app::DropZone::EmbedImage));
     app.drop_file_at(&external_img, center.0, center.1);
     assert!(external_img.exists());
-    assert!(root.join("assets/cover.png").exists());
+    assert!(root.join("assets/cover.webp").exists());
     assert!(
         app.editor
             .active()
@@ -51,7 +51,7 @@ fn dropped_images_go_to_the_library_assets_and_preserve_sources() {
             .rope()
             .unwrap()
             .to_string()
-            .contains("![cover](../assets/cover.png)")
+            .contains("![cover](../assets/cover.webp)")
     );
     assert_eq!(app.editor.documents.len(), 1);
 
