@@ -14,7 +14,12 @@ npx cf d1 migrations apply <資料庫 uuid> --dir migrations
 npx cf deploy --secrets-file <檔案>    # 內容是 {"PLINTH_API_TOKEN": "<openssl rand -hex 16 的結果>"}
 ```
 
-之後更新只要 `npm run deploy`，金鑰會保留。
+之後更新先套用資料庫變更，再部署，金鑰會保留：
+
+```bash
+npx cf d1 migrations apply <資料庫 uuid> --dir migrations
+npm run deploy
+```
 
 `PLINTH_API_TOKEN` 可以用逗號放多組，每台裝置一組，弄丟一台時只換那一組。
 
@@ -32,11 +37,21 @@ npx cf deploy --secrets-file <檔案>    # 內容是 {"PLINTH_API_TOKEN": "<open
 
 按側欄下方的資料夾圖示可以另外開啟本機資料夾，這些檔案不會自動加入雲端筆記。按「雲端筆記」可以切回同步中的視窗。移除同步設定會保留電腦上的筆記。
 
+### AI 代理
+
+在 claude.ai 的「設定 › 連接器」新增自訂連接器，填入 `https://<worker>/mcp`。瀏覽器會開啟這台伺服器的登入頁，輸入金鑰並允許後就能使用。Claude Code 也可以這樣登入：
+
+```bash
+claude mcp add --transport http plinth https://<worker>/mcp
+```
+
+加入後在 Claude Code 裡執行 `/mcp` 登入。沒有瀏覽器時，可以直接附上金鑰：
+
 ```bash
 claude mcp add --transport http plinth https://<worker>/mcp --header "Authorization: Bearer <金鑰>"
 ```
 
-claude.ai 網頁版的連接器只接受 OAuth 登入，不能直接用這組金鑰。
+登入的代理只能使用 MCP，不能走裝置的同步介面，也拿不到金鑰。連續 90 天沒有使用就要重新登入。要中斷代理的連線，請換掉登入時輸入的那組金鑰；替代理另設一組金鑰，就不會影響其他裝置。
 
 桌面版的端對端加密要關閉，否則伺服器讀不懂內容，搜尋和 MCP 都無法運作。
 
@@ -52,6 +67,6 @@ claude.ai 網頁版的連接器只接受 OAuth 登入，不能直接用這組金
 ## 測試
 
 ```bash
-npm test             # Worker、資料庫、MCP
+npm test             # Worker、資料庫、MCP、登入
 npm run test:engine  # 用桌面版的同步引擎實際跑一遍
 ```
