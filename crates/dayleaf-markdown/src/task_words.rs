@@ -60,6 +60,26 @@ pub fn day_name(day: DateKey, today: DateKey) -> String {
     }
 }
 
+/// A task the way someone would type it, so that [`read_task`] reads the same out of it again.
+/// `None` when its words would be read as something else.
+pub fn write_task(words: &TaskWords, today: DateKey) -> Option<String> {
+    let mut text = words.body.clone();
+    for tag in &words.tags {
+        text += &format!(" #{tag}");
+    }
+    if let Some(day) = words.day {
+        let away = today.days_until(day);
+        text += &match away {
+            0 => " 今天".to_owned(),
+            1 => " 明天".to_owned(),
+            2 => " 後天".to_owned(),
+            3..=300 => format!(" {}/{}", day.month, day.day),
+            _ => format!(" {}", day.stamp()),
+        };
+    }
+    (read_task(&text, today) == *words).then_some(text)
+}
+
 /// Reads a date at the very start of the text: the day, or `None` when it is no real one, and how
 /// many bytes it takes.
 type Form = fn(&str, DateKey) -> Option<(Option<DateKey>, usize)>;
@@ -195,6 +215,24 @@ mod tests {
             assert_eq!(read.day, day.map(date), "{typed}");
             assert_eq!(read.tags, tags, "{typed}");
         }
+    }
+
+    #[test]
+    fn a_task_is_written_as_it_would_be_typed() {
+        for (typed, written) in [
+            ("明天交作業 #學校", "交作業 #學校 明天"),
+            ("繳費 1/5", "繳費 1/5"),
+            ("還書 2026-12-20", "還書 2026-12-20"),
+            ("讀書", "讀書"),
+        ] {
+            let words = read_task(typed, today());
+            assert_eq!(write_task(&words, today()).as_deref(), Some(written));
+        }
+        let misread = TaskWords {
+            body: "明天的報告".to_owned(),
+            ..TaskWords::default()
+        };
+        assert_eq!(write_task(&misread, today()), None);
     }
 
     #[test]
