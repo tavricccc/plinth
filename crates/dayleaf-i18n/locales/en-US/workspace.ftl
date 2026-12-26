@@ -154,21 +154,7 @@ workspace-pin = Pin Workspace
 workspace-unpin = Unpin Workspace
 workspace-hide-from-list = Remove from List
 workspace-hidden-toast = Removed “{ $name }” from the workspace list (local files untouched)
-workspace-library-folder = Folder
-workspace-library-count =
-    { $count ->
-        [1] 1 item
-       *[other] { $count } items
-    }
-workspace-library-items =
-    { $count ->
-        [1] 1 item
-       *[other] { $count } items
-    }
-workspace-library-blank = Blank note
 workspace-library-create-failed = Could not create the note: { $error }
-workspace-library-loading = Loading folder…
-workspace-library-empty = This folder is empty.
 workspace-library-failed = Could not read folder: { $error }
 workspace-start-open-file = Open File
 workspace-start-open-folder = Open Folder
@@ -658,7 +644,6 @@ workspace-tree-created-order = Sort by Created Time
 workspace-merged-note-stem = Merged Notes
 workspace-notes-merged = Merged { $count } notes into “{ $name }”
 workspace-sidebar-search-placeholder = Search…
-workspace-sidebar-documents = Documents
 workspace-doc-outline-toggle = Document Outline
 workspace-doc-outline-close = Collapse Outline
 workspace-sidebar-pinned = Pinned
@@ -675,7 +660,6 @@ workspace-search-dialog-footer-select = Select
 workspace-search-dialog-footer-open = Open
 
 # Quick capture panel
-todo-add = Add task
 capture-all-templates = All templates…
 
 # The four places, and what is on them.

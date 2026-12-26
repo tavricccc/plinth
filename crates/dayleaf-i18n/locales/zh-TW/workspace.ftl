@@ -148,13 +148,7 @@ workspace-pin = 釘選工作區
 workspace-unpin = 取消釘選
 workspace-hide-from-list = 從清單中移除
 workspace-hidden-toast = 已從工作區清單移除「{ $name }」（本機檔案未受影響）
-workspace-library-folder = 資料夾
-workspace-library-count = { $count } 篇
-workspace-library-items = { $count } 項
-workspace-library-blank = 空白筆記
 workspace-library-create-failed = 無法新增筆記：{ $error }
-workspace-library-loading = 正在讀取資料夾…
-workspace-library-empty = 此資料夾為空。
 workspace-library-failed = 無法讀取資料夾：{ $error }
 workspace-start-open-file = 開啟檔案
 workspace-start-open-folder = 開啟資料夾
@@ -531,7 +525,6 @@ workspace-tree-created-order = 依建立時間排序
 workspace-merged-note-stem = 合併筆記
 workspace-notes-merged = 已將 { $count } 篇筆記合併為「{ $name }」
 workspace-sidebar-search-placeholder = 搜尋…
-workspace-sidebar-documents = 文件
 workspace-doc-outline-toggle = 文件目錄
 workspace-doc-outline-close = 收合目錄
 workspace-sidebar-pinned = 釘選
@@ -548,7 +541,6 @@ workspace-search-dialog-footer-select = 選擇
 workspace-search-dialog-footer-open = 開啟
 
 # Quick capture panel
-todo-add = 新增待辦
 capture-all-templates = 所有範本…
 
 # The four places, and what is on them.

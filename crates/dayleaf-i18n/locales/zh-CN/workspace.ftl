@@ -148,13 +148,7 @@ workspace-pin = 置顶工作区
 workspace-unpin = 取消置顶
 workspace-hide-from-list = 从列表中移除
 workspace-hidden-toast = 已从工作区列表移除「{ $name }」（本地文件未受影响）
-workspace-library-folder = 文件夹
-workspace-library-count = { $count } 篇
-workspace-library-items = { $count } 项
-workspace-library-blank = 空白笔记
 workspace-library-create-failed = 无法新建笔记：{ $error }
-workspace-library-loading = 正在读取文件夹…
-workspace-library-empty = 此文件夹为空。
 workspace-library-failed = 无法读取文件夹：{ $error }
 workspace-start-open-file = 打开文件
 workspace-start-open-folder = 打开目录
@@ -531,7 +525,6 @@ workspace-tree-created-order = 按创建时间排序
 workspace-merged-note-stem = 合并笔记
 workspace-notes-merged = 已将 { $count } 篇笔记合并为“{ $name }”
 workspace-sidebar-search-placeholder = 搜索…
-workspace-sidebar-documents = 文档
 workspace-doc-outline-toggle = 文档目录
 workspace-doc-outline-close = 收起目录
 workspace-sidebar-pinned = 置顶
@@ -548,7 +541,6 @@ workspace-search-dialog-footer-select = 选择
 workspace-search-dialog-footer-open = 打开
 
 # Quick capture panel
-todo-add = 新增待办
 capture-all-templates = 所有模板…
 
 # The four places, and what is on them.
