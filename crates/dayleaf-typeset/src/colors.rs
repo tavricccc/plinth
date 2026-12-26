@@ -6,11 +6,11 @@ use dayleaf_theme::{Palette, PaperTokens};
 /// 排版用到的颜色，由配色推出来，换深浅或强调色时跟着变。
 #[derive(Clone, Copy)]
 pub struct Colors {
-    /// 正文、标题、引用和链接的颜色。
+    /// 正文、标题和引用的颜色。
     pub text: Color,
     /// 次要颜色，六级标题、提示块的说明用。
     pub muted: Color,
-    /// 链接颜色：与正文相同，靠下划线区分。
+    /// 链接颜色：强调色的文字。
     pub(super) link: Color,
     /// 边框、分隔线的颜色。
     pub(super) border: Color,
@@ -39,14 +39,14 @@ impl Colors {
         Self {
             text: palette.text,
             muted: palette.text_muted,
-            link: tokens.text,
+            link: palette.accent,
             border: palette.text.alpha(if palette.dark { 0.2 } else { 0.13 }),
             code_inline: tokens.code_inline,
             code_block: tokens.code_block,
             table_head: tokens.table_head,
             table_frame: tokens.table_frame,
             table_line: tokens.table_line,
-            quote_bar: tokens.quote_bar,
+            quote_bar: palette.accent_fill.alpha(0.35),
             rule: tokens.rule,
             highlight: tokens.highlight,
         }

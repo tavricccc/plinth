@@ -31,10 +31,10 @@ impl Cx<'_, '_> {
         let language = dayleaf_syntax::resolve_fence(lang);
         let mut state = dayleaf_syntax::LineState::default();
         let bg_at = out.items.len();
-        out.items.push(Item::Fill {
+        out.items.push(Item::Corners {
             rect: Rect::new(x, y, width, 0.0),
             color: self.colors.code_block,
-            radius: self.style.code_radius,
+            radii: self.style.code_radii,
         });
         let mut top = y + pad;
         let mut first_baseline = None;
@@ -111,10 +111,10 @@ impl Cx<'_, '_> {
             });
         }
         let rect = Rect::new(x, y, width, height);
-        out.items[bg_at] = Item::Fill {
+        out.items[bg_at] = Item::Corners {
             rect,
             color: self.colors.code_block,
-            radius: self.style.code_radius,
+            radii: self.style.code_radii,
         };
         // 放在代码后面：按钮盖在文字上。
         out.items.push(Item::Code {

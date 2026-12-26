@@ -142,7 +142,7 @@ impl Cx<'_, '_> {
             out.items.push(Item::path(
                 rounded_frame(
                     Rect::new(x, y, total, top - y + 1.0),
-                    self.style.table_radius,
+                    self.style.table_radii,
                 ),
                 1.0,
                 self.colors.table_frame,
@@ -316,7 +316,12 @@ impl Cx<'_, '_> {
                 Item::Corners {
                     rect: Rect::new(x, top, total, row_h),
                     color: self.colors.table_head,
-                    radii: [self.style.table_radius, self.style.table_radius, 0.0, 0.0],
+                    radii: [
+                        self.style.table_radii[0],
+                        self.style.table_radii[1],
+                        0.0,
+                        0.0,
+                    ],
                 },
             );
         }

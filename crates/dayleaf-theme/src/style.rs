@@ -40,12 +40,12 @@ pub struct TypesetStyle {
     pub code_scale: f32,
     /// 代码块行高倍数。
     pub code_line_height: f32,
-    /// 代码块圆角。
-    pub code_radius: f32,
+    /// 代码块四角的圆角，从左上起顺时针。
+    pub code_radii: [f32; 4],
     /// 表格字号比例。
     pub table_scale: f32,
-    /// 表格圆角。
-    pub table_radius: f32,
+    /// 表格四角的圆角，从左上起顺时针。
+    pub table_radii: [f32; 4],
     /// 列表项间距（em）。
     pub list_gap: f32,
     /// 分割线厚度。
@@ -55,8 +55,8 @@ pub struct TypesetStyle {
 impl TypesetStyle {
     /// Built-in "Dayleaf 紙" typography, in the proportions of the iOS app.
     pub const SHEET: Self = Self {
-        font_size: 16.0,
-        line_height: 1.5,
+        font_size: 16.5,
+        line_height: 1.85,
         paragraph_gap: 0.5,
         content_width: 760.0,
         headings: [
@@ -73,9 +73,9 @@ impl TypesetStyle {
         inline_code_radius: 5.0,
         code_scale: 0.86,
         code_line_height: 1.45,
-        code_radius: 12.0,
+        code_radii: [18.0, 6.0, 18.0, 6.0],
         table_scale: 0.875,
-        table_radius: 10.0,
+        table_radii: [14.0, 5.0, 14.0, 5.0],
         list_gap: 0.0,
         hr_height: 2.0,
     };

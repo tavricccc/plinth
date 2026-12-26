@@ -124,21 +124,9 @@ pub fn property_chip_colors(label: &str, dark: bool) -> (Color, Color) {
 
 /// 返回沿 `rect` 内侧描一圈、圆角半径为 `radius` 的外框的线段和圆弧：线宽 1 时恰好落在 `rect` 的
 /// 最外一圈像素上。
-fn rounded_frame(rect: Rect, radius: f32) -> Vec<Stroke> {
-    use std::f32::consts::{FRAC_PI_2, PI};
-    let (l, t) = (rect.x + 0.5, rect.y + 0.5);
-    let (r, b) = (rect.right() - 0.5, rect.bottom() - 0.5);
-    let k = radius.min((r - l) / 2.0).min((b - t) / 2.0).max(0.0);
-    vec![
-        Stroke::Line(l + k, t, r - k, t),
-        Stroke::Line(r, t + k, r, b - k),
-        Stroke::Line(r - k, b, l + k, b),
-        Stroke::Line(l, b - k, l, t + k),
-        Stroke::Arc(l + k, t + k, k, -PI, -FRAC_PI_2),
-        Stroke::Arc(r - k, t + k, k, -FRAC_PI_2, 0.0),
-        Stroke::Arc(r - k, b - k, k, 0.0, FRAC_PI_2),
-        Stroke::Arc(l + k, b - k, k, FRAC_PI_2, PI),
-    ]
+fn rounded_frame(rect: Rect, radius: impl Into<dayleaf_render::Corners>) -> Vec<Stroke> {
+    let line = rect.inset(0.5, 0.5);
+    dayleaf_render::rounded_outline(line.x, line.y, line.w, line.h, radius).into()
 }
 
 /// 可横向滚动的表格下方为滚动条留出的高度（逻辑像素）。

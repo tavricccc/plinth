@@ -1012,19 +1012,15 @@ impl Cx<'_, '_> {
             }
             if st.flags & Style::MARK != 0 && end > start {
                 let m = self.frame.metrics(st.font, st.size);
-                let pad = st.size * 0.1;
-                let rect = Rect::new(
-                    start,
-                    baseline - m.ascent - pad,
-                    end - start,
-                    m.ascent + m.descent + pad * 2.0,
-                );
+                // As tall as the letters and no more: a line has air above and below them.
+                let (top, bottom) = (m.ascent.min(st.size * 0.98), m.descent.min(st.size * 0.24));
+                let rect = Rect::new(start, baseline - top, end - start, top + bottom);
                 out.insert(
                     group,
-                    Item::Fill {
+                    Item::Corners {
                         rect,
                         color: self.colors.highlight,
-                        radius: 5.0,
+                        radii: [5.0, 2.0, 5.0, 2.0],
                     },
                 );
             }

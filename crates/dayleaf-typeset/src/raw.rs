@@ -855,10 +855,10 @@ impl Cx<'_, '_> {
         let mut state = dayleaf_syntax::LineState::default();
         let bg_at = out.items.len();
         // 先占位底色矩形，避免排完数万行后 `Vec::insert(0, ...)` 整体搬移所有项。
-        out.items.push(Item::Fill {
+        out.items.push(Item::Corners {
             rect: Rect::new(x, y, width, 0.0),
             color: self.colors.code_block,
-            radius: self.style.code_radius,
+            radii: self.style.code_radii,
         });
         let (mut top, mut first_baseline) = (y + pad, None);
         let mut start = leaf.start;
@@ -975,10 +975,10 @@ impl Cx<'_, '_> {
         };
         let height = top + pad - y;
         let rect = Rect::new(x, y, width, height);
-        out.items[bg_at] = Item::Fill {
+        out.items[bg_at] = Item::Corners {
             rect,
             color: self.colors.code_block,
-            radius: self.style.code_radius,
+            radii: self.style.code_radii,
         };
         // 代码块在编辑时同样显示复制按钮，复制围栏之间的代码（直接按字节切片，避免拷贝整块行表）。
         let mut code_item = None;

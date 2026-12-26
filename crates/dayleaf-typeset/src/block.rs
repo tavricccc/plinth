@@ -93,7 +93,7 @@ impl Cx<'_, '_> {
                 ..env
             },
             None => Env {
-                color: self.colors.link,
+                color: self.colors.muted,
                 strike: false,
                 allow_first_line_indent: false,
                 ..env

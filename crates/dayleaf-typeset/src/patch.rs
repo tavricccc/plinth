@@ -309,7 +309,7 @@ impl Cx<'_, '_> {
             p.divider_item = Some(new_div_idx as u32);
         }
         if dy != 0.0
-            && let Some(Item::Fill { rect, .. }) = laid.items.get_mut(p.bg_item as usize)
+            && let Some(Item::Corners { rect, .. }) = laid.items.get_mut(p.bg_item as usize)
         {
             rect.h += dy;
         }
@@ -814,7 +814,7 @@ impl Cx<'_, '_> {
                 *frame_item = Item::path(
                     rounded_frame(
                         Rect::new(0.0, 0.0, new_total, new_table_h),
-                        self.style.table_radius,
+                        self.style.table_radii,
                     ),
                     1.0,
                     self.colors.table_frame,
