@@ -77,11 +77,15 @@ enum Day {
         return date.formatted(isThisYear ? style : style.year())
     }
 
-    /// The month, with the year only when it is another one.
-    static func month(of date: Date, now: Date = .now) -> String {
-        let style = Date.FormatStyle(locale: locale).month(.wide)
-        let isThisYear = calendar.isDate(date, equalTo: now, toGranularity: .year)
-        return date.formatted(isThisYear ? style : style.year())
+    /// `12月`
+    static func monthName(of date: Date) -> String { date.formatted(Date.FormatStyle(locale: locale).month(.wide)) }
+
+    /// `2026`
+    static func year(of date: Date) -> String { String(calendar.component(.year, from: date)) }
+
+    /// How many months the one of `end` is after the one of `start`.
+    static func months(from start: Date, to end: Date) -> Int {
+        calendar.dateComponents([.month], from: startOfMonth(of: start), to: startOfMonth(of: end)).month ?? 0
     }
 
     static func startOfMonth(of date: Date) -> Date {
@@ -94,28 +98,10 @@ enum Day {
         case -1: "昨天"
         case 0: "今天"
         case 1: "明天"
-        case 2...6: weekday(of: date)
+        case 2: "後天"
+        case 3...6: weekday(of: date)
         default: name(of: date, now: now)
         }
-    }
-
-    /// The same for a day that is over: 昨天, 星期一 in this week, 上星期一 in the one before, or the date.
-    static func pastLabel(of date: Date, now: Date = .now) -> String {
-        var calendar = calendar
-        calendar.firstWeekday = 2
-        guard days(from: date, to: now) != 1 else { return "昨天" }
-        guard let monday = calendar.dateInterval(of: .weekOfYear, for: now)?.start else { return name(of: date, now: now) }
-        return switch days(from: date, to: monday) {
-        case ...0: weekday(of: date)
-        case 1...7: "上" + weekday(of: date)
-        default: name(of: date, now: now)
-        }
-    }
-
-    /// Next to the date: how one would say the day if that is shorter, or else the day of the week.
-    static func relativeLabel(of date: Date, now: Date = .now) -> String {
-        let label = days(from: now, to: date) < 0 ? pastLabel(of: date, now: now) : label(of: date, now: now)
-        return label == name(of: date, now: now) ? weekday(of: date) : label
     }
 
     /// `14:20`
@@ -134,10 +120,22 @@ enum Day {
         calendar.date(byAdding: .day, value: days, to: start(of: date)) ?? date
     }
 
+    /// 0 on a Monday, 6 on a Sunday.
+    static func daysSinceMonday(_ date: Date) -> Int { (calendar.component(.weekday, from: date) + 5) % 7 }
+
     /// The Monday after `date`.
-    static func nextMonday(after date: Date) -> Date {
-        let weekday = calendar.component(.weekday, from: date)
-        return adding((8 - weekday) % 7 + 1, to: date)
+    static func nextMonday(after date: Date) -> Date { adding(7 - daysSinceMonday(date), to: date) }
+
+    /// The first day of the month that is `count` months after the one of `date`.
+    static func addingMonths(_ count: Int, to date: Date) -> Date {
+        calendar.date(byAdding: .month, value: count, to: startOfMonth(of: date)) ?? date
+    }
+
+    /// The weeks that the month of `date` is in, from Sunday on, with the days around it.
+    static func weeks(ofMonth date: Date) -> [[Date]] {
+        let first = startOfMonth(of: date)
+        let next = addingMonths(1, to: first)
+        return (0..<6).map { week(of: first, offset: $0) }.filter { week in week.first.map { $0 < next } == true }
     }
 
     static func weekday(of date: Date, _ width: Date.FormatStyle.Symbol.Weekday = .wide) -> String {

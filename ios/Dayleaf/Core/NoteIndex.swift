@@ -5,8 +5,6 @@ struct Note: Identifiable, Hashable, Sendable {
     var id: String
     var excerpt: String
     var modified: Date
-    /// Beginning of the note, for its card.
-    var lines: [PreviewLine] = []
     /// What its links to other notes say.
     var links: [String] = []
 
@@ -16,84 +14,11 @@ struct Note: Identifiable, Hashable, Sendable {
     var isPage: Bool { Vault.isPage(id) }
     var isMarkdown: Bool { Vault.isMarkdown(id) }
 
+    /// Days and the tasks that belong to no note have places of their own.
+    var isOwn: Bool { Day.place(of: id) == nil && id != Todo.inbox }
+
     /// Tells the kinds of files apart where only names stand.
     var symbol: String { isPage ? "doc.richtext" : Vault.isTypst(id) ? "doc.plaintext" : "doc.text" }
-}
-
-/// One line of the miniature of a note.
-struct PreviewLine: Hashable, Sendable {
-    enum Kind: Hashable, Sendable {
-        case heading(Int), text, bullet, number(String), task(Bool), quote, code, rule
-        /// Path of the picture in the vault.
-        case picture(String)
-    }
-
-    var kind: Kind
-    var text = ""
-    var depth = 0
-
-    static let limit = 12
-
-    /// The lines that fit on a card, without a heading that only repeats the name.
-    static func lines(of blocks: [Block], name: String, folder: String) -> [PreviewLine] {
-        var lines: [PreviewLine] = []
-        add(blocks, folder: folder, to: &lines)
-        if case .heading = lines.first?.kind, lines[0].text == name { lines.removeFirst() }
-        return Array(lines.prefix(limit))
-    }
-
-    private static func add(
-        _ blocks: [Block], as kind: Kind = .text, depth: Int = 0, folder: String, to lines: inout [PreviewLine]
-    ) {
-        let isItem = switch kind {
-        case .bullet, .number, .task: true
-        default: false
-        }
-        var kind = kind
-        for block in blocks {
-            guard lines.count <= limit else { return }
-            switch block {
-            case .heading(let level, let runs): add(runs, .heading(level), depth, folder, to: &lines)
-            case .paragraph(let runs): add(runs, kind, depth, folder, to: &lines)
-            case .code(_, let text):
-                for line in text.split(separator: "\n").prefix(4) {
-                    lines.append(PreviewLine(kind: .code, text: String(line), depth: depth))
-                }
-            case .quote(_, let blocks): add(blocks, as: .quote, depth: depth, folder: folder, to: &lines)
-            case .list(let start, let items):
-                for (i, item) in items.enumerated() {
-                    let mark: Kind = item.checked.map(Kind.task) ?? start.map { .number("\($0 + i).") } ?? .bullet
-                    add(item.blocks, as: mark, depth: depth + (isItem ? 1 : 0), folder: folder, to: &lines)
-                }
-            case .table(let table):
-                for row in table.rows.prefix(4) {
-                    let text = row.map(\.plainText).joined(separator: "   ")
-                    lines.append(PreviewLine(kind: .text, text: text, depth: depth))
-                }
-            case .math(let source): lines.append(PreviewLine(kind: .code, text: source, depth: depth))
-            case .rule: lines.append(PreviewLine(kind: .rule))
-            }
-            // Only the first paragraph of an item has its mark.
-            if isItem { kind = .text }
-        }
-    }
-
-    private static func add(
-        _ runs: [Run], _ kind: Kind, _ depth: Int, _ folder: String, to lines: inout [PreviewLine]
-    ) {
-        for run in runs {
-            guard let link = run.image?.url, !lines.contains(where: \.isPicture),
-                let file = NoteEditor.localImage(link, in: Vault.url(folder))
-            else { continue }
-            let root = Vault.root.standardizedFileURL.path + "/"
-            lines.append(PreviewLine(kind: .picture(String(file.path.dropFirst(root.count)))))
-        }
-        var text = runs.plainText.trimmingCharacters(in: .whitespacesAndNewlines)
-        if case .task = kind { text = Todo.words(of: text) }
-        if !text.isEmpty { lines.append(PreviewLine(kind: kind, text: String(text.prefix(160)), depth: depth)) }
-    }
-
-    private var isPicture: Bool { if case .picture = kind { true } else { false } }
 }
 
 /// Contents of all notes, kept in memory for the list and for search.
@@ -103,11 +28,13 @@ actor NoteIndex {
         var size: Int
         var text: String
         var excerpt: String
-        var lines: [PreviewLine]
         var links: [String]
         var todos: [Todo]
         var thoughts: [Thought]
     }
+
+    /// As much of a Typst document as its card can show.
+    private static let typstLines = 12
 
     private var entries: [String: Entry] = [:]
 
@@ -149,15 +76,13 @@ actor NoteIndex {
                     found[path] = Entry(
                         modified: modified, size: size, text: blocks.map(\.plainText).joined(separator: "\n"),
                         excerpt: Self.excerpt(of: blocks, name: name),
-                        lines: PreviewLine.lines(of: blocks, name: name, folder: Vault.folder(of: path)),
                         links: [], todos: [], thoughts: [])
                     continue
                 }
                 if Vault.isTypst(path) {
-                    let blocks = DayleafCore.parse(typst: text, lines: PreviewLine.limit).blocks
+                    let blocks = DayleafCore.parse(typst: text, lines: Self.typstLines).blocks
                     found[path] = Entry(
                         modified: modified, size: size, text: text, excerpt: Self.excerpt(of: blocks, name: name),
-                        lines: PreviewLine.lines(of: blocks, name: name, folder: Vault.folder(of: path)),
                         links: [], todos: [], thoughts: [])
                     continue
                 }
@@ -165,7 +90,6 @@ actor NoteIndex {
                 found[path] = Entry(
                     modified: modified, size: size, text: text,
                     excerpt: Self.excerpt(of: blocks, name: name),
-                    lines: PreviewLine.lines(of: blocks, name: name, folder: Vault.folder(of: path)),
                     links: Links.targets(in: text),
                     // The checkboxes of a template are no tasks yet.
                     todos: Vault.isTemplate(path) ? [] : Todo.all(in: text, of: path),
@@ -175,7 +99,7 @@ actor NoteIndex {
         entries = found
         let notes = found.map { path, entry in
             Note(
-                id: path, excerpt: entry.excerpt, modified: entry.modified, lines: entry.lines, links: entry.links)
+                id: path, excerpt: entry.excerpt, modified: entry.modified, links: entry.links)
         }.sorted { ($0.modified, $1.id) > ($1.modified, $0.id) }
         return Listing(
             notes: notes,

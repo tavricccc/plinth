@@ -1,7 +1,7 @@
 import Foundation
 
-/// What is being written in the panel of the "+" button: a thought, a task or the start of a note.
-/// The panel also changes thoughts and tasks.
+/// What is being written in the entry line of 今天 and 待辦, or in the panel in front of any screen: a
+/// thought, a task or the start of a note. The panel also changes thoughts and tasks.
 @MainActor
 @Observable
 final class Capture {
@@ -29,14 +29,42 @@ final class Capture {
     private(set) var todo: Todo?
     /// The thought that is being changed, if there is one.
     private(set) var thought: Thought?
-    /// The day that thoughts go to; `nil` is today.
-    private var thoughtDay: Date?
+
+    /// What is in the entry line, kept as well.
+    var line: String {
+        didSet { UserDefaults.standard.set(line, forKey: "line") }
+    }
+    /// The entry line of 今天 takes a thought instead of a task.
+    var linesAreThoughts: Bool {
+        didSet { UserDefaults.standard.set(linesAreThoughts, forKey: "lineThoughts") }
+    }
+    /// The entry line has the keyboard.
+    var isTyping = false
 
     @ObservationIgnored private let library: Library
 
     init(library: Library) {
         self.library = library
         text = UserDefaults.standard.string(forKey: "draft") ?? ""
+        line = UserDefaults.standard.string(forKey: "line") ?? ""
+        linesAreThoughts = UserDefaults.standard.bool(forKey: "lineThoughts")
+    }
+
+    /// Puts what is in the entry line where it belongs. `day` is the one on screen; a day that is
+    /// written there comes first. Returns whether it was saved.
+    @discardableResult
+    func sendLine(on day: Date?) -> Bool {
+        if day != nil, linesAreThoughts {
+            let text = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty, library.jot(text, on: day) != nil else { return false }
+        } else {
+            guard let undo = library.addTasks(line, day: day) else { return false }
+            if let day, let other = Words(line).day, !Day.isSame(day, other) {
+                library.notice = .init(text: "已加到\(Day.label(of: other))", undo: undo)
+            }
+        }
+        line = ""
+        return true
     }
 
     var isChanging: Bool { todo != nil || thought != nil }
@@ -44,20 +72,8 @@ final class Capture {
 
     /// Opens the panel with what fits the screen, or with `mode`.
     func open(_ mode: Mode? = nil) {
-        self.mode = mode ?? (library.tab == .tasks ? .task : .day)
+        self.mode = mode ?? (library.tab == .tasks ? .task : library.tab == .notes ? .note : .day)
         isOpen = true
-    }
-
-    /// A task for a day that is on screen.
-    func openTask(for day: Date) {
-        self.day = day
-        open(.task)
-    }
-
-    /// A thought for a day that is on screen.
-    func openThought(for day: Date) {
-        thoughtDay = day
-        open(.day)
     }
 
     func open(_ thought: Thought) {
@@ -74,7 +90,6 @@ final class Capture {
 
     func close() {
         isOpen = false
-        thoughtDay = nil
         guard isChanging else { return }
         (todo, thought) = (nil, nil)
         (text, day, tags) = (UserDefaults.standard.string(forKey: "draft") ?? "", nil, [])
@@ -95,7 +110,7 @@ final class Capture {
         }
         let undo: (@MainActor () -> Void)?
         switch mode {
-        case .day: undo = library.jot(text, on: thoughtDay)
+        case .day: undo = library.jot(text)
         case .task: undo = library.addTasks(text, tags: tags, day: day)
         case .note where isInDiary:
             undo = library.append(text, to: Day.path(for: .now))
@@ -120,11 +135,14 @@ final class Capture {
     /// What is added shows up on the screen behind the panel.
     private var isSeen: Bool {
         switch mode {
-        case .day:
-            library.dayPart == .thoughts && library.document?.path == Day.path(for: thoughtDay ?? .now)
-        case .task: library.tab == .tasks && library.document == nil
-        case .note: isInDiary && library.document?.path == Day.path(for: .now)
+        case .day: isOnScreen(.now)
+        case .task: (library.tab == .tasks && library.document == nil) || day.map(isOnScreen) == true
+        case .note: isInDiary && isOnScreen(.now)
         }
+    }
+
+    private func isOnScreen(_ day: Date) -> Bool {
+        library.current.map { $0 === library.diary } == true && Day.isSame(library.day, day)
     }
 
     /// Goes on in a note of its own, on the whole screen.
@@ -133,7 +151,7 @@ final class Capture {
         let (folder, isInDiary) = (self.folder, self.isInDiary)
         close()
         library.create(text: isInDiary ? text : Self.titled(text), in: folder)
-        if library.document != nil { self.text = "" }
+        if library.current != nil { self.text = "" }
     }
 
     /// The templates to choose from, those used last first.
@@ -163,7 +181,7 @@ final class Capture {
     }
 
     /// New notes go into the folder on screen.
-    var folder: String { library.tab == .home ? library.folder ?? "" : "" }
+    var folder: String { library.tab == .notes ? library.folder ?? "" : "" }
 
     /// A new note in the diary is written into the one of today.
     private var isInDiary: Bool { folder == Day.Part.diary.folder }

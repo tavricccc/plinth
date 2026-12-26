@@ -4,8 +4,8 @@ import UIKit
 @MainActor
 @Observable
 final class NoteDocument {
-    /// Stays the same when the file is renamed or moved, and for the next day of the diary.
-    let id: UUID
+    /// Stays the same when the file is renamed or moved.
+    let id = UUID()
     private(set) var path: String
     /// Set when the file cannot be read or written; shown instead of failing silently.
     private(set) var problem: String?
@@ -32,19 +32,23 @@ final class NoteDocument {
     @ObservationIgnored private var keepsApart = false
     /// Keeps a file outside of the vault accessible.
     @ObservationIgnored private let access: FileAccess?
+    /// Without a file it is an empty text, which gets one as soon as something is written: a day of the diary.
+    @ObservationIgnored private let mayBeMissing: Bool
 
-    init(path: String, access: FileAccess? = nil, id: UUID = UUID()) {
-        self.id = id
+    init(path: String, access: FileAccess? = nil, mayBeMissing: Bool = false) {
         self.path = path
         self.access = access
+        self.mayBeMissing = mayBeMissing
         editor = NoteEditor(language: Vault.isTypst(path) ? .typst : Vault.isPage(path) ? .plain : .markdown)
         editor.folder = Vault.url(Vault.folder(of: path))
         do {
-            guard let data = try Vault.read(path) else { throw CocoaError(.fileReadNoSuchFile) }
-            let (text, format) = try TextFormat.decode(data)
-            (saved, self.format) = (text, format)
+            if let data = try Vault.read(path) {
+                (saved, format) = try TextFormat.decode(data)
+            } else if !mayBeMissing {
+                throw CocoaError(.fileReadNoSuchFile)
+            }
             isReadable = true
-            editor.load(text)
+            editor.load(saved)
         } catch {
             problem = "無法讀取這個檔案"
             editor.textView.isEditable = false
@@ -117,11 +121,12 @@ final class NoteDocument {
         needsReload = false
         guard !isDirty else { return store() }
         do {
-            guard let data = try Vault.read(path) else {
+            let data = try Vault.read(path)
+            guard data != nil || mayBeMissing else {
                 isGone = true
                 return
             }
-            let contents = try TextFormat.decode(data)
+            let contents = try data.map(TextFormat.decode) ?? ("", TextFormat())
             guard contents.0 != saved else { return }
             (saved, format) = contents
             editor.update(to: saved)

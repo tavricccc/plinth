@@ -180,7 +180,7 @@ final class SyncService {
             guard let vault else { break }
             let (server, token) = (self.server, self.token)
             state = .running
-            if !isComposing { library.document?.save() }
+            if !isComposing { library.save() }
             scheduled?.cancel()
             let start = Date.now
             let outcome = await VaultClient(vault: vault, token: token).sync()
@@ -196,7 +196,7 @@ final class SyncService {
 
     /// In the background nobody finishes the word any more.
     private var isComposing: Bool {
-        library.document?.isComposing == true && UIApplication.shared.applicationState == .active
+        library.current?.isComposing == true && UIApplication.shared.applicationState == .active
     }
 
     private func finish(_ outcome: SyncOutcome) {
