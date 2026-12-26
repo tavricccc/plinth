@@ -18,13 +18,12 @@ mod attachment;
 pub(crate) mod drag;
 mod motion;
 pub(crate) use attachment::{AttachmentKind, AttachmentPreview, JsonExcerpt};
-use motion::FolderMotion;
+use motion::CardMotion;
 pub(crate) use motion::{
-    FolderPose, FolderTransition, IncomingLayer, NavDirection, OutgoingLayer, OutgoingLibrary,
+    FolderTransition, IncomingLayer, NavDirection, OutgoingLayer, OutgoingLibrary,
 };
 
 pub(in crate::app) const HOME_ROW: f32 = 34.0;
-const GRID_TOP: f32 = 78.0;
 const SCAN_BATCH_SIZE: usize = 8;
 const CACHED_FOLDERS: usize = 6;
 const CACHED_CARDS_PER_FOLDER: usize = 4096;
@@ -40,102 +39,105 @@ const PREVIEW_TABLE_COLUMNS: usize = 6;
 pub(crate) enum LibraryTarget {
     CreateNote,
     Root,
+    /// The folder that holds the one on screen.
+    Parent,
     Card(usize),
-    NewInFolder(usize),
-    FolderMenu(usize),
 }
 
-/// Gap between a card and the name strip beneath it.
-pub(crate) const CARD_LABEL_GAP: f32 = 9.0;
-/// Height of the two-line name strip beneath each card.
-pub(crate) const CARD_LABEL_H: f32 = 46.0;
+/// Height of a note card and of a folder chip, and the space between two of them.
+const CARD_H: f32 = 172.0;
+const CARD_MIN_W: f32 = 210.0;
+const CARD_GAP: f32 = 14.0;
+const CHIP_H: f32 = 40.0;
+const CHIP_GAP: f32 = 8.0;
 
-/// 响应式网格的几何；绘图和滚动共用同一组尺寸。
+/// Where the folders and the notes of a page are: the folders as chips in rows, the notes as
+/// cards below them. Drawing, scrolling and dragging share it.
 pub(crate) struct Grid {
     pub(crate) body: Rect,
-    pub(crate) cols: usize,
-    width: f32,
+    /// The place of each card before scrolling, in the order of the cards.
+    places: Vec<Rect>,
     height: f32,
-    gap: f32,
-    row_gap: f32,
 }
 
 impl Grid {
-    pub(crate) fn new(area: Rect, _cards: &[Card]) -> Self {
-        Self::for_area(area)
+    pub(crate) fn new(area: Rect, cards: &[Card]) -> Self {
+        let chips = |card: &Card| card.is_folder().then_some(card.chip_w);
+        Self::place(area, cards.iter().map(chips))
     }
 
-    /// Columns between 160 and 220 wide, 16 apart; cards are 1.12:1 with the name strip below.
-    pub(crate) fn for_area(area: Rect) -> Self {
-        let inset = (area.w * 0.25).min(24.0);
+    /// Lay out a page with only `count` notes.
+    pub(crate) fn of_notes(area: Rect, count: usize) -> Self {
+        Self::place(area, (0..count).map(|_| None))
+    }
+
+    /// Lay out chips as wide as given, and a card for each `None`.
+    fn place(area: Rect, items: impl Iterator<Item = Option<f32>>) -> Self {
+        use crate::view::writing::page::{HEAD_H, margin};
+        let inset = margin(area).min(area.w * 0.25);
         let body = Rect::new(
             area.x + inset,
-            area.y + GRID_TOP,
-            (area.w - 2.0 * inset).max(0.0),
-            (area.h - GRID_TOP).max(0.0),
+            area.y + HEAD_H,
+            (area.w - 2.0 * inset).max(1.0),
+            (area.h - HEAD_H).max(0.0),
         );
-        let gap = 16.0;
-        let width_for = |cols: usize| (body.w - gap * (cols - 1) as f32) / cols as f32;
-        let mut cols = ((body.w + gap) / (220.0 + gap)).ceil().max(1.0) as usize;
-        while cols > 1 && width_for(cols) < 160.0 {
-            cols -= 1;
+        let cols = ((body.w + CARD_GAP) / (CARD_MIN_W + CARD_GAP))
+            .floor()
+            .max(1.0);
+        let width = ((body.w - CARD_GAP * (cols - 1.0)) / cols).floor();
+        let cols = cols as usize;
+
+        let items: Vec<Option<f32>> = items.collect();
+        let (mut x, mut y) = (0.0, 6.0);
+        let mut places = vec![Rect::default(); items.len()];
+        for (place, w) in places.iter_mut().zip(&items) {
+            let Some(w) = w.map(|w| w.clamp(1.0, body.w)) else {
+                continue;
+            };
+            if x > 0.0 && x + w > body.w {
+                (x, y) = (0.0, y + CHIP_H + CHIP_GAP);
+            }
+            *place = Rect::new(body.x + x, body.y + y, w, CHIP_H);
+            x += w + CHIP_GAP;
         }
-        let width = width_for(cols).floor().max(1.0);
+        let top = if x > 0.0 { y + CHIP_H + 22.0 } else { y };
+        let mut bottom = if x > 0.0 { y + CHIP_H } else { 0.0 };
+        let notes = (places.iter_mut().zip(&items)).filter(|(_, w)| w.is_none());
+        for (n, (place, _)) in notes.enumerate() {
+            let y = top + (n / cols) as f32 * (CARD_H + CARD_GAP);
+            let x = (n % cols) as f32 * (width + CARD_GAP);
+            *place = Rect::new(body.x + x, body.y + y, width, CARD_H);
+            bottom = y + CARD_H;
+        }
         Self {
             body,
-            cols,
-            width,
-            height: (width / 1.12).round().max(1.0),
-            gap,
-            row_gap: 20.0,
+            places,
+            height: bottom + 28.0,
         }
     }
 
-    fn stride(&self) -> f32 {
-        self.height + CARD_LABEL_GAP + CARD_LABEL_H + self.row_gap
-    }
-
-    /// The card itself (its name strip sits below, see [`Grid::label`]).
     pub(crate) fn card(&self, index: usize, scroll: f32) -> Rect {
-        Rect::new(
-            self.body.x + (index % self.cols) as f32 * (self.width + self.gap),
-            self.body.y + (index / self.cols) as f32 * self.stride() - scroll,
-            self.width,
-            self.height,
-        )
+        let place = self.places[index];
+        Rect::new(place.x, place.y - scroll, place.w, place.h)
     }
 
-    /// The name strip under `card`.
-    pub(crate) fn label(card: Rect) -> Rect {
-        Rect::new(card.x, card.bottom() + CARD_LABEL_GAP, card.w, CARD_LABEL_H)
+    /// The cards that can be seen, in order.
+    pub(crate) fn visible(&self, scroll: f32) -> impl Iterator<Item = usize> + '_ {
+        let (top, bottom) = (self.body.y + scroll, self.body.bottom() + scroll);
+        (self.places.iter().enumerate())
+            .filter(move |(_, place)| place.bottom() > top && place.y < bottom)
+            .map(|(index, _)| index)
     }
 
-    /// Card plus name strip: the area that reacts to the pointer.
-    pub(crate) fn tile(card: Rect) -> Rect {
-        Rect::new(
-            card.x,
-            card.y,
-            card.w,
-            card.h + CARD_LABEL_GAP + CARD_LABEL_H,
-        )
+    pub(crate) fn content_height(&self) -> f32 {
+        self.height
     }
 
-    pub(crate) fn visible(&self, count: usize, scroll: f32) -> std::ops::Range<usize> {
-        let stride = self.stride();
-        let first = (scroll / stride).floor() as usize * self.cols;
-        let end = ((scroll + self.body.h) / stride).ceil() as usize * self.cols;
-        first.min(count)..end.min(count)
+    pub(crate) fn max_scroll(&self) -> f32 {
+        (self.height - self.body.h).max(0.0)
     }
 
-    pub(crate) fn content_height(&self, count: usize) -> f32 {
-        count.div_ceil(self.cols) as f32 * self.stride()
-    }
-
-    pub(crate) fn max_scroll(&self, count: usize) -> f32 {
-        (self.content_height(count) - self.body.h).max(0.0)
-    }
-
-    /// Covers the same vertical span as the tiles but hugs the editor edge.
+    /// Covers the same vertical span as the cards but hugs the editor edge.
     pub(crate) fn scroll_track(&self, editor: Rect) -> Rect {
         Rect::new(editor.x, self.body.y, editor.w, self.body.h)
     }
@@ -148,6 +150,8 @@ pub(crate) struct Card {
     pub(crate) content: CardContent,
     /// Last modification time in Unix seconds, shown under note cards.
     pub(crate) modified: Option<i64>,
+    /// Width of the chip of a folder, measured when it is drawn.
+    pub(crate) chip_w: f32,
 }
 
 impl Card {
@@ -158,7 +162,6 @@ impl Card {
     fn attachment(&self) -> Option<(&Path, AttachmentKind)> {
         match &self.content {
             CardContent::Attachment(kind) => Some((&self.path, *kind)),
-            CardContent::Folder(Some(folder)) => folder.front.as_deref()?.attachment(),
             _ => None,
         }
     }
@@ -173,18 +176,8 @@ pub(crate) enum CardContent {
     TodayDiary(dayleaf_markdown::daily::DateKey),
     Attachment(AttachmentKind),
     File,
-    Folder(Option<FolderPreview>),
-}
-
-#[derive(Clone)]
-pub(crate) struct FolderPreview {
-    pub(crate) count: usize,
-    /// Whether there are notes in it, and not only pictures or other files.
-    pub(crate) notes: bool,
-    /// 叠放的纸张最多三张，只预览最前面的一份文件。
-    pub(crate) papers: usize,
-    pub(crate) seeds: [u64; 3],
-    pub(crate) front: Option<Box<Card>>,
+    /// A folder and how many things are in it, once counted.
+    Folder(Option<usize>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -250,12 +243,12 @@ type Scan = (u64, ListingOptions, ScanUpdate);
 pub(crate) struct Library {
     pub(crate) folder: Option<PathBuf>,
     pub(crate) cards: Vec<Card>,
-    attachments: Attachments,
+    pub(crate) attachments: Attachments,
     listing: Option<ListingOptions>,
     recent: VecDeque<CachedFolder>,
     pub(crate) error: Option<String>,
     pub(crate) scroll: f32,
-    folders: FolderMotion,
+    motion: CardMotion,
     pub(crate) card_drag: Option<drag::LibraryCardDrag>,
     /// 进入、退出或切换文件夹时的双快照焦点缩放过渡；结束时立即释放快照内存。
     pub(crate) transition: Option<FolderTransition>,
@@ -280,7 +273,7 @@ impl Default for Library {
             recent: VecDeque::new(),
             error: None,
             scroll: 0.0,
-            folders: FolderMotion::default(),
+            motion: CardMotion::default(),
             card_drag: None,
             transition: None,
             press_shot: None,
@@ -315,24 +308,12 @@ impl Library {
             .map_or(0.0, |since| since.elapsed().as_secs_f32())
     }
 
-    pub(crate) fn folder_pose(&self, card: usize) -> FolderPose {
-        self.cards
-            .get(card)
-            .map_or_else(FolderPose::default, |c| self.folders.pose(&c.path))
-    }
-
-    pub(crate) fn card_offset(&self, card: usize) -> [f32; 2] {
-        self.cards
-            .get(card)
-            .map_or([0.0, 0.0], |c| self.folders.card_offset(&c.path))
-    }
-
-    pub(crate) fn attachment_preview(&self, path: &Path) -> Option<&AttachmentPreview> {
-        self.attachments.get(path).map(Arc::as_ref)
+    pub(crate) fn card_offset(&self, path: &Path) -> [f32; 2] {
+        self.motion.offset(path)
     }
 
     pub(in crate::app) fn animating(&self) -> bool {
-        self.folders.moving()
+        self.motion.moving()
             || self.card_drag.as_ref().is_some_and(|d| d.started)
             || self.transition.is_some()
     }
@@ -399,44 +380,12 @@ impl Library {
 }
 
 impl App {
-    /// 主页切换或鼠标离开时推进文件夹与卡片弹簧。
+    /// Move the cards that make room for a dragged one, and the dragged one itself.
     pub(crate) fn track_library_motion(&mut self) {
-        let hot_folder = match self.pointer.hover {
-            Hover::Library(
-                LibraryTarget::Card(index)
-                | LibraryTarget::NewInFolder(index)
-                | LibraryTarget::FolderMenu(index),
-            ) if self.library_shown()
-                && !self.library.has_card_drag()
-                && self.library.cards.get(index).is_some_and(Card::is_folder) =>
-            {
-                self.library.cards.get(index).map(|c| c.path.clone())
-            }
-            _ => None,
-        };
-        let hot_card = match self.pointer.hover {
-            Hover::Library(LibraryTarget::Card(index))
-                if self.library_shown()
-                    && !self.library.has_card_drag()
-                    && self
-                        .library
-                        .cards
-                        .get(index)
-                        .is_some_and(|c| !c.is_folder()) =>
-            {
-                self.library.cards.get(index).map(|c| c.path.clone())
-            }
-            _ => None,
-        };
-        let over_folder = self.library.drop_over_folder().map(Path::to_path_buf);
-        let grid = Grid::new(self.layout.editor, &self.library.cards);
-        let card_size = (grid.width.max(1.0), grid.height.max(1.0));
         let animate = self.library_shown() && self.window.handle.is_some() && self.animations_on();
         let now = std::time::Instant::now();
         self.sync_library_drag_motion(now, animate);
-        self.library
-            .folders
-            .update(hot_folder, hot_card, over_folder, card_size, animate, now);
+        self.library.motion.update(animate, now);
     }
 
     pub(crate) fn library_root(&self) -> Option<&Path> {
@@ -508,23 +457,10 @@ impl App {
                 }
             }
             LibraryTarget::Root => unreachable!(),
-            LibraryTarget::NewInFolder(index) => {
-                if let Some(card) = self.library.cards.get(index).filter(|c| c.is_folder()) {
-                    self.create_folder_note(card.path.clone());
-                }
-            }
-            LibraryTarget::FolderMenu(index) => {
-                if let Some(card) = self.library.cards.get(index).filter(|c| c.is_folder()) {
-                    let path = card.path.clone();
-                    self.reveal_path(&path);
-                    let at = self
-                        .hits
-                        .library
-                        .iter()
-                        .find(|(_, t)| *t == target)
-                        .map_or(self.mouse(), |(r, _)| (r.x, r.bottom()));
-                    use crate::app::input::context_menu::MenuTarget;
-                    self.open_context_menu(MenuTarget::Tree(Some(path)), at);
+            LibraryTarget::Parent => {
+                let parent = (self.library.folder.as_deref()).and_then(Path::parent);
+                if let Some(parent) = parent.map(Path::to_path_buf) {
+                    self.browse_library_folder(parent, Focus::Editor);
                 }
             }
             LibraryTarget::Card(index) => {
@@ -533,8 +469,7 @@ impl App {
                 };
                 let path = card.path.clone();
                 if card.is_folder() {
-                    self.library.pressed = Some(path.clone());
-                    self.library.folders.press(&path);
+                    self.library.pressed = Some(path);
                 }
                 self.arm_library_card_drag(index, self.pointer.mouse);
             }
@@ -566,7 +501,7 @@ impl App {
                 == dayleaf_markdown::daily::DayPart::Diary.folder()
         {
             let today = crate::app::workspace::writing::local_today();
-            self.open_day(today, dayleaf_markdown::daily::DayPart::Diary, true);
+            self.open_day(today, true);
             return;
         }
         let _ = self.create_note_in_dir(dir);
@@ -624,7 +559,7 @@ impl App {
         self.library.recent.clear();
         self.library.error = None;
         self.library.scroll = 0.0;
-        self.library.folders = FolderMotion::default();
+        self.library.motion = CardMotion::default();
         self.library.card_drag = None;
         self.library.transition = None;
         self.library.press_shot = None;
@@ -651,7 +586,7 @@ impl App {
                 .cache_folder(path, options, &old_cards, &old_attachments);
         }
         let old_scroll = self.library.scroll;
-        let old_folders = std::mem::take(&mut self.library.folders);
+        self.library.motion = CardMotion::default();
         let press_shot = self.library.press_shot.take();
 
         self.library.transition = animate.then(|| {
@@ -662,7 +597,7 @@ impl App {
             {
                 if direction == NavDirection::Enter && self.layout.editor.w > 0.0 {
                     let grid = Grid::new(self.layout.editor, &old_cards);
-                    let clamped = old_scroll.min(grid.max_scroll(old_cards.len()));
+                    let clamped = old_scroll.min(grid.max_scroll());
                     origin = old_cards
                         .iter()
                         .enumerate()
@@ -679,16 +614,11 @@ impl App {
                 {
                     OutgoingLayer::Captured(snap)
                 } else {
-                    let poses = old_cards
-                        .iter()
-                        .map(|c| old_folders.pose(&c.path))
-                        .collect();
                     OutgoingLayer::Pending(Box::new(OutgoingLibrary {
                         folder: old_folder.clone(),
                         cards: old_cards,
                         attachments: old_attachments,
                         scroll: old_scroll,
-                        poses,
                         error: old_error,
                     }))
                 }
@@ -946,12 +876,17 @@ impl App {
     }
 }
 
-/// Entries of a page of Home. The pictures of the notes are no notes, so their folder stays out.
+/// Entries of a page of the library. The pictures of the notes are no notes, so their folder stays
+/// out.
 fn home_entries(root: &Path, folder: &Path, options: &ListingOptions) -> io::Result<Vec<DirEntry>> {
     let mut entries = sorted_entries(folder, options)?;
     if !options.show_hidden {
         let pictures = dayleaf_editor::paste::assets_folder(Some(root), &root.join("_.md"));
-        entries.retain(|entry| entry.kind != EntryKind::Dir || entry.path != pictures);
+        // The days have the calendar.
+        let days = root.join(dayleaf_markdown::daily::DayPart::Diary.folder());
+        entries.retain(|entry| {
+            entry.kind != EntryKind::Dir || (entry.path != pictures && entry.path != days)
+        });
     }
     Ok(entries)
 }
@@ -973,10 +908,14 @@ fn sorted_entries(folder: &Path, options: &ListingOptions) -> io::Result<Vec<Dir
             .collect();
         keyed.sort_by_key(|&(grp, pos, _)| (grp, pos));
         entries = keyed.into_iter().map(|(_, _, e)| e).collect();
-    } else if options.reverse {
+    } else {
+        // The folders by name, the notes with the one changed last first.
         let split = entries.partition_point(|entry| entry.kind == EntryKind::Dir);
-        entries[..split].reverse();
-        entries[split..].reverse();
+        if options.reverse {
+            entries[..split].reverse();
+        }
+        let changed = |entry: &DirEntry| entry.metadata().and_then(|meta| meta.modified);
+        entries[split..].sort_by_key(|entry| std::cmp::Reverse(changed(entry)));
     }
     Ok(entries)
 }
@@ -988,6 +927,7 @@ fn placeholder_card(entry: &DirEntry) -> Card {
             name: entry.name.clone(),
             content: CardContent::Folder(None),
             modified: None,
+            chip_w: 0.0,
         }
     } else if !entry.symlink && is_note(&entry.path) {
         Card {
@@ -995,6 +935,7 @@ fn placeholder_card(entry: &DirEntry) -> Card {
             name: note_name(entry),
             content: CardContent::PendingNote,
             modified: None,
+            chip_w: 0.0,
         }
     } else if !entry.symlink
         && let Some(kind) = AttachmentKind::of(&entry.path)
@@ -1004,6 +945,7 @@ fn placeholder_card(entry: &DirEntry) -> Card {
             name: entry.name.clone(),
             content: CardContent::Attachment(kind),
             modified: None,
+            chip_w: 0.0,
         }
     } else {
         Card {
@@ -1011,6 +953,7 @@ fn placeholder_card(entry: &DirEntry) -> Card {
             name: entry.name.clone(),
             content: CardContent::File,
             modified: None,
+            chip_w: 0.0,
         }
     }
 }
@@ -1022,17 +965,19 @@ fn scan_entry(
     attachments: &mut Attachments,
 ) -> Card {
     let card = if entry.kind == EntryKind::Dir {
-        let preview = (!entry.symlink
+        let count = (!entry.symlink
             && dayleaf_config::files::canonicalize(&entry.path)
                 .is_ok_and(|path| path.starts_with(root))
             && dayleaf_backend::fs::symlink_metadata(&entry.path).is_ok_and(|meta| meta.is_dir()))
-        .then(|| folder_preview(root, &entry.path, show_hidden))
-        .flatten();
+        .then(|| visible_entries(&entry.path, show_hidden).ok())
+        .flatten()
+        .map(|entries| entries.len());
         Card {
             path: entry.path,
             name: entry.name,
-            content: CardContent::Folder(preview),
+            content: CardContent::Folder(count),
             modified: None,
+            chip_w: 0.0,
         }
     } else {
         file_card(root, entry)
@@ -1061,6 +1006,7 @@ fn today_diary_card_if_needed(root: &Path, folder: &Path, existing: &[DirEntry])
         name: "今天".to_owned(),
         content: CardContent::TodayDiary(today),
         modified: None,
+        chip_w: 0.0,
     })
 }
 
@@ -1183,6 +1129,7 @@ fn file_card(root: &Path, entry: DirEntry) -> Card {
         name,
         content,
         modified,
+        chip_w: 0.0,
     }
 }
 
@@ -1213,66 +1160,6 @@ fn note_name(entry: &DirEntry) -> String {
         .and_then(|s| s.to_str())
         .unwrap_or(&entry.name)
         .to_owned()
-}
-
-fn folder_preview(root: &Path, folder: &Path, show_hidden: bool) -> Option<FolderPreview> {
-    use std::collections::VecDeque;
-    use std::hash::BuildHasher;
-
-    let children = visible_entries(folder, show_hidden).ok()?;
-    let count = children.len();
-    // Quiet MD picks the most recent real documents, including descendants. Bound disk work
-    // in Minc because it does not keep Quiet's whole document store in memory.
-    let mut pending = VecDeque::from([(children, 0)]);
-    let mut files = Vec::new();
-    let mut dirs = 0;
-    while let Some((children, depth)) = pending.pop_front() {
-        for entry in children {
-            if entry.symlink {
-                continue;
-            }
-            if entry.kind == EntryKind::Dir && dirs < 32 && depth < 8 {
-                dirs += 1;
-                if let Ok(children) = visible_entries(&entry.path, show_hidden) {
-                    pending.push_back((children, depth + 1));
-                }
-            } else if entry.kind == EntryKind::File
-                && (is_note(&entry.path)
-                    || dayleaf_preview::docxml::is_docxml_file(&entry.path)
-                    || AttachmentKind::of(&entry.path).is_some())
-                && let Ok(meta) = dayleaf_backend::fs::symlink_metadata(&entry.path)
-                && meta.is_file()
-            {
-                files.push((meta.modified, entry));
-                if files.len() >= 512 {
-                    break;
-                }
-            }
-        }
-        if files.len() >= 512 {
-            break;
-        }
-    }
-    files.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.path.cmp(&b.1.path)));
-    let papers = files.len().min(3);
-    let notes = files.is_empty() || files.iter().any(|(_, entry)| is_note(&entry.path));
-    let seeds = std::array::from_fn(|i| {
-        files.get(i).map_or(1, |(_, entry)| {
-            std::hash::BuildHasherDefault::<std::collections::hash_map::DefaultHasher>::default()
-                .hash_one(&entry.path)
-        })
-    });
-    let front = files
-        .into_iter()
-        .next()
-        .map(|(_, entry)| Box::new(file_card(root, entry)));
-    Some(FolderPreview {
-        count,
-        notes,
-        papers,
-        seeds,
-        front,
-    })
 }
 
 #[allow(

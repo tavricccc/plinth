@@ -227,8 +227,9 @@ impl App {
             self.note_recent_file();
         }
         self.register_opened_workspace(&root);
-        if self.writing_workspace() {
-            self.refresh_writing_index();
+        // The day starts on today's page; what was open before waits in the background.
+        if self.notebook_sidebar() {
+            self.open_day(crate::app::workspace::writing::local_today(), false);
         }
         if self.panels.sidebar.view == SidebarView::Outline {
             self.sync_outline(Instant::now());

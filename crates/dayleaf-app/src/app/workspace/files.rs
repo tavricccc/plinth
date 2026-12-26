@@ -143,10 +143,19 @@ impl App {
             return;
         }
 
+        self.show_tab(|editor| editor.open_tab(path));
+    }
+
+    /// Shows an empty page for `path`, which has no file yet; the first save makes it.
+    pub(in crate::app) fn open_unwritten(&mut self, path: &Path) {
+        self.show_tab(|editor| editor.open_unwritten(path));
+    }
+
+    fn show_tab(&mut self, open: impl FnOnce(&mut dayleaf_editor::Editor) -> usize) {
         self.leave_area_page();
         let was_start_home = self.is_start_home();
         self.auto_save_active();
-        self.editor.open_tab(path);
+        open(&mut self.editor);
         self.load_active_in_background();
         self.focus = Focus::Editor;
         self.note_recent_file();

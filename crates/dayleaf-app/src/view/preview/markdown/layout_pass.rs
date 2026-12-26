@@ -20,7 +20,9 @@ pub(super) struct LayoutOutcome {
     pub(super) still: Option<(usize, f32)>,
     pub(super) before: Option<(Before, bool)>,
     pub(super) key: Key,
+    /// Space beside the text, and over it.
     pub(super) pad: f32,
+    pub(super) lead: f32,
     pub(super) left: f32,
     pub(super) blank: bool,
 }
@@ -28,7 +30,7 @@ pub(super) struct LayoutOutcome {
 fn compute_near(
     app: &App,
     area: Rect,
-    pad: f32,
+    lead: f32,
     live: Option<&LiveLeaf>,
     block_selected: bool,
 ) -> Near {
@@ -37,7 +39,7 @@ fn compute_near(
             .markdown
             .scroll()
             .min(app.preview.markdown.max_scroll()),
-    ) - pad;
+    ) - lead;
     let around = |block: usize| block.saturating_sub(NEAR_BLOCKS)..block + NEAR_BLOCKS + 1;
     let chosen = app.preview.markdown.selection;
     let picked = (app.preview.markdown.session.layout.as_ref().zip(chosen))
@@ -121,16 +123,23 @@ pub(super) fn resolve_layout(
     block_selected: bool,
 ) -> LayoutOutcome {
     let p = &{ app.palette };
-    // The header of a day keeps its distance to the text already.
-    let below_header = app.layout.day_header.h > 0.0;
-    let pad = if area.w >= 600.0 && !below_header {
+    // A diary lines up with the date above it instead of standing in the middle.
+    let day = app.layout.day_header;
+    let pad = if day.h > 0.0 {
+        crate::view::writing::page::margin(day)
+    } else if area.w >= 600.0 {
         PAD
     } else {
         PAD_NARROW
     };
+    let lead = if day.h > 0.0 { 8.0 } else { pad };
     let widest = app.markdown_content_width();
     let width = (area.w - pad * 2.0).clamp(1.0, widest).floor();
-    let left = (area.x + (area.w - width) / 2.0).round();
+    let left = if day.h > 0.0 {
+        area.x + pad
+    } else {
+        (area.x + (area.w - width) / 2.0).round()
+    };
     let _ = super::line_numbers::number_room(app, frame);
     let base = app.markdown_base_size();
     let style = dayleaf_theme::TypesetStyle::SHEET;
@@ -206,7 +215,7 @@ pub(super) fn resolve_layout(
     // 记录重排之前各块的绘制位置，重排后各块从该位置滑动到新位置（见 `BlockMotion`）。
     let mut before = None;
     // 很长的文档只保留这个范围内的块的排版结果：视口前后各两屏，以及光标、选区所在的块前后。
-    let near = compute_near(app, area, pad, live.as_ref(), block_selected);
+    let near = compute_near(app, area, lead, live.as_ref(), block_selected);
     let table_widths_rev = app.preview.markdown.table_widths_rev;
     let widgets_hash = app
         .preview
@@ -443,7 +452,7 @@ pub(super) fn resolve_layout(
                         },
                     );
                     request_wanted_images(app, wanted_images);
-                    let y = held.map_or(top - pad, |(i, off)| {
+                    let y = held.map_or(top - lead, |(i, off)| {
                         laid.top(i) + off.min(laid.room_below(i))
                     });
                     let seen = laid.blocks_in(y, y + area.h);
@@ -456,7 +465,7 @@ pub(super) fn resolve_layout(
                 // 分帧排版和图片加载完成后，视口顶边所在块的屏幕位置不变。
                 let anchored = width_changed || was_pending || laid.pending() || !loaded.is_empty();
                 if let Some((i, off)) = held.filter(|_| anchored) {
-                    let y = laid.top(i) + off.min(laid.room_below(i)) + pad;
+                    let y = laid.top(i) + off.min(laid.room_below(i)) + lead;
                     app.preview.markdown.set_scroll(y);
                     still = None;
                 }
@@ -474,6 +483,7 @@ pub(super) fn resolve_layout(
         before,
         key,
         pad,
+        lead,
         left,
         blank,
     }

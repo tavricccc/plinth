@@ -1,14 +1,15 @@
 //! Mouse, keyboard, and scroll event handling for the writing areas (`Calendar`, `Tasks`,
-//! `DayView`, `AreaBar`, `CapturePanel`, and `WritingNotice`).
+//! the day page, the tabs, `CapturePanel`, and `WritingNotice`).
 
-use dayleaf_markdown::daily::{DateKey, DayPart};
+use dayleaf_markdown::daily::DateKey;
+use dayleaf_markdown::task_words::{TaskWords, read_task, write_task};
 use dayleaf_markdown::todos::Todo;
 use dayleaf_render::Rect;
 use winit::event::MouseButton;
 use winit::keyboard::{Key, NamedKey};
 
 use super::capture::{CaptureChoice, CaptureMode, DayChipAction, NoteStart, TagChipAction};
-use super::{DayPartState, WritingArea, active_diary_day, from_simple_date, local_today};
+use super::{TodoHits, WritingArea, active_diary_day, from_simple_date, local_today, rects};
 use crate::app::input::keyboard::KeyPress;
 use crate::app::{App, Focus};
 use crate::field::TextField;
@@ -117,41 +118,41 @@ impl App {
         if writing.notice.is_some() && writing.notice_hit.pill.contains(x, y) {
             return Some(among(Box::new(writing.notice_hit.undo.into_iter())));
         }
-        if let spot @ WritingSpot::Button(_) = among(Box::new(writing.area_bar_hits.buttons())) {
+        if let spot @ WritingSpot::Button(_) = among(Box::new(rects(&writing.tabs))) {
             return Some(spot);
         }
-        let in_editor = self.layout.editor.contains(x, y);
-        let (picker, picker_hits) = if self.calendar_shown() {
-            (
-                writing.calendar.day_picker,
-                &writing.calendar.day_picker_hits,
-            )
-        } else {
-            (writing.day.day_picker, &writing.day.day_picker_hits)
-        };
-        if picker.is_some() && picker_hits.bounds.contains(x, y) {
-            return Some(among(Box::new(picker_hits.buttons())));
+        if self.entry_shown() && writing.entry.hits.bar.contains(x, y) {
+            return Some(if writing.entry.hits.kind.contains(x, y) {
+                WritingSpot::Button(writing.entry.hits.kind)
+            } else {
+                WritingSpot::Field
+            });
         }
-        if self.calendar_shown() {
-            return in_editor.then(|| among(Box::new(writing.calendar.hits.buttons())));
+        if writing.editing.is_some() && self.shown_todo_hits().editor.contains(x, y) {
+            return Some(WritingSpot::Field);
         }
-        if self.tasks_shown() {
-            let hits = &writing.tasks.hits;
-            return in_editor.then(|| {
-                if hits.editor.contains(x, y) {
-                    WritingSpot::Field
+        if self.area_page_shown() {
+            return self.layout.editor.contains(x, y).then(|| {
+                if self.calendar_shown() {
+                    among(Box::new(writing.calendar.hits.buttons()))
                 } else {
-                    among(Box::new(hits.buttons()))
+                    among(Box::new(writing.tasks.hits.buttons()))
                 }
             });
         }
-        let header = self.layout.day_header;
-        if header.h > 0.0
-            && (header.contains(x, y) || (in_editor && writing.day.part == DayPartState::Thoughts))
-        {
-            return Some(among(Box::new(writing.day.hits.buttons())));
+        (self.layout.day_header.contains(x, y) || self.layout.day_panel.contains(x, y))
+            .then(|| among(Box::new(writing.day.hits.buttons())))
+    }
+
+    /// The todos on screen, whichever page they are on.
+    pub(in crate::app) fn shown_todo_hits(&self) -> &TodoHits {
+        if self.tasks_shown() {
+            &self.writing.tasks.hits.todos
+        } else if self.calendar_shown() {
+            &self.writing.calendar.hits.todos
+        } else {
+            &self.writing.day.hits.todos
         }
-        None
     }
 
     /// Intercept mouse clicks belonging to writing overlays or area views.
@@ -187,17 +188,15 @@ impl App {
             }
         }
 
-        // 3. Narrow-window bottom floating area bar.
-        if button == MouseButton::Left && self.writing.area_bar_hits.bar.w > 0.0 {
-            if self.writing.area_bar_hits.plus.contains(x, y) {
-                self.open_capture(None);
+        // 3. The tabs of a narrow window, and the line to write in.
+        if button == MouseButton::Left {
+            let tab = self.writing.tabs.iter().find(|(r, _)| r.contains(x, y));
+            if let Some(&(_, area)) = tab {
+                self.go_writing_area(area);
                 return true;
             }
-            for (rect, area) in self.writing.area_bar_hits.tabs {
-                if rect.contains(x, y) {
-                    self.go_writing_area(area);
-                    return true;
-                }
+            if self.entry_shown() && self.press_entry(x, y) {
+                return true;
             }
         }
 
@@ -217,13 +216,11 @@ impl App {
             return false;
         }
 
-        // 6. Daily page chrome (WeekStrip, DayHeader, ThoughtsView, DayPicker).
-        if active_diary_day(self).is_some()
-            && !self.library_shown()
-            && (self.layout.day_header.contains(x, y) || self.layout.editor.contains(x, y))
-            && button == MouseButton::Left
-            && self.click_day_chrome(x, y)
+        // 6. The week above an open day, and the panel beside it.
+        if button == MouseButton::Left
+            && (self.layout.day_header.contains(x, y) || self.layout.day_panel.contains(x, y))
         {
+            self.click_day(x, y);
             return true;
         }
 
@@ -412,56 +409,42 @@ impl App {
     }
 
     fn click_calendar(&mut self, x: f32, y: f32) -> bool {
-        let calendar = &mut self.writing.calendar;
-        match press_day_picker(&mut calendar.day_picker, &calendar.day_picker_hits, x, y) {
-            PickerPress::Closed => {}
-            PickerPress::Handled => {
-                self.request_redraw();
-                return true;
-            }
-            PickerPress::Day(date) => {
-                self.open_day(date, DayPart::Diary, true);
-                return true;
-            }
-        }
-
         let hits = self.writing.calendar.hits.clone();
-        if hits.day_picker_btn.contains(x, y) {
-            let t = local_today();
-            self.writing.calendar.day_picker = Some((t.year, t.month));
-            self.request_redraw();
+        if self.press_todos(&hits.todos, x, y) {
             return true;
         }
-        for (r, day) in hits.add_task_days {
-            if r.contains(x, y) {
-                self.open_capture_task_for(day);
-                return true;
-            }
-        }
-        for (r, todo) in hits.todo_boxes {
-            if r.contains(x, y) {
-                self.toggle_writing_todo(&todo);
-                return true;
-            }
-        }
-        for (r, todo) in hits.todo_rows {
-            if r.contains(x, y) {
-                self.open_capture_edit_todo(todo);
-                return true;
-            }
-        }
-        for (r, day, part) in hits.open_days {
-            if r.contains(x, y) {
-                self.open_day(day, part, part == DayPart::Diary);
-                return true;
+        if hits.prev.contains(x, y) {
+            self.turn_month(-1);
+        } else if hits.next.contains(x, y) {
+            self.turn_month(1);
+        } else if hits.back_to_today.contains(x, y) {
+            self.turn_month(-self.writing.calendar.month);
+        } else if hits.chosen.contains(x, y)
+            && let Some(day) = self.writing.calendar.chosen
+        {
+            self.open_day(day, false);
+        } else if let Some(&(_, day)) = hits.days.iter().find(|(r, _)| r.contains(x, y)) {
+            // In a narrow window the first press shows the day below the month.
+            if hits.chosen.h > 0.0 && self.writing.calendar.chosen != Some(day) {
+                self.writing.calendar.chosen = Some(day);
+                self.request_redraw();
+            } else {
+                self.open_day(day, false);
             }
         }
         true
     }
 
-    fn click_tasks(&mut self, x: f32, y: f32) -> bool {
-        let hits = self.writing.tasks.hits.clone();
-        if self.writing.tasks.editing.is_some() {
+    fn turn_month(&mut self, by: i32) {
+        let calendar = &mut self.writing.calendar;
+        calendar.month = (calendar.month + by).clamp(-1200, 1200);
+        calendar.chosen = None;
+        self.request_redraw();
+    }
+
+    /// Press on a list of todos: tick one, or write in it. False when nothing of them was hit.
+    fn press_todos(&mut self, hits: &TodoHits, x: f32, y: f32) -> bool {
+        if self.writing.editing.is_some() {
             if hits.editor.contains(x, y) {
                 self.focus = Focus::TaskInline;
                 self.click_field(x, y);
@@ -470,137 +453,91 @@ impl App {
             }
             self.commit_inline_task_edit();
         }
-        if hits.open_inbox_btn.w > 0.0 && hits.open_inbox_btn.contains(x, y) {
+        if let Some((_, todo)) = hits.boxes.iter().find(|(r, _)| r.contains(x, y)) {
+            self.tick_todo(todo);
+            return true;
+        }
+        if let Some((_, todo)) = hits.rows.iter().find(|(r, _)| r.contains(x, y)) {
+            let field = TextField::with_text(&todo_words(todo), false);
+            self.writing.editing = Some((todo.clone(), field));
+            self.focus = Focus::TaskInline;
+            self.request_redraw();
+            return true;
+        }
+        false
+    }
+
+    /// Finish a todo or take that back. The row stays where it is until the page is left.
+    fn tick_todo(&mut self, todo: &Todo) {
+        let ticked = if self.tasks_shown() {
+            &mut self.writing.tasks.ticked
+        } else {
+            &mut self.writing.day.ticked
+        };
+        if todo.done {
+            ticked.remove(&todo.id);
+        } else {
+            ticked.insert(todo.id.clone());
+            self.writing.tick = (self.clock(std::time::Duration::from_millis(220)))
+                .map(|clock| (todo.id.clone(), clock));
+        }
+        self.toggle_writing_todo(todo);
+    }
+
+    /// How much of the mark of the todo `id` is drawn.
+    pub(crate) fn tick_share(&self, id: &str) -> f32 {
+        (self.writing.tick.as_ref())
+            .filter(|(ticked, _)| ticked == id)
+            .map_or(1.0, |(_, clock)| clock.progress())
+    }
+
+    fn click_tasks(&mut self, x: f32, y: f32) -> bool {
+        let hits = self.writing.tasks.hits.clone();
+        if self.press_todos(&hits.todos, x, y) {
+            return true;
+        }
+        if hits.open_inbox_btn.contains(x, y) {
             if let Some(root) = self.library_root().map(|p| p.to_path_buf()) {
                 self.open_path(&root.join(dayleaf_markdown::todos::TODO_INBOX));
             }
-            return true;
+        } else if let Some((_, tag)) = hits.tag_chips.iter().find(|(r, _)| r.contains(x, y)) {
+            let tasks = &mut self.writing.tasks;
+            tasks.tag_filter = if tasks.tag_filter == *tag {
+                None
+            } else {
+                tag.clone()
+            };
+            tasks.scroll = 0.0;
+        } else if hits.done_header.contains(x, y) {
+            self.writing.tasks.shows_done ^= true;
         }
-        for (r, tag) in hits.tag_chips {
-            if r.contains(x, y) {
-                self.writing.tasks.tag_filter = if self.writing.tasks.tag_filter == tag {
-                    None
-                } else {
-                    tag
-                };
-                self.writing.tasks.scroll = 0.0;
-                self.request_redraw();
-                return true;
-            }
-        }
-        for (r, todo) in hits.todo_boxes {
-            if r.contains(x, y) {
-                self.toggle_writing_todo(&todo);
-                return true;
-            }
-        }
-        if hits.done_header.contains(x, y) {
-            self.writing.tasks.done_folded = !self.writing.tasks.done_folded;
-            self.request_redraw();
-            return true;
-        }
-        for (r, todo) in hits.todo_rows {
-            if r.contains(x, y) {
-                // Desktop inline editing on clicking task text (§4.4.3 & §11 Q5).
-                let field = TextField::with_text(&todo.source, false);
-                self.writing.tasks.editing = Some((todo, field));
-                self.focus = Focus::TaskInline;
-                self.request_redraw();
-                return true;
-            }
-        }
+        self.request_redraw();
         true
     }
 
-    fn click_day_chrome(&mut self, x: f32, y: f32) -> bool {
-        let Some(day) = active_diary_day(self) else {
-            return false;
-        };
-        let state = &mut self.writing.day;
-        match press_day_picker(&mut state.day_picker, &state.day_picker_hits, x, y) {
-            PickerPress::Closed => {}
-            PickerPress::Handled => {
-                self.request_redraw();
-                return true;
-            }
-            PickerPress::Day(date) => {
-                self.open_day(date, self.writing.day.part.into(), false);
-                return true;
-            }
-        }
-
+    /// Press on the week above an open day or on the panel beside it.
+    fn click_day(&mut self, x: f32, y: f32) {
         let hits = self.writing.day.hits.clone();
+        if self.press_todos(&hits.todos, x, y) {
+            return;
+        }
+        let day = &mut self.writing.day;
         if hits.prev_week.contains(x, y) {
-            self.writing.day.week_offset = (self.writing.day.week_offset - 1).max(-260);
-            self.request_redraw();
-            return true;
-        }
-        if hits.next_week.contains(x, y) {
-            self.writing.day.week_offset = (self.writing.day.week_offset + 1).min(52);
-            self.request_redraw();
-            return true;
-        }
-        if hits.day_picker_btn.contains(x, y) {
-            self.writing.day.day_picker = Some((day.year, day.month));
-            self.request_redraw();
-            return true;
-        }
-        for (r, d) in hits.week_days {
-            if r.contains(x, y) {
-                self.open_day(d, self.writing.day.part.into(), false);
-                return true;
+            day.week_offset = (day.week_offset - 1).max(-5200);
+        } else if hits.next_week.contains(x, y) {
+            day.week_offset = (day.week_offset + 1).min(5200);
+        } else if hits.back_to_today.contains(x, y) {
+            self.open_day(local_today(), false);
+        } else if let Some(&(_, day)) = hits.week_days.iter().find(|(r, _)| r.contains(x, y)) {
+            self.open_day(day, false);
+        } else if let Some((_, url)) = hits.links.iter().find(|(r, _)| r.contains(x, y)) {
+            if let Err(error) = crate::system::open_url(url) {
+                self.flash(error.to_string());
             }
+        } else if let Some((_, thought)) = hits.thoughts.iter().find(|(r, _)| r.contains(x, y)) {
+            self.open_capture_edit_thought(thought.clone());
         }
-        if hits.part_diary.contains(x, y) {
-            self.writing.day.part = DayPartState::Diary;
-            self.request_redraw();
-            return true;
-        }
-        if hits.part_thoughts.contains(x, y) {
-            self.writing.day.part = DayPartState::Thoughts;
-            self.refresh_writing_index();
-            self.request_redraw();
-            return true;
-        }
-        if hits.add_task_btn.contains(x, y) {
-            self.open_capture_task_for(day);
-            return true;
-        }
-        for (r, todo) in hits.todo_boxes {
-            if r.contains(x, y) {
-                if todo.done {
-                    self.writing.day.ticked.remove(&todo.id);
-                } else {
-                    self.writing.day.ticked.insert(todo.id.clone());
-                }
-                self.toggle_writing_todo(&todo);
-                return true;
-            }
-        }
-        for (r, todo) in hits.todo_rows {
-            if r.contains(x, y) {
-                self.open_capture_edit_todo(todo);
-                return true;
-            }
-        }
-        if self.layout.day_header.contains(x, y) {
-            return true;
-        }
-        for (r, url) in hits.links {
-            if r.contains(x, y) {
-                if let Err(error) = crate::system::open_url(&url) {
-                    self.flash(error.to_string());
-                }
-                return true;
-            }
-        }
-        for (r, thought) in hits.thoughts {
-            if r.contains(x, y) {
-                self.open_capture_edit_thought(thought);
-                return true;
-            }
-        }
-        self.writing.day.part == DayPartState::Thoughts
+        self.request_redraw();
     }
 
     /// Keyboard handler while [`Focus::Capture`] is active.
@@ -675,7 +612,7 @@ impl App {
     pub(in crate::app) fn on_key_task_inline(&mut self, event: &KeyPress, base: &str, cmd: bool) {
         match &event.logical_key {
             Key::Named(NamedKey::Escape) => {
-                self.writing.tasks.editing = None;
+                self.writing.editing = None;
                 self.focus = Focus::Editor;
                 self.request_redraw();
             }
@@ -690,22 +627,18 @@ impl App {
 
     /// Keyboard handler while Calendar or Tasks is on screen and nothing in it is being written.
     pub(in crate::app) fn on_key_area_page(&mut self, event: &KeyPress) {
-        let tasks = self.tasks_shown();
-        let (scroll, max) = if tasks {
-            let tasks = &self.writing.tasks;
-            (tasks.scroll, tasks.max_scroll)
-        } else {
-            let calendar = &self.writing.calendar;
-            (calendar.scroll, calendar.max_scroll)
-        };
+        if self.calendar_shown() {
+            match &event.logical_key {
+                Key::Named(NamedKey::ArrowLeft | NamedKey::PageUp) => self.turn_month(-1),
+                Key::Named(NamedKey::ArrowRight | NamedKey::PageDown) => self.turn_month(1),
+                Key::Named(NamedKey::Home) => self.turn_month(-self.writing.calendar.month),
+                _ => {}
+            }
+            return;
+        }
+        let (scroll, max) = (self.writing.tasks.scroll, self.writing.tasks.max_scroll);
         let page = (self.layout.editor.h - 48.0).max(48.0);
         let to = match &event.logical_key {
-            Key::Named(NamedKey::Escape) => {
-                if self.writing.calendar.day_picker.take().is_some() {
-                    self.request_redraw();
-                }
-                return;
-            }
             Key::Named(NamedKey::ArrowUp) => scroll - 48.0,
             Key::Named(NamedKey::ArrowDown) => scroll + 48.0,
             Key::Named(NamedKey::PageUp) => scroll - page,
@@ -713,31 +646,40 @@ impl App {
             Key::Named(NamedKey::Home) => 0.0,
             Key::Named(NamedKey::End) => max,
             _ => return,
-        }
-        .clamp(0.0, max);
-        if tasks {
-            self.writing.tasks.scroll = to;
-        } else {
-            self.writing.calendar.scroll = to;
-        }
+        };
+        self.writing.tasks.scroll = to.clamp(0.0, max);
         self.request_redraw();
     }
 
+    /// Keep what was written in a todo; one left without words is deleted.
     pub(crate) fn commit_inline_task_edit(&mut self) {
-        let Some((todo, field)) = self.writing.tasks.editing.take() else {
+        let Some((todo, field)) = self.writing.editing.take() else {
             return;
         };
         let edited = field.text().trim().to_owned();
-        self.focus = Focus::Editor;
-        if !edited.is_empty() && edited != todo.source {
-            // Re-parse tags & dates from the edited text itself.
-            self.update_writing_todo(&todo, &edited, &[], None);
+        if self.focus == Focus::TaskInline {
+            self.focus = Focus::Editor;
+        }
+        if edited.is_empty() {
+            self.delete_writing_todo(&todo);
+        } else if edited != todo_words(&todo) {
+            // A date in the form of the file is kept by it; one in words is read here.
+            let written = edited.contains('@') || edited.contains('📅');
+            let TaskWords { body, day, tags } = if written {
+                TaskWords {
+                    body: edited,
+                    ..TaskWords::default()
+                }
+            } else {
+                read_task(&edited, local_today())
+            };
+            self.update_writing_todo(&todo, &body, &tags, day);
         } else {
             self.request_redraw();
         }
     }
 
-    /// Handle vertical scroll wheel inside Calendar, Tasks, or Day Thoughts views.
+    /// Handle the scroll wheel over Tasks and the panel of a day.
     pub(crate) fn writing_scroll(&mut self, x: f32, y: f32, dy: f32) -> bool {
         if self.writing.capture.open && !self.overlay_covers(x, y) {
             let capture = &mut self.writing.capture;
@@ -750,49 +692,46 @@ impl App {
         if !self.writing_workspace() || self.writing_covered(x, y) {
             return false;
         }
-        let day = &mut self.writing.day;
-        if self.layout.day_header.contains(x, y) && day.hits.todo_clip.contains(x, y) {
-            day.todo_scroll = (day.todo_scroll - dy).clamp(0.0, day.hits.todo_max_scroll);
+        if self.layout.day_panel.contains(x, y) {
+            let day = &mut self.writing.day;
+            day.panel_scroll = (day.panel_scroll - dy).clamp(0.0, day.panel_max_scroll);
             self.request_redraw();
             return true;
         }
-        if !self.layout.editor.contains(x, y) {
+        if self.layout.day_header.contains(x, y) {
+            return true;
+        }
+        if !self.area_page_shown() || !self.layout.editor.contains(x, y) {
             return false;
         }
-        if self.calendar_shown() {
-            self.writing.calendar.scroll =
-                (self.writing.calendar.scroll - dy).clamp(0.0, self.writing.calendar.max_scroll);
-            self.request_redraw();
-            return true;
-        }
         if self.tasks_shown() {
-            self.writing.tasks.scroll =
-                (self.writing.tasks.scroll - dy).clamp(0.0, self.writing.tasks.max_scroll);
+            let tasks = &mut self.writing.tasks;
+            tasks.scroll = (tasks.scroll - dy).clamp(0.0, tasks.max_scroll);
             self.request_redraw();
-            return true;
         }
-        if active_diary_day(self).is_some()
-            && self.writing.day.part == DayPartState::Thoughts
-            && !self.library_shown()
-        {
-            self.writing.day.thoughts_scroll = (self.writing.day.thoughts_scroll - dy)
-                .clamp(0.0, self.writing.day.thoughts_max_scroll);
-            self.request_redraw();
-            return true;
-        }
-        false
+        true
     }
 
-    /// Whether the current writing sidebar highlights `area`.
-    pub(crate) fn writing_area_highlighted(&self, area: WritingArea) -> bool {
+    /// The place that what is on screen belongs to.
+    pub(crate) fn writing_place(&self) -> WritingArea {
         if self.writing.area_active {
-            self.writing.area == area
-        } else if self.library_shown() {
-            area == WritingArea::Home
+            self.writing.area
+        } else if active_diary_day(self).is_some() {
+            WritingArea::Today
         } else {
-            false
+            WritingArea::Notes
         }
     }
+}
+
+/// A todo as it is shown for editing: the way it would be typed.
+fn todo_words(todo: &Todo) -> String {
+    let words = TaskWords {
+        body: todo.body.clone(),
+        day: todo.day,
+        tags: todo.tags.clone(),
+    };
+    write_task(&words, local_today()).unwrap_or_else(|| todo.source.clone())
 }
 
 fn find_note_by_stem(root: &std::path::Path, target: &str) -> Option<std::path::PathBuf> {

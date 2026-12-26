@@ -205,23 +205,17 @@ impl App {
 
     /// Resolve right-click context targets in writing views (Home cards, Thoughts stream, Todo rows).
     fn writing_context_target(&self, x: f32, y: f32) -> Option<MenuTarget> {
-        if !self.writing_workspace() || !self.layout.editor.contains(x, y) {
+        if !self.writing_workspace()
+            || !(self.layout.editor.contains(x, y) || self.layout.day_panel.contains(x, y))
+        {
             return None;
         }
-        if self.tasks_shown() {
-            for (r, todo) in &self.writing.tasks.hits.todo_rows {
-                if r.contains(x, y) {
-                    return Some(MenuTarget::WritingTodo(todo.clone()));
-                }
-            }
-            return None;
+        if let Some((_, todo)) =
+            (self.shown_todo_hits().rows.iter()).find(|(r, _)| r.contains(x, y))
+        {
+            return Some(MenuTarget::WritingTodo(todo.clone()));
         }
-        if self.calendar_shown() {
-            for (r, todo) in &self.writing.calendar.hits.todo_rows {
-                if r.contains(x, y) {
-                    return Some(MenuTarget::WritingTodo(todo.clone()));
-                }
-            }
+        if self.area_page_shown() {
             return None;
         }
         if let Some(day) = crate::app::workspace::writing::active_diary_day(self)
@@ -230,11 +224,6 @@ impl App {
             for (r, thought) in &self.writing.day.hits.thoughts {
                 if r.contains(x, y) {
                     return Some(MenuTarget::WritingThought(thought.clone(), day));
-                }
-            }
-            for (r, todo) in &self.writing.day.hits.todo_rows {
-                if r.contains(x, y) {
-                    return Some(MenuTarget::WritingTodo(todo.clone()));
                 }
             }
         }

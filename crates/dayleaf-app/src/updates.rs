@@ -1,5 +1,5 @@
 //! 应用内更新：由安装包安装时（`installer`）检查新版本，下载核对后安装。便携版同样检查，找到
-//! 新版本时只提醒，由下载页或 Scoop 取得（[`Delivery`]）。
+//! 新版本时只提醒，由下载页取得（[`Delivery`]）。
 //!
 //! 更新通道和 EdDSA 公钥在构建时由 `DAYLEAF_UPDATE_CHANNELS`、`DAYLEAF_UPDATE_PUBLIC_KEY` 给出，两者
 //! 都有才启用；应用在启动后 [`FIRST_CHECK`]、之后每隔 [`CHECK_INTERVAL`] 检查一次。用户选择
@@ -69,8 +69,6 @@ struct Hooks {
 pub enum Delivery {
     /// 由应用下载、核对后安装。
     Install,
-    /// 由 Scoop 更新：Scoop 装的便携版。
-    Scoop,
     /// 只提醒，从下载页取得：便携版。
     Download,
 }
@@ -198,7 +196,6 @@ pub fn start(
     let target = installer::locate();
     let delivery = match &target {
         Some(_) => Delivery::Install,
-        None if std::env::current_exe().is_ok_and(|exe| from_scoop(&exe)) => Delivery::Scoop,
         None => Delivery::Download,
     };
     let hooks = Hooks {
@@ -229,17 +226,6 @@ pub fn start(
 /// 找到新版本以后怎样取得它；没有启用更新检查时返回 `None`。
 pub fn delivery() -> Option<Delivery> {
     UPDATER.get().map(|updater| updater.delivery)
-}
-
-/// 程序 `exe` 是否由 Scoop 安装：Scoop 在所装程序的目录里留下安装记录，新版叫
-/// `scoop-install.json`，旧版叫 `install.json` 和 `manifest.json`。
-#[allow(clippy::disallowed_methods, reason = "只访问本机：程序自身所在的目录")]
-fn from_scoop(exe: &Path) -> bool {
-    let Some(dir) = exe.parent() else {
-        return false;
-    };
-    let has = |name: &str| dir.join(name).is_file();
-    has("scoop-install.json") || (has("install.json") && has("manifest.json"))
 }
 
 /// 在后台检查更新。

@@ -275,7 +275,6 @@ settings-updates-checking = 正在檢查更新…
 settings-updates-latest = Dayleaf 已是最新版本
 settings-updates-found = 有可用的新版本：{ $version }
 settings-updates-found-download = 有可用的新版本：{ $version }，點選狀態列的「更新」開啟下載頁
-settings-updates-found-scoop = 有可用的新版本：{ $version }，執行 scoop update dayleaf 更新
 settings-updates-failed = 無法檢查更新，請稍後重試
 settings-updates-failed-because = 無法檢查更新：{ $reason }
 settings-updates-downloading = 正在下載 { $version }：{ $percent }%

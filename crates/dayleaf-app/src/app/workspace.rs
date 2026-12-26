@@ -44,10 +44,12 @@ pub(crate) mod unused_images;
 pub(super) mod watch;
 pub(crate) mod writing;
 
-/// 侧栏文件区域的展示模式：层级目录树或按时间排序的平铺笔记列表。
+/// What the side column lists below the four places: the notes changed last, or the folders as a
+/// tree or as one flat list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum SidebarFileMode {
     #[default]
+    Recent,
     Tree,
     FlatList,
 }
@@ -79,8 +81,8 @@ pub struct Sidebar {
     pub(in crate::app) manual_sort: bool,
     pub(in crate::app) manual_orders: HashMap<PathBuf, Vec<String>>,
     pub(in crate::app) quick_open_outline: bool,
-    /// 写作侧栏「置顶 / 文档」两个分组各自是否折叠。
-    pub(crate) collapsed_sections: [bool; 2],
+    /// 写作侧栏「置顶」分组是否折叠。
+    pub(crate) collapsed_sections: [bool; 1],
     /// Explicit compatibility mode for the original Dayleaf UI tests.
     #[cfg(test)]
     pub(in crate::app) legacy_chrome: bool,
@@ -96,7 +98,7 @@ impl Default for Sidebar {
             focus_hidden: false,
             motion: None,
             view: SidebarView::Files,
-            file_mode: SidebarFileMode::Tree,
+            file_mode: SidebarFileMode::default(),
             view_slide: None,
             navigation: notebook::Navigation::default(),
             flat_notes: flat_list::FlatNotes::default(),
@@ -107,7 +109,7 @@ impl Default for Sidebar {
             manual_sort: false,
             manual_orders: HashMap::new(),
             quick_open_outline: false,
-            collapsed_sections: [false; 2],
+            collapsed_sections: [false; 1],
             #[cfg(test)]
             legacy_chrome: false,
         }

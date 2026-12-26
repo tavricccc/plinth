@@ -8,8 +8,7 @@ use super::*;
 use crate::app::Focus;
 use crate::app::input::keyboard::KeyPress;
 use crate::app::workspace::writing::capture::{CaptureChoice, CaptureMode};
-use crate::app::workspace::writing::{DayPartState, WritingArea, local_today};
-use dayleaf_markdown::daily::DayPart;
+use crate::app::workspace::writing::{WritingArea, local_today};
 
 fn key(app: &mut App, logical_key: Key) {
     let text = match &logical_key {
@@ -118,7 +117,7 @@ fn editing_a_todo_in_place_survives_leaving_the_page() {
     let mut app = new_demo_app(&root, false);
     app.go_writing_area(WritingArea::Tasks);
     paint(&mut app);
-    let (row, todo) = app.writing.tasks.hits.todo_rows[0].clone();
+    let (row, todo) = app.writing.tasks.hits.todos.rows[0].clone();
     assert!(app.writing_mouse_down(MouseButton::Left, row.x + 120.0, row.y + 15.0));
     app.edit_field(|field| {
         field.select_all();
@@ -138,13 +137,15 @@ fn several_cursors_and_bookmarks_belong_to_the_source() {
     let mut app = new_demo_app(&root, false);
     let day = local_today();
 
-    // On a day page shown as a note, the key still turns between diary and thoughts.
-    app.open_day(day, DayPart::Diary, false);
+    // On a day page shown as a note, the key goes to the line to write in and back.
+    app.open_day(day, false);
     paint(&mut app);
     app.set_preview_mode(PreviewMode::Preview);
     app.focus = Focus::Editor;
     assert!(press(&mut app, &["ctrl", "alt"], KeyCode::Down));
-    assert_eq!(app.writing.day.part, DayPartState::Thoughts);
+    assert_eq!(app.focus, Focus::Entry);
+    assert!(press(&mut app, &["ctrl", "alt"], KeyCode::Up));
+    assert_eq!(app.focus, Focus::Editor);
     assert!(!app.editor.active().unwrap().has_cursors());
 
     app.open_path(&root.join("格式總覽.md"));

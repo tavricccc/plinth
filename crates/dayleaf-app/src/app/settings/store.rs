@@ -43,7 +43,7 @@ impl App {
                 *Config::MARKDOWN_FONT_SIZE_RANGE.end(),
             );
             return (
-                format!("{v:.0} px"),
+                format!("{v} px"),
                 v <= *Config::MARKDOWN_FONT_SIZE_RANGE.start(),
                 v >= *Config::MARKDOWN_FONT_SIZE_RANGE.end(),
             );

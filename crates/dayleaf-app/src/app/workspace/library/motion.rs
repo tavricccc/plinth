@@ -7,181 +7,26 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use super::{Attachments, Card};
-use crate::app::animation::spring::{Fade, Spring};
+use crate::app::animation::spring::Spring;
 use crate::app::animation::{
     Clock, LIBRARY_ENTER_ANIMATION, LIBRARY_EXIT_ANIMATION, LIBRARY_SWITCH_ANIMATION, stage,
 };
 
-#[derive(Debug, Default, Clone, Copy, PartialEq)]
-pub(crate) struct FolderPose {
-    pub(crate) flap: f32,
-    pub(crate) mouth: f32,
-    pub(crate) dip: f32,
-    pub(crate) papers: [f32; 3],
-    pub(crate) arrival: Option<[f32; 4]>,
-}
-
-impl FolderPose {
-    const OPEN: Self = Self {
-        flap: 1.0,
-        mouth: 0.0,
-        dip: 0.0,
-        papers: [1.0; 3],
-        arrival: None,
-    };
-
-    pub(crate) fn lift(self) -> f32 {
-        -5.0 * self.flap - 2.0 * self.mouth + 3.0 * self.dip
-    }
-
-    /// Quiet MD 的纸张静止位置、悬停位移、张口分离与倾角。
-    pub(crate) fn paper(self, i: usize, w: f32, h: f32) -> (f32, f32, f32) {
-        let (rest, rise, part) = [
-            ((0.0, 0.16, 0.0_f32), (0.0, -0.07, 0.0), (0.0, -0.03, 0.0)),
-            ((0.03, 0.135, 2.5), (0.03, -0.055, 2.0), (0.01, -0.02, 1.5)),
-            (
-                (-0.035, 0.115, -3.0),
-                (-0.03, -0.05, -2.5),
-                (-0.01, -0.02, -1.5),
-            ),
-        ][i];
-        let p = self.papers[i];
-        let m = self.mouth;
-        (
-            (rest.0 + rise.0 * p + part.0 * m) * w,
-            (rest.1 + rise.1 * p + part.1 * m) * h + self.lift(),
-            (rest.2 + rise.2 * p + part.2 * m).to_radians(),
-        )
-    }
-}
-
-struct FolderFx {
-    flap: Fade,
-    mouth: Fade,
-    dip: Fade,
-    papers: [Fade; 3],
-    arrival: Option<(PathBuf, Spring<4>)>,
-    last: Option<Instant>,
-}
-
-impl FolderFx {
-    fn new(open: bool) -> Self {
-        let p = f32::from(u8::from(open));
-        Self {
-            flap: Fade::new(p, 260.0, 21.0),
-            mouth: Fade::new(0.0, 300.0, 23.0),
-            dip: Fade::new(0.0, 520.0, 15.0),
-            papers: [
-                Fade::new(p, 320.0, 21.0),
-                Fade::new(p, 230.0, 18.0),
-                Fade::new(p, 170.0, 15.5),
-            ],
-            arrival: None,
-            last: None,
-        }
-    }
-
-    fn advance(&mut self, open: bool, mouth: bool, w: f32, h: f32, now: Instant) -> bool {
-        let dt = self.last.replace(now).map_or(1.0 / 120.0, |last| {
-            now.saturating_duration_since(last).as_secs_f32().min(0.032)
-        });
-        self.step(open, mouth, w, h, dt)
-    }
-
-    fn step(&mut self, open: bool, mouth: bool, w: f32, h: f32, dt: f32) -> bool {
-        let open_to = f32::from(u8::from(open || mouth));
-        let mouth_to = f32::from(u8::from(mouth));
-        self.flap.to = open_to;
-        self.mouth.to = mouth_to;
-        let mut moving = self.flap.step(dt) | self.mouth.step(dt) | self.dip.step(dt);
-        for paper in &mut self.papers {
-            paper.to = open_to + 0.35 * mouth_to;
-            moving |= paper.step(dt);
-        }
-        if let Some((_, s)) = &mut self.arrival {
-            let p0 = FolderPose {
-                flap: self.flap.p,
-                mouth: self.mouth.p,
-                dip: self.dip.p,
-                papers: self.papers.map(|p| p.p),
-                arrival: None,
-            };
-            let (dx, top, _) = p0.paper(0, w, h);
-            let (pw, ph) = (0.80 * w, 0.64 * h);
-            s.target = [w * 0.10 + dx, top, pw, ph];
-            let still = !s.step(dt);
-            moving |= !still;
-            if still {
-                self.arrival = None;
-            }
-        }
-        moving
-    }
-
-    fn pose(&self) -> FolderPose {
-        FolderPose {
-            flap: self.flap.p,
-            mouth: self.mouth.p,
-            dip: self.dip.p,
-            papers: self.papers.map(|p| p.p),
-            arrival: self.arrival.as_ref().map(|(_, s)| s.p),
-        }
-    }
-}
-
-/// Dayleaf 调度适配：按目录路径追踪悬停、拖入开口、滑入落袋、卡片轻抬与网格让位弹簧。
+/// The cards that are on their way to another place, by path.
 #[derive(Default)]
-pub(in crate::app::workspace) struct FolderMotion {
-    hot: Option<PathBuf>,
-    over: Option<PathBuf>,
-    affected: HashMap<PathBuf, FolderFx>,
-    pub(in crate::app::workspace) card_offsets: HashMap<PathBuf, (Spring<2>, Instant)>,
+pub(super) struct CardMotion {
+    offsets: HashMap<PathBuf, (Spring<2>, Instant)>,
     moving: bool,
-    #[cfg(test)]
-    frozen: Option<(PathBuf, FolderPose)>,
 }
 
-impl FolderMotion {
-    pub(in crate::app::workspace) fn update(
-        &mut self,
-        hot_folder: Option<PathBuf>,
-        _hot_card: Option<PathBuf>,
-        over_folder: Option<PathBuf>,
-        card_size: (f32, f32),
-        enabled: bool,
-        now: Instant,
-    ) {
-        #[cfg(test)]
-        if self.frozen.is_some() {
-            return;
-        }
-        let previous = self.hot.clone();
-        self.hot = hot_folder.clone();
-        self.over = over_folder.clone();
+impl CardMotion {
+    pub(super) fn update(&mut self, enabled: bool, now: Instant) {
         self.moving = false;
         if !enabled {
-            self.affected.clear();
-            self.card_offsets.clear();
+            self.offsets.clear();
             return;
         }
-        for path in [hot_folder.as_ref(), over_folder.as_ref()]
-            .into_iter()
-            .flatten()
-        {
-            let already_open = previous.as_ref() == Some(path);
-            self.affected
-                .entry(path.clone())
-                .or_insert_with(|| FolderFx::new(already_open));
-        }
-        self.affected.retain(|path, fx| {
-            let open = hot_folder.as_ref() == Some(path);
-            let mouth = over_folder.as_ref() == Some(path);
-            let moving = fx.advance(open, mouth, card_size.0, card_size.1, now);
-            self.moving |= moving;
-            open || mouth || moving
-        });
-
-        self.card_offsets.retain(|_, (spring, last)| {
+        self.offsets.retain(|_, (spring, last)| {
             let dt = now
                 .saturating_duration_since(*last)
                 .as_secs_f32()
@@ -193,39 +38,16 @@ impl FolderMotion {
         });
     }
 
-    pub(in crate::app::workspace) fn pose(&self, path: &Path) -> FolderPose {
-        #[cfg(test)]
-        if let Some((frozen_path, pose)) = &self.frozen
-            && frozen_path == path
-        {
-            return *pose;
-        }
-        if let Some(fx) = self.affected.get(path) {
-            return fx.pose();
-        }
-        if self.hot.as_deref() == Some(path) {
-            FolderPose::OPEN
-        } else {
-            FolderPose::default()
-        }
+    pub(super) fn offset(&self, path: &Path) -> [f32; 2] {
+        self.offsets.get(path).map_or([0.0, 0.0], |(s, _)| s.p)
     }
 
-    pub(in crate::app::workspace) fn card_offset(&self, path: &Path) -> [f32; 2] {
-        self.card_offsets.get(path).map_or([0.0, 0.0], |(s, _)| s.p)
-    }
-
-    pub(in crate::app::workspace) fn set_card_target(
-        &mut self,
-        path: &Path,
-        target: [f32; 2],
-        animate: bool,
-        now: Instant,
-    ) {
-        if target == [0.0, 0.0] && !self.card_offsets.contains_key(path) {
+    pub(super) fn aim(&mut self, path: &Path, target: [f32; 2], animate: bool, now: Instant) {
+        if target == [0.0, 0.0] && !self.offsets.contains_key(path) {
             return;
         }
         let (spring, _) = self
-            .card_offsets
+            .offsets
             .entry(path.to_path_buf())
             .or_insert_with(|| (Spring::new([0.0, 0.0]), now));
         spring.target = target;
@@ -236,57 +58,18 @@ impl FolderMotion {
         }
     }
 
-    pub(in crate::app::workspace) fn insert_card_glide(
-        &mut self,
-        path: PathBuf,
-        from: [f32; 2],
-        animate: bool,
-        now: Instant,
-    ) {
-        let mut s = Spring::from_to(from, [0.0, 0.0]);
-        if !animate {
-            s.snap();
-            return;
-        }
-        self.card_offsets.insert(path, (s, now));
+    /// Let a card glide to its place from `from`.
+    pub(super) fn glide(&mut self, path: PathBuf, from: [f32; 2], now: Instant) {
+        let spring = Spring::from_to(from, [0.0, 0.0]);
+        self.offsets.insert(path, (spring, now));
         self.moving = true;
     }
 
-    pub(in crate::app::workspace) fn press(&mut self, path: &Path) {
-        if let Some(fx) = self.affected.get_mut(path) {
-            fx.dip.v += 2.2;
-        }
+    pub(super) fn clear(&mut self) {
+        self.offsets.clear();
     }
 
-    pub(in crate::app::workspace) fn notice_over(&mut self, path: &Path) {
-        let fx = self
-            .affected
-            .entry(path.to_path_buf())
-            .or_insert_with(|| FolderFx::new(false));
-        fx.dip.v -= 1.6;
-        self.moving = true;
-    }
-
-    pub(in crate::app::workspace) fn accept_drop(
-        &mut self,
-        folder: &Path,
-        local_rect: [f32; 4],
-        dropped_doc: PathBuf,
-        animate: bool,
-    ) {
-        if !animate {
-            return;
-        }
-        let fx = self
-            .affected
-            .entry(folder.to_path_buf())
-            .or_insert_with(|| FolderFx::new(true));
-        fx.arrival = Some((dropped_doc, Spring::new(local_rect)));
-        fx.dip.v += 5.5;
-        self.moving = true;
-    }
-
-    pub(in crate::app::workspace) fn moving(&self) -> bool {
+    pub(super) fn moving(&self) -> bool {
         self.moving
     }
 }
@@ -326,7 +109,6 @@ pub(crate) struct OutgoingLibrary {
     pub(crate) cards: Vec<Card>,
     pub(crate) attachments: Attachments,
     pub(crate) scroll: f32,
-    pub(crate) poses: Vec<FolderPose>,
     pub(crate) error: Option<String>,
 }
 

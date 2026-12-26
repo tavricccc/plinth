@@ -193,22 +193,15 @@ impl App {
         } else {
             CaptureMode::Thoughts
         });
-        // A thought goes to the day on screen while its thoughts are being read.
-        self.writing.capture.thought_day = active_diary_day(self).filter(|_| {
-            !self.writing.area_active && self.writing.day.part == super::DayPartState::Thoughts
-        });
+        // A thought goes to the day on screen.
+        self.writing.capture.thought_day =
+            active_diary_day(self).filter(|_| !self.writing.area_active);
         self.reveal_capture();
         self.writing.capture.choosing = None;
         self.writing.capture.day_picker = None;
         self.writing.capture.new_tag_input = None;
         self.focus = Focus::Capture;
         self.request_redraw();
-    }
-
-    /// Open quick capture directly in Task mode pre-filled with `day`.
-    pub(crate) fn open_capture_task_for(&mut self, day: DateKey) {
-        self.writing.capture.day = Some(day);
-        self.open_capture(Some(CaptureMode::Task));
     }
 
     /// Open quick capture to edit an existing quick thought.
@@ -322,7 +315,7 @@ impl App {
         let is_seen = match mode {
             CaptureMode::Task => self.tasks_shown(),
             CaptureMode::Thoughts => {
-                self.writing.day.part == super::DayPartState::Thoughts
+                !self.writing.area_active
                     && active_diary_day(self) == Some(thought_day.unwrap_or_else(local_today))
             }
             CaptureMode::Note => in_diary && active_diary_day(self) == Some(local_today()),

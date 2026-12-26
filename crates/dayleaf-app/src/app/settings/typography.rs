@@ -82,7 +82,7 @@ impl App {
     /// 返回排版自定义数值输入框开始编辑时显示的初始文本；非排版项返回 `None`。
     pub(super) fn typography_field_text(&self, setting: Setting) -> Option<String> {
         match setting {
-            Setting::MarkdownFontSize => Some(format!("{:.0}", self.markdown_base_size())),
+            Setting::MarkdownFontSize => Some(self.markdown_base_size().to_string()),
             Setting::LineHeight => Some(format_plain_number(self.markdown_line_height())),
             Setting::LetterSpacing => Some(format_plain_number(self.markdown_letter_spacing())),
             Setting::ContentWidth => self

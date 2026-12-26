@@ -279,7 +279,6 @@ settings-updates-checking = Checking for updates…
 settings-updates-latest = Dayleaf is up to date
 settings-updates-found = A new version is available: { $version }
 settings-updates-found-download = Version { $version } is available. Click Update in the status bar to open the downloads page
-settings-updates-found-scoop = Version { $version } is available. Run scoop update dayleaf to update
 settings-updates-failed = Couldn’t check for updates. Try again later.
 settings-updates-failed-because = Couldn’t check for updates: { $reason }
 settings-updates-downloading = Downloading { $version }: { $percent }%

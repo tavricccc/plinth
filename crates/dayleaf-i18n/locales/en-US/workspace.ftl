@@ -372,7 +372,6 @@ workspace-status-spaces = Spaces: { $size }
 workspace-status-update = Update
 workspace-status-update-restart = Restart
 workspace-status-update-retry = Retry
-workspace-status-update-scoop = Run scoop update dayleaf to update Dayleaf
 workspace-status-not-shown = Not shown: { $features }
 workspace-status-position-selected = { $position } ({ $count } selected)
 workspace-status-words =
@@ -678,3 +677,28 @@ workspace-search-dialog-footer-open = Open
 # Quick capture panel
 todo-add = Add task
 capture-all-templates = All templates…
+
+# The four places, and what is on them.
+writing-area-today = Today
+writing-area-calendar = Calendar
+writing-area-tasks = Tasks
+writing-area-notes = Notes
+writing-back-to-today = Back to today
+writing-entry-task = Task
+writing-entry-task-hint = What is there to do? Add 明天 or #tag
+writing-entry-thought = Thought
+writing-entry-thought-hint = Write down what comes to mind
+writing-day-no-tasks = Nothing to do
+writing-day-no-tasks-past = No tasks that day
+writing-day-unwritten = Nothing written yet
+writing-diary-hint = How was your day?
+writing-diary-hint-ahead = Write something for this day
+writing-tasks-all = All
+writing-tasks-late = Late
+writing-tasks-next = Next
+writing-tasks-no-date = No date
+writing-tasks-none = All done
+writing-tasks-done = Done { $count }
+writing-notes-none = No notes here yet
+writing-recent-notes = Recent notes
+writing-folders = Folders

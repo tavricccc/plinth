@@ -114,7 +114,9 @@ impl App {
             let auto_hide = self.closed_header_tools_auto_hide();
             let share = self.closed_header_tools_share();
             let l = &mut self.layout;
-            l.sidebar_button.y = ISLAND_MARGIN + (TOP_BAR - BUTTON) / 2.0;
+            // In line with the search field while the column is open.
+            let lower = CARD_MARGIN * 0.5 * shown.clamp(0.0, 1.0);
+            l.sidebar_button.y = ISLAND_MARGIN + (TOP_BAR - BUTTON) / 2.0 + lower;
             // 侧栏开关永久固定在左上角，无论是展开、收起还是悬停预览都不横向跳动；
             // 单文档收起侧栏时随悬停显隐从 `0..SIDEBAR_TRIGGER_W` 平滑展开。
             l.sidebar_button.w = SIDEBAR_TRIGGER_W * share;
@@ -204,32 +206,63 @@ impl App {
     pub(in crate::app) fn place_editor_parts(&mut self) {
         self.place_doc_actions();
         self.place_outline();
-        self.layout.day_header = Rect::default();
-        if !self.library_shown()
-            && !self.calendar_shown()
-            && !self.tasks_shown()
-            && let Some(day) = crate::app::workspace::writing::active_diary_day(self)
-            && self.layout.editor.h > 220.0
-        {
-            use crate::app::workspace::writing::{DAY_HEADER_H, TODO_ROW_H, local_today};
-            let rows = self.day_header_todos(day, local_today()).len().min(3);
-            let l = &mut self.layout;
-            let height = DAY_HEADER_H
-                + (rows as f32 * TODO_ROW_H).min((l.editor.h - DAY_HEADER_H - 48.0).max(0.0));
-            l.day_header = Rect::new(l.editor.x, l.editor.y, l.editor.w, height);
-            for rect in [&mut l.editor, &mut l.gutter, &mut l.text] {
-                rect.y += height;
-                rect.h = (rect.h - height).max(0.0);
-            }
-            if l.search.h > 0.0 {
-                l.search.y = l.editor.y + 8.0;
-            }
-        }
+        self.place_day();
         self.place_preview_button();
         self.place_browser_button();
         self.place_split();
         self.place_minimap();
         self.place_message();
+    }
+
+    /// An open day has its week above the text, and its tasks and thoughts beside it, or below it
+    /// when there is no room for both.
+    fn place_day(&mut self) {
+        use crate::view::writing::page::header_height;
+        /// Narrowest page that shows the diary and the panel side by side.
+        const SIDE_BY_SIDE: f32 = 640.0;
+        const MARGIN: f32 = 14.0;
+        self.layout.day_header = Rect::default();
+        self.layout.day_panel = Rect::default();
+        let l = &self.layout;
+        if self.library_shown()
+            || self.area_page_shown()
+            || crate::app::workspace::writing::active_diary_day(self).is_none()
+            || l.editor.h < 320.0
+            || l.editor.w < 260.0
+        {
+            return;
+        }
+        let l = &mut self.layout;
+        let page = l.editor;
+        let header = header_height(page.w);
+        l.day_header = Rect::new(page.x, page.y, page.w, header);
+        let body = Rect::new(page.x, page.y + header, page.w, page.h - header);
+        let (diary, panel) = if page.w >= SIDE_BY_SIDE {
+            let w = (page.w * 0.4).clamp(300.0, 460.0).floor();
+            let x = page.right() - MARGIN - w;
+            (
+                Rect::new(body.x, body.y, x - body.x, body.h),
+                Rect::new(x, body.y, w, body.h - MARGIN),
+            )
+        } else {
+            let h = (body.h * 0.5).max(190.0).min(body.h - 100.0).floor();
+            let y = body.bottom() - h;
+            (
+                Rect::new(body.x, body.y, body.w, body.h - h - 8.0),
+                Rect::new(body.x + 10.0, y, body.w - 20.0, h - 10.0),
+            )
+        };
+        l.day_panel = panel;
+        for rect in [&mut l.editor, &mut l.gutter, &mut l.text] {
+            rect.y = diary.y;
+            rect.h = diary.h;
+        }
+        l.text.w = (l.text.w - (page.w - diary.w)).max(0.0);
+        l.editor.w = diary.w;
+        if l.search.h > 0.0 {
+            l.search.x = (diary.right() - SCROLLBAR_HIT - 8.0 - l.search.w).max(diary.x);
+            l.search.y = diary.y + 8.0;
+        }
     }
 
     /// Typst 有提示时，在文字（或只看预览时的页面）下方留出一行。
@@ -257,12 +290,21 @@ impl App {
             return;
         }
         let search_dialog = self.product_search_dialog();
+        // A narrow window has the four places in tabs below the sheet.
+        let tabs_h =
+            if self.layout.window.w < SIDEBAR_AUTO_HIDE_WIDTH && self.library_root().is_some() {
+                crate::view::writing::page::TABS_H
+            } else {
+                0.0
+            };
         let l = &mut self.layout;
+        let w = l.window;
+        l.tabs = Rect::new(w.x, w.bottom() - tabs_h, w.w, tabs_h);
         let s = shown.clamp(0.0, 1.0);
         let m = (CARD_MARGIN * s).round();
         let x = l.top_bar.x;
         let right = l.window.right() - m;
-        let card_bottom = l.window.bottom() - m;
+        let card_bottom = l.window.bottom() - m.max(tabs_h);
         let editor_bottom = card_bottom - l.status.h;
         if right - x < 120.0 || editor_bottom < TOP_BAR_END + 80.0 {
             return;
@@ -346,6 +388,7 @@ impl App {
         let show_doc = self.writing_workspace()
             && !self.settings.standalone
             && !self.library_shown()
+            && !self.area_page_shown()
             && self
                 .editor
                 .active()

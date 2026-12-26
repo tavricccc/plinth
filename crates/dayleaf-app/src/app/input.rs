@@ -380,16 +380,17 @@ impl App {
 
             NewFile => self.new_file(),
             NewFromTemplate => self.open_template_picker(),
-            QuickCapture => self.open_capture(None),
-            OpenHome => self.go_writing_area(crate::app::workspace::writing::WritingArea::Home),
+            QuickCapture => self.quick_capture(),
+            OpenHome => self.go_writing_area(crate::app::workspace::writing::WritingArea::Today),
             OpenCalendar => {
                 self.go_writing_area(crate::app::workspace::writing::WritingArea::Calendar)
             }
             OpenTasks => self.go_writing_area(crate::app::workspace::writing::WritingArea::Tasks),
+            OpenNotes => self.go_writing_area(crate::app::workspace::writing::WritingArea::Notes),
             OpenTodayDiary => self.open_today_diary(),
             PrevDay => self.step_active_day(-1),
             NextDay => self.step_active_day(1),
-            ToggleDayPart => self.toggle_day_part(),
+            ToggleDayPart => self.toggle_entry_focus(),
             NewWindow => self.new_window(None),
             OpenFile => self.pick(Pick::Open),
             OpenFolder => self.pick(Pick::OpenFolder),
@@ -742,7 +743,7 @@ impl App {
             PreviewSelected => self.open_selected(true),
 
             ToggleSidebar => self.toggle_sidebar(),
-            ShowFiles => self.show_files(),
+            ShowFiles => self.show_folders(),
             IncreaseFontSize => self.step_font_size(Some(true)),
             DecreaseFontSize => self.step_font_size(Some(false)),
             ResetFontSize => self.step_font_size(None),
@@ -807,7 +808,8 @@ impl App {
             return false;
         }
         if self.area_page_shown()
-            && (self.focus == Focus::TaskInline && action.shows_open_document()
+            && (matches!(self.focus, Focus::TaskInline | Focus::Entry)
+                && action.shows_open_document()
                 || self.focus == Focus::Editor && action.needs_open_document())
         {
             return false;

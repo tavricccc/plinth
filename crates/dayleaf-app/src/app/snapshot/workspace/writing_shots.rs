@@ -30,13 +30,14 @@ fn shot_hue() -> Hue {
         .ok()
         .and_then(|id| id.parse().ok())
         .and_then(Hue::from_id)
-        .unwrap_or(Hue::Blue)
+        .unwrap_or(Hue::Leaf)
 }
 
 pub(super) fn new_demo_app(root: &Path, dark: bool) -> App {
     let mut app = blank_app(dark);
     app.panels.sidebar.legacy_chrome = false;
     app.config.ui_animations = Some(false);
+    app.window.controls = true;
     app.config.ui_accent_hue = Some(shot_hue().id());
     app.select_theme(dark);
 
@@ -80,9 +81,91 @@ fn wait_for_library(app: &mut App) {
     app.poll_library();
 }
 
+/// The notebook of the pictures: a week that was lived in, and tasks of every kind.
+fn build_shot_notebook(name: &str) -> PathBuf {
+    let root = build_demo_notebook(name);
+    let today = local_today();
+    let diary = |away: i64, text: &str| {
+        let path = root.join(day_path(today.add_days(away), DayPart::Diary));
+        std::fs::write(path, text).unwrap();
+    };
+    diary(
+        0,
+        "測試一段**粗體**文字。今天比較早起，走路去學校。路上的風很冷，但天空很乾淨，難得可以看到遠方的山。\n\n下午把專題的架構重新想了一次，刪掉兩個章節之後反而清楚很多。\n",
+    );
+    diary(-1, "下雨。整天在圖書館，把第二章改完了。\n");
+    diary(-2, "跟阿哲去看了展，最後一間展廳只放一張椅子。\n");
+    diary(-9, "第一次自己煮味噌湯，太鹹。\n");
+    let on = |away: i64| today.add_days(away).stamp();
+    let tasks = format!(
+        "- [ ] 交英文作業 #學校 @{}\n- [ ] 專題開會 #專題 @{}\n- [ ] 交作業 #學校 @{}\n- [ ] 買禮物 #生活 @{}\n- [ ] 報告初稿 #專題 @{}\n- [ ] 整理桌面\n- [ ] 挑封面照片 #專題\n- [x] 還圖書館的書 #生活 @{}\n- [ ] 繳學費 #學校 @{}\n- [x] 買貓砂\n",
+        on(0),
+        on(1),
+        on(1),
+        on(3),
+        on(40),
+        on(-1),
+        on(-2)
+    );
+    std::fs::write(root.join("待辦.md"), tasks).unwrap();
+    std::fs::write(
+        root.join(day_path(today, DayPart::Thoughts)),
+        "09:12 片頭可以用走廊的聲音\n\n12:40 [Markdown 語法說明](https://example.com)\n\n14:20 問老師圖書館的展示櫃能不能借，最好是靠窗那一個\n",
+    )
+    .unwrap();
+    root
+}
+
+/// The pages someone uses every day, wide, narrow and dark.
 #[test]
 #[ignore = "manual visual screenshot export"]
 fn capture_redesign_screenshots() {
+    crate::set_locale(dayleaf_i18n::Locale::ZhTw);
+    let root = build_shot_notebook("redesign-shots");
+    let today = local_today();
+    for (dark, theme) in [(false, "light"), (true, "dark")] {
+        let mut app = new_demo_app(&root, dark);
+        let show_day = |app: &mut App, away: i64| {
+            app.open_day(today.add_days(away), false);
+            app.parse_markdown_inline();
+            paint(app);
+        };
+        show_day(&mut app, 0);
+        shoot(&mut app, &format!("today-{theme}"));
+        show_day(&mut app, -1);
+        shoot(&mut app, &format!("past-day-{theme}"));
+        app.go_writing_area(WritingArea::Calendar);
+        shoot(&mut app, &format!("calendar-{theme}"));
+        app.go_writing_area(WritingArea::Tasks);
+        app.writing.entry.input.set_text("繳水電費 1/5 #生活");
+        app.focus = crate::app::Focus::Entry;
+        shoot(&mut app, &format!("tasks-{theme}"));
+        app.writing.entry.input.set_text("");
+        app.go_writing_area(WritingArea::Notes);
+        wait_for_library(&mut app);
+        shoot(&mut app, &format!("notes-{theme}"));
+        app.open_path(&root.join("格式總覽.md"));
+        app.set_preview_mode(dayleaf_editor::PreviewMode::Preview);
+        app.parse_markdown_inline();
+        shoot(&mut app, &format!("note-{theme}"));
+
+        crate::app::snapshot::tiny::resize(&mut app, (430.0, 860.0));
+        app.apply_fonts().unwrap();
+        show_day(&mut app, 0);
+        shoot(&mut app, &format!("narrow-today-{theme}"));
+        app.go_writing_area(WritingArea::Calendar);
+        shoot(&mut app, &format!("narrow-calendar-{theme}"));
+        app.go_writing_area(WritingArea::Tasks);
+        shoot(&mut app, &format!("narrow-tasks-{theme}"));
+        app.go_writing_area(WritingArea::Notes);
+        wait_for_library(&mut app);
+        shoot(&mut app, &format!("narrow-notes-{theme}"));
+    }
+}
+
+#[test]
+#[ignore = "manual visual screenshot export"]
+fn capture_settings_screenshots() {
     crate::set_locale(dayleaf_i18n::Locale::ZhTw);
     let empty = sample_folder("cloud-empty").join("Cloud");
     std::fs::create_dir_all(&empty).unwrap();
@@ -99,33 +182,16 @@ fn capture_redesign_screenshots() {
     cloud.show_cloud_setup();
     paint(&mut cloud);
     shoot(&mut cloud, "00-server");
-    let root = build_demo_notebook("redesign-shots");
+}
 
-    // 1. Home (Light)
+/// The panel to write in, the kinds of blocks of a note, and how a card opens into its page.
+#[test]
+#[ignore = "manual visual screenshot export"]
+fn capture_note_screenshots() {
+    crate::set_locale(dayleaf_i18n::Locale::ZhTw);
+    let root = build_demo_notebook("note-shots");
     let mut app = new_demo_app(&root, false);
-    shoot(&mut app, "01-home-light");
-
-    // 2. Calendar (Light)
-    app.go_writing_area(WritingArea::Calendar);
-    paint(&mut app);
-    shoot(&mut app, "02-calendar-light");
-
-    // 3. Tasks (Light)
-    app.go_writing_area(WritingArea::Tasks);
-    paint(&mut app);
-    let plus = app.writing.area_bar_hits.plus;
-    assert!(plus.w > 0.0);
-    shoot(&mut app, "03-tasks-light");
-
-    // 4. Day View + Floating Quick Capture overlay
     let today = local_today();
-    app.open_day(today, DayPart::Diary, false);
-    app.parse_markdown_inline();
-    paint(&mut app);
-    shoot(&mut app, "04-day-diary");
-    app.open_day(today, DayPart::Thoughts, false);
-    paint(&mut app);
-    shoot(&mut app, "04-day-thoughts");
 
     app.open_capture(Some(CaptureMode::Task));
     app.writing.capture.input = TextField::with_text("確認 Windows 高 DPI 顯示效果", false);
@@ -211,16 +277,6 @@ fn capture_redesign_screenshots() {
     }
     paint(&mut app);
     shoot(&mut app, "07-block-selection-bar");
-
-    // 6. Dark mode Home
-    let mut dark_app = new_demo_app(&root, true);
-    shoot(&mut dark_app, "08-home-dark");
-    let idx = dark_app.editor.open(&note_path);
-    dark_app.editor.active = Some(idx);
-    dark_app.writing.area_active = false;
-    dark_app.set_preview_mode(dayleaf_editor::PreviewMode::Preview);
-    dark_app.parse_markdown_inline();
-    shoot(&mut dark_app, "09-note-dark");
 }
 
 #[test]
@@ -234,7 +290,6 @@ fn cloud_setup_is_separate_from_local_notes() {
     let mut app = new_demo_app(&local, false);
     assert_eq!(app.hits.library.len(), 1);
     assert_eq!(app.hits.library[0].1, LibraryTarget::CreateNote);
-    assert_eq!(app.writing.area_bar_hits.plus.w, 0.0);
     let server = app.panels.sidebar.navigation.cloud_server;
     let target = app
         .notebook_sidebar_at(server.x + 10.0, server.y + 12.0)
@@ -294,29 +349,120 @@ fn cloud_setup_is_separate_from_local_notes() {
     }
 }
 
+/// Press the left button in the middle of `r` and draw what comes of it.
+fn click(app: &mut App, r: dayleaf_render::Rect) {
+    let (x, y) = (r.x + r.w * 0.5, r.y + r.h * 0.5);
+    assert!(app.writing_mouse_down(winit::event::MouseButton::Left, x, y));
+    paint(app);
+}
+
 #[test]
-fn writing_capture_button_tracks_the_active_area() {
-    let root = build_demo_notebook("capture-button");
+fn the_entry_line_keeps_tasks_and_thoughts_where_they_are_written() {
+    use crate::app::Focus;
+    let root = build_demo_notebook("entry-line");
+    let today = local_today();
     let mut app = new_demo_app(&root, false);
-    for area in [WritingArea::Home, WritingArea::Calendar, WritingArea::Tasks] {
-        app.go_writing_area(area);
-        paint(&mut app);
-        let rect = app.writing.area_bar_hits.plus;
-        assert!(rect.w > 0.0 && rect.right() < app.layout.editor.right());
-        assert!(app.writing_mouse_down(
-            winit::event::MouseButton::Left,
-            rect.x + 24.0,
-            rect.y + 24.0
-        ));
-        assert!(app.writing.capture.open);
-        assert_eq!(
-            app.writing.capture.mode == CaptureMode::Task,
-            area == WritingArea::Tasks
-        );
-        paint(&mut app);
-        assert_eq!(app.writing.area_bar_hits.plus.w, 0.0);
-        app.close_capture();
+    let write = |app: &mut App, text: &str| {
+        app.writing.entry.input.set_text(text);
+        app.send_entry();
+        paint(app);
+    };
+    let inbox = || std::fs::read_to_string(root.join("待辦.md")).unwrap();
+
+    // On a day, a task is for that day unless its words say another one.
+    app.open_day(today, false);
+    paint(&mut app);
+    let bar = app.writing.entry.hits.bar;
+    click(&mut app, bar);
+    assert_eq!(app.focus, Focus::Entry);
+    write(&mut app, "寫信 #家人");
+    assert!(inbox().contains(&format!("寫信 #家人 @{}", today.stamp())));
+    assert!(app.writing.notice.is_none(), "it is on screen");
+    assert_eq!(app.writing.entry.input.text(), "");
+    write(&mut app, "交作業 明天");
+    assert!(inbox().contains(&format!("交作業 @{}", today.add_days(1).stamp())));
+    assert!(app.writing.notice.is_some(), "it went to another day");
+
+    // The other kind of line is a thought, and goes to the day that is open.
+    let past = today.add_days(-3);
+    app.open_day(past, false);
+    paint(&mut app);
+    let kind = app.writing.entry.hits.kind;
+    click(&mut app, kind);
+    assert!(app.writing.entry.thought);
+    write(&mut app, "窗邊的位子");
+    assert_eq!(app.writing.index.thoughts_on(past)[0].text, "窗邊的位子");
+    click(&mut app, kind);
+
+    // Among all tasks there is no day to go by, but the tag that is shown.
+    app.go_writing_area(WritingArea::Tasks);
+    app.writing.tasks.tag_filter = Some("家人".to_owned());
+    paint(&mut app);
+    write(&mut app, "訂蛋糕");
+    assert!(inbox().contains("訂蛋糕 #家人\n"));
+
+    // Elsewhere there is no line, and the same key opens the panel.
+    app.quick_capture();
+    assert!(app.focus == Focus::Entry && !app.writing.capture.open);
+    app.go_writing_area(WritingArea::Calendar);
+    paint(&mut app);
+    app.quick_capture();
+    assert!(app.writing.capture.open);
+}
+
+#[test]
+fn looking_at_a_day_leaves_no_file_behind() {
+    let root = build_demo_notebook("empty-days");
+    let mut app = new_demo_app(&root, false);
+    let day = local_today().add_days(20);
+    let path = root.join(day_path(day, DayPart::Diary));
+    app.open_day(day, false);
+    paint(&mut app);
+    assert!(app.editor.active().unwrap().is_unwritten() && !path.exists());
+    let id = app.editor.active().unwrap().id;
+    app.open_day(day.add_days(1), false);
+    paint(&mut app);
+    assert!(app.editor.document(id).is_none() && !path.exists());
+
+    // What is written stays, in a file of its own.
+    app.open_day(day, false);
+    paint(&mut app);
+    app.on_ime(winit::event::Ime::Commit("聖誕".into()));
+    let id = app.editor.active().unwrap().id;
+    app.auto_save(&[id]);
+    while app.saving(id) {
+        app.poll_saves();
     }
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "聖誕");
+}
+
+#[test]
+fn a_todo_is_ticked_and_rewritten_in_its_row() {
+    let root = build_shot_notebook("todo-row");
+    let mut app = new_demo_app(&root, false);
+    app.go_writing_area(WritingArea::Tasks);
+    paint(&mut app);
+    let place = |app: &App, text: &str| {
+        let rows = &app.writing.tasks.hits.todos;
+        let at = rows.rows.iter().position(|(_, t)| t.text == text).unwrap();
+        (rows.boxes[at].0, rows.rows[at].0)
+    };
+    // Ticked, it stays in its place until the page is left.
+    let (tick, row) = place(&app, "交作業");
+    click(&mut app, tick);
+    assert_eq!(place(&app, "交作業").1, row);
+    let inbox = || std::fs::read_to_string(root.join("待辦.md")).unwrap();
+    assert!(inbox().contains("- [x] 交作業"));
+
+    // Its words are edited as they would be typed.
+    let row = place(&app, "整理桌面").1;
+    click(&mut app, row);
+    let field = &mut app.writing.editing.as_mut().unwrap().1;
+    assert_eq!(field.text(), "整理桌面");
+    field.set_text("整理書桌 明天 #生活");
+    app.commit_inline_task_edit();
+    let tomorrow = local_today().add_days(1).stamp();
+    assert!(inbox().contains(&format!("- [ ] 整理書桌 #生活 @{tomorrow}")));
 }
 
 #[test]
@@ -367,7 +513,6 @@ fn capture_panel_starts_notes_of_their_own() {
 
     // Only new notes have something to start from.
     paint(&mut app);
-    assert!(app.writing.area_bar_hits.plus.w > 0.0);
     app.open_capture(None);
     paint(&mut app);
     assert!(app.writing.capture.hits.note_starts.is_empty());
@@ -376,7 +521,7 @@ fn capture_panel_starts_notes_of_their_own() {
     // A page of the calendar belongs to no folder, and neither does a day.
     app.go_writing_area(WritingArea::Calendar);
     assert_eq!(app.capture_target_folder(), "");
-    app.open_day(local_today(), DayPart::Diary, false);
+    app.open_day(local_today(), false);
     assert_eq!(app.capture_target_folder(), "");
 
     // They are offered in a narrow window as well.
@@ -396,14 +541,14 @@ fn capture_panel_starts_notes_of_their_own() {
 
 #[test]
 fn day_controls_stay_outside_the_editor_and_take_pointer_input() {
-    use winit::{event::MouseButton, window::CursorIcon};
+    use winit::window::CursorIcon;
     let root = build_demo_notebook("day-controls");
     let lines = (0..100)
         .map(|i| format!("Paragraph {i}\n\n"))
         .collect::<String>();
     std::fs::write(root.join(day_path(local_today(), DayPart::Diary)), lines).unwrap();
     let mut app = new_demo_app(&root, false);
-    app.open_day(local_today(), DayPart::Diary, false);
+    app.open_day(local_today(), false);
     paint(&mut app);
     app.parse_markdown_inline();
     paint(&mut app);
@@ -437,85 +582,77 @@ fn day_controls_stay_outside_the_editor_and_take_pointer_input() {
     );
     let hits = &app.writing.day.hits;
     assert_eq!(hits.week_days.len(), 7);
-    for r in [
-        hits.prev_week,
-        hits.next_week,
-        hits.week_days[2].0,
-        hits.day_picker_btn,
-        hits.part_diary,
-        hits.part_thoughts,
-    ] {
+    let mut buttons = vec![hits.prev_week, hits.next_week, hits.week_days[2].0];
+    buttons.push(hits.todos.boxes[0].0);
+    for r in buttons {
         assert_eq!(
             app.writing_cursor(r.x + 4.0, r.y + 4.0),
             Some(CursorIcon::Pointer)
         );
     }
-    let click = |app: &mut App, r: dayleaf_render::Rect| {
-        assert!(app.writing_mouse_down(MouseButton::Left, r.x + 4.0, r.y + 4.0));
-        paint(app);
-        assert_eq!(app.layout.day_header, header);
-    };
-    let next = hits.next_week;
+    let field = app.writing.entry.hits.bar;
+    assert_eq!(
+        app.writing_cursor(field.right() - 20.0, field.y + 20.0),
+        Some(CursorIcon::Text)
+    );
+    // The diary keeps its own pointer beside them.
+    let text = app.layout.editor;
+    assert_eq!(app.writing_cursor(text.x + 60.0, text.y + 60.0), None);
+
+    let next = app.writing.day.hits.next_week;
     click(&mut app, next);
     assert_eq!(app.writing.day.week_offset, 1);
-    let switch = app.writing.day.hits.part_thoughts;
-    click(&mut app, switch);
-    assert_eq!(app.writing.day.hits.part_thoughts, switch);
+    assert_eq!(app.layout.day_header, header);
+    let (day_button, day) = app.writing.day.hits.week_days[2];
+    click(&mut app, day_button);
     assert_eq!(
-        app.writing_cursor(header.x + 5.0, header.bottom() + 12.0),
-        Some(CursorIcon::Default)
+        crate::app::workspace::writing::active_diary_day(&app),
+        Some(day)
     );
-    let diary = app.writing.day.hits.part_diary;
-    click(&mut app, diary);
+    let back = app.writing.day.hits.back_to_today;
+    click(&mut app, back);
     assert_eq!(
-        app.writing_cursor(header.x + 5.0, header.bottom() + 12.0),
-        None
+        crate::app::workspace::writing::active_diary_day(&app),
+        Some(local_today())
     );
+    assert_eq!(app.writing.day.hits.back_to_today.w, 0.0);
 }
 
 #[test]
 fn day_shares_tasks_and_wraps_long_thoughts_without_truncation() {
-    use winit::event::MouseButton;
     let root = build_demo_notebook("day-shared-tasks");
     let today = local_today();
     let diary = day_path(today, DayPart::Diary);
     std::fs::write(root.join(&diary), "- [ ] 只在內文出現\n").unwrap();
     let thought = format!(
         "12:00 {}\n{}看 [連結](https://example.com) 和 https://b.dev。\n",
-        "長文".repeat(90),
+        "長文".repeat(300),
         "另一行\n".repeat(8)
     );
     std::fs::write(root.join(day_path(today, DayPart::Thoughts)), thought).unwrap();
     let mut app = new_demo_app(&root, false);
-    app.open_day(today, DayPart::Diary, false);
+    app.open_day(today, false);
     paint(&mut app);
-    let header = app.layout.day_header;
     let hits = &app.writing.day.hits;
-    assert!(!hits.todo_rows.is_empty());
-    assert!(hits.todo_rows.iter().all(|(_, todo)| todo.note != diary));
-    let (rect, todo) = hits.todo_boxes[0].clone();
-    assert!(app.writing_mouse_down(MouseButton::Left, rect.x + 14.0, rect.y + 14.0));
-    paint(&mut app);
-    let switch = app.writing.day.hits.part_thoughts;
-    assert!(app.writing_mouse_down(MouseButton::Left, switch.x + 4.0, switch.y + 4.0));
-    paint(&mut app);
-    assert_eq!(app.layout.day_header, header);
+    assert!(!hits.todos.rows.is_empty());
+    assert!(hits.todos.rows.iter().all(|(_, todo)| todo.note != diary));
+    let (rect, todo) = hits.todos.boxes[0].clone();
+    click(&mut app, rect);
     let hits = &app.writing.day.hits;
     assert!(
-        hits.todo_rows
-            .iter()
+        (hits.todos.rows.iter())
             .any(|(_, t)| t.note == todo.note && t.text == todo.text && t.done != todo.done)
     );
-    assert!(hits.thoughts[0].0.h > 10.0 * 22.0);
+    // Long thoughts wrap and can be scrolled to their end inside the panel.
+    let panel = app.layout.day_panel;
+    assert!(app.writing.day.panel_max_scroll > 100.0);
+    assert!(app.writing_scroll(panel.x + 20.0, panel.y + 40.0, -10_000.0));
+    paint(&mut app);
+    let hits = &app.writing.day.hits;
+    assert!(hits.thoughts[0].0.bottom() < app.writing.entry.hits.bar.y);
     assert_eq!(hits.links[0].1, "https://example.com");
     assert_eq!(hits.links[1].1, "https://b.dev");
     assert!(hits.links[0].0.right() < hits.links[1].0.x);
-    app.open_day(today.add_days(10), DayPart::Diary, false);
-    paint(&mut app);
-    assert_eq!(
-        app.layout.day_header.h,
-        crate::app::workspace::writing::DAY_HEADER_H
-    );
 }
 
 #[test]

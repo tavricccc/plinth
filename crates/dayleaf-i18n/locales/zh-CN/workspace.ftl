@@ -298,7 +298,6 @@ workspace-status-spaces = 空格：{ $size }
 workspace-status-update = 更新
 workspace-status-update-restart = 重新启动
 workspace-status-update-retry = 重试
-workspace-status-update-scoop = 运行 scoop update dayleaf 更新 Dayleaf
 workspace-status-not-shown = 未显示：{ $features }
 workspace-status-position-selected = { $position }（{ $count } 个字符）
 workspace-status-words = { $count } 字
@@ -551,3 +550,28 @@ workspace-search-dialog-footer-open = 打开
 # Quick capture panel
 todo-add = 新增待办
 capture-all-templates = 所有模板…
+
+# The four places, and what is on them.
+writing-area-today = 今天
+writing-area-calendar = 日历
+writing-area-tasks = 待办
+writing-area-notes = 笔记
+writing-back-to-today = 回到今天
+writing-entry-task = 待办
+writing-entry-task-hint = 要做什么？可以写「明天」或 #标签
+writing-entry-thought = 随手记
+writing-entry-thought-hint = 想到什么就写下来
+writing-day-no-tasks = 没有要做的事
+writing-day-no-tasks-past = 这天没有待办
+writing-day-unwritten = 还没写日记
+writing-diary-hint = 今天过得怎么样？
+writing-diary-hint-ahead = 先为这天写点什么
+writing-tasks-all = 全部
+writing-tasks-late = 过了日期
+writing-tasks-next = 接下来
+writing-tasks-no-date = 没有日期
+writing-tasks-none = 都做完了
+writing-tasks-done = 已完成 { $count }
+writing-notes-none = 这里还没有笔记
+writing-recent-notes = 最近的笔记
+writing-folders = 文件夹

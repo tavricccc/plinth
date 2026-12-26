@@ -356,7 +356,9 @@ pub(super) fn draw_blocks(
                                 if block_in_damage && frame.intersects_damage(r) {
                                     frame.pixels((r.x, r.y), px.width, px.height, &px.rgba, area);
                                     // Small pictures such as status badges keep most of their shape.
-                                    let radius = 12.0_f32.min(r.w.min(r.h) * 0.12);
+                                    let radius = 24.0_f32.min(r.w.min(r.h) * 0.16);
+                                    let radius =
+                                        dayleaf_render::Corners::leaf(radius, radius / 3.0);
                                     // The corners follow the pixels just drawn: rounding the
                                     // rect again can leave a row of the picture outside them.
                                     let drawn = Rect::new(
@@ -999,8 +1001,8 @@ pub(in crate::view) fn draw_check(
     checked: bool,
     clip: Rect,
 ) {
-    // The same roundness as the boxes in the task list.
-    let radius = r.w * 0.3;
+    // The same leaf as the boxes in the task list.
+    let radius = dayleaf_render::Corners::leaf(r.w * 0.47, r.w * 0.16);
     if checked {
         frame.rect_clipped(r, p.accent_fill, radius, clip);
         let (x, y, w, h) = (r.x, r.y, r.w, r.h);
@@ -1010,7 +1012,7 @@ pub(in crate::view) fn draw_check(
         ];
         frame.stroke(&mark, (r.w * 0.11).min(1.5), p.text_on_accent, clip);
     } else {
-        frame.rect_clipped(r, p.text_muted.alpha(0.6), radius, clip);
+        frame.rect_clipped(r, p.text_dim, radius, clip);
         let line = (r.w * 0.085).min(1.2);
         frame.rect_clipped(r.inset(line, line), p.editor_bg, radius - line, clip);
     }

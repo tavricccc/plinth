@@ -67,7 +67,8 @@ impl App {
                     Some(&mut self.writing.capture.input)
                 }
             }
-            Focus::TaskInline => self.writing.tasks.editing.as_mut().map(|(_, field)| field),
+            Focus::Entry => Some(&mut self.writing.entry.input),
+            Focus::TaskInline => self.writing.editing.as_mut().map(|(_, field)| field),
             Focus::Editor => self.seamless_popover_field_mut(),
             Focus::Tree | Focus::Results | Focus::Settings | Focus::Outline => None,
         }

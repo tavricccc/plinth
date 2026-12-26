@@ -66,8 +66,14 @@ impl App {
         if !self.window.controls {
             return;
         }
-        let top = ISLAND_MARGIN + (TOP_BAR - BUTTON) / 2.0;
-        let right = l.window.right() - ISLAND_MARGIN - 6.0;
+        // On the sheet they stand in its first line.
+        let edge = if l.card.h > 0.0 {
+            l.card.y
+        } else {
+            ISLAND_MARGIN
+        };
+        let top = edge + (TOP_BAR - BUTTON) / 2.0;
+        let right = l.window.right() - edge - 6.0;
         l.controls = Rect::new(right - WINDOW_CONTROLS_W, top, WINDOW_CONTROLS_W, BUTTON);
         let end = l.controls.x - HEAD_GAP;
         if l.head.right() > end {

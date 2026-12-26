@@ -32,7 +32,6 @@ pub(crate) mod table;
 mod toolbar;
 mod viewer;
 
-pub(in crate::view) use items::draw_check;
 pub(in crate::view) use viewer::{draw_diagram_view, draw_standalone_mermaid};
 
 use crate::app::preview::markdown::laid::*;
@@ -41,6 +40,27 @@ pub(super) type Point = (f32, f32, f32);
 
 /// 表格被裁掉的一侧渐隐的宽度（逻辑像素）。
 const TABLE_FADE: f32 = 24.0;
+
+/// Ask how the day was where nothing is written about it yet.
+fn draw_diary_hint(app: &App, frame: &mut Frame<'_>, area: Rect, (x, y): (f32, f32), key: &Key) {
+    use crate::app::workspace::writing::{active_diary_day, local_today};
+    let Some(day) = active_diary_day(app) else {
+        return;
+    };
+    let empty =
+        |doc: &dayleaf_editor::Document| doc.text().rope().is_some_and(|r| r.len_bytes() == 0);
+    if !app.editor.active().is_some_and(empty) || !app.preedit_at(Focus::Editor).is_empty() {
+        return;
+    }
+    let hint = if day > local_today() {
+        t!("writing-diary-hint-ahead")
+    } else {
+        t!("writing-diary-hint")
+    };
+    let baseline = y + key.base * (key.line_height * 0.5 + 0.35);
+    let color = app.palette.text_dim;
+    frame.text(FontKind::Ui, key.base, x, baseline, hint, color, area);
+}
 
 /// 在 `area`（窗口坐标，逻辑像素）里画当前文档的 Markdown 预览，分栏时是右半边，只看预览时
 /// 是整个编辑区。
@@ -74,12 +94,13 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
         before,
         key,
         pad,
+        lead,
         left,
         blank,
     } = layout_pass::resolve_layout(app, frame, area, &parsed, prev_scroll, block_selected);
 
     crate::frame_log::time_layout(|| {
-        laid.place(left, pad, app.live_upstream());
+        laid.place(left, lead, app.live_upstream());
         laid.set_viewport((area.x + pad) - left, (area.right() - pad) - left);
     });
     let floating_clearance = if app.status_bar_mode() == dayleaf_config::StatusBarMode::Floating {
@@ -87,7 +108,7 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
     } else {
         0.0
     };
-    app.preview.markdown.height = laid.height + pad * 2.0 + floating_clearance;
+    app.preview.markdown.height = laid.height + lead + pad + floating_clearance;
     if app.markdown_live() && app.virtual_tail_active() {
         let (_, tail_y, tail_h) = App::virtual_tail_caret_point(&laid);
         app.preview.markdown.height = app.preview.markdown.height.max(tail_y + tail_h + pad);
@@ -275,7 +296,7 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
         &parsed,
         motion.as_ref(),
         live_caret,
-        (key.base, pad, blank, virtual_tail),
+        (key.base, lead, blank, virtual_tail),
         preedit_cursor,
     );
     let visible_missing: std::collections::HashSet<_> =
@@ -296,6 +317,7 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
         live_selection,
         (left, area, scroll, key.base),
     );
+    draw_diary_hint(app, frame, area, (left, origin_y), &key);
 
     let mut all_missing: Vec<_> = drawn.wanted.iter().map(|(path, _)| path.clone()).collect();
     app.preview

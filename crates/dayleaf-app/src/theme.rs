@@ -140,22 +140,12 @@ impl Palette {
 
     /// 返回列表行等悬停时的浅底色，叠在 `secondary_bg` 之上。
     pub(crate) fn row_hover(&self) -> Color {
-        let ink = if self.dark {
-            Color::hex(0xFFFFFF)
-        } else {
-            Color::hex(0x000000)
-        };
-        ink.alpha(if self.dark { 0.06 } else { 0.045 })
+        self.text.alpha(if self.dark { 0.06 } else { 0.045 })
     }
 
     /// 侧栏列表在失焦或按钮处于激活态时的克制中性底色（基于透明墨色叠加，在 `frame_bg` 上不过分抢眼）。
     pub(crate) fn sidebar_selected(&self) -> Color {
-        let ink = if self.dark {
-            Color::hex(0xFFFFFF)
-        } else {
-            Color::hex(0x000000)
-        };
-        ink.alpha(if self.dark { 0.09 } else { 0.062 })
+        self.text.alpha(if self.dark { 0.09 } else { 0.062 })
     }
 
     /// 侧栏列表在拥有键盘焦点时的强调色浅底。
@@ -165,44 +155,29 @@ impl Palette {
 
     /// 贴边纸面、状态栏分隔线与空侧栏描边使用的极淡 `1 px` 轮廓色。
     pub(crate) fn chrome_border(&self) -> Color {
-        let ink = if self.dark {
-            Color::hex(0xFFFFFF)
-        } else {
-            Color::hex(0x000000)
-        };
-        ink.alpha(if self.dark { 0.09 } else { 0.07 })
+        self.text.alpha(if self.dark { 0.09 } else { 0.07 })
     }
 
     /// 写作侧栏搜索触发胶囊叠在 `side_bg` 之上的柔和叠加底色。
     pub(crate) fn sidebar_search_bg(&self, hovered: bool) -> Color {
-        let ink = if self.dark {
-            Color::hex(0xFFFFFF)
-        } else {
-            Color::hex(0x000000)
-        };
         let alpha = match (self.dark, hovered) {
             (true, true) => 0.09,
             (true, false) => 0.055,
             (false, true) => 0.056,
             (false, false) => 0.036,
         };
-        ink.alpha(alpha)
+        self.text.alpha(alpha)
     }
 
     /// 大纲栏纵向缩进引导线（`active = false`）或焦点边框（`active = true`）语义颜色。
     pub(crate) fn outline_guide(&self, active: bool) -> Color {
-        let ink = if self.dark {
-            Color::hex(0xFFFFFF)
-        } else {
-            Color::hex(0x000000)
-        };
         let alpha = match (self.dark, active) {
             (true, true) => 0.15,
             (true, false) => 0.07,
             (false, true) => 0.12,
             (false, false) => 0.065,
         };
-        ink.alpha(alpha)
+        self.text.alpha(alpha)
     }
 
     /// 写作状态微胶囊的高斯柔影颜色。
@@ -212,22 +187,12 @@ impl Palette {
 
     /// 写作状态微胶囊的外沿 `1 px` 描边颜色。
     pub(crate) fn floating_pill_border(&self) -> Color {
-        let ink = if self.dark {
-            Color::hex(0xFFFFFF)
-        } else {
-            Color::hex(0x000000)
-        };
-        ink.alpha(if self.dark { 0.085 } else { 0.062 })
+        self.text.alpha(if self.dark { 0.085 } else { 0.062 })
     }
 
     /// 顶栏、侧栏工具条与文档操作区静息状态下的克制中性图标色（悬停或激活时抬升为 `self.text`）。
     pub(crate) fn chrome_icon(&self) -> Color {
-        let ink = if self.dark {
-            Color::hex(0xFFFFFF)
-        } else {
-            Color::hex(0x000000)
-        };
-        ink.alpha(if self.dark { 0.50 } else { 0.46 })
+        self.text.alpha(if self.dark { 0.50 } else { 0.46 })
     }
 
     /// Cool-gray paper tokens matching iOS (`PaperTokens`).
@@ -492,8 +457,14 @@ pub const R_CHIP: Corners = Corners::leaf(13.0, 4.0);
 pub const R_DAYCARD: Corners = Corners::leaf(18.0, 6.0);
 /// Todo checkbox corner radius.
 pub const R_BOX: Corners = Corners::leaf(9.0, 3.0);
-/// Trailing tag pill corner radius.
-pub const R_PILL: Corners = Corners::leaf(9.0, 3.0);
+/// The chip of a folder.
+pub const R_FOLDER: Corners = Corners::leaf(16.0, 5.0);
+/// The panel beside a day.
+pub const R_PANEL: Corners = Corners::leaf(20.0, 8.0);
+/// The number of today in the calendar.
+pub const R_BADGE: Corners = Corners::leaf(10.0, 3.0);
+/// The smallest leaf: a dot for a task.
+pub const R_BUD: Corners = Corners::leaf(3.5, 1.2);
 /// Maximum logical width of the writing column.
 pub const PAPER_MAX_WIDTH: f32 = 760.0;
 

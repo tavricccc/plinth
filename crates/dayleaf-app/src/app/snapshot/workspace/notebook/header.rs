@@ -86,11 +86,13 @@ fn writing_card_and_header_behavior() {
     let tea = root.join("Recipes/茶.md");
     paint(&mut app);
 
-    // Sidebar places workspace switcher & new button above unified picker trigger.
+    // The search field is over the four places; the library and the settings stand at the bottom.
     let nav = &app.panels.sidebar.navigation;
     assert_eq!(nav.files_tab, Rect::default());
     assert!(nav.folder_menu.w > 0.0);
-    assert!(nav.search.y > nav.folder_menu.bottom());
+    assert!(nav.search.bottom() < nav.areas[0].0.y);
+    assert!(nav.folder_menu.y > nav.areas.last().unwrap().0.bottom());
+    assert!(nav.settings.y > nav.areas.last().unwrap().0.bottom());
     let search = nav.search;
     press(&mut app, search);
     assert!(app.overlays.picker.open);

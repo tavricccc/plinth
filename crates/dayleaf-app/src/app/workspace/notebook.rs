@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 const ROW: f32 = 30.0;
 pub(crate) const FOOTER: f32 = 44.0;
-pub(crate) const AREA_ROW_H: f32 = 32.0;
+pub(crate) const AREA_ROW_H: f32 = 34.0;
 pub(crate) const EXPLORER_BAR_H: f32 = 26.0;
 const RECENT_LIMIT: usize = 2;
 /// 写作侧栏分组标题行的高度（逻辑像素）。
@@ -19,14 +19,12 @@ const PINNED_LIMIT: usize = 8;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SidebarSection {
     Pinned,
-    Docs,
 }
 
 impl SidebarSection {
     pub(crate) fn index(self) -> usize {
         match self {
             Self::Pinned => 0,
-            Self::Docs => 1,
         }
     }
 }
@@ -42,6 +40,12 @@ pub(crate) enum SidebarTarget {
     TreeMenu,
     FolderMenu,
     ViewModeToggle,
+    /// Lists the notes changed last.
+    ShowRecent,
+    /// Lists the folders.
+    ShowFolders,
+    /// One of the notes changed last.
+    RecentNote(usize),
     Settings,
     FooterBg,
     FlatRow(usize),
@@ -57,13 +61,17 @@ pub(crate) enum SidebarTarget {
 
 #[derive(Default)]
 pub(crate) struct Navigation {
-    pub(crate) areas: [(Rect, super::writing::WritingArea); 3],
+    pub(crate) areas: [(Rect, super::writing::WritingArea); 4],
     pub(crate) cloud_server: Rect,
     pub(crate) cloud_status: Rect,
     pub(crate) files_tab: Rect,
     pub(crate) search: Rect,
     pub(crate) outline: Rect,
     pub(crate) explorer_bar: Rect,
+    /// The two words in that bar.
+    pub(crate) show_recent: Rect,
+    pub(crate) show_folders: Rect,
+    pub(crate) recent_notes: Vec<(Rect, PathBuf)>,
     pub(crate) new_note: Rect,
     pub(crate) new_folder: Rect,
     pub(crate) collapse_all: Rect,
@@ -165,26 +173,25 @@ impl App {
         let header = Rect::new(bar.x + 8.0, bar.y, (bar.w - 20.0).max(0.0), 25.0);
         let pinned_items = self.sidebar_pinned_items();
         let collapsed = self.panels.sidebar.collapsed_sections;
+        let mode = self.panels.sidebar.file_mode;
+        let recent = self.writing.index.recent.clone();
+        let heading_widths = self.side_heading_widths();
         let nav = &mut self.panels.sidebar.navigation;
 
         match (notebook, self.panels.sidebar.view) {
             (true, SidebarView::Files | SidebarView::Outline | SidebarView::Search) => {
-                // 写作工作区侧栏：顶行（0..40）只留侧栏开关；主栏首行（42..72）左放工作区切换、
-                // 右放方框写字新建按钮；第二行（78..108）放搜索胶囊；底栏左放设置按钮。
+                // The search field shares the first row with the switch of the column; the name of the
+                // library, the sync server and the settings are at the bottom.
                 nav.files_tab = Rect::default();
                 nav.outline = Rect::default();
                 nav.new_note = Rect::default();
-                let header_x = side.x + 10.0;
-                let header_w = (side.w - 20.0).max(0.0);
-                let row1_y = if side.y > 0.5 {
-                    side.y + 10.0
+                let right = side.right() - 8.0;
+                let (search_x, search_y) = if side.y > 0.5 {
+                    (side.x + 10.0, side.y + 10.0)
                 } else {
-                    TOP_BAR_END + 2.0
+                    (self.layout.sidebar_button.right() + 6.0, CARD_MARGIN)
                 };
-                nav.folder_menu = Rect::new(header_x, row1_y, header_w, 30.0).intersect(side);
-
-                let search_y = row1_y + 36.0;
-                nav.search = Rect::new(header_x, search_y, header_w, 30.0).intersect(side);
+                nav.search = Rect::new(search_x, search_y, right - search_x, 32.0).intersect(side);
 
                 let footer = Rect::new(
                     side.x,
@@ -194,27 +201,29 @@ impl App {
                 )
                 .intersect(side);
                 nav.footer = footer;
-                let settings_w = (footer.w - 12.0).max(0.0);
-                let settings_h = 28.0_f32.min(footer.h);
-                nav.settings = Rect::new(
-                    footer.x + 6.0,
-                    (footer.bottom() - 6.0 - settings_h).max(footer.y),
-                    settings_w,
-                    settings_h,
+                let button = |from_right: f32| {
+                    Rect::new(right - from_right, footer.y + 6.0, 30.0, 30.0).intersect(side)
+                };
+                nav.settings = button(30.0);
+                nav.cloud_server = button(62.0);
+                nav.folder_menu = Rect::new(
+                    side.x + 10.0,
+                    footer.y + 4.0,
+                    (nav.cloud_server.x - 4.0 - side.x - 10.0).max(0.0),
+                    34.0,
                 )
                 .intersect(side);
-
-                let row = nav.settings;
-                nav.settings = Rect::new(row.right() - 30.0, row.y, 30.0, row.h);
-                nav.cloud_server = Rect::new(row.x, row.y, (row.w - 34.0).max(0.0), row.h);
-                nav.cloud_status =
-                    Rect::new(row.x, footer.bottom() - 20.0, nav.cloud_server.w, 19.0);
+                nav.cloud_status = Rect {
+                    y: nav.folder_menu.y + 17.0,
+                    h: 17.0,
+                    ..nav.folder_menu
+                };
                 nav.sections.clear();
                 nav.pinned_items.clear();
                 if self.panels.sidebar.view == SidebarView::Files {
-                    let row_x = side.x + 8.0;
-                    let row_w = (side.w - 16.0).max(0.0);
-                    let mut y = nav.search.bottom() + 8.0;
+                    let row_x = side.x + 10.0;
+                    let row_w = (side.w - 18.0).max(0.0);
+                    let mut y = nav.search.bottom() + 12.0;
                     for (i, area) in super::writing::WritingArea::ALL.iter().copied().enumerate() {
                         nav.areas[i] =
                             (Rect::new(row_x, y, row_w, AREA_ROW_H).intersect(side), area);
@@ -238,32 +247,38 @@ impl App {
 
                     let exp = Rect::new(side.x, y, side.w, EXPLORER_BAR_H).intersect(side);
                     nav.explorer_bar = exp;
-                    let flat = self.panels.sidebar.file_mode == super::SidebarFileMode::FlatList;
-                    let btn = 22.0_f32;
-                    let gap = 3.0_f32;
-                    let btn_y = exp.y + (exp.h - btn) * 0.5;
-                    let right_edge = (exp.right() - 10.0).max(exp.x);
-                    let mut slots = Vec::with_capacity(4);
-                    let count = if flat { 3usize } else { 4usize };
-                    for idx in 0..count {
-                        let x = right_edge
-                            - (count - idx) as f32 * btn
-                            - (count - 1 - idx) as f32 * gap;
-                        slots.push(Rect::new(x, btn_y, btn, btn).intersect(exp));
+                    let list_top = exp.bottom() + 2.0;
+                    let list_h = (footer.y - 4.0 - list_top).max(0.0);
+                    let (recent_w, folders_w) = heading_widths;
+                    nav.show_recent = Rect::new(row_x, exp.y, recent_w + 20.0, exp.h);
+                    nav.show_folders =
+                        Rect::new(nav.show_recent.right(), exp.y, folders_w + 20.0, exp.h)
+                            .intersect(side);
+                    if mode == super::SidebarFileMode::Recent {
+                        let rows = (list_h / AREA_ROW_H) as usize;
+                        for (i, path) in recent.into_iter().take(rows).enumerate() {
+                            let y = list_top + i as f32 * AREA_ROW_H;
+                            let row = Rect::new(row_x, y, row_w, AREA_ROW_H).intersect(side);
+                            nav.recent_notes.push((row, path));
+                        }
+                        self.layout.tree = Rect::new(side.x, list_top, side.w, 0.0);
+                        return;
                     }
-                    nav.new_folder = slots[0];
-                    nav.tree_menu = slots[1];
-                    nav.view_mode = slots[2];
-                    if !flat {
-                        nav.collapse_all = slots[3];
-                    }
-                    let tree_top = exp.bottom() + 2.0;
-                    let tree_h = if collapsed[SidebarSection::Docs.index()] {
-                        0.0
-                    } else {
-                        (footer.y - 4.0 - tree_top).max(0.0)
+                    let flat = mode == super::SidebarFileMode::FlatList;
+                    let (btn, gap) = (22.0_f32, 1.0_f32);
+                    let count = if flat { 3 } else { 4 };
+                    let x = right - 4.0 - count as f32 * btn - (count - 1) as f32 * gap;
+                    let slot = |i: usize| {
+                        let x = x + i as f32 * (btn + gap);
+                        Rect::new(x, exp.y + (exp.h - btn) * 0.5, btn, btn).intersect(exp)
                     };
-                    self.layout.tree = Rect::new(side.x, tree_top, side.w, tree_h);
+                    nav.new_folder = slot(0);
+                    nav.tree_menu = slot(1);
+                    nav.view_mode = slot(2);
+                    if !flat {
+                        nav.collapse_all = slot(3);
+                    }
+                    self.layout.tree = Rect::new(side.x, list_top, side.w, list_h);
                 }
             }
             (false, SidebarView::Files | SidebarView::Outline) => {
@@ -316,6 +331,19 @@ impl App {
             }
             _ => {}
         }
+    }
+
+    /// Widths of the two words over the list of the side column.
+    fn side_heading_widths(&mut self) -> (f32, f32) {
+        let size = self.fonts.ui_small;
+        let Some(renderer) = &mut self.frame.renderer else {
+            return (0.0, 0.0);
+        };
+        let width = |text| renderer.measure(dayleaf_render::FontKind::Ui, size, text);
+        (
+            width(dayleaf_i18n::t!("writing-recent-notes")),
+            width(dayleaf_i18n::t!("writing-folders")),
+        )
     }
 
     pub(crate) fn notebook_menu_open(&self, target: SidebarTarget) -> bool {
@@ -388,6 +416,21 @@ impl App {
         }
     }
 
+    /// Change what the side column lists below the four places.
+    pub(crate) fn set_side_list(&mut self, mode: super::SidebarFileMode) {
+        self.panels.sidebar.file_mode = mode;
+        self.relayout();
+        self.request_redraw();
+    }
+
+    /// Show the folders in the side column, with the keyboard in them.
+    pub(in crate::app) fn show_folders(&mut self) {
+        if self.panels.sidebar.file_mode == super::SidebarFileMode::Recent {
+            self.set_side_list(super::SidebarFileMode::Tree);
+        }
+        self.show_files();
+    }
+
     pub(crate) fn notebook_folder_heading(&self) -> Option<Rect> {
         if !self.sidebar_footer_present() {
             return None;
@@ -454,11 +497,13 @@ impl App {
             && (self.panels.sidebar.visible || self.panels.sidebar.peek)
     }
 
-    pub(crate) fn sidebar_footer_opacity(&self) -> f32 {
-        if self.sidebar_footer_present() {
-            1.0
+    /// How a note or a folder is called in the side column.
+    pub(crate) fn note_row_name(&self, path: &Path, folder: bool) -> String {
+        let name = dayleaf_editor::display_name(path);
+        if folder {
+            name.into_owned()
         } else {
-            0.0
+            self.note_display_name(&name).to_owned()
         }
     }
 
@@ -550,6 +595,8 @@ impl App {
             (nav.search, SidebarTarget::Search),
             (nav.outline, SidebarTarget::OutlineToggle),
             (nav.new_note, SidebarTarget::NewNote),
+            (nav.show_recent, SidebarTarget::ShowRecent),
+            (nav.show_folders, SidebarTarget::ShowFolders),
             (nav.new_folder, SidebarTarget::NewFolder),
             (nav.view_mode, SidebarTarget::ViewModeToggle),
             (nav.tree_menu, SidebarTarget::TreeMenu),
@@ -570,14 +617,15 @@ impl App {
                 .map(|(i, (r, _, _))| (*r, SidebarTarget::PinnedItem(i))),
         )
         .chain(
+            (nav.recent_notes.iter().enumerate())
+                .map(|(i, (r, _))| (*r, SidebarTarget::RecentNote(i))),
+        )
+        .chain(
             nav.sections
                 .iter()
                 .map(|&(r, s)| (r, SidebarTarget::Section(s))),
         )
-        .chain(std::iter::once((
-            nav.explorer_bar,
-            SidebarTarget::Section(SidebarSection::Docs),
-        )))
+        .chain(std::iter::once((nav.explorer_bar, SidebarTarget::FooterBg)))
         .find_map(|(rect, target)| rect.contains(x, y).then_some(target))
         .or_else(|| {
             if self.sidebar_flat_list() {
@@ -630,13 +678,13 @@ impl App {
             }
             SidebarTarget::FolderMenu => {
                 let menu = self.panels.sidebar.navigation.folder_menu;
-                self.open_notebook_workspaces((menu.x, menu.bottom() + 4.0));
+                self.open_notebook_workspaces((menu.x, menu.y - 4.0));
             }
             SidebarTarget::ViewModeToggle => {
                 use super::SidebarFileMode::{FlatList, Tree};
                 self.panels.sidebar.file_mode = match self.panels.sidebar.file_mode {
-                    Tree => FlatList,
                     FlatList => Tree,
+                    _ => FlatList,
                 };
                 if self.panels.sidebar.view != SidebarView::Files {
                     self.set_sidebar_view(SidebarView::Files);
@@ -648,6 +696,18 @@ impl App {
                 }
                 self.relayout();
                 self.request_redraw();
+            }
+            SidebarTarget::ShowRecent => self.set_side_list(super::SidebarFileMode::Recent),
+            SidebarTarget::ShowFolders => {
+                if self.panels.sidebar.file_mode == super::SidebarFileMode::Recent {
+                    self.set_side_list(super::SidebarFileMode::Tree);
+                }
+            }
+            SidebarTarget::RecentNote(i) => {
+                let note = self.panels.sidebar.navigation.recent_notes.get(i);
+                if let Some(path) = note.map(|(_, path)| path.clone()) {
+                    self.open_sidebar_note(path);
+                }
             }
             SidebarTarget::Settings => {
                 let _ = self.run_action(crate::keymap::Action::Settings);
@@ -719,10 +779,7 @@ impl App {
                     self.open_in_new_window(&path);
                     return;
                 }
-                self.panels.sidebar.collapsed_sections[SidebarSection::Docs.index()] = false;
-                if self.panels.sidebar.file_mode == super::SidebarFileMode::FlatList {
-                    self.panels.sidebar.file_mode = super::SidebarFileMode::Tree;
-                }
+                self.panels.sidebar.file_mode = super::SidebarFileMode::Tree;
                 let was_selected = self
                     .editor
                     .workspace

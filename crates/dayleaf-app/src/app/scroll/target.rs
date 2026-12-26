@@ -211,7 +211,7 @@ impl App {
         }
         let grid = Grid::new(editor, &self.library.cards);
         let track = grid.scroll_track(editor);
-        let content = grid.content_height(self.library.cards.len());
+        let content = grid.content_height();
         let max = content - track.h;
         (max > 0.0 && track.w > 0.0 && track.h > 0.0).then(|| {
             (
@@ -231,7 +231,7 @@ impl App {
         let grid =
             crate::app::workspace::library::Grid::new(self.layout.editor, &self.library.cards);
         let from = self.library.scroll;
-        let end = grid.content_height(self.library.cards.len());
+        let end = grid.content_height();
         let line = self.fonts.line_height * 2.0;
         let page = grid.body.h * 0.9;
         let to = match key {
@@ -333,7 +333,7 @@ impl App {
                     self.layout.editor,
                     &self.library.cards,
                 );
-                grid.max_scroll(self.library.cards.len())
+                grid.max_scroll()
             }
             ScrollTarget::Markdown => self.preview.markdown.max_scroll(),
             ScrollTarget::Pdf => self.preview.pdf.max_scroll(),

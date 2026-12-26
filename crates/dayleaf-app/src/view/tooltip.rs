@@ -470,6 +470,7 @@ pub(in crate::view) fn panel_tooltip(app: &App) -> Option<(Rect, String)> {
                         dayleaf_editor::display_name(root).into_owned(),
                     )
                 }),
+                CloudServer => Some((nav.cloud_server, t!("cloud-server").to_owned())),
                 Settings => Some((nav.settings, t!("workspace-tip-settings").to_owned())),
                 _ => None,
             }

@@ -40,7 +40,7 @@ pub(crate) use editor::sticky::{place_sticky_rows, sticky_limit};
 pub use hits::TreeRowAction;
 pub(crate) use input::context_menu::{
     CHECK_COLUMN, ICON_COLUMN, MenuIcon, POPUP_PAD, POPUP_TEXT_X, PopupHit, PopupLevel, PopupMenu,
-    PopupRow, WorkspaceMenuIcon, folder_rows,
+    PopupRow, folder_rows,
 };
 pub use input::context_menu::{
     ContextMenu, MenuButton, MenuCommand, MenuEntry, MenuTarget, TableMenuKind,
@@ -296,8 +296,10 @@ pub enum Focus {
     BaseFilterValue,
     /// Quick Capture floating panel input (`Ctrl+Shift+Space`).
     Capture,
-    /// Inline task text edit inside the Tasks area.
+    /// The text of a todo, edited in its row.
     TaskInline,
+    /// The line to write in on Today and Tasks.
+    Entry,
 }
 
 impl Focus {
@@ -467,6 +469,9 @@ impl Hover {
                         | workspace::notebook::SidebarTarget::CollapseAll
                         | workspace::notebook::SidebarTarget::TreeMenu
                         | workspace::notebook::SidebarTarget::ViewModeToggle
+                        | workspace::notebook::SidebarTarget::ShowRecent
+                        | workspace::notebook::SidebarTarget::ShowFolders
+                        | workspace::notebook::SidebarTarget::RecentNote(_)
                         | workspace::notebook::SidebarTarget::Settings
                         | workspace::notebook::SidebarTarget::Area(_)
                         | workspace::notebook::SidebarTarget::CloudServer

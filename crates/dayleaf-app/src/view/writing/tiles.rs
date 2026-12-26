@@ -1,11 +1,9 @@
-//! Reusable interactive writing controls (`ActionTile`, `SegmentButton`, `Chip`, `TodoBox`,
-//! `SelectionDot`, `PlusButton`, `AddTaskButton`, the row that adds a todo, `DoneButton`, `CardLabel`, `EmptyMessage`,
-//! `TimeLabel`).
+//! Small controls the writing pages share: tiles, chips, checkboxes, segment buttons, marks.
 
 use dayleaf_render::{Color, FontKind, Frame, Rect, Stroke};
 use dayleaf_theme::Accent;
 
-use super::{hairline, snap_rect, stroke_hairline_outside};
+use super::snap_rect;
 use crate::icons::{self, UiIcon};
 use crate::theme::{Palette, R_BOX, R_CHIP};
 
@@ -141,13 +139,12 @@ pub(crate) fn draw_chip(
     if selected {
         frame.rect_clipped(rect, accent.soft, R_CHIP, clip);
     } else {
-        frame.rect_clipped(rect, p.popup_bg, R_CHIP, clip);
+        frame.rect_clipped(rect, p.ink_wash(), R_CHIP, clip);
         if hovered {
             frame.rect_clipped(rect, p.ink_wash(), R_CHIP, clip);
         }
-        stroke_hairline_outside(frame, rect, R_CHIP, p.paper_tokens().border);
     }
-    let fg = if selected { accent.text } else { p.text };
+    let fg = if selected { accent.text } else { p.text_muted };
     let cy = rect.y + rect.h * 0.5;
     let mut x = rect.x + 12.0;
     if let Some(icon) = icon {
@@ -157,28 +154,33 @@ pub(crate) fn draw_chip(
     frame.text(FontKind::Ui, 13.0, x, cy + 4.5, title, fg, clip);
 }
 
-/// Draw a `TodoBox` (18×18 checkbox with `R_BOX` 5, accent fill + checkmark when done).
+/// Side of a checkbox.
+const BOX: f32 = 19.0;
+
+/// Draw a checkbox: a leaf with a thin edge, filled with its mark once done. `share` is how much
+/// of the mark is drawn already.
 pub(crate) fn draw_todo_box(
     frame: &mut Frame<'_>,
     p: &Palette,
     accent: Accent,
     center: (f32, f32),
     done: bool,
+    share: f32,
     clip: Rect,
 ) {
-    let size = 18.0;
     let rect = snap_rect(
-        Rect::new(center.0 - size * 0.5, center.1 - size * 0.5, size, size),
+        Rect::new(center.0 - BOX * 0.5, center.1 - BOX * 0.5, BOX, BOX),
         frame.scale(),
     );
     if done {
         frame.rect_clipped(rect, accent.fill, R_BOX, clip);
-        draw_checkmark(frame, center, 9.5, 1.7, accent.on_fill, clip);
+        draw_mark(frame, center, 9.5, 1.8, share, accent.on_fill, clip);
     } else {
-        let stroke = 1.5;
-        frame.rect_clipped(rect, p.text_dim, R_BOX, clip);
-        let inner = rect.inset(stroke, stroke);
-        frame.rect_clipped(inner, p.editor_bg, R_BOX - stroke, clip);
+        let line = 1.25;
+        let edge = rect.inset(line * 0.5, line * 0.5);
+        let shape =
+            dayleaf_render::rounded_outline(edge.x, edge.y, edge.w, edge.h, R_BOX - line * 0.5);
+        frame.stroke(&shape, line, p.text_dim, clip);
     }
 }
 
@@ -193,73 +195,6 @@ pub(crate) fn draw_selection_dot(
     let rect = Rect::new(center.0 - d * 0.5, center.1 - d * 0.5, d, d);
     frame.rect_clipped(rect, accent.fill, d * 0.5, clip);
     draw_checkmark(frame, center, 7.5, 1.4, accent.on_fill, clip);
-}
-
-/// Draw the large monochrome ink `+` circular button (48px, `ink_button` shadow).
-pub(crate) fn draw_plus_button(
-    frame: &mut Frame<'_>,
-    p: &Palette,
-    center: (f32, f32),
-    hovered: bool,
-    clip: Rect,
-) {
-    let d = 48.0;
-    let rect = Rect::new(center.0 - d * 0.5, center.1 - d * 0.5, d, d);
-    let covered = Some(frame.covered(rect, d * 0.5));
-    frame.shadow(
-        rect,
-        d * 0.5,
-        12.0,
-        6.0,
-        Color::hex(0x000000).alpha(0.18),
-        covered,
-    );
-    let bg = if hovered { p.text.alpha(0.88) } else { p.text };
-    frame.rect_clipped(rect, bg, d * 0.5, clip);
-    draw_plus_glyph(frame, center, 16.0, 2.2, p.on_ink(), clip);
-}
-
-/// Draw the small circular `+` task button (22px, `ink_wash` fill).
-pub(crate) fn draw_add_task_button(
-    frame: &mut Frame<'_>,
-    p: &Palette,
-    center: (f32, f32),
-    hovered: bool,
-    clip: Rect,
-) {
-    let d = 22.0;
-    let rect = Rect::new(center.0 - d * 0.5, center.1 - d * 0.5, d, d);
-    let bg = if hovered { p.ink_tile() } else { p.ink_wash() };
-    frame.rect_clipped(rect, bg, d * 0.5, clip);
-    let fg = if hovered { p.text } else { p.text_muted };
-    draw_plus_glyph(frame, center, 9.0, 1.5, fg, clip);
-}
-
-/// Draw the row after the last todo that adds one more. Its plus stands where the others have
-/// their checkbox, and its words where they have theirs.
-pub(crate) fn draw_add_todo_row(
-    frame: &mut Frame<'_>,
-    p: &Palette,
-    row: Rect,
-    hovered: bool,
-    clip: Rect,
-) {
-    if hovered {
-        frame.rect_clipped(row, p.ink_wash(), crate::theme::RADIUS_SMALL, clip);
-    }
-    let fg = if hovered { p.text } else { p.text_muted };
-    let cy = row.y + row.h * 0.5;
-    draw_plus_glyph(frame, (row.x + 18.0, cy), 12.0, 1.5, fg, clip);
-    let label = dayleaf_i18n::t!("todo-add");
-    frame.text(
-        FontKind::Body,
-        14.0,
-        row.x + 38.0,
-        cy + 5.0,
-        label,
-        fg,
-        clip,
-    );
 }
 
 /// Draw the round monochrome `DoneButton` (28px circle with checkmark).
@@ -277,89 +212,60 @@ pub(crate) fn draw_done_button(
     draw_checkmark(frame, center, 11.0, 1.8, p.on_ink(), clip);
 }
 
-/// Draw a centered empty-state message with a subtle icon and 14px muted label.
-pub(crate) fn draw_empty_message(
-    frame: &mut Frame<'_>,
-    p: &Palette,
-    area: Rect,
-    icon: UiIcon,
-    message: &str,
-) {
-    let cx = area.x + area.w * 0.5;
-    let cy = area.y + area.h * 0.44;
-    icons::ui(frame, icon, (cx, cy - 16.0), 28.0, p.text_dim, area);
-    let w = frame.measure(FontKind::Ui, 14.0, message);
-    frame.text(
-        FontKind::Ui,
-        14.0,
-        cx - w * 0.5,
-        cy + 16.0,
-        message,
-        p.text_muted,
-        area,
-    );
-}
-
-/// Draw a `TimeLabel` (12px muted timestamp such as `"14:20"`).
-pub(crate) fn draw_time_label(
-    frame: &mut Frame<'_>,
-    p: &Palette,
-    pos: (f32, f32),
-    time: &str,
-    clip: Rect,
-) {
-    frame.text(FontKind::Ui, 12.0, pos.0, pos.1, time, p.text_muted, clip);
-}
-
-/// Draw a 1-physical-pixel horizontal divider line.
-pub(crate) fn draw_divider(frame: &mut Frame<'_>, p: &Palette, x: f32, y: f32, w: f32, clip: Rect) {
-    let px = hairline(frame.scale());
-    let rect = Rect::new(x, super::snap(y, frame.scale()), w, px);
-    frame.rect_clipped(rect, p.paper_tokens().border, 0.0, clip);
-}
-
 /// Draw a crisp vector checkmark centered at `center`.
 pub(crate) fn draw_checkmark(
     frame: &mut Frame<'_>,
-    (cx, cy): (f32, f32),
+    center: (f32, f32),
     size: f32,
     width: f32,
     color: Color,
     clip: Rect,
 ) {
-    let half = size * 0.5;
-    let lines = [
-        Stroke::Line(
-            cx - half * 0.85,
-            cy + half * 0.05,
-            cx - half * 0.15,
-            cy + half * 0.7,
-        ),
-        Stroke::Line(
-            cx - half * 0.15,
-            cy + half * 0.7,
-            cx + half * 0.9,
-            cy - half * 0.65,
-        ),
-    ];
-    frame.stroke(&lines, width, color, clip);
+    draw_mark(frame, center, size, width, 1.0, color, clip);
 }
 
-/// Draw a crisp vector `+` glyph centered at `center`.
-pub(crate) fn draw_plus_glyph(
+/// The first `share` of a checkmark, in the order a hand draws it.
+fn draw_mark(
     frame: &mut Frame<'_>,
     (cx, cy): (f32, f32),
     size: f32,
     width: f32,
+    share: f32,
     color: Color,
     clip: Rect,
 ) {
+    /// Where the short stroke ends and the long one begins.
+    const TURN: f32 = 0.35;
     let half = size * 0.5;
-    let lines = [
-        Stroke::Line(cx - half, cy, cx + half, cy),
-        Stroke::Line(cx, cy - half, cx, cy + half),
-    ];
+    let points =
+        [(-0.85, 0.05), (-0.15, 0.7), (0.9, -0.65)].map(|(x, y)| (cx + half * x, cy + half * y));
+    let stroke = |from: (f32, f32), to: (f32, f32), part: f32| {
+        let part = part.clamp(0.0, 1.0);
+        let (x, y) = (
+            from.0 + (to.0 - from.0) * part,
+            from.1 + (to.1 - from.1) * part,
+        );
+        Stroke::Line(from.0, from.1, x, y)
+    };
+    if share <= 0.0 {
+        return;
+    }
+    let mut lines = vec![stroke(points[0], points[1], share / TURN)];
+    if share > TURN {
+        lines.push(stroke(points[1], points[2], (share - TURN) / (1.0 - TURN)));
+    }
     frame.stroke(&lines, width, color, clip);
+}
+
+/// Draw the thumb of a list scrolled by `scroll` of at most `max`.
+pub(crate) fn draw_thumb(frame: &mut Frame<'_>, p: &Palette, list: Rect, scroll: f32, max: f32) {
+    if max <= 0.0 || list.h <= 0.0 {
+        return;
+    }
+    let h = (list.h * list.h / (list.h + max)).max(24.0);
+    let y = list.y + (list.h - h) * (scroll / max).clamp(0.0, 1.0);
+    let thumb = Rect::new(list.right() - 7.0, y, 4.0, h);
+    frame.rect_clipped(thumb, p.text.alpha(0.16), 2.0, list);
 }
 
 /// Truncate `text` with `"…"` so it fits within `max_w` logical pixels.

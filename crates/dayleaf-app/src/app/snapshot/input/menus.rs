@@ -165,6 +165,7 @@ fn notebook_new_file_suggests_the_next_unused_name_without_creating_it() {
     app.panels.sidebar.legacy_chrome = false;
     app.open_path(&dir);
     app.open_path(&dir.join("Untitled.md"));
+    app.set_side_list(crate::app::workspace::SidebarFileMode::Tree);
     paint(&mut app);
     let active = app.editor.active().unwrap().id;
     let pending = dir.join("Untitled 2.md");

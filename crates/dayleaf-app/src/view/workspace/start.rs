@@ -293,15 +293,7 @@ fn draw_brand_header(app: &App, frame: &mut Frame<'_>, x: f32, y: f32, w: f32, c
     let p = &app.palette;
     let tile = Rect::new(x, y + 2.0, 40.0, 40.0);
     if let Some(pixels) = app_icon() {
-        // icon.svg 在 1024×1024 画布内居中绘制 920×920 圆角底板（四周各有 52 透明边距）。
-        let inset = 40.0 * (52.0 / 920.0);
-        let icon_rect = Rect::new(
-            tile.x - inset,
-            tile.y - inset,
-            tile.w + inset * 2.0,
-            tile.h + inset * 2.0,
-        );
-        frame.pixels_scaled(icon_rect, pixels.width, pixels.height, &pixels.rgba, clip);
+        frame.pixels_scaled(tile, pixels.width, pixels.height, &pixels.rgba, clip);
     }
 
     let text_x = x + 54.0;

@@ -353,6 +353,7 @@ impl App {
         {
             self.writing.page_motion = None;
         }
+        settle(&mut self.writing.tick, |tick| tick.1);
         self.library.settle_animations();
         settle(&mut self.panels.global.field_motion, |m| m.2);
         settle(&mut self.panels.global.motion, |m| m.clock);
@@ -461,6 +462,7 @@ impl App {
         self.panels.sidebar.motion.is_some()
             || self.panels.tree.motion.is_some()
             || self.writing.page_motion.is_some()
+            || self.writing.tick.is_some()
             || self.library.animating()
             || (self.library_shown() && self.library.loading_visual() && self.animations_on())
             || self.panels.tree.labels.moving()

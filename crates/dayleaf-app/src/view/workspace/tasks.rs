@@ -1,26 +1,28 @@
-//! Tasks view: date-sorted open tasks, the finished ones in a section below them, with
-//! horizontal tag filter chips and inline desktop editing.
+//! Every task of the notes, in groups by when it is due, with the finished ones folded away.
 
+use dayleaf_i18n::t;
 use dayleaf_markdown::todos::{Todo, sort_by_day};
 use dayleaf_render::{FontKind, Frame, Rect};
 
-use crate::app::workspace::writing::{TODO_ROW_H, TasksHits, local_today};
-use crate::app::{App, Focus};
+use crate::app::App;
+use crate::app::workspace::writing::{TasksHits, local_today};
 use crate::icons::{self, UiIcon};
-use crate::theme::{PAPER_MAX_WIDTH, R_CHIP};
-use crate::view::workspace::area_bar::BOTTOM_ROOM;
-use crate::view::workspace::calendar::{draw_compact_todo_row, todo_row_rect};
-use crate::view::writing::bold_text;
-use crate::view::writing::tiles::{
-    draw_chip, draw_empty_message, draw_todo_box, flow_chips, measure_chip,
+use crate::theme::{PAPER_MAX_WIDTH, RADIUS_ROW};
+use crate::view::writing::page::{
+    ENTRY_GAP, ENTRY_H, HEAD_H, HeadTools, LABEL_H, SMALL, draw_entry, draw_label, draw_none,
+    draw_title, margin,
 };
+use crate::view::writing::tiles::{draw_chip, draw_thumb, flow_chips, measure_chip};
+use crate::view::writing::todo_row::{BLEED, TodoRows};
 
-/// The space between the open todos and the header of the finished ones.
-const DONE_GAP: f32 = 12.0;
+/// Space between two groups.
+const GROUP_GAP: f32 = 16.0;
+const CHIP_ROW: f32 = 38.0;
 
-/// Draw the full Tasks page inside `app.layout.editor`.
+/// Draw the Tasks page inside `app.layout.editor`.
 pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
     let area = app.layout.editor;
+    app.writing.tasks.hits = TasksHits::default();
     if area.w <= 0.0 || area.h <= 0.0 {
         return;
     }
@@ -28,191 +30,143 @@ pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
     let accent = app.active_accent();
     let mouse = app.page_mouse();
     let today = local_today();
-
+    let mut hits = TasksHits::default();
     frame.rect(area, p.editor_bg);
 
-    let inner_w = PAPER_MAX_WIDTH.min((area.w - 48.0).max(260.0));
-    let inner_x = area.x + (area.w - inner_w) * 0.5;
-
-    let mut hits = TasksHits::default();
-
-    // Header: the title, and the note that holds the tasks.
-    let header_h = 56.0;
-    bold_text(frame, 20.0, inner_x, area.y + 34.0, "待辦", p.text, area);
+    draw_title(app, frame, area, t!("writing-area-tasks"), "");
     if app.writing.index.has_inbox {
-        let more_btn = Rect::new(inner_x + inner_w - 28.0, area.y + 14.0, 28.0, 28.0);
-        if more_btn.contains(mouse.0, mouse.1) {
-            frame.rect_clipped(more_btn, p.ink_wash(), crate::theme::RADIUS_SMALL, area);
-        }
-        icons::ui(
-            frame,
-            UiIcon::FileText,
-            (more_btn.x + 14.0, more_btn.y + 14.0),
-            15.0,
-            p.text_muted,
-            area,
-        );
-        hits.open_inbox_btn = more_btn;
+        hits.open_inbox_btn = HeadTools::new(area).icon(app, frame, UiIcon::FileText);
     }
-    let list_area = Rect::new(
-        area.x,
-        area.y + header_h,
-        area.w,
-        (area.h - header_h).max(0.0),
-    );
-    let scroll = app.writing.tasks.scroll.max(0.0);
-    let mut y = list_area.y - scroll;
 
-    // Tag filter chips, in as many rows as they need; they scroll away with the todos.
-    if !app.writing.index.tags.is_empty() {
-        let filter = app.writing.tasks.tag_filter.clone();
-        let tags = app.writing.index.tags.iter().cloned().map(Some);
-        let chips: Vec<Option<String>> = std::iter::once(None).chain(tags).collect();
-        let label = |tag: &Option<String>| tag.clone().unwrap_or_else(|| "全部".to_owned());
-        let widths: Vec<f32> = (chips.iter())
-            .map(|tag| measure_chip(frame, &label(tag), false).min(inner_w))
-            .collect();
-        let (places, rows) = flow_chips(&widths, inner_w);
-        frame.within(list_area, |frame| {
-            for ((tag, w), (x, row)) in chips.into_iter().zip(widths).zip(places) {
-                let r = Rect::new(inner_x + x, y + 2.0 + row as f32 * 38.0, w, 30.0);
+    let x = area.x + margin(area);
+    let w = (area.w - margin(area) * 2.0).clamp(1.0, PAPER_MAX_WIDTH);
+    let bar = Rect::new(
+        x - ENTRY_GAP,
+        area.bottom() - ENTRY_GAP - ENTRY_H - 4.0,
+        w + ENTRY_GAP * 2.0,
+        ENTRY_H,
+    );
+    let list = Rect::new(
+        area.x,
+        area.y + HEAD_H,
+        area.w,
+        (bar.y - 8.0 - area.y - HEAD_H).max(0.0),
+    );
+    let scroll = app.writing.tasks.scroll;
+    let mut y = list.y - scroll;
+
+    // The todos behind the filter, by day; what was finished on this visit stays in its group.
+    let filter = app.writing.tasks.tag_filter.clone();
+    let ticked = &app.writing.tasks.ticked;
+    let (mut done, mut open): (Vec<Todo>, Vec<Todo>) = (app.writing.index.todos.iter())
+        .filter(|todo| filter.as_ref().is_none_or(|tag| todo.tags.contains(tag)))
+        .cloned()
+        .partition(|todo| todo.done && !ticked.contains(&todo.id));
+    // By day alone: ticking one must not move it to the end of its day.
+    sort_by_day(&mut open);
+    open.sort_by_key(|todo| todo.day.map_or(i64::MAX, |day| day.to_days()));
+    done.sort_by_key(|todo| std::cmp::Reverse(todo.day.map(|day| day.to_days())));
+    let group = |todo: &Todo| match todo.day {
+        Some(day) if day < today => t!("writing-tasks-late"),
+        Some(day) if day == today => t!("writing-area-today"),
+        Some(_) => t!("writing-tasks-next"),
+        None => t!("writing-tasks-no-date"),
+    };
+
+    frame.within(list, |frame| {
+        // Tags, in as many rows as they need.
+        if !app.writing.index.tags.is_empty() {
+            let tags = app.writing.index.tags.iter().cloned().map(Some);
+            let chips: Vec<Option<String>> = std::iter::once(None).chain(tags).collect();
+            let label = |tag: &Option<String>| match tag {
+                Some(tag) => format!("#{tag}"),
+                None => t!("writing-tasks-all").to_owned(),
+            };
+            let widths: Vec<f32> = (chips.iter())
+                .map(|tag| measure_chip(frame, &label(tag), false).min(w))
+                .collect();
+            let (places, rows) = flow_chips(&widths, w);
+            for ((tag, chip_w), (at, row)) in chips.into_iter().zip(widths).zip(places) {
+                let chip = Rect::new(x + at, y + row as f32 * CHIP_ROW, chip_w, 30.0);
+                let (chosen, over) = (filter == tag, chip.contains(mouse.0, mouse.1));
                 draw_chip(
                     frame,
                     &p,
                     accent,
-                    r,
+                    chip,
                     None,
                     &label(&tag),
-                    filter == tag,
-                    r.contains(mouse.0, mouse.1),
-                    list_area,
+                    chosen,
+                    over,
+                    list,
                 );
-                hits.tag_chips.push((r.intersect(list_area), tag));
+                hits.tag_chips.push((chip.intersect(list), tag));
             }
-        });
-        y += rows as f32 * 38.0 + 6.0;
-    }
+            y += rows as f32 * CHIP_ROW + 4.0;
+        }
 
-    // The open todos, the earliest on top, then the finished ones, the latest on top.
-    let filter = app.writing.tasks.tag_filter.as_deref();
-    let (mut done, mut open): (Vec<_>, Vec<_>) = (app.writing.index.todos.iter())
-        .filter(|todo| filter.is_none_or(|tag| todo.tags.iter().any(|t| t == tag)))
-        .cloned()
-        .partition(|todo| todo.done);
-    sort_by_day(&mut open);
-    done.sort_by_key(|todo| std::cmp::Reverse(todo.day.map(|day| day.to_days())));
-    let folded = app.writing.tasks.done_folded;
-    // `None` is the header of the finished ones.
-    let mut rows: Vec<Option<&Todo>> = open.iter().map(Some).collect();
-    if !done.is_empty() {
-        rows.push(None);
-        rows.extend(done.iter().filter(|_| !folded).map(Some));
-    }
-
-    if rows.is_empty() {
-        let rest = Rect::new(area.x, y, area.w, (area.bottom() - y).max(0.0));
-        draw_empty_message(frame, &p, rest, UiIcon::SquareCheck, "沒有待辦");
-    }
-
-    let editing_id = app
-        .writing
-        .tasks
-        .editing
-        .as_ref()
-        .map(|(t, _)| t.id.clone());
-    frame.within(list_area, |frame| {
-        for todo in rows {
-            if todo.is_none() && !open.is_empty() {
-                y += DONE_GAP;
-            }
-            let row = todo_row_rect(inner_x, y, inner_w);
-            y += TODO_ROW_H + 2.0;
-            if row.bottom() < list_area.y || row.y > list_area.bottom() {
-                continue;
-            }
-            let Some(todo) = todo else {
-                if row.contains(mouse.0, mouse.1) {
-                    frame.rect_clipped(row, p.ink_wash(), crate::theme::RADIUS_SMALL, list_area);
+        let rows = |on| TodoRows {
+            today,
+            on,
+            x,
+            w,
+            clip: list,
+        };
+        let mut last = None;
+        for todo in &open {
+            let name = group(todo);
+            if last != Some(name) {
+                if last.is_some() {
+                    y += GROUP_GAP;
                 }
-                let center = (row.x + 18.0, row.y + row.h * 0.5);
-                icons::chevron_turned(
-                    frame,
-                    center,
-                    8.0,
-                    if folded {
-                        0.0
-                    } else {
-                        std::f32::consts::FRAC_PI_2
-                    },
-                    p.text_muted,
-                    list_area,
-                );
-                let title = format!("已完成 {}", done.len());
-                let (x, baseline) = (row.x + 38.0, center.1 + 4.5);
-                frame.text(
-                    FontKind::Ui,
-                    13.0,
-                    x,
-                    baseline,
-                    &title,
-                    p.text_muted,
-                    list_area,
-                );
-                hits.done_header = row.intersect(list_area);
-                continue;
-            };
-            if editing_id.as_deref() == Some(todo.id.as_str())
-                && let Some((edited, mut field)) = app.writing.tasks.editing.take()
-            {
-                // The words stay where they were in the row.
-                let text = Rect::new(row.x + 38.0, row.y + 3.0, row.w - 46.0, 30.0);
-                let edit_box = Rect::new(text.x - 8.0, text.y, text.w + 12.0, text.h);
-                frame.rect_clipped(edit_box, p.ink_wash(), R_CHIP, list_area);
-                let center = (row.x + 18.0, row.y + 18.0);
-                draw_todo_box(frame, &p, accent, center, todo.done, list_area);
-                let caret = crate::view::fields::draw_bar_field_styled(
-                    app,
-                    frame,
-                    text,
-                    &mut field,
-                    "輸入待辦內容…",
-                    app.focus == Focus::TaskInline,
-                    FontKind::Body,
-                    14.0,
-                    row.y + 23.0,
-                );
-                if caret.is_some() {
-                    app.ime.cursor = caret;
-                }
-                hits.editor = edit_box.intersect(list_area);
-                app.writing.tasks.editing = Some((edited, field));
+                draw_label(app, frame, x, y + 3.0, name, list);
+                y += LABEL_H + 3.0;
+                last = Some(name);
+            }
+            let on = todo.day.filter(|&day| day == today);
+            y += rows(on).draw(app, frame, y, todo, &mut hits.todos);
+        }
+        if open.is_empty() {
+            draw_none(app, frame, x, y, t!("writing-tasks-none"), list);
+            y += 40.0;
+        }
+        if !done.is_empty() {
+            y += GROUP_GAP;
+            let shown = app.writing.tasks.shows_done;
+            let row = Rect::new(x - BLEED, y, w + BLEED * 2.0, 34.0);
+            if row.contains(mouse.0, mouse.1) {
+                frame.rect_clipped(row, p.ink_wash(), RADIUS_ROW, list);
+            }
+            let turn = if shown {
+                std::f32::consts::FRAC_PI_2
             } else {
-                draw_compact_todo_row(
-                    frame,
-                    &p,
-                    accent,
-                    row,
-                    todo,
-                    None,
-                    today,
-                    mouse,
-                    list_area,
-                    &mut hits.todo_boxes,
-                    &mut hits.todo_rows,
-                );
+                0.0
+            };
+            let at = (x + 9.5, y + 17.0);
+            icons::chevron_turned(frame, at, 8.0, turn, p.text_muted, list);
+            let title = t!("writing-tasks-done", count = done.len());
+            let color = p.text_muted;
+            frame.text(FontKind::Ui, SMALL, x + 30.0, y + 21.7, &title, color, list);
+            hits.done_header = row.intersect(list);
+            y += 36.0;
+            if shown {
+                for todo in &done {
+                    y += rows(None).draw(app, frame, y, todo, &mut hits.todos);
+                }
             }
         }
     });
-    for (rect, _) in hits.todo_boxes.iter_mut().chain(&mut hits.todo_rows) {
-        *rect = rect.intersect(list_area);
-    }
+    hits.todos.clip(list);
 
+    let max = (y + scroll + 16.0 - list.bottom()).max(0.0);
     let tasks = &mut app.writing.tasks;
-    tasks.max_scroll = (y + scroll + BOTTOM_ROOM - area.bottom()).max(0.0);
+    tasks.max_scroll = max;
     tasks.hits = hits;
     // The list may have become shorter; what was beyond its end comes back on the next frame.
-    if tasks.scroll > tasks.max_scroll {
-        tasks.scroll = tasks.max_scroll;
+    if tasks.scroll > max {
+        tasks.scroll = max;
         app.request_redraw();
     }
+    draw_thumb(frame, &p, list, scroll, max);
+    draw_entry(app, frame, bar);
 }

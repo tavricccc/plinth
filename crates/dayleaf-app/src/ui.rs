@@ -24,6 +24,6 @@ pub(crate) mod widgets {
     pub(crate) use dayleaf_cpui::widgets::{
         BadgeTone, Button, ButtonKind, ButtonSpec, Checkbox, FilterPill, IconButton, Keycap,
         ListItem, SearchChromeState, chevron, chip, dialog_footer, dialog_header, field_slot,
-        paint_keycap, paint_segment_track,
+        paint_segment_track,
     };
 }

@@ -982,6 +982,9 @@ impl App {
 
     /// 插入输入名字的那一行：新建 `kind`，输入框为 `field`，新文件的内容为 `contents`。
     fn open_new_entry(&mut self, kind: EntryKind, field: TextField, contents: Option<Vec<u8>>) {
+        if self.panels.sidebar.file_mode == super::SidebarFileMode::Recent {
+            self.set_side_list(super::SidebarFileMode::Tree);
+        }
         self.bars.goto_input = None;
         let notebook = self.notebook_sidebar();
         let Some(ws) = self.editor.workspace.as_mut() else {

@@ -2,8 +2,10 @@
 
 pub(crate) mod day_picker;
 pub(crate) mod notice;
+pub(crate) mod page;
 pub(crate) mod paper;
 pub(crate) mod tiles;
+pub(crate) mod todo_row;
 
 use dayleaf_render::Corners;
 use dayleaf_render::{Color, Faux, FontKind, Frame, Rect};

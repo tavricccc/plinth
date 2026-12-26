@@ -195,13 +195,6 @@ impl App {
             self.close_sidebar_sheet();
             return;
         }
-        if matches!(event.logical_key, Key::Named(NamedKey::Escape))
-            && self.focus == Focus::Editor
-            && self.writing.day.day_picker.take().is_some()
-        {
-            return;
-        }
-
         match self.focus {
             Focus::Editor if self.area_page_shown() => self.on_key_area_page(event),
             Focus::Editor => self.on_key_editor(event, cmd),
@@ -227,6 +220,7 @@ impl App {
             }
             Focus::Capture => self.on_key_capture(event, base, cmd),
             Focus::TaskInline => self.on_key_task_inline(event, base, cmd),
+            Focus::Entry => self.on_key_entry(event, base, cmd),
         }
     }
 
@@ -952,6 +946,9 @@ impl App {
     /// 开头的行（见 [`TYPE_RESET`]）；`Esc` 先将多选收回为当前行，再次按下时回到编辑区。
     /// 打开、重命名、删除在键位表中定义。
     pub(in crate::app) fn on_key_tree(&mut self, key: &Key) {
+        if self.panels.sidebar.file_mode == crate::app::workspace::SidebarFileMode::Recent {
+            self.set_side_list(crate::app::workspace::SidebarFileMode::Tree);
+        }
         let shift = self.pointer.modifiers.shift_key();
         let plain = !(self.pointer.modifiers.super_key()
             || self.pointer.modifiers.control_key()

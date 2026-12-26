@@ -42,24 +42,18 @@ fn library_browses_real_folders_and_returns_to_the_same_notes() {
     assert!(app.library_home_button().bottom() <= app.layout.tree.y);
     assert_eq!(app.library.cards.len(), 2);
     assert_eq!(app.library.cards[0].name, "博客");
-    let CardContent::Folder(Some(folder_card)) = &app.library.cards[0].content else {
-        panic!("缺少文件夹预览")
+    let CardContent::Folder(Some(count)) = &app.library.cards[0].content else {
+        panic!("文件夹没有数量")
     };
-    assert_eq!((folder_card.count, folder_card.papers), (1, 1));
-    let front = folder_card.front.as_ref().unwrap();
-    assert_eq!(front.name, "随笔");
-    assert!(matches!(&front.content, CardContent::Note(lines)
-        if lines.contains(&PreviewLine::Text("第二段。".into()))));
+    assert_eq!(*count, 1);
     assert_eq!(app.library.cards[1].name, "说明");
     assert!(matches!(app.library.cards[1].content, CardContent::Note(_)));
 
     let folder_card = hit(&app, LibraryTarget::Card(0));
     let paper = hit(&app, LibraryTarget::Card(1));
-    // Folders and notes share one 1.12:1 card with the name strip beneath (§4.4.1).
-    assert!((folder_card.y - paper.y).abs() < 1.0 && (folder_card.h - paper.h).abs() < 1.0);
-    let label = crate::app::workspace::library::CARD_LABEL_GAP
-        + crate::app::workspace::library::CARD_LABEL_H;
-    assert!((paper.h - label - paper.w / 1.12).abs() < 1.0);
+    // A folder is a chip over the cards of the notes.
+    assert_eq!((folder_card.h, paper.h), (40.0, 172.0));
+    assert!(folder_card.bottom() < paper.y && folder_card.w < paper.w);
     press(&mut app, folder_card);
     assert_eq!(
         app.editor.root(),
@@ -129,6 +123,7 @@ fn library_browses_real_folders_and_returns_to_the_same_notes() {
 #[test]
 fn library_card_drag_drops_into_folder_reorders_grid_and_cancels_on_escape() {
     let (mut app, root) = note_app("library-card-drag");
+    app.browse_library();
     paint(&mut app);
 
     let folder = root.join("Recipes");
@@ -201,26 +196,36 @@ fn library_card_drag_drops_into_folder_reorders_grid_and_cancels_on_escape() {
     assert!(!cfg.exists());
     assert!(folder.join("config.txt").exists());
 
-    // 4. Dragging 薄荷.md to the left edge of Recipes reorders grid and syncs manual_orders.
+    // 4. Dropping 薄荷.md beside another note changes the order of the notes; the folders stay over
+    // them.
+    std::fs::write(root.join("海鹽.md"), "# 海鹽\n").unwrap();
+    app.refresh_library();
+    paint(&mut app);
+    let notes: Vec<_> = (app.library.cards.iter())
+        .filter(|card| !card.is_folder())
+        .map(|card| card.path.clone())
+        .collect();
+    let from = notes.iter().position(|path| *path == mint).unwrap();
+    let other = if from == 0 { 1 } else { from - 1 };
     let r_mint = card_rect(&app, &mint);
-    let r_folder = card_rect(&app, &folder);
+    let r_other = card_rect(&app, &notes[other]);
+    let edge = if from == 0 { 0.8 } else { 0.2 };
     app.on_mouse_move(r_mint.x + r_mint.w * 0.5, r_mint.y + r_mint.h * 0.5);
     app.on_mouse_down(MouseButton::Left);
-    app.on_mouse_move(r_folder.x + 6.0, r_folder.y + r_folder.h * 0.5);
-    assert!(
-        app.library.drop_over_folder().is_none(),
-        "outer edge targets reorder slot, not folder drop"
-    );
+    app.on_mouse_move(r_other.x + r_other.w * edge, r_other.y + r_other.h * 0.5);
+    assert!(app.library.drop_over_folder().is_none());
     app.on_mouse_up(MouseButton::Left);
     paint(&mut app);
 
     assert!(app.panels.sidebar.manual_sort);
     let saved = app.panels.sidebar.manual_orders.get(&root).unwrap();
-    let pos_mint = saved.iter().position(|n| n == "薄荷.md").unwrap();
-    let pos_folder = saved.iter().position(|n| n == "Recipes").unwrap();
-    assert!(
-        pos_mint < pos_folder,
-        "薄荷.md should reorder before Recipes: {saved:?}"
+    let place = |name: &str| saved.iter().position(|n| n == name).unwrap();
+    let other_name = notes[other].file_name().unwrap().to_str().unwrap();
+    assert!(place("Recipes") < place("薄荷.md"), "{saved:?}");
+    assert_eq!(
+        place("薄荷.md") < place(other_name),
+        from != 0,
+        "薄荷.md should change places with its neighbour: {saved:?}"
     );
 
     std::fs::remove_dir_all(root.parent().unwrap()).unwrap();

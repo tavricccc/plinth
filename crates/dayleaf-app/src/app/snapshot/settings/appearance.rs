@@ -151,8 +151,8 @@ fn theme_cards_and_accent_dots_apply_on_click() {
     app.settings_step(false);
     assert_eq!(app.theme_choice, ThemeChoice::Auto);
 
-    // 十个强调色都点得到，没有选过时是蓝色。
-    assert_eq!(app.configured_accent_hue(), Hue::Blue);
+    // 十个强调色都点得到，没有选过时是叶绿色。
+    assert_eq!(app.configured_accent_hue(), Hue::Leaf);
     assert_eq!(app.settings_layout().accent_dots.len(), Hue::ALL.len());
     for (i, hue) in Hue::ALL.into_iter().enumerate().rev() {
         click_part(&mut app, SettingsPart::AccentDot(i));
@@ -216,8 +216,8 @@ fn appearance_typography_accent_and_font_picker_ux() {
     }
 
     // 2. 验证排版步进器：直接显示带空格单位数值（px/em），支持点击中间数字内联修改与最小/最大边界限制
-    assert_eq!(app.setting_value(Setting::MarkdownFontSize).0, "16 px");
-    assert_eq!(app.setting_value(Setting::LineHeight).0, "1.5");
+    assert_eq!(app.setting_value(Setting::MarkdownFontSize).0, "16.5 px");
+    assert_eq!(app.setting_value(Setting::LineHeight).0, "1.85");
     assert_eq!(app.setting_value(Setting::ParagraphSpacing).0, "0.5 em");
     assert_eq!(app.setting_value(Setting::LetterSpacing).0, "0 em");
     let value_rect = StepperParts::new(
@@ -257,15 +257,15 @@ fn appearance_typography_accent_and_font_picker_ux() {
     app.settings_adjust(Setting::MarkdownFontSize, true);
     assert_eq!(app.config.markdown_font_size, Some(13.0));
     app.settings_adjust(Setting::LineHeight, true);
-    assert_eq!(app.setting_value(Setting::LineHeight).0, "1.6");
+    assert_eq!(app.setting_value(Setting::LineHeight).0, "1.95");
     assert!(!app.typography_is_default());
     maybe_shoot(&mut app, "v2_01c_appearance_typography_modified");
 
     // 点击「排版」右侧「恢复默认」后全部排版覆写清空并恢复默认。
     click_part(&mut app, SettingsPart::TypographyReset);
     assert!(app.typography_is_default());
-    assert_eq!(app.setting_value(Setting::MarkdownFontSize).0, "16 px");
-    assert_eq!(app.setting_value(Setting::LineHeight).0, "1.5");
+    assert_eq!(app.setting_value(Setting::MarkdownFontSize).0, "16.5 px");
+    assert_eq!(app.setting_value(Setting::LineHeight).0, "1.85");
     assert_eq!(app.segmented_index(Setting::ContentWidth), 1);
 
     // 深色模式 + 显式强调色外观预览

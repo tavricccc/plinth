@@ -138,6 +138,7 @@ impl Action {
             | OpenHome
             | OpenCalendar
             | OpenTasks
+            | OpenNotes
             | OpenTodayDiary
             | PrevDay
             | NextDay

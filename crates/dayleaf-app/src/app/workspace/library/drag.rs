@@ -1,4 +1,5 @@
-//! Library grid card drag: mini paper / chip carrier, folder mouth opening, arrival slide, and manual grid reorder.
+//! Dragging a note or a folder of the library: into another folder, or to another place among its
+//! own kind.
 //! Ported and adapted from Quiet MD (`folder_card.rs`, revision 2450b5b6).
 //! Copyright (c) 2026 s1dashu, MIT; see the repository NOTICE.
 
@@ -6,15 +7,14 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use super::{CardContent, Grid, folder_preview};
+use super::{CardContent, Grid};
 use crate::app::animation::spring::Spring;
 use crate::app::{App, Rect};
 
 const DRAG_THRESHOLD: f32 = 5.0;
-pub(crate) const MINI_W: f32 = 110.0;
-pub(crate) const MINI_H: f32 = MINI_W * 264.0 / 236.0;
-pub(crate) const CHIP_W: f32 = 240.0;
-pub(crate) const CHIP_H: f32 = 40.0;
+/// Size of what the pointer carries.
+const CARRIED_W: f32 = 200.0;
+const CARRIED_H: f32 = 40.0;
 const EDGE_MARGIN: f32 = 48.0;
 const EDGE_SPEED: f32 = 600.0;
 
@@ -23,22 +23,31 @@ struct SlotItem {
     path: PathBuf,
     /// Unscrolled card rectangle in editor coordinates (`y + initial_scroll`).
     rect: Rect,
-    is_folder: bool,
+}
+
+impl SlotItem {
+    fn at(&self, scroll: f32) -> Rect {
+        let r = self.rect;
+        Rect::new(r.x, r.y - scroll, r.w, r.h)
+    }
 }
 
 pub(crate) struct LibraryCardDrag {
     pub(crate) path: PathBuf,
     pub(crate) name: String,
     pub(crate) is_folder: bool,
-    pub(crate) seed: u64,
     start: (f32, f32),
     at: (f32, f32),
     pub(crate) started: bool,
     pub(crate) returning: bool,
-    grab: (f32, f32),
+    /// Where along its width it was taken, from 0 to 1.
+    grab: f32,
     origin_content: Rect,
     pub(crate) rect: Spring<4>,
+    /// The places of the notes when a note is dragged, of the folders when it is a folder.
     slots: Vec<SlotItem>,
+    /// The folders it can be dropped into.
+    folders: Vec<SlotItem>,
     pub(crate) source: usize,
     pub(crate) target: usize,
     pub(crate) over: Option<PathBuf>,
@@ -47,8 +56,7 @@ pub(crate) struct LibraryCardDrag {
 
 impl LibraryCardDrag {
     fn slot_rect(&self, index: usize, scroll: f32) -> Rect {
-        let r = self.slots[index].rect;
-        Rect::new(r.x, r.y - scroll, r.w, r.h)
+        self.slots[index].at(scroll)
     }
 
     fn rest_rect(&self, scroll: f32) -> [f32; 4] {
@@ -58,13 +66,10 @@ impl LibraryCardDrag {
             self.origin_content.w,
             self.origin_content.h,
         );
-        if !self.is_folder {
-            return [o.x, o.y, o.w, o.h];
-        }
-        let w = CHIP_W.min(o.w);
+        let w = CARRIED_W.min(o.w);
         let x = o.x + (o.w - w) / 2.0;
-        let y = o.y + (o.h - CHIP_H) / 2.0;
-        [x, y, w, CHIP_H]
+        let y = o.y + (o.h - CARRIED_H) / 2.0;
+        [x, y, w, CARRIED_H]
     }
 
     fn drag_order(&self) -> Vec<&Path> {
@@ -79,33 +84,28 @@ impl LibraryCardDrag {
     }
 
     fn aim_reorder(&self, at: (f32, f32), scroll: f32) -> (Option<PathBuf>, Option<usize>) {
-        if self.slots.is_empty() {
-            return (None, None);
+        // A folder leaves its edges to the folders that want to go beside it.
+        let inset = if self.is_folder { 0.25 } else { 0.0 };
+        let into = self.folders.iter().find(|folder| {
+            let b = folder.at(scroll).inset(folder.rect.w * inset, 0.0);
+            b.contains(at.0, at.1)
+        });
+        if let Some(folder) = into {
+            return (Some(folder.path.clone()), None);
         }
         let order = self.drag_order();
         let placed = (0..self.slots.len()).map(|i| (i, self.slot_rect(i, scroll)));
+        let away =
+            |r: Rect| (at.0 - (r.x + r.w * 0.5)).powi(2) + (at.1 - (r.y + r.h * 0.5)).powi(2);
         let hit = placed.clone().find(|(_, b)| b.contains(at.0, at.1));
-        let Some((k, b)) = hit.or_else(|| {
-            placed.min_by(|(_, a), (_, b)| {
-                let da = (at.0 - (a.x + a.w * 0.5)).powi(2) + (at.1 - (a.y + a.h * 0.5)).powi(2);
-                let db = (at.0 - (b.x + b.w * 0.5)).powi(2) + (at.1 - (b.y + b.h * 0.5)).powi(2);
-                da.total_cmp(&db)
-            })
-        }) else {
+        let nearest = || placed.min_by(|(_, a), (_, b)| away(*a).total_cmp(&away(*b)));
+        let Some((k, b)) = hit.or_else(nearest) else {
             return (None, None);
         };
         let Some(&occupant) = order.get(k).filter(|&&o| o != self.path.as_path()) else {
             return (None, None);
         };
         let rx = ((at.0 - b.x) / b.w.max(1.0)).clamp(0.0, 1.0);
-        let takes = self
-            .slots
-            .iter()
-            .find(|s| s.path.as_path() == occupant)
-            .is_some_and(|s| s.is_folder && !s.path.starts_with(&self.path));
-        if hit.is_some() && takes && (0.25..=0.75).contains(&rx) {
-            return (Some(occupant.to_path_buf()), None);
-        }
         let Some(j) = order
             .iter()
             .filter(|&&o| o != self.path.as_path())
@@ -116,15 +116,6 @@ impl LibraryCardDrag {
         let after = rx >= 0.5;
         (None, Some(j + usize::from(after)))
     }
-}
-
-fn hash_seed(path: &Path) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for &b in path.to_string_lossy().as_bytes() {
-        h ^= u64::from(b);
-        h = h.wrapping_mul(0x0100_0000_01b3);
-    }
-    h
 }
 
 impl super::Library {
@@ -152,36 +143,29 @@ impl App {
             return;
         };
         let grid = Grid::new(self.layout.editor, &self.library.cards);
-        let scroll = self
-            .library
-            .scroll
-            .min(grid.max_scroll(self.library.cards.len()));
+        let scroll = self.library.scroll.min(grid.max_scroll());
         let is_folder = card.is_folder();
         let origin = grid.card(index, scroll);
         let origin_content = Rect::new(origin.x, origin.y + scroll, origin.w, origin.h);
-        let grab = (
-            ((at.0 - origin.x) / origin.w.max(1.0)).clamp(0.0, 1.0),
-            ((at.1 - origin.y) / origin.h.max(1.0)).clamp(0.0, 1.0),
-        );
-        let slots = self
-            .library
-            .cards
-            .iter()
-            .enumerate()
-            .map(|(i, c)| {
-                let r = grid.card(i, scroll);
-                SlotItem {
+        let grab = ((at.0 - origin.x) / origin.w.max(1.0)).clamp(0.0, 1.0);
+        let places = |folders: bool| -> Vec<SlotItem> {
+            (self.library.cards.iter().enumerate())
+                .filter(|(_, c)| c.is_folder() == folders)
+                .map(|(i, c)| SlotItem {
                     path: c.path.clone(),
-                    rect: Rect::new(r.x, r.y + scroll, r.w, r.h),
-                    is_folder: c.is_folder(),
-                }
-            })
-            .collect();
+                    rect: grid.card(i, 0.0),
+                })
+                .collect()
+        };
+        let slots = places(is_folder);
+        let mut folders = places(true);
+        folders.retain(|folder| folder.path != card.path);
+        let source = slots.iter().position(|slot| slot.path == card.path);
+        let source = source.unwrap_or_default();
         self.library.card_drag = Some(LibraryCardDrag {
             path: card.path.clone(),
             name: card.name.clone(),
             is_folder,
-            seed: hash_seed(&card.path),
             start: at,
             at,
             started: false,
@@ -190,8 +174,9 @@ impl App {
             origin_content,
             rect: Spring::new([origin.x, origin.y, origin.w, origin.h]),
             slots,
-            source: index,
-            target: index,
+            folders,
+            source,
+            target: source,
             over: None,
             last: None,
         });
@@ -221,7 +206,6 @@ impl App {
             };
             d.aim_reorder((x, y), scroll)
         };
-        let prev_over = self.library.card_drag.as_ref().and_then(|d| d.over.clone());
         let Some(d) = self.library.card_drag.as_mut() else {
             return;
         };
@@ -230,14 +214,7 @@ impl App {
         } else if let Some(t) = target {
             d.target = t;
         }
-        if over != prev_over {
-            if let Some(folder) = &over {
-                self.library.folders.notice_over(folder);
-            }
-            if let Some(d) = self.library.card_drag.as_mut() {
-                d.over = over;
-            }
-        }
+        d.over = over;
         self.request_redraw();
     }
 
@@ -269,7 +246,7 @@ impl App {
                         self.library.press_shot.take().map(|(_, shot)| shot);
                 }
                 if let CardContent::TodayDiary(today) = card.content {
-                    self.open_day(today, dayleaf_markdown::daily::DayPart::Diary, true);
+                    self.open_day(today, true);
                 } else if is_folder {
                     self.release_library_folder(index, &path);
                 } else if let Some(root) = self.library_root()
@@ -279,7 +256,7 @@ impl App {
                     )
                     && part == dayleaf_markdown::daily::DayPart::Thoughts
                 {
-                    self.open_day(date, part, false);
+                    self.open_day(date, false);
                 } else {
                     self.open_path(&path);
                 }
@@ -298,18 +275,6 @@ impl App {
 
         // 1. Dropped onto a folder card's mouth: move into that folder!
         if let Some(folder_path) = drag.over.clone() {
-            let folder_rect = drag
-                .slots
-                .iter()
-                .position(|s| s.path == folder_path)
-                .map(|idx| drag.slot_rect(idx, scroll));
-            if let Some(b) = folder_rect {
-                let [x, y, w, h] = drag.rect.p;
-                let local = [x - b.x, y - b.y, w, h];
-                self.library
-                    .folders
-                    .accept_drop(&folder_path, local, drag.path.clone(), animate);
-            }
             let rest_order: Vec<PathBuf> = drag
                 .slots
                 .iter()
@@ -343,12 +308,19 @@ impl App {
                 [x - dst.x, y - dst.y]
             });
             self.settle_library_card_motion(&drag, &order, scroll, animate, now);
-            if let Some(from) = landing {
-                self.library
-                    .folders
-                    .insert_card_glide(drag.path.clone(), from, animate, now);
+            if animate && let Some(from) = landing {
+                self.library.motion.glide(drag.path.clone(), from, now);
             }
-            let names: Vec<String> = order
+            let (kept, moved) = (&self.library.cards, &order);
+            let kept = (kept.iter())
+                .filter(|card| card.is_folder() != drag.is_folder)
+                .map(|card| &card.path);
+            let all: Vec<&PathBuf> = if drag.is_folder {
+                moved.iter().chain(kept).collect()
+            } else {
+                kept.chain(moved).collect()
+            };
+            let names: Vec<String> = all
                 .iter()
                 .filter_map(|p| p.file_name().and_then(|n| n.to_str()).map(str::to_owned))
                 .collect();
@@ -365,7 +337,7 @@ impl App {
             returning.rect.target = returning.rest_rect(scroll);
             self.library.card_drag = Some(returning);
         } else {
-            self.library.folders.card_offsets.clear();
+            self.library.motion.clear();
         }
         self.refresh_pointer_hover();
         self.request_redraw();
@@ -381,7 +353,7 @@ impl App {
         now: Instant,
     ) {
         if !animate {
-            self.library.folders.card_offsets.clear();
+            self.library.motion.clear();
             return;
         }
         for (to, path) in order.iter().enumerate() {
@@ -396,11 +368,9 @@ impl App {
             }
             let a = drag.slot_rect(from, scroll);
             let b = drag.slot_rect(to, scroll);
-            let current = self.library.folders.card_offset(path);
+            let current = self.library.motion.offset(path);
             let shifted = [current[0] - (b.x - a.x), current[1] - (b.y - a.y)];
-            self.library
-                .folders
-                .insert_card_glide(path.clone(), shifted, true, now);
+            self.library.motion.glide(path.clone(), shifted, now);
         }
     }
 
@@ -426,15 +396,10 @@ impl App {
 
     fn execute_library_move_into(&mut self, from: PathBuf, into: PathBuf) {
         self.library.cards.retain(|c| c.path != from);
-        if let Some(root) = self.library_root().map(Path::to_path_buf)
-            && let Some(folder_card) = self.library.cards.iter_mut().find(|c| c.path == into)
-            && let CardContent::Folder(preview) = &mut folder_card.content
+        if let Some(folder) = self.library.cards.iter_mut().find(|c| c.path == into)
+            && let CardContent::Folder(Some(count)) = &mut folder.content
         {
-            if let Some(p) = preview {
-                p.count += 1;
-            } else {
-                *preview = folder_preview(&root, &into, self.panels.sidebar.show_hidden_files);
-            }
+            *count += 1;
         }
         self.move_entries(&[from], &into);
         self.refresh_library();
@@ -454,7 +419,7 @@ impl App {
             returning.rect.target = returning.rest_rect(scroll);
             self.library.card_drag = Some(returning);
         } else {
-            self.library.folders.card_offsets.clear();
+            self.library.motion.clear();
         }
         self.refresh_pointer_hover();
         self.request_redraw();
@@ -480,7 +445,7 @@ impl App {
         if dir == 0.0 {
             return None;
         }
-        let max_scroll = grid.max_scroll(self.library.cards.len());
+        let max_scroll = grid.max_scroll();
         let dt = self.frame.frame_interval.as_secs_f32().min(0.032);
         let next_scroll = (self.library.scroll + dir * EDGE_SPEED * dt).clamp(0.0, max_scroll);
         if (next_scroll - self.library.scroll).abs() > 0.01 {
@@ -531,16 +496,8 @@ impl App {
                 continue;
             }
             let target = offsets.get(&slot.path).copied().unwrap_or([0.0, 0.0]);
-            self.library
-                .folders
-                .set_card_target(&slot.path, target, animate, now);
+            self.library.motion.aim(&slot.path, target, animate, now);
         }
-
-        let over_bounds = self.library.card_drag.as_ref().and_then(|d| {
-            let folder = d.over.as_ref()?;
-            let idx = d.slots.iter().position(|s| s.path == *folder)?;
-            Some(d.slot_rect(idx, scroll))
-        });
 
         let mut finish_return = false;
         if let Some(d) = self.library.card_drag.as_mut().filter(|d| d.started) {
@@ -548,24 +505,9 @@ impl App {
                 now.saturating_duration_since(last).as_secs_f32().min(0.032)
             });
             if !d.returning {
-                let (w, h) = if d.is_folder {
-                    (CHIP_W.min(d.origin_content.w), CHIP_H)
-                } else {
-                    (MINI_W, MINI_H)
-                };
-                let grab_x = if d.is_folder {
-                    (d.grab.0 * d.origin_content.w).clamp(24.0, (w - 24.0).max(24.0)) / w.max(1.0)
-                } else {
-                    d.grab.0
-                };
-                let grab_y = if d.is_folder { 0.5 } else { d.grab.1 };
-                let mut x = d.at.0 - grab_x * w;
-                let mut y = d.at.1 - grab_y * h;
-                if let Some(b) = over_bounds {
-                    let (fx, fy) = (b.x + b.w * 0.5 - w * 0.5, b.y + 0.56 * b.h - h);
-                    x += (fx - x) * 0.45;
-                    y += (fy - y) * 0.45;
-                }
+                let (w, h) = (CARRIED_W.min(d.origin_content.w), CARRIED_H);
+                let grab = (d.grab * d.origin_content.w).clamp(24.0, (w - 24.0).max(24.0));
+                let (x, y) = (d.at.0 - grab, d.at.1 - h * 0.5);
                 d.rect.target = [x, y, w, h];
             } else {
                 d.rect.target = d.rest_rect(scroll);

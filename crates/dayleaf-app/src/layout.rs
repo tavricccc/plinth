@@ -62,7 +62,12 @@ pub struct Layout {
     pub doc_outline_toggle: Rect,
     /// 顶栏右端的浮动文档操作胶囊（`ⓘ` · `⋯`）。
     pub doc_actions: Rect,
+    /// The title and the week above an open day.
     pub day_header: Rect,
+    /// The tasks and thoughts beside an open day, or under it when there is no room.
+    pub day_panel: Rect,
+    /// The tabs below the page in a narrow window.
+    pub tabs: Rect,
     /// 窗格顶栏中放前进后退、名称和各按钮的一行，右端已让开窗口按钮等。
     pub head: Rect,
     /// 标题行右端切换「源代码 / 分栏 / 预览」的三个按钮（仅 SVG 等可预览的文件有，见
@@ -207,6 +212,8 @@ impl Layout {
             doc_outline_toggle: Rect::default(),
             doc_actions: Rect::default(),
             day_header: Rect::default(),
+            day_panel: Rect::default(),
+            tabs: Rect::default(),
             head,
             preview: Rect::default(),
             browser: Rect::default(),

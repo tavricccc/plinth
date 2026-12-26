@@ -1,10 +1,13 @@
 //! Workspace-wide index of tasks, daily quick thoughts, diary excerpts, and tags.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use dayleaf_markdown::daily::{DateKey, DayPart, TextFormat, Thought, day_place};
 use dayleaf_markdown::todos::{TODO_INBOX, Todo, collect_tags, due_on};
+
+/// How many of the notes changed last are kept; the side column shows as many as it has room for.
+const RECENT: usize = 20;
 
 /// Aggregated writing-mode data scanned from the active workspace root.
 #[derive(Debug, Default, Clone)]
@@ -21,6 +24,8 @@ pub(crate) struct WritingIndex {
     pub tags: Vec<String>,
     /// Number of open tasks due today or overdue (shown beside `待辦` in the sidebar).
     pub due_today_count: usize,
+    /// The notes changed last, newest first; days and the inbox have places of their own.
+    pub recent: Vec<PathBuf>,
     /// Whether `待辦.md` exists in the workspace root.
     pub has_inbox: bool,
     /// Monotonic revision bumped after every scan.
@@ -35,6 +40,7 @@ impl WritingIndex {
         let mut diary_excerpts: BTreeMap<DateKey, String> = BTreeMap::new();
         let mut written_days: BTreeSet<DateKey> = BTreeSet::new();
         let mut has_inbox = false;
+        let mut recent: Vec<(std::time::SystemTime, PathBuf)> = Vec::new();
 
         let mut stack = vec![root.to_path_buf()];
         while let Some(dir) = stack.pop() {
@@ -56,13 +62,23 @@ impl WritingIndex {
                     stack.push(path);
                     continue;
                 }
-                if !ft.is_file() || !dayleaf_markdown::is_markdown(&path) {
+                if !ft.is_file() || !crate::app::workspace::library::is_note(&path) {
                     continue;
                 }
                 let Ok(rel) = path.strip_prefix(root) else {
                     continue;
                 };
                 let rel_str = rel.to_string_lossy().replace('\\', "/");
+                if rel_str != TODO_INBOX
+                    && day_place(&rel_str).is_none()
+                    && !dayleaf_config::templates::is_template(&rel_str)
+                    && let Ok(changed) = entry.metadata().and_then(|meta| meta.modified())
+                {
+                    recent.push((changed, path.clone()));
+                }
+                if !dayleaf_markdown::is_markdown(&path) {
+                    continue;
+                }
                 if rel_str == TODO_INBOX {
                     has_inbox = true;
                 }
@@ -118,6 +134,9 @@ impl WritingIndex {
         self.tags = tags;
         self.due_today_count = due_today_count;
         self.has_inbox = has_inbox;
+        recent.sort_by(|a, b| b.cmp(a));
+        recent.truncate(RECENT);
+        self.recent = recent.into_iter().map(|(_, path)| path).collect();
         self.revision = self.revision.wrapping_add(1);
     }
 

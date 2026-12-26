@@ -1,4 +1,4 @@
-//! Writing-mode areas (Home / Calendar / Tasks), quick capture, daily page state,
+//! Writing-mode areas (Today / Calendar / Tasks / Notes), quick capture, daily page state,
 //! and workspace-wide todo/thought indexing.
 
 #![allow(
@@ -7,12 +7,14 @@
 )]
 
 pub(crate) mod capture;
+pub(crate) mod entry;
 pub(crate) mod index;
 pub(crate) mod input;
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+use dayleaf_i18n::t;
 use dayleaf_markdown::daily::{
     DateKey, DayPart, TextFormat, Thought, append_blocks, day_path, day_place, remove_thought,
     replace_thought,
@@ -23,33 +25,47 @@ use dayleaf_markdown::todos::{
 use dayleaf_render::Rect;
 
 pub(crate) use capture::CaptureState;
+pub(crate) use entry::EntryState;
 pub(crate) use index::WritingIndex;
 
 use crate::app::{App, Focus};
 use crate::field::TextField;
-use crate::view::writing::day_picker::{DayPickerHits, SimpleDate};
+use crate::icons::UiIcon;
+use crate::view::writing::day_picker::SimpleDate;
 use crate::view::writing::notice::{NoticeHit, WritingNotice};
 
-/// Top-level writing area selected in the sidebar or narrow-window bottom bar.
+/// The four places of the writing window, in the side column or in the tabs of a narrow window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum WritingArea {
-    /// Library grid/list of folders and notes.
+    /// A day: its diary on the paper, its tasks and thoughts beside it.
     #[default]
-    Home,
-    /// Timeline of past months, Today hero cards, and upcoming days.
+    Today,
+    /// A month of days.
     Calendar,
-    /// All open tasks sorted by due date with horizontal tag filters.
+    /// Every task.
     Tasks,
+    /// Folders and notes.
+    Notes,
 }
 
 impl WritingArea {
-    pub(crate) const ALL: [Self; 3] = [Self::Home, Self::Calendar, Self::Tasks];
+    pub(crate) const ALL: [Self; 4] = [Self::Today, Self::Calendar, Self::Tasks, Self::Notes];
 
-    pub(crate) const fn title_zh_tw(self) -> &'static str {
+    pub(crate) fn title(self) -> &'static str {
         match self {
-            Self::Home => "主頁",
-            Self::Calendar => "日曆",
-            Self::Tasks => "待辦",
+            Self::Today => t!("writing-area-today"),
+            Self::Calendar => t!("writing-area-calendar"),
+            Self::Tasks => t!("writing-area-tasks"),
+            Self::Notes => t!("writing-area-notes"),
+        }
+    }
+
+    pub(crate) const fn icon(self) -> UiIcon {
+        match self {
+            Self::Today => UiIcon::Leaf,
+            Self::Calendar => UiIcon::Calendar,
+            Self::Tasks => UiIcon::SquareCheck,
+            Self::Notes => UiIcon::FileText,
         }
     }
 }
@@ -210,50 +226,65 @@ pub(crate) struct WritingUndo {
     pub files: Vec<FileSnapshot>,
 }
 
-/// Narrow-window bottom floating area bar hits.
+/// What can be pressed on a list of todos.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct AreaBarHits {
-    pub bar: Rect,
-    pub tabs: [(Rect, WritingArea); 3],
-    pub plus: Rect,
+pub(crate) struct TodoHits {
+    pub boxes: Vec<(Rect, Todo)>,
+    pub rows: Vec<(Rect, Todo)>,
+    /// The text of the todo being edited in place.
+    pub editor: Rect,
 }
 
-impl AreaBarHits {
+impl TodoHits {
     pub(crate) fn buttons(&self) -> impl Iterator<Item = Rect> {
-        let tabs = self.tabs.iter().map(|(rect, _)| *rect);
-        std::iter::once(self.plus).chain(tabs)
+        rects(&self.boxes).chain(rects(&self.rows))
+    }
+
+    /// Keep only what of the rows shows inside `clip`.
+    pub(crate) fn clip(&mut self, clip: Rect) {
+        for (rect, _) in self.boxes.iter_mut().chain(&mut self.rows) {
+            *rect = rect.intersect(clip);
+        }
+        self.editor = self.editor.intersect(clip);
     }
 }
 
-/// Calendar timeline view state and interactive hits.
+/// The month on screen and what can be pressed on it.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct CalendarState {
-    pub scroll: f32,
-    pub max_scroll: f32,
-    pub needs_anchor_today: bool,
-    pub today_y: f32,
-    pub day_picker: Option<(i32, u32)>,
-    pub day_picker_hits: DayPickerHits,
+    /// Months from the current one.
+    pub month: i32,
+    /// The day whose diary and tasks are below the month in a narrow window.
+    pub chosen: Option<DateKey>,
     pub hits: CalendarHits,
+}
+
+impl CalendarState {
+    /// First day of the month on screen.
+    pub(crate) fn first_day(&self, today: DateKey) -> DateKey {
+        let months = today.year * 12 + today.month as i32 - 1 + self.month;
+        DateKey::new(months.div_euclid(12), months.rem_euclid(12) as u32 + 1, 1)
+            .unwrap_or_else(|| today.start_of_month())
+    }
 }
 
 #[derive(Debug, Clone, Default)]
 pub(crate) struct CalendarHits {
-    pub day_picker_btn: Rect,
-    pub open_days: Vec<(Rect, DateKey, DayPart)>,
-    pub add_task_days: Vec<(Rect, DateKey)>,
-    pub todo_boxes: Vec<(Rect, Todo)>,
-    pub todo_rows: Vec<(Rect, Todo)>,
+    pub prev: Rect,
+    pub next: Rect,
+    pub back_to_today: Rect,
+    pub days: Vec<(Rect, DateKey)>,
+    /// The chosen day below the month in a narrow window.
+    pub chosen: Rect,
+    pub todos: TodoHits,
 }
 
 impl CalendarHits {
-    /// Everything that can be pressed, what lies on top first.
     pub(crate) fn buttons(&self) -> impl Iterator<Item = Rect> {
-        std::iter::once(self.day_picker_btn)
-            .chain(rects(&self.add_task_days))
-            .chain(rects(&self.todo_boxes))
-            .chain(rects(&self.todo_rows))
-            .chain(self.open_days.iter().map(|(rect, ..)| *rect))
+        [self.prev, self.next, self.back_to_today, self.chosen]
+            .into_iter()
+            .chain(self.todos.buttons())
+            .chain(rects(&self.days))
     }
 }
 
@@ -262,16 +293,15 @@ pub(crate) fn rects<T>(hits: &[(Rect, T)]) -> impl Iterator<Item = Rect> {
     hits.iter().map(|(rect, _)| *rect)
 }
 
-/// Tasks view state (filtering, the finished ones, inline editing).
+/// Tasks view state: the filter, and whether the finished ones are shown.
 #[derive(Debug, Default)]
 pub(crate) struct TasksState {
     pub scroll: f32,
     pub max_scroll: f32,
     pub tag_filter: Option<String>,
-    /// Whether only the header of the finished todos is shown.
-    pub done_folded: bool,
-    /// Inline-edited todo `(todo, text_field)`.
-    pub editing: Option<(Todo, TextField)>,
+    pub shows_done: bool,
+    /// Finished on this visit: they stay where they were.
+    pub ticked: HashSet<String>,
     pub hits: TasksHits,
 }
 
@@ -279,12 +309,9 @@ pub(crate) struct TasksState {
 pub(crate) struct TasksHits {
     pub open_inbox_btn: Rect,
     pub tag_chips: Vec<(Rect, Option<String>)>,
-    pub todo_boxes: Vec<(Rect, Todo)>,
-    pub todo_rows: Vec<(Rect, Todo)>,
+    pub todos: TodoHits,
     /// Shows or hides the finished todos.
     pub done_header: Rect,
-    /// The text of the todo being edited in place.
-    pub editor: Rect,
 }
 
 impl TasksHits {
@@ -292,113 +319,62 @@ impl TasksHits {
         [self.open_inbox_btn, self.done_header]
             .into_iter()
             .chain(rects(&self.tag_chips))
-            .chain(rects(&self.todo_boxes))
-            .chain(rects(&self.todo_rows))
+            .chain(self.todos.buttons())
     }
 }
 
-/// Height of the week and the date above the todos of a day.
-pub(crate) const DAY_HEADER_TOP: f32 = 112.0;
-
-/// Height of a day header without any todos: the row that adds one, and the space below it.
-pub(crate) const DAY_HEADER_H: f32 = DAY_HEADER_TOP + TODO_ROW_H + 10.0;
-
-/// Height of one compact todo row in the calendar, the task list and a day header.
-pub(crate) const TODO_ROW_H: f32 = 36.0;
-
-/// Daily page header, week strip, and quick-thoughts stream state.
+/// The day on screen: its week, and the panel with its tasks and thoughts.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct DayViewState {
-    pub part: DayPartState,
+    /// Weeks from the one of the open day.
     pub week_offset: i64,
-    pub todo_scroll: f32,
-    pub thoughts_scroll: f32,
-    pub thoughts_max_scroll: f32,
+    pub panel_scroll: f32,
+    pub panel_max_scroll: f32,
+    /// Finished on this visit: a late one stays on today.
     pub ticked: HashSet<String>,
-    pub day_picker: Option<(i32, u32)>,
-    pub day_picker_hits: DayPickerHits,
-    /// Tracks a freshly created empty diary path so leaving without writing cleans it up safely.
-    pub fresh_empty_diary: Option<PathBuf>,
     pub hits: DayViewHits,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub(crate) enum DayPartState {
-    #[default]
-    Diary,
-    Thoughts,
-}
-
-impl From<DayPartState> for DayPart {
-    fn from(value: DayPartState) -> Self {
-        match value {
-            DayPartState::Diary => DayPart::Diary,
-            DayPartState::Thoughts => DayPart::Thoughts,
-        }
-    }
-}
-
-impl From<DayPart> for DayPartState {
-    fn from(value: DayPart) -> Self {
-        match value {
-            DayPart::Diary => DayPartState::Diary,
-            DayPart::Thoughts => DayPartState::Thoughts,
-        }
-    }
 }
 
 #[derive(Debug, Clone, Default)]
 pub(crate) struct DayViewHits {
     pub prev_week: Rect,
     pub next_week: Rect,
+    pub back_to_today: Rect,
     pub week_days: Vec<(Rect, DateKey)>,
-    pub day_picker_btn: Rect,
-    pub add_task_btn: Rect,
-    pub part_diary: Rect,
-    pub part_thoughts: Rect,
-    pub todo_boxes: Vec<(Rect, Todo)>,
-    pub todo_rows: Vec<(Rect, Todo)>,
+    pub todos: TodoHits,
     pub thoughts: Vec<(Rect, Thought)>,
     pub links: Vec<(Rect, String)>,
-    pub todo_clip: Rect,
-    pub todo_max_scroll: f32,
 }
 
 impl DayViewHits {
     /// Everything that can be pressed, what lies on top first.
     pub(crate) fn buttons(&self) -> impl Iterator<Item = Rect> {
-        [
-            self.prev_week,
-            self.next_week,
-            self.day_picker_btn,
-            self.part_diary,
-            self.part_thoughts,
-            self.add_task_btn,
-        ]
-        .into_iter()
-        .chain(rects(&self.week_days))
-        .chain(rects(&self.todo_boxes))
-        .chain(rects(&self.todo_rows))
-        .chain(rects(&self.links))
-        .chain(rects(&self.thoughts))
+        [self.prev_week, self.next_week, self.back_to_today]
+            .into_iter()
+            .chain(rects(&self.week_days))
+            .chain(self.todos.buttons())
+            .chain(rects(&self.links))
+            .chain(rects(&self.thoughts))
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum WritingPage {
     Area(WritingArea),
-    Note(dayleaf_editor::DocumentId, DayPartState),
+    Note(dayleaf_editor::DocumentId),
 }
 
 /// Unified writing-mode state owned by [`App`].
 #[derive(Default)]
 pub(crate) struct WritingState {
     pub area: WritingArea,
-    /// Whether the active view is showing one of the three area pages (`Calendar` / `Tasks` / `Home`)
-    /// rather than an open note tab.
+    /// Whether Calendar or Tasks is on screen rather than a note or the library.
     pub area_active: bool,
     pub index: WritingIndex,
     pub capture: CaptureState,
+    pub entry: EntryState,
+    /// The todo being edited in its row, on whichever page it is.
+    pub editing: Option<(Todo, TextField)>,
     pub calendar: CalendarState,
     pub tasks: TasksState,
     pub day: DayViewState,
@@ -406,10 +382,13 @@ pub(crate) struct WritingState {
     pub notice_undo: Option<WritingUndo>,
     pub notice_hit: NoticeHit,
     page: Option<WritingPage>,
+    /// The task just finished, while its mark is being drawn.
+    pub tick: Option<(String, crate::app::animation::Clock)>,
     pub page_motion: Option<super::library::FolderTransition>,
     pub card_origin: Option<(f32, f32)>,
     pub card_snapshot: Option<dayleaf_render::Snapshot>,
-    pub area_bar_hits: AreaBarHits,
+    /// The tabs at the bottom of a narrow window.
+    pub tabs: Vec<(Rect, WritingArea)>,
     pub link_previews: crate::app::workspace::link_previews::LinkPreviewCache,
     pub link_card_hits: Vec<crate::view::preview::markdown::link_cards::LinkCardHit>,
 }
@@ -557,10 +536,10 @@ impl App {
         use std::borrow::Cow;
         if self.editor.active == Some(index) {
             if self.calendar_shown() {
-                return Cow::Borrowed("日曆");
+                return Cow::Borrowed(WritingArea::Calendar.title());
             }
             if self.tasks_shown() {
-                return Cow::Borrowed("待辦");
+                return Cow::Borrowed(WritingArea::Tasks.title());
             }
         }
         self.note_title(index)
@@ -610,10 +589,10 @@ impl App {
         }
         self.commit_inline_task_edit();
         self.writing.area_active = false;
-        self.writing.calendar.day_picker = None;
     }
 
-    pub(crate) fn day_header_todos(&self, day: DateKey, today: DateKey) -> Vec<Todo> {
+    /// The tasks of `day` outside its own diary, where they can be ticked anyway.
+    pub(crate) fn day_todos(&self, day: DateKey, today: DateKey) -> Vec<Todo> {
         let diary = day_path(day, DayPart::Diary);
         let mut tasks = dayleaf_markdown::todos::due_on(
             &self.writing.index.todos,
@@ -647,11 +626,9 @@ impl App {
         } else if self.area_page_shown() {
             Some(WritingPage::Area(self.writing.area))
         } else if self.library_shown() {
-            Some(WritingPage::Area(WritingArea::Home))
+            Some(WritingPage::Area(WritingArea::Notes))
         } else {
-            self.editor
-                .active()
-                .map(|doc| WritingPage::Note(doc.id, self.writing.day.part))
+            self.editor.active().map(|doc| WritingPage::Note(doc.id))
         };
         if !matches!(page, Some(WritingPage::Note(..))) {
             self.writing.card_origin = None;
@@ -660,6 +637,7 @@ impl App {
         if self.writing.page != page {
             let previous = self.writing.page;
             self.writing.page = page;
+            self.close_unwritten_days();
             self.writing.page_motion = if previous.is_some()
                 && page.is_some()
                 && !(self.library_shown() && self.library.transition.is_some())
@@ -686,15 +664,13 @@ impl App {
         }
     }
 
-    /// Switch to one of the three top-level writing areas (`主頁 / 日曆 / 待辦`).
+    /// Go to one of the four places.
     pub(crate) fn go_writing_area(&mut self, area: WritingArea) {
-        if self.writing.area == WritingArea::Tasks && area != WritingArea::Tasks {
-            self.commit_inline_task_edit();
-        }
-        self.cleanup_fresh_empty_diary();
+        self.commit_inline_task_edit();
         self.writing.area = area;
         match area {
-            WritingArea::Home => {
+            WritingArea::Today => self.open_day(local_today(), false),
+            WritingArea::Notes => {
                 self.writing.area_active = false;
                 if self.library_root().is_some() {
                     self.browse_library();
@@ -702,102 +678,78 @@ impl App {
             }
             WritingArea::Calendar => {
                 self.writing.area_active = true;
-                self.writing.calendar.needs_anchor_today = true;
-                self.writing.calendar.day_picker = None;
+                self.writing.calendar = CalendarState::default();
                 self.refresh_writing_index();
                 self.focus = Focus::Editor;
             }
             WritingArea::Tasks => {
                 self.writing.area_active = true;
                 self.writing.tasks.scroll = 0.0;
+                self.writing.tasks.ticked.clear();
                 self.refresh_writing_index();
                 self.focus = Focus::Editor;
             }
         }
+        self.relayout();
         self.request_redraw();
     }
 
-    /// Open the diary (or quick-thoughts stream) for `date`.
-    pub(crate) fn open_day(&mut self, date: DateKey, part: DayPart, focus_editor: bool) {
-        let Some(root) = self.library_root().map(Path::to_path_buf) else {
+    /// Open the page of `date`. A day without a diary opens as an empty page, and only gets a file
+    /// once something is written on it.
+    pub(crate) fn open_day(&mut self, date: DateKey, focus_editor: bool) {
+        let Some(root) = self.library_root() else {
             return;
         };
-        self.cleanup_fresh_empty_diary();
+        let diary = dayleaf_editor::canonical_path(root).join(day_path(date, DayPart::Diary));
         self.leave_area_page();
-        self.writing.day.part = part.into();
+        self.writing.area = WritingArea::Today;
         self.writing.day.week_offset = 0;
-        self.writing.day.thoughts_scroll = 0.0;
-        self.writing.day.todo_scroll = 0.0;
-        self.writing.day.day_picker = None;
+        self.writing.day.panel_scroll = 0.0;
         self.writing.day.ticked.clear();
 
-        let diary_rel = day_path(date, DayPart::Diary);
-        let diary_abs = root.join(&diary_rel);
-        let existed = diary_abs.exists();
-        if !existed {
-            if let Some(parent) = diary_abs.parent() {
-                let _ = std::fs::create_dir_all(parent);
-            }
-            if std::fs::write(&diary_abs, b"").is_ok() {
-                self.writing.day.fresh_empty_diary = Some(diary_abs.clone());
-            }
+        if dayleaf_backend::fs::is_file(&diary) {
+            self.open_path(&diary);
+        } else {
+            self.open_unwritten(&diary);
         }
-        self.open_path(&diary_abs);
         if self.editor.active().is_some() {
             self.set_preview_mode(dayleaf_editor::PreviewMode::Preview);
         }
         self.refresh_writing_index();
-        if focus_editor {
+        if focus_editor || !matches!(self.focus, Focus::Entry) {
             self.focus = Focus::Editor;
         }
+        self.relayout();
         self.request_redraw();
     }
 
-    /// Delete a freshly created empty diary if it is still blank on disk (re-reading disk first so
-    /// concurrent sync writes are never lost).
-    pub(crate) fn cleanup_fresh_empty_diary(&mut self) {
-        let Some(path) = self.writing.day.fresh_empty_diary.take() else {
-            return;
-        };
-        // If still open and dirty in the editor, keep it.
-        let active_is_same = self
-            .editor
-            .active
-            .and_then(|i| self.editor.documents.get(i))
-            .is_some_and(|d| d.path.as_deref() == Some(path.as_path()));
-        if active_is_same {
-            return;
-        }
-        if let Ok(text) = std::fs::read_to_string(&path)
-            && text.trim().is_empty()
-        {
-            let _ = std::fs::remove_file(&path);
+    /// Close the days that were only looked at: nothing was written, so there is no file to keep.
+    fn close_unwritten_days(&mut self) {
+        let left: Vec<_> = (self.editor.documents.iter())
+            .filter(|doc| doc.is_unwritten() && !doc.is_dirty())
+            .map(|doc| doc.id)
+            .filter(|&id| {
+                self.editor.active().map(|doc| doc.id) != Some(id)
+                    && self.editor.panes.showing(id).is_none()
+            })
+            .collect();
+        for id in left {
+            if let Some(index) = self.editor.index_of(id) {
+                self.editor.close(index);
+                self.forget_document(id);
+            }
         }
     }
 
     /// Open today's diary ready to write (`Alt+D` / jump list `--diary`).
     pub(crate) fn open_today_diary(&mut self) {
-        self.open_day(local_today(), DayPart::Diary, true);
+        self.open_day(local_today(), true);
     }
 
     /// Step the active daily page backward or forward by `delta` days.
     pub(crate) fn step_active_day(&mut self, delta: i64) {
         let current = active_diary_day(self).unwrap_or_else(local_today);
-        let part: DayPart = self.writing.day.part.into();
-        self.open_day(current.add_days(delta), part, false);
-    }
-
-    /// Toggle between Diary and Quick Thoughts on the active daily page.
-    pub(crate) fn toggle_day_part(&mut self) {
-        if active_diary_day(self).is_none() {
-            return;
-        }
-        self.writing.day.part = match self.writing.day.part {
-            DayPartState::Diary => DayPartState::Thoughts,
-            DayPartState::Thoughts => DayPartState::Diary,
-        };
-        self.refresh_writing_index();
-        self.request_redraw();
+        self.open_day(current.add_days(delta), false);
     }
 
     /// Append a quick thought with current `HH:MM` timestamp to `日記/隨手記/YYYY-MM-DD.md`.
@@ -1058,7 +1010,7 @@ impl App {
             QuickLaunch::CaptureThought => self.open_capture(Some(CaptureMode::Thoughts)),
             QuickLaunch::CaptureTask => self.open_capture(Some(CaptureMode::Task)),
             QuickLaunch::CaptureNote => self.open_capture(Some(CaptureMode::Note)),
-            QuickLaunch::TodayDiary => self.open_day(local_today(), DayPart::Diary, true),
+            QuickLaunch::TodayDiary => self.open_today_diary(),
         }
     }
 

@@ -104,7 +104,7 @@ fn draw_pane(app: &mut App, frame: &mut Frame<'_>, front: bool) {
     draw_top_bar(app, frame, front);
     match draw_editor(app, frame) {
         editor::PaneView::Drawn => {
-            workspace::day::draw_day_chrome(app, frame);
+            workspace::day::draw(app, frame);
         }
         editor::PaneView::Library => workspace::library::draw(app, frame),
         editor::PaneView::Calendar => workspace::calendar::draw(app, frame),
@@ -325,7 +325,7 @@ pub fn draw(app: &mut App, frame: &mut Frame<'_>) {
     draw_status(app, frame);
     draw_island_corners(app, frame);
     // What floats over the page stays under the sidebar sheet, the pickers and the dialogs.
-    workspace::area_bar::draw_area_bar(app, frame);
+    workspace::area_bar::draw(app, frame);
     draw_writing_notice(app, frame);
     if app.panels.sidebar.peek && !app.sidebar_open() && app.layout.sidebar.right() > 0.0 {
         let s = app.layout.sidebar;
@@ -474,12 +474,8 @@ fn draw_writing_notice(app: &mut App, frame: &mut Frame<'_>) {
     } else {
         app.layout.window
     };
-    // The pill is as wide as the page only in a narrow window, where it would touch the area bar.
-    let clearance = if app.writing.area_bar_hits.tabs[0].0.w > 0.0 {
-        64.0
-    } else {
-        0.0
-    };
+    // Clear of the line to write in at the bottom of Tasks.
+    let clearance = if app.tasks_shown() { 56.0 } else { 0.0 };
     let opacity = if app.motion_shown() {
         notice.opacity(std::time::Instant::now())
     } else {

@@ -43,179 +43,61 @@ pub(super) fn draw_top_tools(app: &App, frame: &mut Frame<'_>) {
     }
 }
 
-/// 绘制写作工作区侧栏顶部的两段产品入口：
-/// 1) 主栏首行的工作区下拉切换器 + 右侧新建图标按钮（`SquarePen`）；
-/// 2) 无边框柔和搜索胶囊（右侧附 `Ctrl+P` 键帽），点击打开统一命令与搜索面板。
-pub(super) fn draw_workspace_header(app: &App, frame: &mut Frame<'_>) {
-    let Some(root) = app.library_root() else {
-        return;
-    };
-    let p = &app.palette;
-    let nav = &app.panels.sidebar.navigation;
-    let clip = app.layout.sidebar;
-    let side_bg = crate::view::workspace_sidebar_bg(app);
-    let folders_open = app.notebook_menu_open(SidebarTarget::FolderMenu);
-
-    let switcher = nav.folder_menu;
-    if switcher.w > 0.0 && switcher.h > 0.0 {
-        let hovered = app.shell_hovered(switcher, clip);
-        draw_button(frame, p, switcher, clip, hovered, folders_open);
-        let raw_name = if crate::cloud_root().as_deref() == Some(root) {
-            t!("cloud-library").to_owned()
-        } else {
-            app.workspaces
-                .find_by_path(root)
-                .map(|w| w.name.clone())
-                .unwrap_or_else(|| dayleaf_editor::display_name(root).into_owned())
-        };
-        let cy = center(switcher).1;
-        let kind_icon = match app.workspace_menu_icon_kind(root) {
-            crate::app::WorkspaceMenuIcon::Builtin => (icons::UiIcon::Bookmark, p.accent),
-            crate::app::WorkspaceMenuIcon::Cloud => (icons::UiIcon::Cloud, p.accent),
-            crate::app::WorkspaceMenuIcon::Local => (icons::UiIcon::Folder, p.text_muted),
-        };
-        icons::with_emphasized(true, || {
-            icons::ui(
-                frame,
-                kind_icon.0,
-                (switcher.x + 12.0, cy),
-                14.5,
-                kind_icon.1,
-                switcher,
-            );
-        });
-
-        let size = app.fonts.ui;
-        let name_x = switcher.x + 25.0;
-        let max_w = (switcher.right() - 20.0 - name_x).max(0.0);
-        let semibold = dayleaf_render::Faux {
-            bold: false,
-            italic: false,
-            weight: Some(600),
-        };
-        let label = crate::layout::fit_text(&raw_name, max_w, false, |text| {
-            frame.measure_faux(FontKind::Ui, semibold, size, text)
-        });
-        let name_base = super::super::text::ui_baseline(app, switcher, size);
-        let name_end = frame.text_faux(
-            FontKind::Ui,
-            semibold,
-            size,
-            name_x,
-            name_base,
-            &label,
-            p.text,
-            switcher,
-        );
-        let chev_color = if hovered || folders_open {
-            p.text
-        } else {
-            p.chrome_icon()
-        };
-        icons::chevron(
-            frame,
-            (name_end + 7.0, cy + 0.5),
-            5.5,
-            crate::icons::Direction::Down,
-            chev_color,
-            switcher,
-        );
-    }
-
-    let search = nav.search;
-    if search.w > 0.0 && search.h > 0.0 {
-        let hovered = app.shell_hovered(search, clip);
-        let fill = over(side_bg, p.sidebar_search_bg(hovered));
-        frame.rect_clipped(search, fill, crate::theme::RADIUS_SMALL, clip);
-        let cy = center(search).1;
-        let icon_color = if hovered { p.text } else { p.text_dim };
-        icons::ui(
-            frame,
-            icons::UiIcon::Search,
-            (search.x + 14.0, cy),
-            13.5,
-            icon_color,
-            search,
-        );
-        let key = crate::keymap::shortcut(Action::QuickOpen).unwrap_or_else(|| "Ctrl+P".to_owned());
-        let key_w = frame.measure(FontKind::Ui, app.fonts.ui_small, &key);
-        let badge_w = key_w + 10.0;
-        let badge = Rect::new(
-            search.right() - 6.0 - badge_w,
-            (cy - 9.0).round(),
-            badge_w,
-            18.0,
-        );
-        if badge.x > search.x + 36.0 {
-            let theme = p.cpui_theme();
-            crate::ui::widgets::paint_keycap(
-                frame,
-                &theme,
-                crate::ui::text_basis(app.fonts.ui, app.metrics.ui),
-                badge,
-                &key,
-                app.fonts.ui_small,
-                search,
-            );
-        }
-        let text_x = search.x + 28.0;
-        let text_max = ((if badge.x > text_x {
-            badge.x - 6.0
-        } else {
-            search.right() - 8.0
-        }) - text_x)
-            .max(0.0);
-        let placeholder = ellipsize(
-            frame,
-            t!("workspace-sidebar-search-placeholder"),
-            app.fonts.ui_small,
-            text_max,
-        );
-        ui_text_small(
-            frame,
-            app,
-            text_x,
-            search,
-            &placeholder,
-            if hovered { p.text_muted } else { p.text_dim },
-            search,
-        );
-    }
+/// A row of the side column is written a little larger than the tree below it.
+fn row_font(app: &App) -> f32 {
+    app.fonts.ui + 1.0
 }
 
-/// 绘制写作侧栏分组标题（「置顶 / 最近 / 文档」）：左对齐小号半粗体标题，悬停或已折叠时在文字后显示折叠箭头。
+const BOLD: dayleaf_render::Faux = dayleaf_render::Faux {
+    bold: true,
+    italic: false,
+    weight: None,
+};
+
+/// Draw the search field at the top of the side column; it opens the search panel.
+pub(super) fn draw_search_field(app: &App, frame: &mut Frame<'_>) {
+    let p = &app.palette;
+    let clip = app.layout.sidebar;
+    let field = app.panels.sidebar.navigation.search;
+    if field.w <= 0.0 || field.h <= 0.0 {
+        return;
+    }
+    let hovered = app.shell_hovered(field, clip);
+    let side_bg = crate::view::workspace_sidebar_bg(app);
+    let fill = over(side_bg, p.sidebar_search_bg(hovered));
+    frame.rect_clipped(field, fill, RADIUS_ROW, clip);
+    let color = p.text_muted;
+    let at = (field.x + 17.0, center(field).1);
+    icons::ui(frame, icons::UiIcon::Search, at, 15.0, color, field);
+    let hint = t!("workspace-sidebar-search-placeholder");
+    let base = super::super::text::ui_baseline(app, field, row_font(app));
+    frame.text(
+        FontKind::Ui,
+        row_font(app),
+        field.x + 34.0,
+        base,
+        hint,
+        color,
+        field,
+    );
+}
+
+/// Draw the small words over a group of rows; the arrow shows when the group is folded, or could
+/// be.
 fn draw_section_heading(
     app: &App,
     frame: &mut Frame<'_>,
     row: Rect,
     title: &str,
-    max_title_right: f32,
     collapsed: bool,
     hovered: bool,
 ) {
     let p = &app.palette;
-    let clip = app.layout.sidebar;
-    let text_x = app.layout.sidebar.x + 14.0;
-    let chevron_space = if collapsed || hovered { 18.0 } else { 0.0 };
-    let max_w = (max_title_right - text_x - chevron_space).max(0.0);
-    let shown = ellipsize(frame, title, app.fonts.ui_small, max_w);
-    let semibold = dayleaf_render::Faux {
-        bold: false,
-        italic: false,
-        weight: Some(600),
-    };
+    let clip = row.intersect(app.layout.sidebar);
+    let size = app.fonts.ui_small;
     let color = if hovered { p.text } else { p.text_muted };
-    let baseline = super::super::text::ui_baseline(app, row, app.fonts.ui_small);
-    let end_x = frame.text_faux(
-        FontKind::Ui,
-        semibold,
-        app.fonts.ui_small,
-        text_x,
-        baseline,
-        &shown,
-        color,
-        row.intersect(clip),
-    );
+    let base = super::super::text::ui_baseline(app, row, size);
+    let end = frame.text(FontKind::Ui, size, row.x + 11.0, base, title, color, clip);
     if collapsed || hovered {
         let dir = if collapsed {
             crate::icons::Direction::Right
@@ -224,306 +106,221 @@ fn draw_section_heading(
         };
         icons::chevron(
             frame,
-            (end_x + 8.0, center(row).1 + 0.5),
+            (end + 9.0, center(row).1 + 0.5),
             4.8,
             dir,
             color,
-            row.intersect(clip),
+            clip,
         );
     }
 }
 
-/// 绘制写作侧栏「置顶」可折叠快捷分组及列表行（支持文件夹与笔记）。
-pub(super) fn draw_quick_sections(app: &App, frame: &mut Frame<'_>) {
+/// The ground of a row: paper under the one that is open, a wash under the pointer.
+fn draw_row_ground(app: &App, frame: &mut Frame<'_>, row: Rect, active: bool) {
+    let p = &app.palette;
+    let clip = app.layout.sidebar;
+    if active {
+        let covered = Some(frame.covered(row, RADIUS_ROW));
+        let shade = Color::hex(0x000000).alpha(if p.dark { 0.25 } else { 0.07 });
+        frame.shadow(row, RADIUS_ROW, 2.0, 1.0, shade, covered);
+        frame.rect_clipped(row, p.editor_bg, RADIUS_ROW, clip);
+    } else if app.shell_hovered(row, clip) {
+        frame.rect_clipped(row, p.ink_wash(), RADIUS_ROW, clip);
+    }
+}
+
+/// Draw the words of a row, bold when it is the open one.
+fn draw_row_text(app: &App, frame: &mut Frame<'_>, row: Rect, x: f32, text: &str, active: bool) {
+    let size = row_font(app);
+    let base = super::super::text::ui_baseline(app, row, size);
+    let faux = if active {
+        BOLD
+    } else {
+        dayleaf_render::Faux::default()
+    };
+    let label = crate::layout::fit_text(text, (row.right() - 10.0 - x).max(0.0), false, |s| {
+        frame.measure_faux(FontKind::Ui, faux, size, s)
+    });
+    frame.text_faux(
+        FontKind::Ui,
+        faux,
+        size,
+        x,
+        base,
+        &label,
+        app.palette.text,
+        row,
+    );
+}
+
+/// Draw the four places and the pinned notes.
+pub(super) fn draw_places(app: &App, frame: &mut Frame<'_>) {
     use crate::app::workspace::notebook::SidebarSection;
     use crate::app::workspace::writing::WritingArea;
-    if app.panels.sidebar.view != crate::layout::SidebarView::Files {
-        return;
-    }
     let p = &app.palette;
     let accent = app.active_accent();
     let nav = &app.panels.sidebar.navigation;
     let clip = app.layout.sidebar;
-
-    // 3 writing area rows: 主頁 / 日曆 / 待辦 (§4.3).
+    let place = app.writing_place();
     for &(row, area) in &nav.areas {
         if row.w <= 0.0 || row.h <= 0.0 {
             continue;
         }
-        let active = app.writing_area_highlighted(area);
-        let hovered = app.shell_hovered(row, clip);
-        if active {
-            frame.rect_clipped(row, accent.soft, RADIUS_ROW, clip);
-        } else if hovered {
-            frame.rect_clipped(row, p.ink_wash(), RADIUS_ROW, clip);
-        }
-        let fg = if active { accent.text } else { p.text };
-        let icon = match area {
-            WritingArea::Home => icons::UiIcon::Home,
-            WritingArea::Calendar => icons::UiIcon::Calendar,
-            WritingArea::Tasks => icons::UiIcon::SquareCheck,
-        };
-        let cy = center(row).1;
-        icons::with_emphasized(active && area != WritingArea::Calendar, || {
-            icons::ui(frame, icon, (row.x + 16.0, cy), 16.0, fg, row);
-        });
-        let base = super::super::text::ui_baseline(app, row, app.fonts.ui);
-        let faux = dayleaf_render::Faux {
-            bold: active,
-            italic: false,
-            weight: active.then_some(600),
-        };
-        frame.text_faux(
-            FontKind::Ui,
-            faux,
-            app.fonts.ui,
-            row.x + 34.0,
-            base,
-            area.title_zh_tw(),
-            fg,
-            row,
-        );
-        if area == WritingArea::Tasks && app.writing.index.due_today_count > 0 {
-            let count = app.writing.index.due_today_count.to_string();
-            let cw = frame.measure(FontKind::Ui, 12.0, &count);
-            frame.text(
-                FontKind::Ui,
-                12.0,
-                row.right() - 10.0 - cw,
-                base,
-                &count,
-                p.text_muted,
-                row,
-            );
+        let active = place == area;
+        draw_row_ground(app, frame, row, active);
+        let color = if active { accent.text } else { p.text_muted };
+        let at = (row.x + 19.0, center(row).1);
+        icons::ui(frame, area.icon(), at, 17.0, color, row);
+        draw_row_text(app, frame, row, row.x + 38.0, area.title(), active);
+        let due = app.writing.index.due_today_count;
+        if area == WritingArea::Tasks && due > 0 {
+            let (count, size) = (due.to_string(), app.fonts.ui_small);
+            let x = row.right() - 12.0 - frame.measure(FontKind::Ui, size, &count);
+            let base = super::super::text::ui_baseline(app, row, size);
+            frame.text(FontKind::Ui, size, x, base, &count, p.text_muted, row);
         }
     }
-    if let Some(&(last_row, _)) = nav.areas.last()
-        && last_row.h > 0.0
-    {
-        crate::view::writing::tiles::draw_divider(
-            frame,
-            p,
-            clip.x + 12.0,
-            last_row.bottom() + 6.0,
-            (clip.w - 24.0).max(0.0),
-            clip,
-        );
-    }
 
-    let side_bg = crate::view::workspace_sidebar_bg(app);
-    let active_path = app
-        .editor
-        .active()
-        .filter(|_| !app.library_shown() && !app.tree_open_pending())
-        .and_then(|d| d.path.as_deref());
-    let selected_tree_dir = (app.focus == crate::app::Focus::Tree)
-        .then(|| {
-            app.editor
-                .workspace
-                .as_ref()
-                .and_then(|ws| ws.selected_entry())
-                .filter(|e| e.kind == dayleaf_editor::EntryKind::Dir)
-                .map(|e| e.path.as_path())
-        })
-        .flatten();
-    let medium = dayleaf_render::Faux {
-        bold: false,
-        italic: false,
-        weight: Some(500),
-    };
-
+    let open = open_note(app);
+    let chosen_folder = (app.focus == crate::app::Focus::Tree)
+        .then(|| app.editor.workspace.as_ref()?.selected_entry())
+        .flatten()
+        .filter(|entry| entry.kind == dayleaf_editor::EntryKind::Dir)
+        .map(|entry| entry.path.as_path());
     for &(head, section) in &nav.sections {
-        if head.w <= 0.0 || head.h <= 0.0 || section != SidebarSection::Pinned {
+        let folded = app.panels.sidebar.collapsed_sections[section.index()];
+        let hovered = app.shell_hovered(head, clip);
+        let SidebarSection::Pinned = section;
+        let title = t!("workspace-sidebar-pinned");
+        draw_section_heading(app, frame, head, title, folded, hovered);
+    }
+    for (row, path, is_dir) in &nav.pinned_items {
+        if row.w <= 0.0 || row.h <= 0.0 {
             continue;
         }
-        let collapsed = app.panels.sidebar.collapsed_sections[section.index()];
-        draw_section_heading(
+        let active = if *is_dir { chosen_folder } else { open } == Some(path.as_path());
+        draw_row_ground(app, frame, *row, active);
+        let mut x = row.x + 11.0;
+        if *is_dir {
+            let at = (row.x + 19.0, center(*row).1);
+            icons::ui(frame, icons::UiIcon::Folder, at, 16.0, p.text_muted, *row);
+            x = row.x + 38.0;
+        }
+        draw_row_text(
             app,
             frame,
-            head,
-            t!("workspace-sidebar-pinned"),
-            head.right() - 8.0,
-            collapsed,
-            app.shell_hovered(head, clip),
+            *row,
+            x,
+            &app.note_row_name(path, *is_dir),
+            active,
         );
-        if collapsed {
-            continue;
-        }
-        for (row, path, is_dir) in &nav.pinned_items {
-            if row.w <= 0.0 || row.h <= 0.0 {
-                continue;
-            }
-            let active = if *is_dir {
-                selected_tree_dir == Some(path.as_path())
-            } else {
-                active_path == Some(path.as_path())
-            };
-            let hovered = app.shell_hovered(*row, clip);
-            let pill = Rect::new(row.x, row.y + 1.0, row.w, (row.h - 2.0).max(0.0));
-            if active {
-                frame.rect_clipped(pill, accent.soft, RADIUS_ROW, clip);
-            } else if hovered {
-                frame.rect_clipped(pill, over(side_bg, p.row_hover()), RADIUS_ROW, clip);
-            }
-            let cy = center(*row).1;
-            if *is_dir {
-                icons::with_emphasized(true, || {
-                    icons::ui(
-                        frame,
-                        icons::UiIcon::Folder,
-                        (row.x + 13.0, cy),
-                        13.5,
-                        p.accent,
-                        *row,
-                    );
-                });
-            } else {
-                let icon_color = if active { accent.text } else { p.text_muted };
-                icons::with_emphasized(active, || {
-                    icons::file(
-                        frame,
-                        (row.x + 13.0 - icons::FILE_WIDTH * 0.5, (cy - 7.5).round()),
-                        crate::icons::FileGlyph::Text,
-                        icon_color,
-                        *row,
-                    );
-                });
-            }
-            let label_cow = if *is_dir {
-                dayleaf_editor::display_name(path)
-            } else {
-                let raw = path
-                    .file_name()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or_default();
-                std::borrow::Cow::Borrowed(app.note_display_name(raw))
-            };
-            let text_x = row.x + 25.0;
-            let text_w = (row.right() - 8.0 - text_x).max(0.0);
-            let shown = ellipsize(frame, label_cow.as_ref(), app.fonts.ui, text_w);
-            if active {
-                let base = super::super::text::ui_baseline(app, *row, app.fonts.ui);
-                frame.text_faux(
-                    FontKind::Ui,
-                    medium,
-                    app.fonts.ui,
-                    text_x,
-                    base,
-                    &shown,
-                    accent.text,
-                    *row,
-                );
-            } else {
-                ui_text(frame, app, text_x, *row, &shown, p.text, *row);
-            }
-        }
     }
 }
 
-pub(super) fn draw_explorer_bar(app: &App, frame: &mut Frame<'_>) {
-    use crate::app::workspace::notebook::SidebarSection;
+/// The note on screen, when it is one and not a day or the library.
+fn open_note(app: &App) -> Option<&std::path::Path> {
+    if app.library_shown() || app.area_page_shown() || app.tree_open_pending() {
+        return None;
+    }
+    app.editor.active()?.path.as_deref()
+}
+
+/// Draw the two words that choose what is listed below them, the tools of the folders, and the
+/// notes changed last.
+pub(super) fn draw_list_heading(app: &App, frame: &mut Frame<'_>) {
+    use crate::app::workspace::SidebarFileMode;
     let p = &app.palette;
     let nav = &app.panels.sidebar.navigation;
     let clip = app.layout.sidebar;
-    let exp = nav.explorer_bar;
-    if exp.w <= 0.0 || exp.h <= 0.0 {
+    let bar = nav.explorer_bar;
+    if bar.w <= 0.0 || bar.h <= 0.0 {
         return;
     }
-    let flat = app.panels.sidebar.file_mode == crate::app::workspace::SidebarFileMode::FlatList;
-    let tools_open = app.notebook_menu_open(SidebarTarget::TreeMenu);
-    let pointer = app.shell_pointer_in(clip);
-    let in_exp = pointer.is_some_and(|(mx, my)| exp.contains(mx, my));
-    let show_tools = tools_open
-        || in_exp
-        || [
-            nav.new_folder,
-            nav.tree_menu,
-            nav.view_mode,
-            nav.collapse_all,
-        ]
-        .into_iter()
-        .any(|rect| rect.w > 0.0 && pointer.is_some_and(|(mx, my)| rect.contains(mx, my)));
-    let collapsed = app.panels.sidebar.collapsed_sections[SidebarSection::Docs.index()];
-    let max_title_right = if show_tools && nav.new_folder.w > 0.0 {
-        nav.new_folder.x - 4.0
-    } else {
-        exp.right() - 10.0
-    };
-    draw_section_heading(
-        app,
-        frame,
-        exp,
-        t!("workspace-sidebar-documents"),
-        max_title_right,
-        collapsed,
-        in_exp,
-    );
-    if !show_tools {
-        return;
-    }
-
-    let items = [
-        (
-            nav.new_folder,
-            SidebarTarget::NewFolder,
-            false,
-            icons::UiIcon::FolderPlus,
-            13.5_f32,
-        ),
-        (
-            nav.tree_menu,
-            SidebarTarget::TreeMenu,
-            tools_open,
-            icons::UiIcon::ArrowUpNarrowWide,
-            13.5_f32,
-        ),
-        (
-            nav.view_mode,
-            SidebarTarget::ViewModeToggle,
-            flat,
-            if flat {
-                icons::UiIcon::FolderTree
-            } else {
-                icons::UiIcon::LayoutList
-            },
-            13.5_f32,
-        ),
-        (
-            nav.collapse_all,
-            SidebarTarget::CollapseAll,
-            false,
-            if app.tree_has_expanded_folders() {
-                icons::UiIcon::ChevronsDownUp
-            } else {
-                icons::UiIcon::ChevronsUpDown
-            },
-            13.5_f32,
-        ),
-    ];
-    for (rect, _target, pressed, icon, size) in items {
-        if rect.w <= 0.0 {
-            continue;
-        }
-        let hovered = app.shell_hovered(rect, clip);
-        draw_button(frame, p, rect, clip, hovered, pressed);
-        let color = if pressed {
-            p.accent
-        } else if hovered {
+    let mode = app.panels.sidebar.file_mode;
+    let recent = mode == SidebarFileMode::Recent;
+    let size = app.fonts.ui_small;
+    for (rect, title, on) in [
+        (nav.show_recent, t!("writing-recent-notes"), recent),
+        (nav.show_folders, t!("writing-folders"), !recent),
+    ] {
+        let color = if app.shell_hovered(rect, clip) {
             p.text
+        } else if on {
+            p.text_muted
         } else {
             p.text_dim
         };
-        icons::with_emphasized(pressed, || {
-            icons::ui(frame, icon, center(rect), size, color, rect);
-        });
+        let base = super::super::text::ui_baseline(app, rect, size);
+        frame.text(FontKind::Ui, size, rect.x + 11.0, base, title, color, rect);
+    }
+    let open = open_note(app);
+    for (row, path) in &nav.recent_notes {
+        let active = open == Some(path.as_path());
+        draw_row_ground(app, frame, *row, active);
+        draw_row_text(
+            app,
+            frame,
+            *row,
+            row.x + 11.0,
+            &app.note_row_name(path, false),
+            active,
+        );
+    }
+
+    let tools_open = app.notebook_menu_open(SidebarTarget::TreeMenu);
+    let near = (app.shell_pointer_in(clip)).is_some_and(|(x, y)| bar.contains(x, y));
+    if !tools_open && !near {
+        return;
+    }
+    let flat = mode == SidebarFileMode::FlatList;
+    let view = if flat {
+        icons::UiIcon::FolderTree
+    } else {
+        icons::UiIcon::LayoutList
+    };
+    let fold = if app.tree_has_expanded_folders() {
+        icons::UiIcon::ChevronsDownUp
+    } else {
+        icons::UiIcon::ChevronsUpDown
+    };
+    for (rect, pressed, icon) in [
+        (nav.new_folder, false, icons::UiIcon::FolderPlus),
+        (nav.tree_menu, tools_open, icons::UiIcon::ArrowUpNarrowWide),
+        (nav.view_mode, false, view),
+        (nav.collapse_all, false, fold),
+    ] {
+        if rect.w > 0.0 {
+            draw_icon_button(app, frame, rect, icon, 13.5, pressed);
+        }
     }
 }
 
+fn draw_icon_button(
+    app: &App,
+    frame: &mut Frame<'_>,
+    rect: Rect,
+    icon: icons::UiIcon,
+    size: f32,
+    pressed: bool,
+) {
+    let p = &app.palette;
+    let clip = app.layout.sidebar;
+    let hovered = app.shell_hovered(rect, clip);
+    draw_button(frame, p, rect, clip, hovered, pressed);
+    let color = if hovered || pressed {
+        p.text
+    } else {
+        p.text_muted
+    };
+    icons::ui(frame, icon, center(rect), size, color, rect);
+}
+
+/// Draw the bottom of the side column: the library that is open with the state of its sync, the
+/// sync server, and the settings.
 pub(super) fn draw_footer(app: &App, frame: &mut Frame<'_>) {
-    let opacity = app.sidebar_footer_opacity();
-    if opacity <= 0.0 || app.library_root().is_none() {
+    let Some(root) = app.library_root().filter(|_| app.sidebar_footer_present()) else {
         return;
-    }
+    };
     let p = &app.palette;
     let nav = &app.panels.sidebar.navigation;
     let clip = app.layout.sidebar;
@@ -531,60 +328,78 @@ pub(super) fn draw_footer(app: &App, frame: &mut Frame<'_>) {
     if footer.w <= 0.0 || footer.h <= 0.0 {
         return;
     }
-    let side_bg = crate::view::workspace_sidebar_bg(app);
-
-    if clip.y > 0.5 {
-        frame.rect_clipped(
-            footer,
-            side_bg,
-            dayleaf_render::Corners {
-                top_left: 0.0,
-                top_right: 0.0,
-                ..RADIUS_ISLAND
-            },
-            clip,
-        );
-    } else {
-        frame.rect_clipped(footer, side_bg, 0.0, clip);
-    }
-    frame.with_opacity(opacity, |frame| {
-        for (rect, icon) in [
-            (nav.cloud_server, icons::UiIcon::Cloud),
-            (nav.settings, icons::UiIcon::Settings),
-        ] {
-            let hovered = app.shell_hovered(rect, clip);
-            draw_button(frame, p, rect, clip, hovered, false);
-            let color = if hovered { p.text } else { p.text_muted };
-            icons::ui(
-                frame,
-                icon,
-                (rect.x + 15.0, center(rect).1),
-                15.0,
-                color,
-                rect,
-            );
-            if rect == nav.cloud_server {
-                let text = if app.configured_cloud().is_some() {
-                    t!("cloud-library")
-                } else {
-                    t!("cloud-server")
-                };
-                let label = ellipsize(frame, text, app.fonts.ui, (rect.w - 31.0).max(0.0));
-                if let Some(status) = app.cloud_sync_label() {
-                    let title = Rect::new(rect.x, footer.y + 3.0, rect.w, 20.0);
-                    ui_text(frame, app, rect.x + 28.0, title, &label, color, title);
-                    let line = nav.cloud_status;
-                    let retry = app.cloud_retry_available();
-                    let color = if retry { p.accent } else { p.text_muted };
-                    let fit =
-                        ellipsize(frame, &status, app.fonts.ui_small, (line.w - 31.0).max(0.0));
-                    ui_text_small(frame, app, line.x + 28.0, line, &fit, color, line);
-                } else {
-                    ui_text(frame, app, rect.x + 28.0, rect, &label, color, rect);
-                }
-            }
+    let corners = if clip.y > 0.5 {
+        dayleaf_render::Corners {
+            top_left: 0.0,
+            top_right: 0.0,
+            ..RADIUS_ISLAND
         }
-    });
+    } else {
+        0.0.into()
+    };
+    let ground = crate::view::workspace_sidebar_bg(app);
+    frame.rect_clipped(footer, ground, corners, clip);
+
+    let menu = nav.folder_menu;
+    let open = app.notebook_menu_open(SidebarTarget::FolderMenu);
+    let hovered = app.shell_hovered(menu, clip);
+    draw_button(frame, p, menu, clip, hovered, open);
+    let name = if crate::cloud_root().as_deref() == Some(root) {
+        t!("cloud-library").to_owned()
+    } else {
+        (app.workspaces.find_by_path(root)).map_or_else(
+            || dayleaf_editor::display_name(root).into_owned(),
+            |workspace| workspace.name.clone(),
+        )
+    };
+    let status = app.cloud_sync_label();
+    let row = Rect {
+        h: if status.is_some() { 19.0 } else { menu.h },
+        ..menu
+    };
+    let x = menu.x + 11.0;
+    let color = if hovered || open {
+        p.text
+    } else {
+        p.text_muted
+    };
+    let name = ellipsize(
+        frame,
+        &name,
+        app.fonts.ui,
+        (menu.right() - 22.0 - x).max(0.0),
+    );
+    let base = super::super::text::ui_baseline(app, row, app.fonts.ui);
+    let end = frame.text(FontKind::Ui, app.fonts.ui, x, base, &name, color, menu);
+    let at = (end + 9.0, center(row).1 + 0.5);
+    icons::chevron(frame, at, 5.0, crate::icons::Direction::Down, color, menu);
+    if let Some(status) = status {
+        let line = nav.cloud_status;
+        let color = if app.cloud_retry_available() {
+            p.accent
+        } else {
+            p.text_dim
+        };
+        let room = (line.right() - 6.0 - x).max(0.0);
+        let fit = ellipsize(frame, &status, app.fonts.ui_small, room);
+        ui_text_small(frame, app, x, line, &fit, color, line);
+    }
+    draw_icon_button(
+        app,
+        frame,
+        nav.cloud_server,
+        icons::UiIcon::Cloud,
+        17.0,
+        false,
+    );
+    draw_icon_button(
+        app,
+        frame,
+        nav.settings,
+        icons::UiIcon::Settings,
+        17.0,
+        false,
+    );
 }
 
 pub(super) fn draw_empty_sidebar(app: &App, frame: &mut Frame<'_>) {

@@ -154,6 +154,8 @@ fn notebook_preserves_the_open_document_if_switching_cannot_save_it() {
 
     // 冲突中的文档不能自动保存时保留在原标签中，新打开的文件切到旁边的标签打开，互不覆盖。
     app.open_path(&mint);
+    // The unwritten day the app started with goes away with the next frame.
+    paint(&mut app);
     assert_eq!(app.editor.documents.len(), 2);
     assert_eq!(
         app.editor.active().unwrap().path.as_deref(),
@@ -204,6 +206,8 @@ fn notebook_switch_prompts_to_save_when_auto_save_is_off() {
 
     // 自动保存关闭且当前标签有未保存修改时，切换打开其他文件不会丢失草稿。
     app.open_path(&mint);
+    // The unwritten day the app started with goes away with the next frame.
+    paint(&mut app);
     assert_eq!(app.editor.documents.len(), 2);
     assert_eq!(
         app.editor.active().unwrap().path.as_deref(),
