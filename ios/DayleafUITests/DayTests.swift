@@ -37,6 +37,12 @@ final class DayTests: FlowTestCase {
         XCTAssertTrue(app.buttons["已完成"].waitForExistence(timeout: 3))
         XCTAssertFalse(app.keyboards.firstMatch.exists)
         XCTAssertTrue(app.buttons["還圖書館的書"].exists, "it stays where it is")
+        // Its menu opens here as it does in the list of tasks.
+        app.buttons["交英文作業"].press(forDuration: 1)
+        XCTAssertTrue(app.buttons["打開筆記"].waitForExistence(timeout: 5))
+        capture("91-task-menu")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)).tap()
+        settle()
 
         write("pack the bag")
         capture("92-task-for-today")

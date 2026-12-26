@@ -589,6 +589,8 @@ final class BlockController: NSObject {
 extension BlockController: UIGestureRecognizerDelegate {
     func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         if touch.view?.isDescendant(of: handle) == true || editor.suggestions.contains(touch.view) { return false }
+        // What stands below the text has a menu of its own, which would wait for these.
+        if let footer = view.footer, touch.view?.isDescendant(of: footer) == true { return false }
         switch recognizer {
         case pick: return isSelecting
         case press:
@@ -601,7 +603,6 @@ extension BlockController: UIGestureRecognizerDelegate {
     func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
         guard drag == nil, view.markedTextRange == nil else { return false }
         let point = recognizer.location(in: view)
-        if view.footer?.frame.contains(point) == true { return false }
         guard recognizer === swipe else { return recognizer === pick || block(at: touchDown) != nil }
         let way = swipe.translation(in: view)
         let start = CGPoint(x: point.x - way.x, y: point.y - way.y)
