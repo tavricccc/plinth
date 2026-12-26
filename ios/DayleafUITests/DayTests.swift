@@ -184,6 +184,9 @@ final class DayTests: FlowTestCase {
         let changed = thought("a good idea indeed")
         XCTAssertTrue(changed.waitForExistence(timeout: 5))
         settle()
+        // The entry line floats over the end of the page.
+        for _ in 0..<3 where changed.frame.maxY > entry.frame.minY - 24 { app.swipeUp() }
+        settle()
         changed.press(forDuration: 1)
         settle()
         capture("116-thought-menu")
