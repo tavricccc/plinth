@@ -11,6 +11,7 @@ use crate::theme::*;
 
 mod dialog;
 mod overlays;
+pub(crate) mod page;
 pub(crate) mod settings;
 mod workspace;
 mod wrap;

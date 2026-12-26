@@ -126,7 +126,7 @@ pub(super) fn resolve_layout(
     // A diary lines up with the date above it instead of standing in the middle.
     let day = app.layout.day_header;
     let pad = if day.h > 0.0 {
-        crate::view::writing::page::margin(day)
+        crate::layout::page::margin(day)
     } else if area.w >= 600.0 {
         PAD
     } else {

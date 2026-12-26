@@ -121,7 +121,7 @@ fn draw_leaf(app: &App, frame: &mut Frame<'_>, cell: Rect, day: DateKey) {
     let fill = if written {
         app.active_accent().soft
     } else {
-        p.paper_tokens().card_bg.into()
+        p.paper_tokens().card_bg
     };
     frame.rounded(cell, fill, R_DAYCARD);
     if cell.contains(mouse.0, mouse.1) {

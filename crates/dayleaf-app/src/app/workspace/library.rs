@@ -73,7 +73,7 @@ impl Grid {
 
     /// Lay out chips as wide as given, and a card for each `None`.
     fn place(area: Rect, items: impl Iterator<Item = Option<f32>>) -> Self {
-        use crate::view::writing::page::{HEAD_H, margin};
+        use crate::layout::page::{HEAD_H, margin};
         let inset = margin(area).min(area.w * 0.25);
         let body = Rect::new(
             area.x + inset,

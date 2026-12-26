@@ -217,7 +217,7 @@ impl App {
     /// An open day has its week above the text, and its tasks and thoughts beside it, or below it
     /// when there is no room for both.
     fn place_day(&mut self) {
-        use crate::view::writing::page::header_height;
+        use crate::layout::page::header_height;
         /// Narrowest page that shows the diary and the panel side by side.
         const SIDE_BY_SIDE: f32 = 640.0;
         const MARGIN: f32 = 14.0;
@@ -293,7 +293,7 @@ impl App {
         // A narrow window has the four places in tabs below the sheet.
         let tabs_h =
             if self.layout.window.w < SIDEBAR_AUTO_HIDE_WIDTH && self.library_root().is_some() {
-                crate::view::writing::page::TABS_H
+                crate::layout::page::TABS_H
             } else {
                 0.0
             };
