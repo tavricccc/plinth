@@ -7,7 +7,7 @@ struct EntryLine: View {
     var day: Date?
     @Environment(Capture.self) private var capture
     @Environment(\.theme) private var theme
-    @FocusState private var isWriting: Bool
+    @State private var isWriting = false
     /// Counts what was sent, for the feedback.
     @State private var sent = 0
 
@@ -19,17 +19,8 @@ struct EntryLine: View {
         let isEmpty = capture.line.allSatisfy(\.isWhitespace)
         HStack(spacing: 10) {
             kind
-            TextField("", text: $capture.line, prompt: Text(hint).foregroundStyle(theme.textDim.color))
-                .interfaceFont(16)
-                .foregroundStyle(theme.text.color)
-                .tint(theme.accent.fill.color)
-                .focused($isWriting)
-                .submitLabel(.send)
-                .onSubmit(send)
-                .onKeyPress(.tab) { switchKind() ? .handled : .ignored }
+            EntryField(text: $capture.line, isWriting: $isWriting, hint: hint, send: send, tab: switchKind)
                 .frame(minHeight: 34)
-                .accessibilityLabel(hint)
-                .accessibilityIdentifier("entry")
             if !takesThoughts, let day = Words(capture.line).day {
                 Text(Day.label(of: day)).interfaceFont(13, style: .footnote).foregroundStyle(theme.accent.text.color)
                     .lineLimit(1).fixedSize()
