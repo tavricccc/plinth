@@ -23,7 +23,8 @@ struct CalendarView: View {
             head
             weekdays
             if desk.isWide {
-                months(facts, height: nil)
+                // Without the room that is kept free below.
+                GeometryReader { months(facts, height: $0.size.height) }
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 22) {
@@ -72,15 +73,15 @@ struct CalendarView: View {
         .accessibilityHidden(true)
     }
 
-    /// `height` is `nil` where a month fills the screen.
-    private func months(_ facts: MonthFacts, height: CGFloat?) -> some View {
+    private func months(_ facts: MonthFacts, height: CGFloat) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(alignment: .top, spacing: 0) {
                 ForEach(Self.reach, id: \.self) { month in
                     MonthGrid(month: Self.date(of: month), facts: facts, chosen: desk.isWide ? nil : chosen) { day in
                         if desk.isWide || Day.isSame(day, chosen) { library.open(day: day) } else { choose(day) }
                     }
-                    .containerRelativeFrame(height == nil ? [.horizontal, .vertical] : .horizontal)
+                    .frame(height: desk.isWide ? height : nil)
+                    .containerRelativeFrame(.horizontal)
                 }
             }
             .scrollTargetLayout()

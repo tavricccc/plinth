@@ -8,6 +8,7 @@ struct FloatingBar<Leading: View, Trailing: View>: View {
     @ViewBuilder let trailing: Trailing
     /// Space below for the home indicator. Known from the start, so that the bar does not jump.
     @State private var inset = UIWindow.current?.safeAreaInsets.bottom ?? 0
+    @Environment(Desk.self) private var desk
 
     var body: some View {
         HStack {
@@ -18,8 +19,8 @@ struct FloatingBar<Leading: View, Trailing: View>: View {
         .padding(.horizontal, 18)
         .frame(maxWidth: maxWidth)
         .padding(.top, 34)
-        // Lower than the safe area, but never at the very edge.
-        .padding(.bottom, inset > 0 ? max(-12, 16 - inset) : 10)
+        // Lower than the safe area, but never at the very edge, which is that of the sheet in a wide window.
+        .padding(.bottom, desk.isWide ? 8 : inset > 0 ? max(-12, 16 - inset) : 10)
         .frame(maxWidth: .infinity)
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { inset = $0 }
     }
