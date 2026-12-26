@@ -124,7 +124,9 @@ final class EditorContainer: UIView {
     func setFooter(_ view: AnyView?) {
         guard let view else {
             guard footer != nil else { return }
+            footer?.willMove(toParent: nil)
             footer?.view.removeFromSuperview()
+            footer?.removeFromParent()
             footer = nil
             return setNeedsLayout()
         }
@@ -144,7 +146,18 @@ final class EditorContainer: UIView {
         editor.textView.footer?.removeFromSuperview()
         editor.textView.footer = host.view
         editor.textView.addSubview(host.view)
+        adoptFooter()
         setNeedsLayout()
+    }
+
+    /// Without a screen it belongs to, no menu opens in it.
+    private func adoptFooter() {
+        guard window != nil, let footer, footer.parent == nil else { return }
+        var next: UIResponder? = self
+        while let current = next, !(current is UIViewController) { next = current.next }
+        guard let screen = next as? UIViewController else { return }
+        screen.addChild(footer)
+        footer.didMove(toParent: screen)
     }
 
     /// Keeps the hint at the start of the text and the footer below its end, with room for both.
@@ -222,6 +235,7 @@ final class EditorContainer: UIView {
         super.didMoveToWindow()
         guard window != nil else { return }
         keepOpenWhenPulledDown()
+        adoptFooter()
         DispatchQueue.main.async { [editor] in
             editor.textView.layoutIfNeeded()
             editor.showTarget()
