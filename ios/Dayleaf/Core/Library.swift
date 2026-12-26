@@ -76,9 +76,7 @@ final class Library {
     @ObservationIgnored private var changes = 0
 
     enum Tab: String, CaseIterable {
-        case today, calendar, tasks
-        /// Was the home screen once; that name is stored on devices.
-        case notes = "home"
+        case today, calendar, tasks, notes
     }
 
     /// Screens on top of the first one of a tab: the folders down to the current one, the search, and
@@ -333,9 +331,15 @@ final class Library {
         else { return }
         // A note that keeps the app from starting is not opened again the next time.
         UserDefaults.standard.removeObject(forKey: Memory.key)
-        tab = Tab(rawValue: place.tab) ?? .today
-        // Days were notes on top of the calendar once.
         let noteDay = place.note.flatMap { Day.place(of: $0)?.date }
+        // The first screen was called "home" before there was 今天, which takes its place.
+        guard let stored = Tab(rawValue: place.tab) else {
+            tab = .today
+            show(day: noteDay ?? .now)
+            return
+        }
+        tab = stored
+        // Days were notes on top of the calendar once.
         if noteDay != nil { tab = .today }
         if tab == .today { show(day: noteDay ?? place.day.flatMap { Day.date(from: $0) } ?? .now) }
         if let note = place.note, noteDay == nil {

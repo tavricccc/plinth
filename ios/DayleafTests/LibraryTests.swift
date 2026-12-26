@@ -909,11 +909,30 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(Set(library.notes.filter(\.isOwn).map(\.id)), ["a.md", "日記/a.md"])
     }
 
-    /// The names are stored on devices, those from before the redesign too.
+    /// The names are stored on devices.
     func testPlacesKeepTheirNames() {
-        XCTAssertEqual(Library.Tab.allCases.map(\.rawValue), ["today", "calendar", "tasks", "home"])
-        XCTAssertEqual(Library.Tab(rawValue: "home"), .notes)
+        XCTAssertEqual(Library.Tab.allCases.map(\.rawValue), ["today", "calendar", "tasks", "notes"])
         XCTAssertEqual(Library().tab, .today)
+    }
+
+    /// Who comes from a version without 今天 begins there, and is back where one was from then on.
+    func testComingBackAfterTheUpdate() throws {
+        defer { UserDefaults.standard.removeObject(forKey: "place") }
+        try write("字", "a.md")
+        let old = #"{"tab":"home","note":"a.md","dayPart":"diary","caret":0}"#
+        UserDefaults.standard.set(Data(old.utf8), forKey: "place")
+        library.restore()
+        XCTAssertEqual(library.tab, .today)
+        XCTAssertNil(library.document)
+        XCTAssertEqual(library.current?.path, Day.path(for: .now))
+
+        library.go(to: .notes)
+        library.open("a.md")
+        library.remember()
+        let next = Library()
+        next.restore()
+        XCTAssertEqual(next.tab, .notes)
+        XCTAssertEqual(next.document?.path, "a.md")
     }
 
     func testTheWeeksOfAMonth() throws {
