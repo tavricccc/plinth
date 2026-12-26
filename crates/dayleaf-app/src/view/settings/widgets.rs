@@ -129,12 +129,12 @@ pub(super) fn sidebar_bg(p: &Palette) -> Color {
     }
 }
 
-/// 右栏设置页面画布底色：浅色为通透柔和的纸面灰白，深色保持编辑区底色，使纯白卡片轻盈浮起。
+/// 右栏设置页面画布底色：浅色与日页侧面板同色，深色保持编辑区底色，使纯白卡片轻盈浮起。
 pub(super) fn canvas_bg(p: &Palette) -> Color {
     if p.dark {
         p.editor_bg
     } else {
-        over(p.popup_bg, Color::hex(0x000000).alpha(0.022))
+        p.paper_tokens().card_bg
     }
 }
 

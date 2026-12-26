@@ -268,27 +268,20 @@ impl<'a, A> Widget<'a, A> for Card<'a, A> {
     }
 }
 
-/// 在 `rect` 内绘制圆角分组卡片底面、1 像素发丝轮廓线与浅色底缘轻投影线。
+/// 在 `rect` 内绘制分组卡片底面；卡片只靠底色与画布区分。
 pub fn paint_card_surface(frame: &mut Frame<'_>, theme: &Theme, rect: Rect, clip: Rect) {
     if rect.w <= 0.0 || rect.h <= 0.0 {
         return;
     }
-    if !theme.dark {
-        let lift = Rect::new(rect.x + 2.0, rect.bottom(), (rect.w - 4.0).max(0.0), 1.0);
-        frame.rect_clipped(lift, Color::hex(0x000000).alpha(0.025), 0.5, clip);
-    }
     frame.rect_clipped(rect, theme.surface, theme.card_radius, clip);
-    let outline = rounded_outline(rect.x, rect.y, rect.w, rect.h, theme.card_radius);
-    frame.stroke(&outline, 1.0, theme.surface_border, clip);
 }
 
-/// 构造卡片底面装饰容器节点：按 [`Theme::surface`]、[`Theme::card_radius`] 与 [`Theme::surface_border`]
-/// 绘制卡片外框并容纳 `child`。
+/// 构造卡片底面装饰容器节点：按 [`Theme::surface`] 与 [`Theme::card_radius`]
+/// 绘制卡片底面并容纳 `child`。
 pub fn card_surface<'a, A>(theme: &Theme, child: Node<'a, A>) -> Node<'a, A> {
     crate::node::vstack()
         .bg(theme.surface)
         .rounded(theme.card_radius)
-        .border(1.0, theme.surface_border)
         .child(child)
 }
 

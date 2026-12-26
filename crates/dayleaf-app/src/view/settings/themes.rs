@@ -1,4 +1,4 @@
-//! 外观设置页深浅卡片与强调色圆点的绘制，与 iPhone 的外观设置相同。
+//! 外观设置页深浅卡片与强调色叶形色块的绘制，与 iPhone 的外观设置相同。
 
 use dayleaf_config::ThemeChoice;
 use dayleaf_render::{FontKind, Frame, Rect, StrokeStyle};
@@ -15,6 +15,8 @@ const SAMPLE: &str = "文";
 const SAMPLE_SIZE: f32 = 18.0;
 const DOT: f32 = 18.0;
 const DOT_RING: f32 = 26.0;
+const DOT_RADIUS: dayleaf_render::Corners = dayleaf_render::Corners::leaf(9.0, 3.0);
+const RING_RADIUS: dayleaf_render::Corners = dayleaf_render::Corners::leaf(12.0, 5.0);
 
 pub(super) fn draw(app: &App, frame: &mut Frame<'_>, layout: &SettingsLayout) {
     let clip = layout.body;
@@ -101,7 +103,7 @@ fn draw_card(app: &App, frame: &mut Frame<'_>, card: ThemeChoice, rect: Rect, cl
 fn draw_dot(app: &App, frame: &mut Frame<'_>, hue: Hue, rect: Rect, active: bool, clip: Rect) {
     let p = &app.palette;
     let fill = Accent::of(hue, p.dark).fill;
-    let circle = |size: f32| {
+    let leaf = |size: f32| {
         Rect::new(
             rect.x + (rect.w - size) / 2.0,
             rect.y + (rect.h - size) / 2.0,
@@ -109,9 +111,9 @@ fn draw_dot(app: &App, frame: &mut Frame<'_>, hue: Hue, rect: Rect, active: bool
             size,
         )
     };
-    frame.rect_clipped(circle(DOT), fill, DOT / 2.0, clip);
+    frame.rect_clipped(leaf(DOT), fill, DOT_RADIUS, clip);
     if active {
-        let ring = circle(DOT_RING.min(rect.w)).inset(1.0, 1.0);
-        frame.stroke_rounded(ring, ring.w / 2.0, StrokeStyle::new(2.0), fill, clip);
+        let ring = leaf(DOT_RING.min(rect.w)).inset(1.0, 1.0);
+        frame.stroke_rounded(ring, RING_RADIUS, StrokeStyle::new(2.0), fill, clip);
     }
 }

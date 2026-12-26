@@ -8,7 +8,7 @@ use super::*;
 use crate::app::{Focus, PickerPart};
 use crate::layout::{FOLDER_POPOVER_HEADER_H, FOLDER_POPOVER_ROW_H, PickerParts};
 
-const ROW_RADIUS: f32 = 8.0;
+const ROW_RADIUS: dayleaf_render::Corners = crate::theme::RADIUS_ROW;
 const PAD_X: f32 = 14.0;
 const ICON_CENTER_OFFSET: f32 = 22.0;
 const TEXT_OFFSET: f32 = 42.0;
@@ -424,7 +424,11 @@ fn draw_file_hit_row(
         Some((dir, name)) => (dir, name),
         None => ("", file.path),
     };
-    let title = display_note_title(raw_name);
+    let day = crate::app::workspace::writing::diary_day_of(std::path::Path::new(file.path));
+    let day_title = day.map(|day| day.name_zh_tw(crate::app::workspace::writing::local_today()));
+    let title = day_title
+        .as_deref()
+        .unwrap_or_else(|| display_note_title(raw_name));
     let abs = app.overlays.picker.index.absolute(file_index);
     let is_current = active_path.is_some() && abs.as_deref() == active_path;
     let is_pinned = abs.as_deref().is_some_and(|path| {
@@ -480,7 +484,7 @@ fn draw_file_hit_row(
     let in_title: Vec<usize> = matched
         .iter()
         .filter_map(|&c| c.checked_sub(dir_len))
-        .filter(|&c| c < title_chars)
+        .filter(|&c| day.is_none() && c < title_chars)
         .collect();
 
     let title_x = row.x + TEXT_OFFSET;

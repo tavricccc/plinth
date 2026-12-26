@@ -97,7 +97,7 @@ impl<'a, A> FilterPill<'a, A> {
         self
     }
 
-    /// 覆盖胶囊圆角半径（逻辑像素，默认 `height / 2.0`）。
+    /// 覆盖胶囊圆角半径（逻辑像素，默认为随高度的叶形圆角）。
     pub fn radius(mut self, radius: impl Into<Corners>) -> Self {
         self.radius = Some(radius.into());
         self
@@ -136,7 +136,7 @@ impl<'a, A> Widget<'a, A> for FilterPill<'a, A> {
     fn build(self, ctx: UiCtx<'_>) -> Node<'a, A> {
         let theme = ctx.theme;
         let h = self.height.max(16.0);
-        let radius = self.radius.unwrap_or(Corners::all(h * 0.5));
+        let radius = self.radius.unwrap_or(Corners::leaf(h * 0.46, h * 0.15));
         let font_size = self.text_size.unwrap_or(match self.size {
             Size::Small => (ctx.font_small - 1.0).max(9.0),
             Size::Medium | Size::Large => ctx.font_small,
@@ -146,15 +146,13 @@ impl<'a, A> Widget<'a, A> for FilterPill<'a, A> {
         let opened = self.opened && !active && !disabled;
 
         let active_fill = theme.accent.alpha(if theme.dark { 0.20 } else { 0.12 });
-        let active_border = theme.accent.alpha(0.38);
         let rest_bg = if active {
             Some(active_fill)
         } else if opened {
             Some(theme.ghost_hover)
         } else {
-            None
+            Some(theme.pill_bg(false))
         };
-        let border_color = if active { active_border } else { theme.divider };
         let rest_text = if disabled {
             theme.text_dim
         } else if active {
@@ -194,7 +192,6 @@ impl<'a, A> Widget<'a, A> for FilterPill<'a, A> {
             .flex_shrink(0.0)
             .rounded(radius)
             .overflow_hidden()
-            .border(1.0, border_color)
             .when_some(rest_bg, Node::bg)
             .when(!disabled, |n| {
                 n.group(GROUP_NAME)
