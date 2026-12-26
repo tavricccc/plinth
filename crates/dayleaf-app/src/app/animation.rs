@@ -6,6 +6,7 @@
 //! 文件树工具栏的收起动画目标随宽度连续变化，不使用时钟，见 `tool_fold.rs`；
 //! 随状态出现、消失的界面元素见 `presence.rs`。
 
+use dayleaf_render::Corners;
 use std::time::{Duration, Instant};
 
 use super::*;
@@ -148,7 +149,7 @@ pub enum Card {
 
 impl Card {
     /// 返回卡片的圆角半径：输入条和面板用较小的 `RADIUS_BAR`，对话框和提示框用 `RADIUS_CARD`。
-    pub fn radius(self) -> f32 {
+    pub fn radius(self) -> Corners {
         match self {
             Card::Picker | Card::Bar => crate::theme::RADIUS_BAR,
             Card::Dialog | Card::Alert => crate::theme::RADIUS_CARD,

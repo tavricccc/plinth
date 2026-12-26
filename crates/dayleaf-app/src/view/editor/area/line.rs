@@ -554,9 +554,14 @@ impl Screen<'_> {
         if row.collapsed && row.ends {
             let x = (origin_x + (cells + 1) as f32 * self.cell).round();
             let chip = Rect::new(x, tail_y + 3.0, 22.0, app.fonts.line_height - 6.0);
-            frame.rect_clipped(chip, p.selected_inactive, 4.0, text_rect);
+            frame.rect_clipped(
+                chip,
+                p.selected_inactive,
+                crate::theme::RADIUS_SMALL,
+                text_rect,
+            );
             if app.pointer.hover == Hover::Folded(row.line) {
-                frame.rect_clipped(chip, p.hover, 4.0, text_rect);
+                frame.rect_clipped(chip, p.hover, crate::theme::RADIUS_SMALL, text_rect);
             }
             let cy = (chip.y + chip.h / 2.0 - 1.0).round();
             for i in 0..3 {

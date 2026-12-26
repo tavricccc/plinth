@@ -1,6 +1,7 @@
 //! 顶栏绘制：前进后退、笔记名称和工具按钮，由应用绘制标题栏时右端还有窗口按钮。
 
 use dayleaf_cpui::{FrameInput, TextBasis, custom, hstack, render_with_input};
+use dayleaf_render::Corners;
 
 use super::*;
 
@@ -13,7 +14,7 @@ fn draw_cpui_icon_button<F>(
     input: FrameInput<'static, ()>,
     pressed_bg: Option<Color>,
     hover_bg: Option<Color>,
-    radius: f32,
+    radius: Corners,
     idle_color: Color,
     hover_color: Color,
     paint_icon: F,

@@ -4,6 +4,7 @@
 //! 所有控件均显式接收 `clip: Rect`，并严格共用一致的圆角、描边、内边距与状态视觉规则
 //! （正常 / 悬停 / 聚焦或菜单展开 / 禁用 / 出错）。
 
+use dayleaf_render::Corners;
 use std::borrow::Cow;
 
 use dayleaf_cpui::widgets::{
@@ -181,7 +182,7 @@ pub(super) fn inset_surface(
     frame: &mut Frame<'_>,
     p: &Palette,
     rect: Rect,
-    radius: f32,
+    radius: Corners,
     clip: Rect,
 ) {
     paint_inset_surface(frame, &p.cpui_theme(), rect, radius, clip);
@@ -253,7 +254,12 @@ pub(super) fn reset_link(
 ) {
     let p = &app.palette;
     if enabled && hovered_rect(app, rect, clip, None) {
-        frame.rect_clipped(rect.inset(2.0, 2.0), p.accent.alpha(0.10), 6.0, clip);
+        frame.rect_clipped(
+            rect.inset(2.0, 2.0),
+            p.accent.alpha(0.10),
+            crate::theme::RADIUS_SMALL,
+            clip,
+        );
     }
     let w = frame.measure(FontKind::Ui, app.fonts.ui_small, label);
     let tx = rect.right() - 8.0 - w;

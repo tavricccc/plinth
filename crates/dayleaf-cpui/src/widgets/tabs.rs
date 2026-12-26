@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use dayleaf_render::Color;
+use dayleaf_render::{Color, Corners};
 
 use super::traits::{Disableable, Selectable, Sizable, Size, UiCtx, Widget};
 use crate::node::{Node, divider, hstack, spacer, text, vstack};
@@ -23,7 +23,7 @@ pub struct TabItem<'a, A> {
     min_width: Option<f32>,
     max_width: Option<f32>,
     px: f32,
-    radius: Option<f32>,
+    radius: Option<Corners>,
 }
 
 impl<'a, A> TabItem<'a, A> {
@@ -89,8 +89,8 @@ impl<'a, A> TabItem<'a, A> {
     }
 
     /// 覆盖圆角半径（逻辑像素）。
-    pub fn radius(mut self, radius: f32) -> Self {
-        self.radius = Some(radius);
+    pub fn radius(mut self, radius: impl Into<Corners>) -> Self {
+        self.radius = Some(radius.into());
         self
     }
 }

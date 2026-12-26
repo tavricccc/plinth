@@ -169,7 +169,7 @@ impl<'a, A> Widget<'a, A> for Stepper<'a, A> {
                 frame.rect_clipped(
                     rect.inset(1.0, 1.0),
                     theme.surface,
-                    (theme.row_radius - 1.0).max(0.0),
+                    theme.row_radius - 1.0,
                     clip,
                 );
                 return;
@@ -336,11 +336,11 @@ pub fn paint_stepper_chrome(
         let hovered = enabled && hovered;
         if hovered {
             let corners = if is_left {
-                [radius, 0.0, 0.0, radius]
+                radius.left()
             } else {
-                [0.0, radius, radius, 0.0]
+                radius.right()
             };
-            frame.rect_corners(button_rect, theme.hover, corners, clip);
+            frame.rect_clipped(button_rect, theme.hover, corners, clip);
         }
         let color = if enabled {
             if hovered {
@@ -383,12 +383,7 @@ pub fn paint_stepper_chrome(
             theme.row_radius,
             clip,
         );
-        frame.rect_clipped(
-            parts.value,
-            theme.surface,
-            (theme.row_radius - 1.0).max(0.0),
-            clip,
-        );
+        frame.rect_clipped(parts.value, theme.surface, theme.row_radius - 1.0, clip);
         return;
     }
 
@@ -446,11 +441,11 @@ pub fn stepper<'a, A>(
         custom((bw, h), move |frame, rect, clip| {
             if hovered {
                 let corners = if is_left {
-                    [radius, 0.0, 0.0, radius]
+                    radius.left()
                 } else {
-                    [0.0, radius, radius, 0.0]
+                    radius.right()
                 };
-                frame.rect_corners(rect, hover_bg, corners, clip);
+                frame.rect_clipped(rect, hover_bg, corners, clip);
             }
             let center = (rect.x + rect.w / 2.0, rect.y + rect.h / 2.0);
             if is_left {
@@ -470,7 +465,7 @@ pub fn stepper<'a, A>(
                 theme.row_radius,
                 clip,
             );
-            frame.rect_clipped(rect, theme.surface, (theme.row_radius - 1.0).max(0.0), clip);
+            frame.rect_clipped(rect, theme.surface, theme.row_radius - 1.0, clip);
             return;
         }
         if value_hovered {

@@ -86,10 +86,10 @@ fn draw_question(app: &mut App, frame: &mut Frame<'_>, layout: &DialogLayout) {
         _ => None,
     };
     if let Some(rect) = ring {
-        focus_outline(
-            frame,
+        frame.stroke_rounded(
             rect.inset(-2.0, -2.0),
             RADIUS_ROW + 2.0,
+            dayleaf_render::StrokeStyle::new(1.5),
             p.accent,
             card,
         );
@@ -203,29 +203,4 @@ fn draw_field(
     if caret.is_some() {
         app.ime.cursor = caret;
     }
-}
-
-/// 沿 `rect` 绘制圆角半径为 `r` 的细线，用于表示键盘焦点。
-fn focus_outline(
-    frame: &mut Frame<'_>,
-    rect: Rect,
-    r: f32,
-    color: dayleaf_render::Color,
-    clip: Rect,
-) {
-    use dayleaf_render::Stroke;
-    use std::f32::consts::{FRAC_PI_2, PI};
-    let r = r.min(rect.w / 2.0).min(rect.h / 2.0);
-    let (x0, y0, x1, y1) = (rect.x, rect.y, rect.right(), rect.bottom());
-    let edges = [
-        Stroke::Line(x0 + r, y0, x1 - r, y0),
-        Stroke::Arc(x1 - r, y0 + r, r, -FRAC_PI_2, 0.0),
-        Stroke::Line(x1, y0 + r, x1, y1 - r),
-        Stroke::Arc(x1 - r, y1 - r, r, 0.0, FRAC_PI_2),
-        Stroke::Line(x1 - r, y1, x0 + r, y1),
-        Stroke::Arc(x0 + r, y1 - r, r, FRAC_PI_2, PI),
-        Stroke::Line(x0, y1 - r, x0, y0 + r),
-        Stroke::Arc(x0 + r, y0 + r, r, -PI, -FRAC_PI_2),
-    ];
-    frame.stroke(&edges, 1.5, color, clip);
 }

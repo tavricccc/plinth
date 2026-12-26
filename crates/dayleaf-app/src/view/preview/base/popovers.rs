@@ -412,7 +412,7 @@ fn draw_properties_popover(
             if can_up {
                 let uh = matches!(hover, Hover::Base(Target::PropertyMoveUp(i)) if i == idx);
                 if uh {
-                    frame.rect_clipped(up_rect, p.current_line, 4.0, pop);
+                    frame.rect_clipped(up_rect, p.current_line, crate::theme::RADIUS_SMALL, pop);
                 }
                 let (cx, cy) = center(up_rect);
                 frame.stroke(
@@ -434,7 +434,7 @@ fn draw_properties_popover(
             if can_down {
                 let dh = matches!(hover, Hover::Base(Target::PropertyMoveDown(i)) if i == idx);
                 if dh {
-                    frame.rect_clipped(dn_rect, p.current_line, 4.0, pop);
+                    frame.rect_clipped(dn_rect, p.current_line, crate::theme::RADIUS_SMALL, pop);
                 }
                 let (cx, cy) = center(dn_rect);
                 frame.stroke(

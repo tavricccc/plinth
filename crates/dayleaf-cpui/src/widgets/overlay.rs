@@ -1,5 +1,6 @@
 //! 浮层容器组件：带遮挡拦截与标准阴影描边的 [`Dialog`] 与 [`Popover`]。
 
+use dayleaf_render::Corners;
 use std::borrow::Cow;
 
 use super::button::dialog_header;
@@ -14,7 +15,7 @@ pub struct Dialog<'a, A> {
     show_close: bool,
     width: f32,
     max_width: Option<f32>,
-    radius: f32,
+    radius: Corners,
     body: Option<Node<'a, A>>,
     footer: Option<Node<'a, A>>,
 }
@@ -28,7 +29,7 @@ impl<'a, A> Dialog<'a, A> {
             show_close: true,
             width: 420.0,
             max_width: None,
-            radius: 10.0,
+            radius: Corners::all(10.0),
             body: None,
             footer: None,
         }
@@ -47,8 +48,8 @@ impl<'a, A> Dialog<'a, A> {
     }
 
     /// 覆盖卡片圆角半径（逻辑像素，默认 `10.0`）。
-    pub fn radius(mut self, radius: f32) -> Self {
-        self.radius = radius;
+    pub fn radius(mut self, radius: impl Into<Corners>) -> Self {
+        self.radius = radius.into();
         self
     }
 
@@ -117,7 +118,7 @@ pub struct Popover<'a, A> {
     max_width: Option<f32>,
     pad: f32,
     gap: f32,
-    radius: f32,
+    radius: Corners,
     children: Vec<Node<'a, A>>,
 }
 
@@ -137,7 +138,7 @@ impl<'a, A> Popover<'a, A> {
             max_width: None,
             pad: 6.0,
             gap: 2.0,
-            radius: 8.0,
+            radius: Corners::all(8.0),
             children: Vec::new(),
         }
     }
@@ -179,8 +180,8 @@ impl<'a, A> Popover<'a, A> {
     }
 
     /// 覆盖卡片圆角半径（逻辑像素，默认 `8.0`）。
-    pub fn radius(mut self, radius: f32) -> Self {
-        self.radius = radius;
+    pub fn radius(mut self, radius: impl Into<Corners>) -> Self {
+        self.radius = radius.into();
         self
     }
 

@@ -12,7 +12,7 @@ use crate::app::App;
 const CARD_GAP: f32 = 16.0;
 pub(crate) const CARD_PAD_X: f32 = 20.0;
 pub(crate) const CARD_PAD_Y: f32 = 16.0;
-pub(crate) const SNIPPET_RADIUS: f32 = 8.0;
+pub(crate) const SNIPPET_RADIUS: dayleaf_render::Corners = crate::theme::RADIUS_ROW;
 pub(crate) const SNIPPET_PAD_X: f32 = 14.0;
 pub(crate) const SNIPPET_PAD_Y: f32 = 10.0;
 pub(crate) const SNIPPET_LINE_H: f32 = 19.0;

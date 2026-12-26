@@ -347,7 +347,12 @@ fn draw_note_headings(
                     list,
                 );
             } else {
-                frame.rect_clipped(pill, over(side_bg, p.sidebar_selected()), 5.0, list);
+                frame.rect_clipped(
+                    pill,
+                    over(side_bg, p.sidebar_selected()),
+                    crate::theme::RADIUS_SMALL,
+                    list,
+                );
                 if focused {
                     let ring = pill.inset(0.625, 0.625);
                     let outline_path =
@@ -357,7 +362,12 @@ fn draw_note_headings(
                 }
             }
         } else if hovered {
-            frame.rect_clipped(pill, over(side_bg, p.row_hover()), 5.0, list);
+            frame.rect_clipped(
+                pill,
+                over(side_bg, p.row_hover()),
+                crate::theme::RADIUS_SMALL,
+                list,
+            );
         }
 
         let x = list.x + row.inset;
@@ -459,7 +469,12 @@ fn draw_note_backlinks(
     );
     if head.bottom() > list.y && head.y < list.bottom() {
         if app.shell_hovered(head, list) {
-            frame.rect_clipped(head, over(side_bg, p.row_hover()), 5.0, list);
+            frame.rect_clipped(
+                head,
+                over(side_bg, p.row_hover()),
+                crate::theme::RADIUS_SMALL,
+                list,
+            );
         }
         let turned = if outline.backlinks_closed {
             0.0
@@ -501,7 +516,12 @@ fn draw_note_backlinks(
         );
         let hovered = app.shell_hovered(pill, list);
         if hovered {
-            frame.rect_clipped(pill, over(side_bg, p.row_hover()), 5.0, list);
+            frame.rect_clipped(
+                pill,
+                over(side_bg, p.row_hover()),
+                crate::theme::RADIUS_SMALL,
+                list,
+            );
         }
         let mut title_right = pill.right() - 8.0;
         if entry.count > 1 {
@@ -510,7 +530,7 @@ fn draw_note_backlinks(
             let badge_w = cw + 10.0;
             let badge_h = 16.0;
             let badge_rect = Rect::new(title_right - badge_w, pill.y + 5.0, badge_w, badge_h);
-            frame.rect_clipped(badge_rect, p.hover, 4.0, list);
+            frame.rect_clipped(badge_rect, p.hover, crate::theme::RADIUS_SMALL, list);
             label(
                 frame,
                 app,

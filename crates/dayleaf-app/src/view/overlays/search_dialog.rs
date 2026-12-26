@@ -8,9 +8,7 @@ use super::*;
 use crate::app::{Focus, PickerPart};
 use crate::layout::{FOLDER_POPOVER_HEADER_H, FOLDER_POPOVER_ROW_H, PickerParts};
 
-const CARD_RADIUS: f32 = 12.0;
 const ROW_RADIUS: f32 = 8.0;
-const POPOVER_RADIUS: f32 = 8.0;
 const PAD_X: f32 = 14.0;
 const ICON_CENTER_OFFSET: f32 = 22.0;
 const TEXT_OFFSET: f32 = 42.0;
@@ -20,7 +18,7 @@ pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>, rect: Rect) {
     let parts = PickerParts::search_dialog(rect, show_filters);
     let p = &app.palette;
 
-    draw_card(frame, p, rect, CARD_RADIUS, p.popup_bg);
+    draw_card(frame, p, rect, crate::theme::RADIUS_CARD, p.popup_bg);
 
     let mut next_hits: Vec<(Rect, PickerPart)> = Vec::new();
     let mut caret = draw_search_bar(app, frame, parts.bar, &mut next_hits);
@@ -618,7 +616,7 @@ fn draw_folder_popover(
 ) -> Option<Rect> {
     let pop = app.search_dialog_folder_popover_rect(card, anchor_x);
     let p = &app.palette;
-    draw_card(frame, p, pop, POPOVER_RADIUS, p.popup_bg);
+    draw_card(frame, p, pop, crate::theme::RADIUS_POPUP, p.popup_bg);
 
     let mut pop_hits: Vec<(Rect, PickerPart)> = Vec::new();
     // 保留外层下拉触发按钮本身，使再次点击它可关闭下拉列表。

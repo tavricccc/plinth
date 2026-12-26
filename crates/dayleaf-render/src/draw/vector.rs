@@ -53,6 +53,24 @@ impl Corners {
         }
     }
 
+    /// 只保留左侧两个角，右侧改为直角：贴着右边另一块的控件用。
+    pub const fn left(self) -> Corners {
+        Corners {
+            top_right: 0.0,
+            bottom_right: 0.0,
+            ..self
+        }
+    }
+
+    /// 只保留右侧两个角，左侧改为直角。
+    pub const fn right(self) -> Corners {
+        Corners {
+            top_left: 0.0,
+            bottom_left: 0.0,
+            ..self
+        }
+    }
+
     /// 返回四个角中最大的半径。
     pub fn max(self) -> f32 {
         self.to_array().into_iter().fold(0.0, f32::max)

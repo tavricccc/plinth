@@ -663,7 +663,7 @@ fn draw_writing_group(
         }
         let (pad_y, slot_r) = if floating {
             let slot_h = (container.h - 6.0).max(12.0);
-            (3.0, slot_h / 2.0)
+            (3.0, Corners::all(slot_h / 2.0))
         } else {
             (4.0, RADIUS_ROW)
         };
@@ -764,7 +764,7 @@ pub(super) fn draw_writing_bar(app: &mut App, frame: &mut Frame<'_>, p: &Palette
     if mode == StatusBarMode::Bar {
         let bar = app.layout.status;
         let in_card = app.layout.card.w > 0.0;
-        let floating_bar = app.layout.card_radius > 0.25;
+        let floating_bar = app.layout.card_radius.max() > 0.25;
         let bar_bg = if in_card {
             p.editor_bg
         } else {

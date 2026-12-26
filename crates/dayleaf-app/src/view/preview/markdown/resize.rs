@@ -1,6 +1,7 @@
 //! Markdown 预览中图片的悬停控制（编辑 / 替换 / 预览底部胶囊、右上角删除按钮、
 //! 右侧宽度把手）与拖动调整宽度时的实时尺寸提示。
 
+use dayleaf_render::Corners;
 use dayleaf_render::{Color, FontKind, Frame, Rect};
 
 use crate::app::preview::markdown::MarkdownPreview;
@@ -78,7 +79,13 @@ pub(super) fn draw_image_resize(
     };
 
     // 底部居中操作胶囊（编辑 / 替换 / 预览）。
-    draw_capsule(frame, p, overlay.pill, overlay.pill.h / 2.0, area);
+    draw_capsule(
+        frame,
+        p,
+        overlay.pill,
+        Corners::all(overlay.pill.h / 2.0),
+        area,
+    );
     for (btn, action) in overlay.pill_buttons {
         let active = hovered_action == Some(action);
         if active {
@@ -96,7 +103,7 @@ pub(super) fn draw_image_resize(
 
     // 右上角删除按钮（仅可编辑图片显示）。
     if let Some(del) = overlay.delete {
-        let radius = 6.0;
+        let radius = crate::theme::RADIUS_SMALL;
         draw_capsule(frame, p, del, radius, area);
         let active = hovered_action == Some(ImageAction::Delete);
         if active {
@@ -109,14 +116,14 @@ pub(super) fn draw_image_resize(
 }
 
 /// 绘制带阴影、1px 边框与半透实底的圆角胶囊或按钮基底。
-fn draw_capsule(frame: &mut Frame<'_>, p: &Palette, rect: Rect, radius: f32, clip: Rect) {
+fn draw_capsule(frame: &mut Frame<'_>, p: &Palette, rect: Rect, radius: Corners, clip: Rect) {
     frame.within(clip, |frame| {
         let covered = frame.covered(rect, radius);
         frame.shadow(rect, radius, 10.0, 3.0, p.shadow, Some(covered));
         frame.rect_clipped(rect, p.popup_bg, radius, clip);
         frame.rect_clipped(rect, p.popup_border, radius, clip);
         let inner = rect.inset(1.0, 1.0);
-        frame.rect_clipped(inner, p.popup_bg, (radius - 1.0).max(0.0), clip);
+        frame.rect_clipped(inner, p.popup_bg, radius - 1.0, clip);
     });
 }
 

@@ -9,7 +9,7 @@ use crate::app::settings::themes::theme_choice_label;
 use crate::layout::SettingsLayout;
 use crate::layout::themes::CARD_PAGE_H;
 
-const CARD_RADIUS: f32 = 10.0;
+const CARD_RADIUS: dayleaf_render::Corners = crate::theme::R_DAYCARD;
 /// 色块上的示例文字。
 const SAMPLE: &str = "文";
 const SAMPLE_SIZE: f32 = 18.0;
@@ -42,13 +42,12 @@ fn draw_card(app: &App, frame: &mut Frame<'_>, card: ThemeChoice, rect: Rect, cl
     for (i, &dark) in sides.iter().enumerate() {
         let palette = Palette::for_dark(dark);
         let part = Rect::new(page.x + i as f32 * part_w, page.y, part_w, page.h);
-        let left = if i == 0 { CARD_RADIUS } else { 0.0 };
-        let right = if i + 1 == sides.len() {
-            CARD_RADIUS
-        } else {
-            0.0
+        let corners = match (sides.len(), i) {
+            (1, _) => CARD_RADIUS,
+            (_, 0) => CARD_RADIUS.left(),
+            _ => CARD_RADIUS.right(),
         };
-        frame.rect_corners(part, palette.editor_bg, [left, right, right, left], clip);
+        frame.rect_clipped(part, palette.editor_bg, corners, clip);
         let w = frame.measure_faux(FontKind::Ui, widgets::BOLD, SAMPLE_SIZE, SAMPLE);
         let x = part.x + (part.w - w) / 2.0;
         widgets::label_bold(

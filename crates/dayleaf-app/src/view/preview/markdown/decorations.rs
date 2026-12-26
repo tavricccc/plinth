@@ -41,7 +41,7 @@ fn draw_items_inner(
                 radius,
             } => frame.rect_clipped(at(rect), *color, *radius, clip),
             Item::Corners { rect, color, radii } => {
-                frame.rect_corners(at(rect), *color, *radii, clip);
+                frame.rect_clipped(at(rect), *color, *radii, clip);
             }
             Item::Text {
                 x,

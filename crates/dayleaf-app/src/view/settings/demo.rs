@@ -234,7 +234,7 @@ fn draw_status_bar_slot(app: &App, frame: &mut Frame<'_>, rect: Rect, clip: Rect
         return;
     }
 
-    frame.rect_clipped(card, p.editor_bg, 8.0, clip);
+    frame.rect_clipped(card, p.editor_bg, crate::theme::RADIUS_SMALL, clip);
 
     // 左侧窄边栏缩影（26 px）+ 1 px 分割线，模拟真实编辑窗角落环境。
     let sidebar = Rect::new(card.x, card.y, 26.0_f32.min(card.w * 0.2), card.h);
@@ -686,7 +686,7 @@ fn draw_text_slot(
     } else {
         super::widgets::card_bg(p)
     };
-    frame.rect_clipped(input_box, well_bg, 7.0, clip);
+    frame.rect_clipped(input_box, well_bg, crate::theme::RADIUS_SMALL, clip);
     let outline = icons::rounded_outline(input_box.x, input_box.y, input_box.w, input_box.h, 7.0);
     frame.stroke(&outline, 1.0, super::widgets::card_border(p), clip);
 
@@ -793,9 +793,14 @@ fn draw_keycap(
     } else {
         super::widgets::card_bg(p)
     };
-    frame.rect_clipped(key_rect, key_bg, 6.0, clip);
+    frame.rect_clipped(key_rect, key_bg, crate::theme::RADIUS_SMALL, clip);
     if press > 0.0 {
-        frame.rect_clipped(key_rect, p.accent.alpha(0.14 * press), 6.0, clip);
+        frame.rect_clipped(
+            key_rect,
+            p.accent.alpha(0.14 * press),
+            crate::theme::RADIUS_SMALL,
+            clip,
+        );
     }
     // 未按下时底部留一道浅凸起线，增强实体按键帽质感；按下时贴平。
     if press < 0.25 {

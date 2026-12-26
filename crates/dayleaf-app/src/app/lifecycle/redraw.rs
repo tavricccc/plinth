@@ -126,8 +126,8 @@ impl App {
                 && prev.hover == cur.hover
             {
                 let dy = prev.scroll_y - cur.scroll_y;
-                let corner_r = if self.layout.card.w > 0.0 && self.layout.card_radius > 0.25 {
-                    self.layout.card_radius.ceil()
+                let corner_r = if self.layout.card.w > 0.0 && self.layout.card_radius.max() > 0.25 {
+                    self.layout.card_radius.max().ceil()
                 } else {
                     0.0
                 };
@@ -236,8 +236,8 @@ impl App {
                 } else {
                     cur.area.bottom()
                 };
-                let corner_r = if self.layout.card.w > 0.0 && self.layout.card_radius > 0.25 {
-                    self.layout.card_radius.ceil()
+                let corner_r = if self.layout.card.w > 0.0 && self.layout.card_radius.max() > 0.25 {
+                    self.layout.card_radius.max().ceil()
                 } else {
                     0.0
                 };

@@ -1,5 +1,6 @@
 //! 笔记库主页：侧栏入口、目录导航和只绘制可见行的卡片网格。
 
+use dayleaf_render::Corners;
 use std::path::Path;
 
 use dayleaf_i18n::t;
@@ -342,7 +343,7 @@ fn draw_live_grid(
                 };
                 let slot_clip = slot.intersect(grid.body);
                 if slot_clip.w > 0.0 && slot_clip.h > 0.0 {
-                    frame.rect_clipped(slot, p.hover, 16.0, slot_clip);
+                    frame.rect_clipped(slot, p.hover, crate::theme::R_CHIP, slot_clip);
                 }
                 continue;
             }
@@ -762,7 +763,7 @@ fn draw_skeleton_grid(frame: &mut Frame<'_>, p: &Palette, area: Rect, phase: f32
             shadow_clip: grid.body,
             hot: false,
         };
-        brush.sheet(frame, rect, p.border.alpha(0.55), 16.0);
+        brush.sheet(frame, rect, p.border.alpha(0.55), R_CARD);
 
         let margin = (rect.w * 0.075).clamp(10.0, 22.0);
         let body = rect.inset(margin, margin);
@@ -813,18 +814,13 @@ impl CardBrush<'_> {
         }
     }
 
-    fn sheet(&self, frame: &mut Frame<'_>, rect: Rect, edge: Color, radius: f32) {
+    fn sheet(&self, frame: &mut Frame<'_>, rect: Rect, edge: Color, radius: Corners) {
         let px = crate::view::writing::hairline(frame.scale());
         frame.within(self.shadow_clip, |frame| {
             crate::view::writing::paper::draw_paper_shadow(frame, self.p, rect, radius, 10.0);
         });
         frame.rect_clipped(rect, edge, radius, self.clip);
-        frame.rect_clipped(
-            rect.inset(px, px),
-            self.p.editor_bg,
-            (radius - px).max(0.0),
-            self.clip,
-        );
+        frame.rect_clipped(rect.inset(px, px), self.p.editor_bg, radius - px, self.clip);
     }
 
     fn pending_page(&self, frame: &mut Frame<'_>, rect: Rect, wave: f32) {
@@ -887,7 +883,7 @@ impl CardBrush<'_> {
         let panel = Rect::new(body.x, body.y, body.w, height.max(0.0));
         if panel.w > 0.0 && panel.h > 0.0 {
             let panel_clip = clip.intersect(panel);
-            frame.rect_clipped(panel, self.p.hover, 8.0, panel_clip);
+            frame.rect_clipped(panel, self.p.hover, crate::theme::RADIUS_SMALL, panel_clip);
             let ext = Path::new(name)
                 .extension()
                 .and_then(|e| e.to_str())
@@ -960,7 +956,7 @@ impl CardBrush<'_> {
             let height = if inset { body.h * 0.62 } else { body.h };
             let panel = Rect::new(body.x, body.y, body.w, height.max(0.0));
             if let Some(AttachmentPreview::Image(pixels)) = preview {
-                frame.rect_clipped(panel, self.p.hover, 8.0, clip);
+                frame.rect_clipped(panel, self.p.hover, crate::theme::RADIUS_SMALL, clip);
                 let room = panel.inset(6.0, 6.0);
                 if room.w > 0.0 && room.h > 0.0 {
                     let (w, h) = (pixels.width as f32, pixels.height as f32);
@@ -998,7 +994,7 @@ impl CardBrush<'_> {
         if clip.w <= 0.0 || clip.h <= 0.0 {
             return;
         }
-        frame.rect_clipped(panel, self.p.hover, 8.0, clip);
+        frame.rect_clipped(panel, self.p.hover, crate::theme::RADIUS_SMALL, clip);
         let text = panel.inset(9.0, 7.0);
         let clip = clip.intersect(text);
         let size = (panel.w * 0.065).clamp(8.0, 11.0);
@@ -1153,7 +1149,7 @@ impl CardBrush<'_> {
                 if is_code {
                     let top = if n == 0 && !joins_above { 3.0 } else { 0.0 };
                     let bottom = if n == last && !joins_below { 3.0 } else { 0.0 };
-                    frame.rect_corners(
+                    frame.rect_clipped(
                         Rect::new(body.x, y - size, body.w, line_h),
                         self.p.hover,
                         [top, top, bottom, bottom],
@@ -1394,12 +1390,19 @@ impl CardBrush<'_> {
         rounded_surface(
             frame,
             rect.inset(-0.5, -0.5),
-            10.5,
+            Corners::all(10.5),
             self.p.text.alpha(0.08),
             self.clip,
             turn,
         );
-        rounded_surface(frame, rect, 10.0, self.p.popup_bg, self.clip, turn);
+        rounded_surface(
+            frame,
+            rect,
+            Corners::all(10.0),
+            self.p.popup_bg,
+            self.clip,
+            turn,
+        );
         if !sketch || rect.w <= 24.0 {
             return;
         }
@@ -1414,7 +1417,14 @@ impl CardBrush<'_> {
         let (x, full) = (rect.x + 12.0, rect.w - 24.0);
         let len = full * (0.42 + 0.3 * next());
         let title = Rect::new(x, rect.y + 14.0, len, 4.0);
-        rounded_surface(frame, title, 2.0, self.p.text.alpha(0.55), self.clip, turn);
+        rounded_surface(
+            frame,
+            title,
+            Corners::all(2.0),
+            self.p.text.alpha(0.55),
+            self.clip,
+            turn,
+        );
         let mut y = rect.y + 30.0;
         while y < rect.bottom() - 14.0 {
             let len = if next() < 0.2 {
@@ -1425,7 +1435,7 @@ impl CardBrush<'_> {
             rounded_surface(
                 frame,
                 Rect::new(x, y - 1.5, len, 3.0),
-                1.5,
+                Corners::all(1.5),
                 self.p.text.alpha(0.10),
                 self.clip,
                 turn,
@@ -1483,7 +1493,7 @@ fn folder_outline(
 fn rounded_surface(
     frame: &mut Frame<'_>,
     rect: Rect,
-    radius: f32,
+    radius: Corners,
     color: Color,
     clip: Rect,
     map: impl Fn((f32, f32)) -> (f32, f32),
@@ -1492,15 +1502,15 @@ fn rounded_surface(
     if rect.w <= 0.0 || rect.h <= 0.0 {
         return;
     }
-    let r = radius.min(rect.w.min(rect.h) * 0.5);
+    let [tl, tr, br, bl] = radius.to_array();
     let centers = [
-        (rect.right() - r, rect.y + r),
-        (rect.right() - r, rect.bottom() - r),
-        (rect.x + r, rect.bottom() - r),
-        (rect.x + r, rect.y + r),
+        (rect.right() - tr, rect.y + tr, tr),
+        (rect.right() - br, rect.bottom() - br, br),
+        (rect.x + bl, rect.bottom() - bl, bl),
+        (rect.x + tl, rect.y + tl, tl),
     ];
     let outline: [(f32, f32); 24] = std::array::from_fn(|i| {
-        let (x, y) = centers[i / 6];
+        let (x, y, r) = centers[i / 6];
         let angle = ((i / 6) as f32 - 1.0 + (i % 6) as f32 / 5.0) * FRAC_PI_2;
         let (s, c) = angle.sin_cos();
         map((x + r * c, y + r * s))

@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use dayleaf_render::{Color, FontKind, Frame, Rect, rounded_outline};
+use dayleaf_render::{Color, Corners, FontKind, Frame, Rect, rounded_outline};
 
 use super::traits::{ButtonVariant, ButtonVariants, Disableable, Sizable, Size, UiCtx, Widget};
 use super::{Theme, draw_close_mark};
@@ -24,7 +24,7 @@ pub struct Button<'a, A> {
     fixed_height: Option<f32>,
     min_width: Option<f32>,
     px: Option<f32>,
-    radius: Option<f32>,
+    radius: Option<Corners>,
     text_size: Option<f32>,
     text_color: Option<Color>,
 }
@@ -79,8 +79,8 @@ impl<'a, A> Button<'a, A> {
     }
 
     /// 覆盖圆角半径（逻辑像素）。
-    pub fn radius(mut self, radius: f32) -> Self {
-        self.radius = Some(radius);
+    pub fn radius(mut self, radius: impl Into<Corners>) -> Self {
+        self.radius = Some(radius.into());
         self
     }
 

@@ -386,7 +386,7 @@ fn draw_panel(
     if is_changing {
         let del = Rect::new(panel.x + 12.0, bar_y + 3.0, 32.0, 32.0);
         if del.contains(mouse.0, mouse.1) {
-            frame.rect_clipped(del, p.ink_wash(), 16.0, panel);
+            frame.rect_clipped(del, p.ink_wash(), crate::theme::R_CHIP, panel);
         }
         icons::ui(
             frame,
@@ -424,7 +424,7 @@ fn draw_panel(
     let mut rx = panel.right() - 12.0 - 32.0;
     let send = Rect::new(rx, bar_y + 3.0, 32.0, 32.0);
     frame.with_opacity(if is_empty { 0.30 } else { 1.0 }, |frame| {
-        frame.rect_clipped(send, p.text, 16.0, panel);
+        frame.rect_clipped(send, p.text, crate::theme::R_CHIP, panel);
         let center = (send.x + 16.0, send.y + 16.0);
         if is_changing {
             draw_checkmark(frame, center, 11.0, 1.8, p.on_ink(), panel);
@@ -438,7 +438,7 @@ fn draw_panel(
     if mode == CaptureMode::Note && !is_changing {
         let exp = Rect::new(rx, bar_y + 3.0, 32.0, 32.0);
         if exp.contains(mouse.0, mouse.1) {
-            frame.rect_clipped(exp, p.ink_wash(), 16.0, panel);
+            frame.rect_clipped(exp, p.ink_wash(), crate::theme::R_CHIP, panel);
         }
         icons::ui(
             frame,
@@ -454,9 +454,9 @@ fn draw_panel(
         let tag_on = !app.writing.capture.tags.is_empty();
         let tag_choosing = choosing == Some(CaptureChoice::Tags);
         if tag_choosing {
-            frame.rect_clipped(tag_btn, accent.soft, 16.0, panel);
+            frame.rect_clipped(tag_btn, accent.soft, crate::theme::R_CHIP, panel);
         } else if tag_btn.contains(mouse.0, mouse.1) {
-            frame.rect_clipped(tag_btn, p.ink_wash(), 16.0, panel);
+            frame.rect_clipped(tag_btn, p.ink_wash(), crate::theme::R_CHIP, panel);
         }
         icons::ui(
             frame,
@@ -477,9 +477,9 @@ fn draw_panel(
         let day_on = app.writing.capture.day.is_some();
         let day_choosing = choosing == Some(CaptureChoice::Day);
         if day_choosing {
-            frame.rect_clipped(day_btn, accent.soft, 16.0, panel);
+            frame.rect_clipped(day_btn, accent.soft, crate::theme::R_CHIP, panel);
         } else if day_btn.contains(mouse.0, mouse.1) {
-            frame.rect_clipped(day_btn, p.ink_wash(), 16.0, panel);
+            frame.rect_clipped(day_btn, p.ink_wash(), crate::theme::R_CHIP, panel);
         }
         icons::ui(
             frame,

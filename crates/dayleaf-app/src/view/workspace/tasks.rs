@@ -42,7 +42,7 @@ pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
     if app.writing.index.has_inbox {
         let more_btn = Rect::new(inner_x + inner_w - 28.0, area.y + 14.0, 28.0, 28.0);
         if more_btn.contains(mouse.0, mouse.1) {
-            frame.rect_clipped(more_btn, p.ink_wash(), 8.0, area);
+            frame.rect_clipped(more_btn, p.ink_wash(), crate::theme::RADIUS_SMALL, area);
         }
         icons::ui(
             frame,
@@ -132,7 +132,7 @@ pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
             }
             let Some(todo) = todo else {
                 if row.contains(mouse.0, mouse.1) {
-                    frame.rect_clipped(row, p.ink_wash(), 8.0, list_area);
+                    frame.rect_clipped(row, p.ink_wash(), crate::theme::RADIUS_SMALL, list_area);
                 }
                 let center = (row.x + 18.0, row.y + row.h * 0.5);
                 icons::chevron_turned(

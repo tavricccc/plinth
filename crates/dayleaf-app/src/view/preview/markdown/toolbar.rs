@@ -76,9 +76,14 @@ pub(in crate::view) fn draw_selection_toolbar(app: &mut App, frame: &mut Frame<'
         let on = active.contains(&tool);
         // 选区已有的格式：按钮铺强调色的淡底，图标用强调色。
         if on {
-            frame.rect_clipped(button, p.accent.alpha(p.accent.a * 0.14), 6.0, card);
+            frame.rect_clipped(
+                button,
+                p.accent.alpha(p.accent.a * 0.14),
+                crate::theme::RADIUS_SMALL,
+                card,
+            );
         } else if hovered {
-            frame.rect_clipped(button, p.hover, 6.0, card);
+            frame.rect_clipped(button, p.hover, crate::theme::RADIUS_SMALL, card);
         }
         let color = match (on, hovered) {
             (true, _) => p.accent,

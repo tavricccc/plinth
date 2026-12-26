@@ -64,7 +64,7 @@ pub(crate) fn draw_day_chrome(app: &mut App, frame: &mut Frame<'_>) {
     for (btn, dir) in [(prev_btn, Direction::Left), (next_btn, Direction::Right)] {
         let hovered = btn.contains(mouse.0, mouse.1);
         if hovered {
-            frame.rect_clipped(btn, p.ink_wash(), 8.0, area);
+            frame.rect_clipped(btn, p.ink_wash(), crate::theme::RADIUS_SMALL, area);
         }
         let color = if hovered { p.text } else { p.text_muted };
         icons::chevron(frame, (btn.x + 14.0, btn.y + 14.0), 8.0, dir, color, area);

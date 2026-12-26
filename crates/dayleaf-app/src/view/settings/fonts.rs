@@ -76,11 +76,15 @@ fn draw_chain_section(
     }
 
     widgets::card_surface(frame, p, sub.chain_card, clip);
-    let inner_r = (SETTINGS_CARD_RADIUS - 1.0).max(0.0);
-    frame.rect_corners(
+    let inner_r = SETTINGS_CARD_RADIUS - 1.0;
+    frame.rect_clipped(
         sub.chain_preview.inset(1.0, 0.0),
         widgets::canvas_bg(p),
-        [inner_r, inner_r, 0.0, 0.0],
+        dayleaf_render::Corners {
+            bottom_right: 0.0,
+            bottom_left: 0.0,
+            ..inner_r
+        },
         clip,
     );
     let divider = widgets::row_divider(p);

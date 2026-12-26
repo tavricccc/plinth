@@ -5,12 +5,12 @@
 //! 几何量一律以逻辑像素为单位（缩放倍数由 [`Frame`] 换算到物理像素），原点在窗口左上角，
 //! x 向右、y 向下；各区域的位置由 `crate::layout` 计算。
 
+use dayleaf_render::Corners;
 use std::borrow::Cow;
-use std::f32::consts::{FRAC_PI_2, PI};
 
 use dayleaf_editor::EntryKind;
 use dayleaf_i18n::t;
-use dayleaf_render::{Color, FontKind, Frame, Rect, Stroke};
+use dayleaf_render::{Color, FontKind, Frame, Rect};
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::app::animation::{Card, dialog_curve};
@@ -174,7 +174,7 @@ fn draw_pane_drop(app: &App, frame: &mut Frame<'_>) {
             area.y + 0.75,
             (area.w - 1.5).max(0.0),
             (area.h - 1.5).max(0.0),
-            (radius - 0.75).max(1.0),
+            radius - 0.75,
         );
         frame.stroke(&outline, 1.5, app.palette.accent.alpha(0.55), area);
     }
@@ -530,11 +530,11 @@ fn draw_island_corners(app: &App, frame: &mut Frame<'_>) {
 fn draw_card_finish(app: &App, frame: &mut Frame<'_>) {
     let card = app.layout.card;
     let radius = app.layout.card_radius;
-    if radius <= 0.25 {
+    if radius.max() <= 0.25 {
         return;
     }
     let bg = workspace_sidebar_bg(app);
-    let share = (radius / RADIUS_ISLAND).clamp(0.0, 1.0);
+    let share = (radius.max() / RADIUS_ISLAND.max()).clamp(0.0, 1.0);
     let black = Color::hex(0x000000);
     let (tight_a, ambient_a) = if app.palette.dark {
         (0.50, 0.45)
@@ -553,44 +553,9 @@ fn draw_card_finish(app: &App, frame: &mut Frame<'_>) {
             color: black.alpha(ambient_a * share),
         },
     ];
-    let base = app.palette.paper_tokens().border;
-    let border = base.alpha(base.a * share);
     frame.within(app.layout.window, |frame| {
         frame.finish_card(card, radius, bg, &shadows);
-        draw_card_outline(frame, app.layout.window, card, radius, border);
     });
-}
-
-fn draw_card_outline(frame: &mut Frame<'_>, clip: Rect, card: Rect, radius: f32, border: Color) {
-    if border.a <= 0.001 || card.w <= 2.0 || card.h <= 2.0 {
-        return;
-    }
-    let r = radius.min(card.w * 0.5).min(card.h * 0.5);
-    let bottom_shapes = [
-        Stroke::Arc(card.x + r, card.bottom() - r, r + 0.5, FRAC_PI_2, PI),
-        Stroke::Line(
-            card.x + r,
-            card.bottom() + 0.5,
-            card.right() - r,
-            card.bottom() + 0.5,
-        ),
-        Stroke::Arc(card.right() - r, card.bottom() - r, r + 0.5, 0.0, FRAC_PI_2),
-    ];
-    frame.stroke(&bottom_shapes, 1.0, border, clip);
-
-    let rest = [
-        Stroke::Line(card.x - 0.5, card.bottom() - r, card.x - 0.5, card.y + r),
-        Stroke::Arc(card.x + r, card.y + r, r + 0.5, -PI, -FRAC_PI_2),
-        Stroke::Line(card.x + r, card.y - 0.5, card.right() - r, card.y - 0.5),
-        Stroke::Arc(card.right() - r, card.y + r, r + 0.5, -FRAC_PI_2, 0.0),
-        Stroke::Line(
-            card.right() + 0.5,
-            card.y + r,
-            card.right() + 0.5,
-            card.bottom() - r,
-        ),
-    ];
-    frame.stroke(&rest, 1.0, border, clip);
 }
 
 /// 绘制贴边编辑区左侧的极淡 `1 px` 轮廓线。

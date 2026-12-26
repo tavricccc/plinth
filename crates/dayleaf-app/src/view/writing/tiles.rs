@@ -178,7 +178,7 @@ pub(crate) fn draw_todo_box(
         let stroke = 1.5;
         frame.rect_clipped(rect, p.text_dim, R_BOX, clip);
         let inner = rect.inset(stroke, stroke);
-        frame.rect_clipped(inner, p.editor_bg, (R_BOX - stroke).max(1.0), clip);
+        frame.rect_clipped(inner, p.editor_bg, R_BOX - stroke, clip);
     }
 }
 
@@ -245,7 +245,7 @@ pub(crate) fn draw_add_todo_row(
     clip: Rect,
 ) {
     if hovered {
-        frame.rect_clipped(row, p.ink_wash(), 8.0, clip);
+        frame.rect_clipped(row, p.ink_wash(), crate::theme::RADIUS_SMALL, clip);
     }
     let fg = if hovered { p.text } else { p.text_muted };
     let cy = row.y + row.h * 0.5;

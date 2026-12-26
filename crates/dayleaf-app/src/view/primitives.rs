@@ -2,6 +2,7 @@
 
 use super::*;
 pub(in crate::view) use crate::ui::widgets::ButtonKind as ButtonRole;
+use dayleaf_render::Corners;
 
 /// 卡片阴影超出卡片矩形的范围（逻辑像素）。
 ///
@@ -209,7 +210,7 @@ pub(in crate::view) fn draw_card(
     frame: &mut Frame<'_>,
     p: &Palette,
     rect: Rect,
-    radius: f32,
+    radius: Corners,
     background: Color,
 ) {
     debug_assert!(background.a >= 1.0, "卡片的底色要不透明");
@@ -223,7 +224,7 @@ pub(in crate::view) fn draw_card_frame(
     frame: &mut Frame<'_>,
     p: &Palette,
     rect: Rect,
-    radius: f32,
+    radius: Corners,
 ) {
     let covered = frame.covered(rect, radius);
     frame.shadow(rect, radius, 16.0, 4.0, p.shadow, Some(covered));
@@ -241,7 +242,7 @@ pub(in crate::view) fn blend_card(
     frame: &mut Frame<'_>,
     p: &Palette,
     (rect, shot): (Rect, &dayleaf_render::Snapshot),
-    radius: f32,
+    radius: Corners,
     (fade, scale): (f32, f32),
 ) {
     let shown = Rect::new(

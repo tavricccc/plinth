@@ -572,7 +572,7 @@ fn draw_slice(
                     radius,
                 } => frame.rect_clipped(at(rect), *color, *radius, clip),
                 Item::Corners { rect, color, radii } => {
-                    frame.rect_corners(at(rect), *color, *radii, clip);
+                    frame.rect_clipped(at(rect), *color, *radii, clip);
                 }
                 Item::Image { rect, path, .. } => {
                     if let Some(pic) = doc.pictures.get(path) {

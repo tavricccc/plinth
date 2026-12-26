@@ -837,7 +837,12 @@ pub(super) fn draw_cell_content(
             Hover::Base(Target::CellEdit(r, c)) if r == record_index && c == col_index
         );
     if hovered {
-        frame.rect_clipped(cell.inset(1.0, 1.0), p.hover, 4.0, cell_clip);
+        frame.rect_clipped(
+            cell.inset(1.0, 1.0),
+            p.hover,
+            crate::theme::RADIUS_SMALL,
+            cell_clip,
+        );
     }
 
     match value {
@@ -989,8 +994,13 @@ fn draw_active_cell_edit(app: &mut App, frame: &mut Frame<'_>, body: Rect) {
         (live_rect.h - 2.0).max(24.0),
     );
     let clip = box_rect.inset(-2.0, -2.0).intersect(body);
-    frame.rect_clipped(box_rect.inset(-2.0, -1.0), p.editor_bg, 6.0, body);
-    frame.rect_clipped(box_rect, p.editor_bg, 5.0, clip);
+    frame.rect_clipped(
+        box_rect.inset(-2.0, -1.0),
+        p.editor_bg,
+        crate::theme::RADIUS_SMALL,
+        body,
+    );
+    frame.rect_clipped(box_rect, p.editor_bg, crate::theme::RADIUS_SMALL, clip);
     frame.stroke(
         &rounded_outline(
             box_rect.x + 0.5,

@@ -364,7 +364,7 @@ pub(crate) fn draw(app: &mut App, frame: &mut Frame<'_>) {
             };
             let title_hovered = title_row.contains(mouse.0, mouse.1);
             if title_hovered {
-                frame.rect_clipped(title_row, p.ink_wash(), 8.0, body);
+                frame.rect_clipped(title_row, p.ink_wash(), crate::theme::RADIUS_SMALL, body);
             }
             let date_name = day.name_zh_tw(today);
             let name_w =
@@ -573,7 +573,7 @@ pub(crate) fn draw_compact_todo_row(
 ) {
     let hovered = rect.contains(mouse.0, mouse.1);
     if hovered {
-        frame.rect_clipped(rect, p.ink_wash(), 8.0, clip);
+        frame.rect_clipped(rect, p.ink_wash(), crate::theme::RADIUS_SMALL, clip);
     }
     let box_rect = Rect::new(rect.x, rect.y, 36.0, rect.h);
     draw_todo_box(

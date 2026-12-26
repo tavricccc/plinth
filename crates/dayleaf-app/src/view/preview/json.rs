@@ -283,7 +283,7 @@ fn toolbar(
         }
         if let Some(action) = action {
             if hover == Hover::Json(action) {
-                frame.rect_clipped(button, p.hover, 5.0, bar);
+                frame.rect_clipped(button, p.hover, crate::theme::RADIUS_SMALL, bar);
             }
             hits.push((button, action));
         }

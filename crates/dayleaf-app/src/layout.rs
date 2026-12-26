@@ -46,7 +46,7 @@ pub struct Layout {
     /// 写作工作区浮起的编辑卡片（圆角、阴影、四周留出窗口底色）；为空时使用贴边布局。
     pub card: Rect,
     /// 浮起卡片当前的四角圆角半径（单文档侧栏收起时随动画平滑归零并贴满窗口）。
-    pub card_radius: f32,
+    pub card_radius: dayleaf_render::Corners,
     /// 侧栏和编辑区之间可拖动的分隔条。
     pub splitter: Rect,
     /// 左上角主菜单按钮（`☰`）；独立设置窗口为空矩形。
@@ -198,7 +198,7 @@ impl Layout {
             outline_overlay: false,
             outline_full_w: 0.0,
             card: Rect::default(),
-            card_radius: 0.0,
+            card_radius: dayleaf_render::Corners::default(),
             splitter,
             app_menu_button: Rect::default(),
             sidebar_button,

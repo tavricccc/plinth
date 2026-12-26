@@ -135,7 +135,7 @@ fn draw_badge(app: &App, frame: &mut Frame<'_>, rect: Rect, project: &str, heade
         .root()
         .map_or(0, |root| app.state.badge_color(root));
     let badge = app.palette.project_badge(project, color);
-    frame.rect_clipped(rect, badge.background, 6.0, header);
+    frame.rect_clipped(rect, badge.background, crate::theme::RADIUS_SMALL, header);
 
     let group = (app.editor.workspace.as_ref()).is_some_and(|ws| !ws.extra_folders().is_empty());
     if group {

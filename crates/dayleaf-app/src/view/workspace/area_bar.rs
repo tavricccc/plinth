@@ -73,7 +73,7 @@ pub(crate) fn draw_area_bar(app: &mut App, frame: &mut Frame<'_>) {
 
     // Left 3-tab floating capsule (3 × 56×40 + 4px padding = 176×48).
     let pill = Rect::new(bar_x, bar_y, 176.0, 48.0);
-    draw_floating(frame, p, pill, 24.0);
+    draw_floating(frame, p, pill, crate::theme::RADIUS_BAR);
 
     let mut hits = AreaBarHits {
         bar: Rect::new(bar_x, bar_y, bar_w, 48.0),

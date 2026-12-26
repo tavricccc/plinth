@@ -24,7 +24,7 @@ const HANDLE_HIT_RIGHT: f32 = 2.0;
 const MARQUEE_EDGE_RESERVE: f32 = 10.0;
 const CARD_PAD_X: f32 = 8.0;
 const CARD_PAD_Y: f32 = 6.0;
-const CARD_RADIUS: f32 = 8.0;
+const CARD_RADIUS: dayleaf_render::Corners = crate::theme::RADIUS_POPUP;
 
 /// 拖拽或归位阶段单个单元在块绘制期间的显隐与位移计划。
 #[derive(Clone, Debug)]
@@ -350,7 +350,7 @@ pub(super) fn prepare(
                     .is_some_and(|d| d.ranges.contains(&hit.unit.range));
             if sel.contains(&hit.unit.range) && !hidden_by_drag {
                 let r = hit.rect.inset(-6.0, -1.0);
-                frame.rect_clipped(r, tint, 6.0, area);
+                frame.rect_clipped(r, tint, crate::theme::RADIUS_SMALL, area);
                 let dot_x = (hit.rect.x - 18.0).max(area.x + 10.0);
                 let dot_y = hit.rect.y + hit.rect.h.min(28.0) * 0.5;
                 crate::view::writing::tiles::draw_selection_dot(
@@ -367,7 +367,7 @@ pub(super) fn prepare(
     if dragging_now && let Some(slot_rect) = state.fx.slot_rect() {
         let slot_fill = palette.text.alpha(if palette.dark { 0.08 } else { 0.055 });
         let slot_box = slot_rect.inset(-4.0, -2.0);
-        frame.rect_clipped(slot_box, slot_fill, 6.0, area);
+        frame.rect_clipped(slot_box, slot_fill, crate::theme::RADIUS_SMALL, area);
     }
 
     let mut paint_units = Vec::new();

@@ -126,7 +126,7 @@ pub(super) fn draw_workspace_header(app: &App, frame: &mut Frame<'_>) {
     if search.w > 0.0 && search.h > 0.0 {
         let hovered = app.shell_hovered(search, clip);
         let fill = over(side_bg, p.sidebar_search_bg(hovered));
-        frame.rect_clipped(search, fill, 8.0, clip);
+        frame.rect_clipped(search, fill, crate::theme::RADIUS_SMALL, clip);
         let cy = center(search).1;
         let icon_color = if hovered { p.text } else { p.text_dim };
         icons::ui(
@@ -534,10 +534,14 @@ pub(super) fn draw_footer(app: &App, frame: &mut Frame<'_>) {
     let side_bg = crate::view::workspace_sidebar_bg(app);
 
     if clip.y > 0.5 {
-        frame.rect_corners(
+        frame.rect_clipped(
             footer,
             side_bg,
-            [0.0, 0.0, RADIUS_ISLAND, RADIUS_ISLAND],
+            dayleaf_render::Corners {
+                top_left: 0.0,
+                top_right: 0.0,
+                ..RADIUS_ISLAND
+            },
             clip,
         );
     } else {
@@ -593,7 +597,7 @@ pub(super) fn draw_empty_sidebar(app: &App, frame: &mut Frame<'_>) {
     }
     let (cx, _) = center(open);
     let tile = Rect::new(cx - 18.0, open.y - 46.0, 36.0, 36.0);
-    frame.rect_clipped(tile, p.editor_bg, 8.0, clip);
+    frame.rect_clipped(tile, p.editor_bg, crate::theme::RADIUS_SMALL, clip);
     let tile_outline = icons::rounded_outline(tile.x, tile.y, tile.w, tile.h, 8.0);
     frame.stroke(&tile_outline, 1.0, p.chrome_border(), clip);
     icons::with_emphasized(true, || {

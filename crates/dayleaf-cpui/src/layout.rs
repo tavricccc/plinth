@@ -424,7 +424,7 @@ impl<'a, A> LaidOut<'a, A> {
                 if let Some(bg) = effective_bg
                     && non_empty(paint_visible)
                 {
-                    if style.radius > 0.0 {
+                    if style.radius.max() > 0.0 {
                         frame.rect_clipped(rect, bg, style.radius, paint_clip);
                     } else {
                         frame.rect(paint_visible, bg);
@@ -437,7 +437,7 @@ impl<'a, A> LaidOut<'a, A> {
                     && non_empty(paint_visible)
                 {
                     let inset = rect.inset(width / 2.0, width / 2.0);
-                    let border_radius = (style.radius - width * 0.5).max(0.0);
+                    let border_radius = style.radius - width * 0.5;
                     let shapes = dayleaf_render::rounded_outline(
                         inset.x,
                         inset.y,

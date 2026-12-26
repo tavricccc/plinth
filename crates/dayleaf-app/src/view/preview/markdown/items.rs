@@ -332,7 +332,7 @@ pub(super) fn draw_blocks(
                     Item::Corners { rect, color, radii } => {
                         let r = at(rect);
                         if block_in_damage && frame.intersects_damage(r) {
-                            frame.rect_corners(r, *color, *radii, area);
+                            frame.rect_clipped(r, *color, *radii, area);
                         }
                     }
                     Item::Image {
@@ -442,7 +442,12 @@ pub(super) fn draw_blocks(
                                     && ctx.live
                                     && r.contains(mouse.0, mouse.1)
                                 {
-                                    frame.rect_clipped(r, p.hover, 5.0, area);
+                                    frame.rect_clipped(
+                                        r,
+                                        p.hover,
+                                        crate::theme::RADIUS_SMALL,
+                                        area,
+                                    );
                                 }
                                 let start = laid.block_range(i).map_or(0, |br| br.start);
                                 let abs = start.saturating_add(rel);
@@ -779,16 +784,21 @@ fn draw_control_item(
     match handle {
         PropertyControl::Row(index, RowAction::Highlight) => {
             if active_property == Some(*index) {
-                frame.rect_clipped(r, p.selected_unfocused, 6.0, area);
+                frame.rect_clipped(r, p.selected_unfocused, crate::theme::RADIUS_SMALL, area);
             } else if hovered_property == Some(*index) {
-                frame.rect_clipped(r, p.hover, 6.0, area);
+                frame.rect_clipped(r, p.hover, crate::theme::RADIUS_SMALL, area);
             }
             return;
         }
         PropertyControl::Row(index, RowAction::Delete) => {
             if hovered_property == Some(*index) || active_property == Some(*index) {
                 if hovered {
-                    frame.rect_clipped(r.inset(2.0, 3.0), p.error.alpha(0.12), 5.0, area);
+                    frame.rect_clipped(
+                        r.inset(2.0, 3.0),
+                        p.error.alpha(0.12),
+                        crate::theme::RADIUS_SMALL,
+                        area,
+                    );
                 }
                 draw_property_delete(frame, r, if hovered { p.error } else { p.text_muted }, area);
             }
@@ -799,7 +809,7 @@ fn draw_control_item(
         {
             let (rx, ry) = (r.x + r.w * 0.48, r.y + r.h * 0.5);
             let d = 2.6;
-            frame.rect_clipped(r.inset(1.5, 2.5), p.hover, 4.0, area);
+            frame.rect_clipped(r.inset(1.5, 2.5), p.hover, crate::theme::RADIUS_SMALL, area);
             frame.stroke(
                 &[
                     Stroke::Line(rx - d, ry - d, rx + d, ry + d),
@@ -811,7 +821,7 @@ fn draw_control_item(
             );
         }
         _ if hovered && property_button(handle) => {
-            frame.rect_clipped(r.inset(1.0, 1.0), p.hover, 6.0, area);
+            frame.rect_clipped(r.inset(1.0, 1.0), p.hover, crate::theme::RADIUS_SMALL, area);
         }
         _ => {}
     }
@@ -867,7 +877,7 @@ fn draw_code_item(
     if let Some(lang_rect) = lang_rect {
         let pill_hovered = can_pick && lang_rect.contains(mouse.0, mouse.1);
         if hovered || (lang.is_empty() && can_pick && active_block) {
-            frame.rect_clipped(lang_rect, p.editor_bg, 6.0, area);
+            frame.rect_clipped(lang_rect, p.editor_bg, crate::theme::RADIUS_SMALL, area);
             let bg_alpha = if pill_hovered {
                 0.14
             } else if hovered {
@@ -875,7 +885,12 @@ fn draw_code_item(
             } else {
                 0.05
             };
-            frame.rect_clipped(lang_rect, p.text.alpha(bg_alpha), 6.0, area);
+            frame.rect_clipped(
+                lang_rect,
+                p.text.alpha(bg_alpha),
+                crate::theme::RADIUS_SMALL,
+                area,
+            );
         }
         let ink = if pill_hovered {
             p.text
@@ -962,8 +977,8 @@ fn code_button(
     clip: Rect,
     icon: fn(&mut Frame<'_>, (f32, f32), Color, Rect),
 ) {
-    frame.rect_clipped(button, p.editor_bg, 6.0, clip);
-    frame.rect_clipped(button, p.text.alpha(0.08), 6.0, clip);
+    frame.rect_clipped(button, p.editor_bg, crate::theme::RADIUS_SMALL, clip);
+    frame.rect_clipped(button, p.text.alpha(0.08), crate::theme::RADIUS_SMALL, clip);
     let center = (button.x + button.w / 2.0, button.y + button.h / 2.0);
     icon(frame, center, p.text_muted, clip);
 }

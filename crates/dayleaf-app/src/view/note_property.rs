@@ -75,7 +75,7 @@ pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>) {
                 (anchor.h - 2.0).max(1.0),
             );
             let clip = shell.inset(-2.0, -2.0).intersect(app.layout.editor);
-            frame.rect_clipped(shell, p.editor_bg, 6.0, clip);
+            frame.rect_clipped(shell, p.editor_bg, crate::theme::RADIUS_SMALL, clip);
             let stroke = shell.inset(0.6, 0.6);
             frame.stroke(
                 &rounded_outline(stroke.x, stroke.y, stroke.w, stroke.h, 5.4),
@@ -123,8 +123,13 @@ pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>) {
             let banner_h = (small * 1.75).round().max(22.0);
             let banner = Rect::new(anchor.x, anchor.bottom() + 4.0, anchor.w, banner_h);
             let clip = app.layout.editor;
-            frame.rect_clipped(banner, p.editor_bg, 5.0, clip);
-            frame.rect_clipped(banner, p.error.alpha(0.14), 5.0, clip);
+            frame.rect_clipped(banner, p.editor_bg, crate::theme::RADIUS_SMALL, clip);
+            frame.rect_clipped(
+                banner,
+                p.error.alpha(0.14),
+                crate::theme::RADIUS_SMALL,
+                clip,
+            );
             frame.stroke(
                 &rounded_outline(banner.x, banner.y, banner.w, banner.h, 5.0),
                 1.0,
@@ -149,7 +154,7 @@ pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>) {
     }
 
     let p = &app.palette;
-    draw_card(frame, p, rect, 8.0, p.popup_bg);
+    draw_card(frame, p, rect, crate::theme::RADIUS_POPUP, p.popup_bg);
     let basis = ui::text_basis(app.fonts.ui, app.metrics.ui);
     let parts = app
         .overlays
@@ -227,7 +232,7 @@ fn render_choices_card(
     let card_clip = rect;
     let search_bar = widgets::field_slot(bar_h, |frame, bar_rect, _| {
         let shell = bar_rect.inset(6.0, 4.0);
-        frame.rect_clipped(shell, shell_bg, 5.0, card_clip);
+        frame.rect_clipped(shell, shell_bg, crate::theme::RADIUS_SMALL, card_clip);
         let field = shell.inset(9.0, 0.0);
         ime_cursor = draw_bar_field(app, frame, field, &mut input, placeholder, focused);
     });

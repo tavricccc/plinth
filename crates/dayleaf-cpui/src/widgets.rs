@@ -41,7 +41,7 @@ mod traits;
 
 use std::borrow::Cow;
 
-use dayleaf_render::{Color, Frame, Rect, Stroke, rounded_outline};
+use dayleaf_render::{Color, Corners, Frame, Rect, Stroke, rounded_outline};
 
 use crate::node::{Node, custom, custom_measured, hstack, text};
 
@@ -130,9 +130,9 @@ pub struct Theme {
     /// 对话框底部标准操作按钮最小/固定宽度（逻辑像素）。
     pub dialog_button_width: f32,
     /// 行与按钮圆角半径（逻辑像素）。
-    pub row_radius: f32,
+    pub row_radius: Corners,
     /// 分组卡片圆角半径（逻辑像素）。
-    pub card_radius: f32,
+    pub card_radius: Corners,
     /// 对话框与面板标准水平内边距（逻辑像素）。
     pub panel_pad: f32,
 }
@@ -168,8 +168,8 @@ impl Theme {
             control_height: 28.0,
             icon_button_size: 28.0,
             dialog_button_width: 84.0,
-            row_radius: 6.0,
-            card_radius: 10.0,
+            row_radius: Corners::all(6.0),
+            card_radius: Corners::all(10.0),
             panel_pad: 20.0,
         }
     }
@@ -204,8 +204,8 @@ impl Theme {
             control_height: 28.0,
             icon_button_size: 28.0,
             dialog_button_width: 84.0,
-            row_radius: 6.0,
-            card_radius: 10.0,
+            row_radius: Corners::all(6.0),
+            card_radius: Corners::all(10.0),
             panel_pad: 20.0,
         }
     }
@@ -240,7 +240,7 @@ impl Theme {
     }
 
     /// 标准独立控件（下拉选择器、步进器、输入框、按钮）圆角半径。
-    pub fn control_radius(&self) -> f32 {
+    pub fn control_radius(&self) -> Corners {
         self.row_radius + 1.0
     }
 

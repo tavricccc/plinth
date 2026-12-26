@@ -193,7 +193,7 @@ pub(super) fn draw_link_cards(
         let d = (card_h - 16.0).clamp(24.0, 40.0);
         let tile = Rect::new(rect.x + 10.0, cy - d * 0.5, d, d);
         let quiet = if face.faint { p.text_dim } else { p.text_muted };
-        frame.rect_clipped(tile, p.ink_tile(), 10.0, clip);
+        frame.rect_clipped(tile, p.ink_tile(), crate::theme::RADIUS_SMALL, clip);
         let middle = (tile.x + d * 0.5, cy);
         icons::ui(frame, face.symbol, middle, d * 0.5, quiet, clip);
 

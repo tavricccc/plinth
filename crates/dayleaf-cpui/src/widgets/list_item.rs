@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use dayleaf_render::Color;
+use dayleaf_render::{Color, Corners};
 
 use super::Theme;
 use super::traits::{Disableable, Selectable, Sizable, Size, UiCtx, Widget};
@@ -22,7 +22,7 @@ pub struct ListItem<'a, A> {
     height: Option<f32>,
     px: f32,
     gap: f32,
-    radius: Option<f32>,
+    radius: Option<Corners>,
     group: Option<&'static str>,
     selected: bool,
     disabled: bool,
@@ -91,8 +91,8 @@ impl<'a, A> ListItem<'a, A> {
     }
 
     /// 覆盖圆角半径（逻辑像素）。
-    pub fn radius(mut self, radius: f32) -> Self {
-        self.radius = Some(radius);
+    pub fn radius(mut self, radius: impl Into<Corners>) -> Self {
+        self.radius = Some(radius.into());
         self
     }
 

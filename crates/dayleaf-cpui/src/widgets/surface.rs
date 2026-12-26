@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use dayleaf_render::{Color, FontKind, Frame, Rect, rounded_outline};
+use dayleaf_render::{Color, Corners, FontKind, Frame, Rect, rounded_outline};
 
 use super::Theme;
 use super::traits::{Elevation, Sizable, Size, UiCtx, Widget};
@@ -85,7 +85,7 @@ pub struct Keycap<'a> {
     size: Size,
     height: Option<f32>,
     px: f32,
-    radius: f32,
+    radius: Corners,
     bg: Option<Color>,
     text_color: Option<Color>,
     text_size: Option<f32>,
@@ -99,7 +99,7 @@ impl<'a> Keycap<'a> {
             size: Size::Medium,
             height: None,
             px: 4.5,
-            radius: 4.0,
+            radius: Corners::all(4.0),
             bg: None,
             text_color: None,
             text_size: None,
@@ -119,8 +119,8 @@ impl<'a> Keycap<'a> {
     }
 
     /// 覆盖圆角半径（逻辑像素，默认 `4.0`）。
-    pub fn radius(mut self, radius: f32) -> Self {
-        self.radius = radius;
+    pub fn radius(mut self, radius: impl Into<Corners>) -> Self {
+        self.radius = radius.into();
         self
     }
 
@@ -297,7 +297,7 @@ pub fn paint_inset_surface(
     frame: &mut Frame<'_>,
     theme: &Theme,
     rect: Rect,
-    radius: f32,
+    radius: Corners,
     clip: Rect,
 ) {
     if rect.w <= 0.0 || rect.h <= 0.0 {

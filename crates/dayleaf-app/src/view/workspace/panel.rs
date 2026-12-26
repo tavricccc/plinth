@@ -284,7 +284,7 @@ fn draw_field_box(app: &App, frame: &mut Frame<'_>, rect: Rect, focused: bool, e
         frame.rounded(
             snapped.inset(stroke, stroke),
             p.editor_bg,
-            (RADIUS_ROW - stroke).max(0.0),
+            RADIUS_ROW - stroke,
         );
     } else {
         field_box(app, frame, rect, app.palette.editor_bg, focused, error);
@@ -689,7 +689,7 @@ fn draw_results(app: &mut App, frame: &mut Frame<'_>, parts: &PanelParts) {
                 card.y + 0.5,
                 (card.w - 1.0).max(0.0),
                 (card.h - 1.0).max(0.0),
-                (RADIUS_ROW - 0.5).max(1.0),
+                RADIUS_ROW - 0.5,
             );
             frame.stroke(&outline, 1.0, p.chrome_border(), area);
             if selected_card {
@@ -796,7 +796,7 @@ fn draw_result_row(
     };
     if let Some(color) = background {
         let radius = if notebook {
-            (RADIUS_ROW - 1.0).max(4.0)
+            RADIUS_ROW - 1.0
         } else {
             RADIUS_ROW
         };
@@ -838,7 +838,7 @@ fn draw_result_row(
             let solid = over(crate::view::workspace_sidebar_bg(app), background);
             let cover = Rect::new(left, pill.y, pill.right() - left, pill.h);
             let r = RADIUS_ROW;
-            frame.rect_corners(cover, solid, [0.0, r, r, 0.0], area);
+            frame.rect_clipped(cover, solid, r.right(), area);
             fade(
                 frame,
                 Rect::new(left - COVER_FADE, pill.y, COVER_FADE, pill.h),

@@ -139,12 +139,12 @@ fn draw_overflow_band(
     let left = tree.right() - SCROLLBAR_HIT;
     let clip = Rect::new(left, rect.y, right - left, rect.h);
     let rect = Rect::new(left, row.y + 1.0, clip.w, row.h - 2.0);
-    let radii = [0.0, RADIUS_ROW, RADIUS_ROW, 0.0];
+    let radii = RADIUS_ROW.right();
     let selected = ws.is_selected(index);
     let focused = app.focus == Focus::Tree;
 
     // 底层先垫一层侧栏底色，再叠半透明的选中色，使颜色与文件树中的那一段一致。
-    frame.rect_corners(rect, crate::view::workspace_sidebar_bg(app), radii, clip);
+    frame.rect_clipped(rect, crate::view::workspace_sidebar_bg(app), radii, clip);
 
     // 收回时与侧栏内的那一段用同一个底色，一起淡出，两段不割裂。
     let tint = match view.filter(|_| closing) {
@@ -152,12 +152,12 @@ fn draw_overflow_band(
         None => row_color(p, selected, focused, true),
     };
     if let Some(color) = tint {
-        frame.rect_corners(rect, color, radii, clip);
+        frame.rect_clipped(rect, color, radii, clip);
     }
     let outline = icons::rounded_outline(
-        rect.x - RADIUS_ROW,
+        rect.x - RADIUS_ROW.max(),
         rect.y + 0.5,
-        rect.w + RADIUS_ROW - 0.5,
+        rect.w + RADIUS_ROW.max() - 0.5,
         rect.h - 1.0,
         RADIUS_ROW,
     );

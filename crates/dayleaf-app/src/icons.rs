@@ -393,7 +393,7 @@ pub fn bookmark(frame: &mut Frame<'_>, (cx, cy): (f32, f32), color: Color, clip:
     let (w, h, notch) = (7.0, 11.0, 3.0);
     let (x, y) = (cx - w / 2.0, cy - h / 2.0);
     let tail = (w - 2.0) / 2.0;
-    frame.rect_corners(
+    frame.rect_clipped(
         Rect::new(x, y, w, h - notch),
         color,
         [1.5, 1.5, 0.0, 0.0],

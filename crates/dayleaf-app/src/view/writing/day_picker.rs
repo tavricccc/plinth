@@ -158,7 +158,7 @@ pub(crate) fn draw_day_picker(
     ] {
         let is_hover = hovered.is_some_and(|(hx, hy)| rect.contains(hx, hy));
         if is_hover {
-            frame.rect_clipped(rect, p.ink_wash(), 8.0, bounds);
+            frame.rect_clipped(rect, p.ink_wash(), crate::theme::RADIUS_SMALL, bounds);
         }
         icons::chevron(
             frame,

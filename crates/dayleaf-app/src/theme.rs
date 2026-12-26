@@ -8,6 +8,7 @@ mod kinds;
 pub use dayleaf_theme::DiffShade;
 pub use kinds::*;
 
+use dayleaf_render::Corners;
 use std::borrow::Cow;
 use std::time::Duration;
 
@@ -464,33 +465,35 @@ pub const BUTTON_GAP: f32 = 2.0;
 
 // 圆角半径（逻辑像素）
 /// 列表行和按钮的圆角半径。
-pub const RADIUS_ROW: f32 = 8.0;
+pub const RADIUS_ROW: Corners = Corners::leaf(13.0, 4.0);
 /// 菜单、悬停提示、改动卡片这类贴着内容弹出的小浮层的圆角半径。
-pub const RADIUS_POPUP: f32 = RADIUS_ROW + 4.0;
+pub const RADIUS_POPUP: Corners = Corners::leaf(18.0, 8.0);
+/// 编辑区里小块底色（行内按钮、代码语言标签、格子悬停）的圆角。
+pub const RADIUS_SMALL: Corners = Corners::leaf(9.0, 3.0);
 /// 查找条、跳转条、右上角的提醒这类浮动单行条的圆角半径。
-pub const RADIUS_BAR: f32 = 12.0;
+pub const RADIUS_BAR: Corners = Corners::leaf(18.0, 7.0);
 /// 设置等较大的浮动卡片的圆角半径（逻辑像素）。
-pub const RADIUS_CARD: f32 = 16.0;
+pub const RADIUS_CARD: Corners = Corners::leaf(26.0, 10.0);
 /// 侧栏、编辑区两张卡片的圆角半径。
-pub const RADIUS_ISLAND: f32 = 12.0;
+pub const RADIUS_ISLAND: Corners = Corners::leaf(26.0, 10.0);
 /// 写作工作区浮起编辑卡片与窗口边缘之间的留白（逻辑像素）。
 pub const CARD_MARGIN: f32 = 8.0;
 /// 文本选区的圆角半径。
-pub const RADIUS_SELECTION: f32 = 4.0;
+pub const RADIUS_SELECTION: Corners = Corners::leaf(5.0, 2.0);
 
 // Writing redesign geometry tokens.
 /// Note card, folder card, and today hero card corner radius.
-pub const R_CARD: f32 = 18.0;
+pub const R_CARD: Corners = Corners::leaf(24.0, 8.0);
 /// Floating bars and capture panel corner radius.
-pub const R_FLOATING: f32 = 20.0;
+pub const R_FLOATING: Corners = Corners::leaf(26.0, 10.0);
 /// Chip, `SegmentButton`, and link card corner radius.
-pub const R_CHIP: f32 = 12.0;
+pub const R_CHIP: Corners = Corners::leaf(13.0, 4.0);
 /// Calendar past day card corner radius.
-pub const R_DAYCARD: f32 = 12.0;
+pub const R_DAYCARD: Corners = Corners::leaf(18.0, 6.0);
 /// Todo checkbox corner radius.
-pub const R_BOX: f32 = 6.0;
+pub const R_BOX: Corners = Corners::leaf(9.0, 3.0);
 /// Trailing tag pill corner radius.
-pub const R_PILL: f32 = 7.0;
+pub const R_PILL: Corners = Corners::leaf(9.0, 3.0);
 /// Maximum logical width of the writing column.
 pub const PAPER_MAX_WIDTH: f32 = 760.0;
 
@@ -562,7 +565,7 @@ pub const SETTINGS_DESC_LINE: f32 = 18.0;
 pub const SETTINGS_DESC_LINES: usize = 3;
 
 /// 设置页卡片圆角半径（逻辑像素），统一普通分组、Sync、Keys、Agent 与扩展卡片。
-pub const SETTINGS_CARD_RADIUS: f32 = 10.0;
+pub const SETTINGS_CARD_RADIUS: Corners = Corners::leaf(18.0, 6.0);
 /// 嵌在设置卡片顶部的交互演示横幅高度（逻辑像素）。
 pub const SETTINGS_DEMO_H: f32 = 64.0;
 /// 组上方标题行的高度（含与组之间的间距）。

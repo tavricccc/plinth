@@ -25,7 +25,7 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>) {
     };
     let parts = search_parts(card, search.preview);
     let bar = parts.bar;
-    draw_card(frame, p, card, 14.0, p.popup_bg);
+    draw_card(frame, p, card, crate::theme::RADIUS_CARD, p.popup_bg);
     let x = bar.x + 24.0;
     icons::magnifier(frame, (x, center(bar).1), p.text_muted, card);
     let close = Rect::new(bar.right() - 38.0, bar.y + 10.0, 28.0, 28.0);
@@ -120,7 +120,12 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>) {
         let row = parts.row(i, scroll);
         let cy = center(row).1;
         if selected == i {
-            frame.rect_clipped(row.inset(1.0, 1.0), p.hover, 7.0, list);
+            frame.rect_clipped(
+                row.inset(1.0, 1.0),
+                p.hover,
+                crate::theme::RADIUS_SMALL,
+                list,
+            );
         }
         icons::document(
             frame,
@@ -159,7 +164,12 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>) {
     if search.preview && card.w >= 580.0 {
         let rect = preview_rect(card, parts);
         frame.rect_clipped(rect, p.border, 11.0, card);
-        frame.rect_clipped(rect.inset(1.0, 1.0), p.popup_bg, 10.0, card);
+        frame.rect_clipped(
+            rect.inset(1.0, 1.0),
+            p.popup_bg,
+            crate::theme::RADIUS_SMALL,
+            card,
+        );
         if let Some(note) = picker
             .hits
             .get(selected)
@@ -207,7 +217,7 @@ fn draw_preview(
     let p = &app.palette;
     let clip = rect.inset(1.0, 1.0);
     let band = Rect::new(clip.x + 3.0, clip.y + 3.0, (clip.w - 6.0).max(0.0), 42.0);
-    frame.rect_clipped(band, p.hover, 7.0, clip);
+    frame.rect_clipped(band, p.hover, crate::theme::RADIUS_SMALL, clip);
     let x = rect.x + 20.0;
     let mut y = band.bottom() + 17.0;
     let width = (rect.w - 40.0).max(0.0);

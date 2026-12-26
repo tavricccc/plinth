@@ -1,6 +1,7 @@
 //! Ported from Quiet MD (`folder_card.rs`, `sidebar_drag.rs`, revision 2450b5b6).
 //! Copyright (c) 2026 s1dashu, MIT; see the repository NOTICE.
 
+use dayleaf_render::Corners;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -356,7 +357,7 @@ pub(crate) struct LayerTransform {
     pub(crate) pivot: (f32, f32),
     pub(crate) offset: (f32, f32),
     pub(crate) scale: f32,
-    pub(crate) radius: f32,
+    pub(crate) radius: Corners,
     pub(crate) opacity: f32,
 }
 
@@ -485,7 +486,7 @@ impl FolderTransition {
             pivot: anchor,
             offset,
             scale,
-            radius,
+            radius: Corners::all(radius),
             opacity,
         })
     }
@@ -511,7 +512,7 @@ impl FolderTransition {
             pivot: anchor,
             offset,
             scale,
-            radius,
+            radius: Corners::all(radius),
             opacity,
         })
     }

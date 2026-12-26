@@ -214,14 +214,14 @@ pub(super) fn draw_wrapped_selection(
         let Some((x0, x1)) = span else { continue };
         let above = i.checked_sub(1).and_then(|j| rows[j].1);
         let below = rows.get(i + 1).and_then(|r| r.1);
-        let radius = |covered: bool| if covered { 0.0 } else { RADIUS_SELECTION };
+        let radius = |covered: bool, open: f32| if covered { 0.0 } else { open };
         let radii = [
-            radius(covers(above, x0 + 1.0)),
-            radius(covers(above, x1 - 1.0)),
-            radius(covers(below, x1 - 1.0)),
-            radius(covers(below, x0 + 1.0)),
+            radius(covers(above, x0 + 1.0), RADIUS_SELECTION.top_left),
+            radius(covers(above, x1 - 1.0), RADIUS_SELECTION.top_right),
+            radius(covers(below, x1 - 1.0), RADIUS_SELECTION.bottom_right),
+            radius(covers(below, x0 + 1.0), RADIUS_SELECTION.bottom_left),
         ];
-        frame.rect_corners(Rect::new(x0, y, x1 - x0, lh), color, radii, clip);
+        frame.rect_clipped(Rect::new(x0, y, x1 - x0, lh), color, radii, clip);
     }
 }
 
@@ -342,15 +342,15 @@ pub(super) fn draw_selection(
 
         let above = i.checked_sub(1).and_then(|j| spans[j].1);
         let below = spans.get(i + 1).and_then(|s| s.1);
-        let radius = |covered: bool| if covered { 0.0 } else { RADIUS_SELECTION };
+        let radius = |covered: bool, open: f32| if covered { 0.0 } else { open };
         let radii = [
-            radius(covers(above, x0 + 1.0)),
-            radius(covers(above, x1 - 1.0)),
-            radius(covers(below, x1 - 1.0)),
-            radius(covers(below, x0 + 1.0)),
+            radius(covers(above, x0 + 1.0), RADIUS_SELECTION.top_left),
+            radius(covers(above, x1 - 1.0), RADIUS_SELECTION.top_right),
+            radius(covers(below, x1 - 1.0), RADIUS_SELECTION.bottom_right),
+            radius(covers(below, x0 + 1.0), RADIUS_SELECTION.bottom_left),
         ];
         let rect = Rect::new(x0, row_y(line), x1 - x0, app.fonts.line_height);
-        frame.rect_corners(rect, color, radii, clip);
+        frame.rect_clipped(rect, color, radii, clip);
     }
 }
 

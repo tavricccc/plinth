@@ -252,7 +252,7 @@ impl App {
     /// 第一行，拆分后的各窗格都在卡片里；侧栏收起时随侧栏平滑贴满窗口。
     fn place_writing_card(&mut self, shown: f32) {
         self.layout.card = Rect::default();
-        self.layout.card_radius = 0.0;
+        self.layout.card_radius = dayleaf_render::Corners::default();
         if !self.writing_workspace() || self.window.standalone_doc {
             return;
         }

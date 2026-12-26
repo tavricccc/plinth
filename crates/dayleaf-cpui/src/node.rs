@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use dayleaf_render::{Color, Faux, FontKind, Frame, Rect};
+use dayleaf_render::{Color, Corners, Faux, FontKind, Frame, Rect};
 use taffy::geometry::{Rect as TaffyRect, Size};
 use taffy::style::{
     AlignItems, Dimension, Display, FlexDirection, JustifyContent, LengthPercentage,
@@ -146,7 +146,7 @@ impl PaintRefinement {
 #[derive(Clone, Copy)]
 pub(crate) struct PaintStyle {
     pub(crate) bg: Option<Color>,
-    pub(crate) radius: f32,
+    pub(crate) radius: Corners,
     pub(crate) border: Option<(f32, Color)>,
     pub(crate) card: Option<CardFrame>,
     pub(crate) clip: bool,
@@ -159,7 +159,7 @@ impl Default for PaintStyle {
     fn default() -> Self {
         Self {
             bg: None,
-            radius: 0.0,
+            radius: Corners::all(0.0),
             border: None,
             card: None,
             clip: false,
@@ -576,8 +576,8 @@ impl<'a, A> Node<'a, A> {
     }
 
     /// 设置圆角半径（逻辑像素）。
-    pub fn rounded(mut self, radius: f32) -> Self {
-        self.paint.radius = radius;
+    pub fn rounded(mut self, radius: impl Into<Corners>) -> Self {
+        self.paint.radius = radius.into();
         self
     }
 

@@ -171,14 +171,14 @@ pub(in crate::view) fn draw_result_overflow(app: &App, frame: &mut Frame<'_>) {
     // 这一行绘制在最上层：底色从滚动条的可点击范围开始，滚动条只被这一行的高度挡住。
     let left = area.right() - SCROLLBAR_HIT;
     let band = Rect::new(left, spill.y, right - left, spill.h);
-    let radii = [0.0, RADIUS_ROW, RADIUS_ROW, 0.0];
+    let radii = RADIUS_ROW.right();
     let rows = app.panels.global.rows();
     let selected = app.panels.global.selected_row().map(|i| rows[i]) == Some(ResultRow::File(f));
     let focused = app.focus == Focus::Results;
     // 先垫一层侧栏底色，再叠半透明的悬停色，与列表里那一行的底色相同。
-    frame.rect_corners(band, crate::view::workspace_sidebar_bg(app), radii, band);
+    frame.rect_clipped(band, crate::view::workspace_sidebar_bg(app), radii, band);
     if let Some(color) = row_color(p, selected, focused, true) {
-        frame.rect_corners(band, color, radii, band);
+        frame.rect_clipped(band, color, radii, band);
     }
     let clip = Rect::new(band.x, row.y, band.w, row.h);
     let first = replace.unwrap_or(dismiss);
@@ -227,11 +227,11 @@ pub(in crate::view) fn draw_result_overflow_closing(app: &App, frame: &mut Frame
         }
         let left = area.right() - SCROLLBAR_HIT;
         let rect = Rect::new(left, row.y + 1.0, right - left, row.h - 2.0);
-        let radii = [0.0, RADIUS_ROW, RADIUS_ROW, 0.0];
-        frame.rect_corners(rect, crate::view::workspace_sidebar_bg(app), radii, rect);
+        let radii = RADIUS_ROW.right();
+        frame.rect_clipped(rect, crate::view::workspace_sidebar_bg(app), radii, rect);
         let chosen = selected == Some(ResultRow::File(f));
         if let Some(color) = retracting_color(p, chosen, focused, view.progress) {
-            frame.rect_corners(rect, color, radii, rect);
+            frame.rect_clipped(rect, color, radii, rect);
         }
         let clip = Rect::new(rect.x, row.y, rect.w, row.h);
         draw_text(app, frame, (x, row), &text, clip);

@@ -1,5 +1,6 @@
 //! Paper and floating surfaces with two-layer paper shadows and crisp physical-pixel hairlines.
 
+use dayleaf_render::Corners;
 use dayleaf_render::{Color, Frame, Rect};
 
 use super::{hairline, snap_rect};
@@ -13,7 +14,7 @@ pub(crate) fn draw_paper_shadow(
     frame: &mut Frame<'_>,
     p: &Palette,
     rect: Rect,
-    radius: f32,
+    radius: Corners,
     ambient_blur: f32,
 ) {
     let covered = Some(frame.covered(rect, radius));
@@ -37,7 +38,13 @@ pub(crate) fn draw_paper_shadow(
 }
 
 /// Draw a paper card/sheet: two-layer paper shadow, opaque fill, and 1-physical-pixel border.
-pub(crate) fn draw_paper(frame: &mut Frame<'_>, p: &Palette, rect: Rect, radius: f32, fill: Color) {
+pub(crate) fn draw_paper(
+    frame: &mut Frame<'_>,
+    p: &Palette,
+    rect: Rect,
+    radius: Corners,
+    fill: Color,
+) {
     draw_paper_with_blur(frame, p, rect, radius, fill, 14.0);
 }
 
@@ -46,7 +53,7 @@ pub(crate) fn draw_paper_with_blur(
     frame: &mut Frame<'_>,
     p: &Palette,
     rect: Rect,
-    radius: f32,
+    radius: Corners,
     fill: Color,
     ambient_blur: f32,
 ) {
@@ -64,7 +71,7 @@ pub(crate) fn draw_paper_with_blur(
 /// Draw a floating surface (96% `popup_bg` + 1-physical-pixel `border` + `floating` shadow).
 ///
 /// Desktop replacement for iOS Liquid Glass.
-pub(crate) fn draw_floating(frame: &mut Frame<'_>, p: &Palette, rect: Rect, radius: f32) {
+pub(crate) fn draw_floating(frame: &mut Frame<'_>, p: &Palette, rect: Rect, radius: Corners) {
     let scale = frame.scale();
     let snapped = snap_rect(rect, scale);
     let px = hairline(scale);

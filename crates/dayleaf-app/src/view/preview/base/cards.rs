@@ -13,7 +13,7 @@ const OUTER_PAD: f32 = 20.0;
 const GRID_GAP: f32 = 16.0;
 const PROP_ROW_H: f32 = 24.0;
 const TITLE_H: f32 = 26.0;
-const CARD_RADIUS: f32 = 8.0;
+const CARD_RADIUS: dayleaf_render::Corners = crate::theme::R_CHIP;
 
 pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>, body: Rect, eval: &EvaluatedView) {
     let p = &{ app.palette };
@@ -145,7 +145,7 @@ pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>, body: Rect, eval: &Eval
                             );
                         }
                         let top_strip =
-                            Rect::new(card.x, card.y, card.w, CARD_RADIUS).intersect(body);
+                            Rect::new(card.x, card.y, card.w, CARD_RADIUS.max()).intersect(body);
                         if top_strip.w > 0.0 && top_strip.h > 0.0 {
                             frame.within(top_strip, |frame| {
                                 frame.round_corners(card, CARD_RADIUS, p.editor_bg);

@@ -137,7 +137,7 @@ fn draw_dialog(app: &mut App, frame: &mut Frame<'_>, layout: &SettingsLayout) {
     } else {
         frame.rounded(layout.card, canvas, RADIUS_CARD);
         let r = RADIUS_CARD;
-        frame.rect_corners(layout.nav, nav_bg, [r, 0.0, 0.0, r], layout.card);
+        frame.rect_clipped(layout.nav, nav_bg, r.left(), layout.card);
         frame.rect(
             Rect::new(layout.nav.right() - 1.0, layout.nav.y, 1.0, layout.nav.h),
             widgets::hairline(p),

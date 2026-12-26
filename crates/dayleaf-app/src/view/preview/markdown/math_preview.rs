@@ -76,7 +76,7 @@ pub(super) fn draw_inline_math_preview(
     frame.within(area, |frame| {
         frame.shadow(placed, 6.0, 8.0, 2.0, p.shadow, None);
     });
-    frame.rect_clipped(placed, p.popup_bg, 6.0, area);
+    frame.rect_clipped(placed, p.popup_bg, crate::theme::RADIUS_SMALL, area);
     frame.stroke(
         &rounded_outline(placed.x, placed.y, placed.w, placed.h, 6.0),
         1.0,

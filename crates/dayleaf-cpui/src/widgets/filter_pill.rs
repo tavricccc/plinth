@@ -1,5 +1,6 @@
 //! 可开关与带清除/展开槽位的声明式筛选胶囊组件（[`FilterPill`]）。
 
+use dayleaf_render::Corners;
 use std::borrow::Cow;
 
 use super::Theme;
@@ -21,7 +22,7 @@ pub struct FilterPill<'a, A> {
     max_width: Option<f32>,
     px: f32,
     gap: f32,
-    radius: Option<f32>,
+    radius: Option<Corners>,
     text_size: Option<f32>,
     selected: bool,
     opened: bool,
@@ -97,8 +98,8 @@ impl<'a, A> FilterPill<'a, A> {
     }
 
     /// 覆盖胶囊圆角半径（逻辑像素，默认 `height / 2.0`）。
-    pub fn radius(mut self, radius: f32) -> Self {
-        self.radius = Some(radius);
+    pub fn radius(mut self, radius: impl Into<Corners>) -> Self {
+        self.radius = Some(radius.into());
         self
     }
 
@@ -135,7 +136,7 @@ impl<'a, A> Widget<'a, A> for FilterPill<'a, A> {
     fn build(self, ctx: UiCtx<'_>) -> Node<'a, A> {
         let theme = ctx.theme;
         let h = self.height.max(16.0);
-        let radius = self.radius.unwrap_or(h * 0.5);
+        let radius = self.radius.unwrap_or(Corners::all(h * 0.5));
         let font_size = self.text_size.unwrap_or(match self.size {
             Size::Small => (ctx.font_small - 1.0).max(9.0),
             Size::Medium | Size::Large => ctx.font_small,

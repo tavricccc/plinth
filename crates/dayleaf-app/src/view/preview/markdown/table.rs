@@ -302,7 +302,7 @@ pub(super) fn draw_table_controls(
     } else {
         p.group_bg.alpha(0.85)
     };
-    frame.rect_clipped(corner, corner_bg, 4.0, area);
+    frame.rect_clipped(corner, corner_bg, crate::theme::RADIUS_SMALL, area);
     draw_dots(
         frame,
         corner,

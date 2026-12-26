@@ -128,13 +128,8 @@ pub(super) fn draw_flat_list(app: &mut App, frame: &mut Frame<'_>) {
         if selected {
             if app.focus == crate::app::Focus::Tree {
                 let ring = card.inset(0.625, 0.625);
-                let outline = icons::rounded_outline(
-                    ring.x,
-                    ring.y,
-                    ring.w,
-                    ring.h,
-                    (RADIUS_ROW - 0.625).max(1.0),
-                );
+                let outline =
+                    icons::rounded_outline(ring.x, ring.y, ring.w, ring.h, RADIUS_ROW - 0.625);
                 let border = if p.dark {
                     Color::hex(0xFFFFFF).alpha(0.15)
                 } else {

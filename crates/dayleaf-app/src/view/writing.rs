@@ -5,6 +5,7 @@ pub(crate) mod notice;
 pub(crate) mod paper;
 pub(crate) mod tiles;
 
+use dayleaf_render::Corners;
 use dayleaf_render::{Color, Faux, FontKind, Frame, Rect};
 
 /// Bold face of a font, real when the family has one and drawn heavier when it has not.
@@ -56,33 +57,15 @@ pub(crate) fn snap_rect(rect: Rect, scale: f32) -> Rect {
 pub(crate) fn stroke_hairline_outside(
     frame: &mut Frame<'_>,
     rect: Rect,
-    radius: f32,
+    radius: Corners,
     color: Color,
 ) {
-    use std::f32::consts::{FRAC_PI_2, PI};
-
-    use dayleaf_render::Stroke;
-
     let scale = frame.scale();
     let snapped = snap_rect(rect, scale);
     let px = hairline(scale);
     // The centre line of the ring, half a pixel outside the edge.
     let ring = snapped.inset(-px * 0.5, -px * 0.5);
-    let r = (radius + px * 0.5)
-        .min(ring.w * 0.5)
-        .min(ring.h * 0.5)
-        .max(0.0);
-    let (x0, y0, x1, y1) = (ring.x, ring.y, ring.right(), ring.bottom());
-    let shapes = [
-        Stroke::Line(x0 + r, y0, x1 - r, y0),
-        Stroke::Line(x1, y0 + r, x1, y1 - r),
-        Stroke::Line(x1 - r, y1, x0 + r, y1),
-        Stroke::Line(x0, y1 - r, x0, y0 + r),
-        Stroke::Arc(x0 + r, y0 + r, r, -PI, -FRAC_PI_2),
-        Stroke::Arc(x1 - r, y0 + r, r, -FRAC_PI_2, 0.0),
-        Stroke::Arc(x1 - r, y1 - r, r, 0.0, FRAC_PI_2),
-        Stroke::Arc(x0 + r, y1 - r, r, FRAC_PI_2, PI),
-    ];
+    let shapes = dayleaf_render::rounded_outline(ring.x, ring.y, ring.w, ring.h, radius + px * 0.5);
     let clip = snapped.inset(-2.0 * px - 1.0, -2.0 * px - 1.0);
     frame.stroke(&shapes, px, color, clip);
 }

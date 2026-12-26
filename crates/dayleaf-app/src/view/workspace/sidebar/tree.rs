@@ -150,7 +150,7 @@ pub(super) fn draw_tree(app: &mut App, frame: &mut Frame<'_>) {
                 area.y + 0.75,
                 (area.w - 1.5).max(0.0),
                 (area.h - 1.5).max(0.0),
-                (RADIUS_ROW - 0.75).max(1.0),
+                RADIUS_ROW - 0.75,
             );
             frame.stroke(&outline, 1.5, p.accent.alpha(0.55), tree);
         }
@@ -410,7 +410,7 @@ fn draw_tree_entry(
                 (row.w - 16.0).max(0.0),
                 (row.h - 2.0).max(0.0),
             ),
-            [RADIUS_ROW; 4],
+            RADIUS_ROW,
         )
     } else {
         tree_row_pill(row, overflows)
@@ -484,7 +484,7 @@ fn draw_tree_entry(
         } else {
             color
         };
-        frame.rect_corners(pill.0, fill, pill.1, clip);
+        frame.rect_clipped(pill.0, fill, pill.1, clip);
     }
     if focused_ring && !retracting {
         let ring = pill.0.inset(0.625, 0.625);
@@ -755,13 +755,13 @@ fn draw_name_input(
     let focused = app.focus == Focus::Prompt;
     let (pill, radii) = tree_row_pill(row, false);
     if error.is_some() {
-        let ring = radii.map(|r| r + 1.0);
-        frame.rect_corners(pill.inset(-1.0, -1.0), p.error, ring, row_clip);
+        let ring = radii + 1.0;
+        frame.rect_clipped(pill.inset(-1.0, -1.0), p.error, ring, row_clip);
     }
     // 用悬停的浅色而不是选中色：重命名时文件名主干是选中的，选中色底上看不出文字的选区。
     // 先和侧栏底色混合成不透明的颜色，盖住底下的红线。
     let fill = over(crate::view::workspace_sidebar_bg(app), p.hover);
-    frame.rect_corners(pill, fill, radii, row_clip);
+    frame.rect_clipped(pill, fill, radii, row_clip);
 
     // 缩进和图标按普通行的位置放置，与上下相邻的条目对齐。
     let indent = row.x + if app.notebook_sidebar() { 13.0 } else { 14.0 } + shift;
@@ -822,14 +822,14 @@ pub(super) fn label_overflows(tree: Rect, label_end: f32) -> bool {
 /// 返回一行的圆角底色矩形和四个角的半径。
 ///
 /// 名称放不下（`overflows`）时底色铺到侧栏边缘，右侧为直角。
-pub(super) fn tree_row_pill(row: Rect, overflows: bool) -> (Rect, [f32; 4]) {
+pub(super) fn tree_row_pill(row: Rect, overflows: bool) -> (Rect, Corners) {
     let (y, h) = (row.y + 1.0, row.h - 2.0);
 
     if overflows {
         let r = RADIUS_ROW;
-        (Rect::new(row.x + 8.0, y, row.w - 8.0, h), [r, 0.0, 0.0, r])
+        (Rect::new(row.x + 8.0, y, row.w - 8.0, h), r.left())
     } else {
-        (Rect::new(row.x + 8.0, y, row.w - 16.0, h), [RADIUS_ROW; 4])
+        (Rect::new(row.x + 8.0, y, row.w - 16.0, h), RADIUS_ROW)
     }
 }
 
