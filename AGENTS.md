@@ -86,3 +86,9 @@ It builds the Rust core for `x86_64-apple-ios` on Windows, sends the commit and 
 - **Single version source of truth**: release versions live exclusively in root `VERSION`; do not add per-crate versions in `Cargo.toml`.
 - **Keep shipped platform identifiers stable**: do **not** change `io.github.loosand.plinth`, the iOS bundle ID, or the Windows MSI `UpgradeCode` without an explicit, coordinated migration plan.
 - See `.github/CONTRIBUTING.md` for coding style and `release/README.md` for the full release runbook.
+
+## Build Artifacts & Disk Footprint
+
+- **Minimize local artifacts aggressively** (disk space wins over local debugger ergonomics): keep `[profile.dev]` at `debug = false`, `incremental = false`, `strip = "symbols"` (and `build-override` / `package."*"` stripped) in `Cargo.toml`. Never re-enable `debug = true` or `line-tables-only` in committed config; enable it only temporarily when actively debugging and revert before commit.
+- **No unbounded multi-profile/target sprawl**: avoid creating extra custom `--target-dir` or profile trees (`target/lint`, `target/clippy`, cross-target dirs) unless needed for the current task, and remove temporary target subdirectories when done.
+- **Let `mbx` manage & prune targets**: keep local `target/` managed by `mbx` (`build_script_execution = false`, automatic GC enabled) and run `mbx gc` when local artifacts grow.

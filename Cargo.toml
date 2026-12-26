@@ -113,17 +113,22 @@ missing_safety_doc = "warn"
 undocumented_unsafe_blocks = "warn"
 doc_markdown = "warn"
 
-# 调试信息只留行号：崩溃、panic 的回溯仍然有文件和行号，只是调试器里看不了局部变量（要看时本地
-# 临时改回 `true`）。依赖不留调试信息。实测：干净构建 plinth-app 的测试 29 → 24 s，
-# target 1.4 → 0.9 GB，改一个文件后的增量构建不变。
+# 极致省空间：本地 dev 默认关闭调试信息、增量编译与符号表（需要调试器看局部变量时再临时改回）。
 [profile.dev]
-debug = "line-tables-only"
+debug = false
+incremental = false
+strip = "symbols"
 
 # 依赖在 dev 构建下也开优化，否则字形整形/光栅化和逐像素合成太慢，无法评估交互的流畅度；自己的 crate
 # 保持 0，编译快。
 [profile.dev.package."*"]
 opt-level = 2
 debug = false
+strip = "symbols"
+
+[profile.dev.build-override]
+debug = false
+strip = "symbols"
 
 # 逐像素合成在未优化时耗时增加数十倍。
 [profile.dev.package.plinth-render]
