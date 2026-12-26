@@ -225,6 +225,7 @@ struct LibraryView: View {
         .modifier(SoftTopEdge(isOn: !isRoot))
         .listStyle(.insetGrouped)
         .listSectionSpacing(14)
+        .contentMargins(.top, 4, for: .scrollContent)
         .refreshes(isRoot) { await refresh() }
     }
 
