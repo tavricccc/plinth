@@ -1,6 +1,6 @@
 //! 在像素画布上绘制渐变的底层通道：矩形渐变与矢量蒙版渐变混合。
 
-use super::{BLEND_COST, Canvas, IRect, blend, corner_radius, rounded_distance};
+use super::{BLEND_COST, Canvas, IRect, blend, fit_area, rounded_distance, widest};
 use crate::draw::gradient::{Fine, Layout, dither};
 use crate::parallel;
 
@@ -42,14 +42,9 @@ impl Canvas<'_> {
         let Some(v) = self.visible(area, clip) else {
             return;
         };
-        let limit = ((area.x1 - area.x0).min(area.y1 - area.y0) as f32 / 2.0).max(0.0);
-        let radii = radii.map(|r| r.clamp(0.0, limit));
+        let radii = fit_area(radii, area);
         let round = radii.iter().any(|&r| r > 0.5);
-        let r_max = radii.iter().copied().fold(0.0, f32::max).ceil() as i32;
-        let center = (
-            (area.x0 + area.x1) as f32 / 2.0,
-            (area.y0 + area.y1) as f32 / 2.0,
-        );
+        let r_max = widest(radii);
         let (stride, threads) = (self.stride, self.threads);
         let work = v.pixels() * BLEND_COST;
         parallel::bands(
@@ -70,8 +65,7 @@ impl Canvas<'_> {
                     for x in v.x0..v.x1 {
                         let cov = if round && (x < solid0 || x >= solid1) {
                             let px = x as f32 + 0.5;
-                            let r = corner_radius(radii, px < center.0, py < center.1);
-                            let d = rounded_distance(area, r, px, py);
+                            let d = rounded_distance(area, radii, px, py);
                             ((0.5 - d).clamp(0.0, 1.0) * 255.0) as u32
                         } else {
                             255

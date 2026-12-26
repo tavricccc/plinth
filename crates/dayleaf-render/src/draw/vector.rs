@@ -5,7 +5,7 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 use zeno::{self, Origin, Point, Transform, Vector, Verb};
 
 use crate::Rect;
-use crate::draw::canvas::{Canvas, IRect, Ink};
+use crate::draw::canvas::{Canvas, IRect, Ink, fit_radii};
 use crate::draw::gradient::Fine;
 
 /// 单次路径描边允许的最大虚线周期数，防止超长虚线路径耗尽帧时间。
@@ -43,6 +43,16 @@ impl Corners {
         }
     }
 
+    /// 叶形：左上、右下为 `large`，右上、左下为 `small`。
+    pub const fn leaf(large: f32, small: f32) -> Corners {
+        Corners {
+            top_left: large,
+            top_right: small,
+            bottom_right: large,
+            bottom_left: small,
+        }
+    }
+
     /// 返回四个角中最大的半径。
     pub fn max(self) -> f32 {
         self.to_array().into_iter().fold(0.0, f32::max)
@@ -61,6 +71,33 @@ impl Corners {
             self.bottom_right,
             self.bottom_left,
         ]
+    }
+}
+
+/// 四个半径都乘以 `scale`。
+impl std::ops::Mul<f32> for Corners {
+    type Output = Corners;
+
+    fn mul(self, scale: f32) -> Corners {
+        self.map(|r| r * scale)
+    }
+}
+
+/// 与外扩 `by` 的矩形同心的圆角；`by` 为负时是内缩，半径不小于 0。
+impl std::ops::Add<f32> for Corners {
+    type Output = Corners;
+
+    fn add(self, by: f32) -> Corners {
+        self.map(|r| (r + by).max(0.0))
+    }
+}
+
+/// 与内缩 `by` 的矩形同心的圆角。
+impl std::ops::Sub<f32> for Corners {
+    type Output = Corners;
+
+    fn sub(self, by: f32) -> Corners {
+        self + -by
     }
 }
 
@@ -551,8 +588,7 @@ pub(crate) fn push_rounded_rect(
     verbs: &mut Vec<Verb>,
     points: &mut Vec<Point>,
 ) {
-    let limit = (rect.w.min(rect.h) / 2.0).max(0.0);
-    let [tl, tr, br, bl] = radius.to_array().map(|r| r.clamp(0.0, limit));
+    let [tl, tr, br, bl] = fit_radii(radius.to_array(), rect.w, rect.h);
     let (x0, y0, x1, y1) = (rect.x, rect.y, rect.right(), rect.bottom());
     let quarter = FRAC_PI_2;
     verbs.push(Verb::MoveTo);

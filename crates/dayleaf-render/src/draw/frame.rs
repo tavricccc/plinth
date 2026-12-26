@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use super::*;
 use crate::draw::canvas::BLEND_COST;
-use crate::draw::vector::VectorScratch;
+use crate::draw::vector::{Corners, VectorScratch};
 use crate::text::complex::{Cluster, needs_shaping};
 use crate::text::smoothing::Smoothing;
 use dayleaf_emoji as sequence;
@@ -302,12 +302,18 @@ impl<'a> Frame<'a> {
     ///
     /// 以卡片中心缩放 `scale`，整体按 `opacity` 叠加，圆角之外保持不变。[`Self::with_opacity`]
     /// 逐个图形应用不透明度，本方法则使整张卡片一起淡入淡出、一起缩放。缩放系数改变时不绘制。
-    pub fn blend_snapshot(&mut self, snapshot: &Snapshot, radius: f32, opacity: f32, scale: f32) {
+    pub fn blend_snapshot(
+        &mut self,
+        snapshot: &Snapshot,
+        radius: impl Into<Corners>,
+        opacity: f32,
+        scale: f32,
+    ) {
         if snapshot.scale == self.scale {
             self.settle(snapshot.area);
-            let radius = radius * self.scale;
+            let radii = self.radii(radius);
             self.canvas
-                .blend_layer(snapshot.area, &snapshot.px, opacity, scale, radius);
+                .blend_layer(snapshot.area, &snapshot.px, opacity, scale, radii);
         }
     }
 
@@ -322,7 +328,7 @@ impl<'a> Frame<'a> {
         pivot: (f32, f32),
         offset: (f32, f32),
         scale: f32,
-        radius: f32,
+        radius: impl Into<Corners>,
         opacity: f32,
         clip: Rect,
     ) {
@@ -344,7 +350,7 @@ impl<'a> Frame<'a> {
             (pivot.0 * s, pivot.1 * s),
             (offset.0 * s, offset.1 * s),
             scale,
-            radius * s,
+            self.radii(radius),
             opacity * self.opacity,
             clip,
         );
@@ -480,17 +486,19 @@ impl<'a> Frame<'a> {
     }
 
     /// 绘制一个圆角矩形，四个角的半径都是 `radius`（逻辑像素）。
-    pub fn rounded(&mut self, rect: Rect, color: Color, radius: f32) {
+    pub fn rounded(&mut self, rect: Rect, color: Color, radius: impl Into<Corners>) {
         self.rect_clipped(rect, color, radius, self.bounds);
     }
 
-    /// 绘制矩形，`radius` 大于 0 时为圆角矩形，超出 `clip` 的部分不绘制。
-    pub fn rect_clipped(&mut self, rect: Rect, color: Color, radius: f32, clip: Rect) {
-        self.rect_corners(rect, color, [radius; 4], clip);
-    }
-
-    /// 绘制四个角半径各不相同的圆角矩形，`radii` 依次是左上、右上、右下、左下（逻辑像素）。
-    pub fn rect_corners(&mut self, rect: Rect, color: Color, radii: [f32; 4], clip: Rect) {
+    /// 绘制矩形，`radius`（逻辑像素）不为 0 的角画成圆角，超出 `clip` 的部分不绘制。
+    pub fn rect_clipped(
+        &mut self,
+        rect: Rect,
+        color: Color,
+        radius: impl Into<Corners>,
+        clip: Rect,
+    ) {
+        let radii = self.radii(radius);
         let color = self.faded(color);
         if rect.w <= 0.0 || rect.h <= 0.0 || color.a <= 0.0 {
             return;
@@ -501,7 +509,6 @@ impl<'a> Frame<'a> {
         self.settle(area.intersect(clip));
 
         if radii.iter().any(|&r| r > 0.0) {
-            let radii = radii.map(|r| r * self.scale);
             self.canvas
                 .rounded_rect(area, radii, color.argb(), clip, None);
         } else {
@@ -512,12 +519,23 @@ impl<'a> Frame<'a> {
     /// 返回不透明的圆角矩形 `rect`（圆角半径 `radius`，逻辑像素）必然覆盖的像素。
     ///
     /// 绘制位于该矩形下方的阴影、边框和遮罩时传入该值，可跳过这些随后会被覆盖的像素。
-    pub fn covered(&self, rect: Rect, radius: f32) -> Covered {
-        Covered::new(rect.to_pixels(self.scale), radius * self.scale)
+    pub fn covered(&self, rect: Rect, radius: impl Into<Corners>) -> Covered {
+        Covered::new(rect.to_pixels(self.scale), self.radii(radius))
+    }
+
+    /// 四角半径换算成物理像素。
+    fn radii(&self, radius: impl Into<Corners>) -> [f32; 4] {
+        (radius.into() * self.scale).to_array()
     }
 
     /// 绘制圆角矩形并跳过 `covered` 中的像素；用于绘制不透明卡片下方的边框和遮罩。
-    pub fn rect_except(&mut self, rect: Rect, color: Color, radius: f32, covered: Covered) {
+    pub fn rect_except(
+        &mut self,
+        rect: Rect,
+        color: Color,
+        radius: impl Into<Corners>,
+        covered: Covered,
+    ) {
         let color = self.faded(color);
         if rect.w <= 0.0 || rect.h <= 0.0 || color.a <= 0.0 {
             return;
@@ -525,7 +543,7 @@ impl<'a> Frame<'a> {
         let area = rect.to_pixels(self.scale);
         let clip = self.limit.to_pixels_outer(self.scale);
         self.settle(area.intersect(clip));
-        let radii = [radius * self.scale; 4];
+        let radii = self.radii(radius);
         self.canvas
             .rounded_rect(area, radii, color.argb(), clip, Some(covered));
     }
@@ -533,12 +551,18 @@ impl<'a> Frame<'a> {
     /// 把矩形 `rect` 四角半径为 `radius`（逻辑像素）的圆弧外侧填充为 `color`，使其显示为圆角矩形。
     ///
     /// 先绘制 `rect` 内的内容，最后用外侧的底色修整四角。
-    pub fn round_corners(&mut self, rect: Rect, radius: f32, color: Color) {
+    pub fn round_corners(&mut self, rect: Rect, radius: impl Into<Corners>, color: Color) {
         self.round_corners_clipped(rect, radius, color, self.limit);
     }
 
     /// [`Self::round_corners`], painting nothing outside `clip`.
-    pub fn round_corners_clipped(&mut self, rect: Rect, radius: f32, color: Color, clip: Rect) {
+    pub fn round_corners_clipped(
+        &mut self,
+        rect: Rect,
+        radius: impl Into<Corners>,
+        color: Color,
+        clip: Rect,
+    ) {
         let color = self.faded(color);
         if rect.w <= 0.0 || rect.h <= 0.0 || color.a <= 0.0 {
             return;
@@ -547,7 +571,7 @@ impl<'a> Frame<'a> {
         let clip = self.limit.intersect(clip).to_pixels_outer(self.scale);
         self.settle(area.intersect(clip));
         self.canvas
-            .round_corners(area, radius * self.scale, color.argb(), clip);
+            .round_corners(area, self.radii(radius), color.argb(), clip);
     }
 
     /// 为整帧应用窗口外框效果：按 `radius`（逻辑像素）裁出透明圆角（`transparent_corners`
@@ -728,7 +752,7 @@ impl<'a> Frame<'a> {
     pub fn shadow(
         &mut self,
         rect: Rect,
-        radius: f32,
+        radius: impl Into<Corners>,
         blur: f32,
         offset: f32,
         color: Color,
@@ -741,14 +765,9 @@ impl<'a> Frame<'a> {
         let area = Rect::new(rect.x, rect.y + offset, rect.w, rect.h).to_pixels(self.scale);
         let clip = self.limit.to_pixels_outer(self.scale);
         self.settle(clip);
-        self.canvas.shadow(
-            area,
-            radius * self.scale,
-            blur * self.scale,
-            color.argb(),
-            clip,
-            covered,
-        );
+        let radii = self.radii(radius);
+        self.canvas
+            .shadow(area, radii, blur * self.scale, color.argb(), clip, covered);
     }
 
     /// 绘制一段文字，返回文字末尾的横坐标（逻辑像素）。

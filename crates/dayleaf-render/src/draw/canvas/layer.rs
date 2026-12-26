@@ -119,7 +119,7 @@ impl Canvas<'_> {
 
     /// 把图层 `layer`（`area` 大小的像素，按行排列）叠加到画布现有的像素上（裁剪到 [`Self::region`]）。
     ///
-    /// 图层是 `area` 中圆角半径为 `radius`（物理像素）的圆角矩形，以中心为原点缩放 `scale`，再按
+    /// 图层是 `area` 中四角半径为 `radii`（物理像素）的圆角矩形，以中心为原点缩放 `scale`，再按
     /// 不透明度 `opacity`（0–1）叠加。
     pub fn blend_layer(
         &mut self,
@@ -127,7 +127,7 @@ impl Canvas<'_> {
         layer: &[u32],
         opacity: f32,
         scale: f32,
-        radius: f32,
+        radii: [f32; 4],
     ) {
         let (w, h) = (area.width(), area.height());
         if area.is_empty() || layer.len() != w * h {
@@ -140,7 +140,9 @@ impl Canvas<'_> {
         let opacity = opacity.clamp(0.0, 1.0);
         let scale = scale.max(0.01);
         let (cx, cy) = (w as f32 / 2.0, h as f32 / 2.0);
-        let (hw, hh, r) = (cx * scale, cy * scale, radius * scale);
+        let (hw, hh) = (cx * scale, cy * scale);
+        let radii = fit_radii(radii.map(|r| r * scale), hw * 2.0, hh * 2.0);
+        let r = radii.into_iter().fold(0.0, f32::max);
         let samples = |n: usize, c: f32| -> Vec<(usize, usize, u32)> {
             (0..n)
                 .map(|i| {
@@ -153,10 +155,8 @@ impl Canvas<'_> {
         let (xs, ys) = (samples(w, cx), samples(h, cy));
         let scaled = (scale - 1.0).abs() >= 1e-4;
         let full = (opacity * 256.0).round() as u32;
-        let edge = |px: f32, py: f32| {
-            let qx = px - (hw - r);
-            let qy = py - (hh - r);
-            let d = qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - r;
+        let edge = |dx: f32, dy: f32| {
+            let d = centered_distance((hw, hh), radii, dx, dy);
             (opacity * (0.5 - d).clamp(0.0, 1.0) * 256.0).round() as u32
         };
         let columns = if scaled { w } else { 0 };
@@ -170,7 +170,8 @@ impl Canvas<'_> {
         let (y_lo, y_hi) = ((vis.y0 - area.y0) as usize, (vis.y1 - area.y0) as usize);
 
         for (y, &(y0, y1, fy)) in ys.iter().enumerate().skip(y_lo).take(y_hi - y_lo) {
-            let py = (y as f32 + 0.5 - cy).abs();
+            let dy = y as f32 + 0.5 - cy;
+            let py = dy.abs();
             if py > hh + 1.0 {
                 continue;
             }
@@ -223,11 +224,11 @@ impl Canvas<'_> {
             }
             for (part, start) in [(left, x_lo), (right, i1)] {
                 for (p, x) in part.iter_mut().zip(start..) {
-                    let px = (x as f32 + 0.5 - cx).abs();
-                    if px > hw + 1.0 {
+                    let dx = x as f32 + 0.5 - cx;
+                    if dx.abs() > hw + 1.0 {
                         continue;
                     }
-                    let a = edge(px, py);
+                    let a = edge(dx, dy);
                     if a > 0 {
                         *p = lerp(*p, sample(x), a);
                     }
@@ -237,7 +238,7 @@ impl Canvas<'_> {
     }
 
     /// 把图层 `layer`（`area` 大小的物理像素，按行排列）绕物理坐标锚点 `pivot` 缩放 `scale`、
-    /// 平移 `offset` 后，以圆角 `radius`（物理像素）和整体不透明度 `opacity`（0–1）叠加到 `clip` 区域内。
+    /// 平移 `offset` 后，以四角半径 `radii`（物理像素）和整体不透明度 `opacity`（0–1）叠加到 `clip` 区域内。
     #[allow(clippy::too_many_arguments)]
     pub fn blend_layer_at(
         &mut self,
@@ -246,7 +247,7 @@ impl Canvas<'_> {
         pivot: (f32, f32),
         offset: (f32, f32),
         scale: f32,
-        radius: f32,
+        radii: [f32; 4],
         opacity: f32,
         clip: IRect,
     ) {
@@ -283,7 +284,8 @@ impl Canvas<'_> {
 
         let (dcx, dcy) = ((dst_x0 + dst_x1) * 0.5, (dst_y0 + dst_y1) * 0.5);
         let (hw, hh) = ((dst_x1 - dst_x0) * 0.5, (dst_y1 - dst_y0) * 0.5);
-        let r = (radius * scale).clamp(0.0, hw.min(hh));
+        let radii = fit_radii(radii.map(|r| r * scale), hw * 2.0, hh * 2.0);
+        let r = radii.into_iter().fold(0.0, f32::max);
         let scaled = (scale - 1.0).abs() >= 1e-4
             || (offset.0 - offset.0.round()).abs() >= 1e-4
             || (offset.1 - offset.1.round()).abs() >= 1e-4;
@@ -305,10 +307,8 @@ impl Canvas<'_> {
             weights.push(fx);
         }
 
-        let edge = |px: f32, py: f32| {
-            let qx = px - (hw - r);
-            let qy = py - (hh - r);
-            let d = qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - r;
+        let edge = |dx: f32, dy: f32| {
+            let d = centered_distance((hw, hh), radii, dx, dy);
             (opacity * (0.5 - d).clamp(0.0, 1.0) * 256.0).round() as u32
         };
 
@@ -323,7 +323,8 @@ impl Canvas<'_> {
 
             for local_y in 0..band_rows {
                 let y = band_y0 + local_y as i32;
-                let py = (y as f32 + 0.5 - dcy).abs();
+                let dy = y as f32 + 0.5 - dcy;
+                let py = dy.abs();
                 if py > hh + 1.0 {
                     continue;
                 }
@@ -396,11 +397,11 @@ impl Canvas<'_> {
                 for (part, base_idx) in [(left, 0), (right, inner.1)] {
                     for (p, idx) in part.iter_mut().zip(base_idx..) {
                         let x = x_start + idx as i32;
-                        let px = (x as f32 + 0.5 - dcx).abs();
-                        if px > hw + 1.0 {
+                        let dx = x as f32 + 0.5 - dcx;
+                        if dx.abs() > hw + 1.0 {
                             continue;
                         }
-                        let a = edge(px, py);
+                        let a = edge(dx, dy);
                         if a > 0 {
                             let c = if scaled {
                                 let (x0, x1, fx) = xs_ref[idx];

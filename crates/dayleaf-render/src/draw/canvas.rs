@@ -6,6 +6,7 @@
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use std::ops::Range;
 
+use crate::draw::vector::Corners;
 use crate::text::glyphs::GlyphFormat;
 
 mod layer;
@@ -248,28 +249,60 @@ pub(crate) fn unblend(on_black: u32, on_white: u32) -> u32 {
     (alpha << 24) | channel(16) | channel(8) | channel(0)
 }
 
-/// 返回所在象限对应的圆角半径；`radii` 依次是左上、右上、右下、左下。
-#[inline(always)]
-fn corner_radius(radii: [f32; 4], left: bool, top: bool) -> f32 {
-    match (left, top) {
-        (true, true) => radii[0],
-        (false, true) => radii[1],
-        (false, false) => radii[2],
-        (true, false) => radii[3],
-    }
+/// 把 `w` × `h` 的矩形放不下的圆角半径（左上、右上、右下、左下）按同一比例缩小，使同一条边上的
+/// 两个半径之和不超过边长；与 CSS 的 `border-radius` 规则相同。
+pub(crate) fn fit_radii(radii: [f32; 4], w: f32, h: f32) -> [f32; 4] {
+    let [tl, tr, br, bl] = radii.map(|r| r.max(0.0));
+    let share = [(tl + tr, w), (tr + br, h), (br + bl, w), (bl + tl, h)]
+        .into_iter()
+        .filter(|(sum, _)| *sum > 0.0)
+        .fold(1.0f32, |share, (sum, side)| share.min(side.max(0.0) / sum));
+    [tl, tr, br, bl].map(|r| r * share)
 }
 
-/// 返回点 `(px, py)` 到圆角矩形 `area` 边缘的有向距离（像素）：内部为负，外部为正。
+/// [`fit_radii`]，矩形是 `area`。
+fn fit_area(radii: [f32; 4], area: IRect) -> [f32; 4] {
+    fit_radii(
+        radii,
+        (area.x1 - area.x0) as f32,
+        (area.y1 - area.y0) as f32,
+    )
+}
+
+/// 四个半径中最大的一个，向上取整。
+fn widest(radii: [f32; 4]) -> i32 {
+    radii.into_iter().fold(0.0, f32::max).ceil() as i32
+}
+
+/// 返回离中心 `(dx, dy)` 的点到圆角矩形边缘的有向距离：内部为负，外部为正。
 ///
-/// `r` 是圆角半径。
+/// `half` 是矩形宽高的一半，`radii` 依次是左上、右上、右下、左下的半径（[`fit_radii`] 之后的）。
 #[inline(always)]
-fn rounded_distance(area: IRect, r: f32, px: f32, py: f32) -> f32 {
+fn centered_distance(half: (f32, f32), radii: [f32; 4], dx: f32, dy: f32) -> f32 {
+    for (r, x, y) in [
+        (radii[0], -dx, -dy),
+        (radii[1], dx, -dy),
+        (radii[2], dx, dy),
+        (radii[3], -dx, dy),
+    ] {
+        let (qx, qy) = (x - (half.0 - r), y - (half.1 - r));
+        if qx > 0.0 && qy > 0.0 {
+            return (qx * qx + qy * qy).sqrt() - r;
+        }
+    }
+    (dx.abs() - half.0).max(dy.abs() - half.1)
+}
+
+/// 返回点 `(px, py)` 到圆角矩形 `area` 边缘的有向距离（像素），参数同 [`centered_distance`]。
+#[inline(always)]
+fn rounded_distance(area: IRect, radii: [f32; 4], px: f32, py: f32) -> f32 {
     let half_w = (area.x1 - area.x0) as f32 / 2.0;
     let half_h = (area.y1 - area.y0) as f32 / 2.0;
-    let qx = (px - (area.x0 as f32 + half_w)).abs() - (half_w - r);
-    let qy = (py - (area.y0 as f32 + half_h)).abs() - (half_h - r);
-    let outside = (qx.max(0.0) * qx.max(0.0) + qy.max(0.0) * qy.max(0.0)).sqrt();
-    outside + qx.max(qy).min(0.0) - r
+    let (dx, dy) = (
+        px - (area.x0 as f32 + half_w),
+        py - (area.y0 as f32 + half_h),
+    );
+    centered_distance((half_w, half_h), radii, dx, dy)
 }
 
 /// 描边的基本形状，坐标是逻辑像素。
@@ -311,19 +344,19 @@ impl Stroke {
 
 /// 返回圆角矩形描边的八段笔画：四条边加四段圆角弧线。
 ///
-/// 矩形左上角为 `(x, y)`，宽 `w`、高 `h`，圆角半径 `r`，单位均为逻辑像素；`r` 不超过
-/// `w / 2` 与 `h / 2` 中的较小值。
-pub fn rounded_outline(x: f32, y: f32, w: f32, h: f32, r: f32) -> [Stroke; 8] {
+/// 矩形左上角为 `(x, y)`，宽 `w`、高 `h`，单位均为逻辑像素；放不下的圆角按比例缩小。
+pub fn rounded_outline(x: f32, y: f32, w: f32, h: f32, radius: impl Into<Corners>) -> [Stroke; 8] {
     let (right, bottom) = (x + w, y + h);
+    let [tl, tr, br, bl] = fit_radii(radius.into().to_array(), w, h);
     [
-        Stroke::Line(x + r, y, right - r, y),
-        Stroke::Arc(right - r, y + r, r, -FRAC_PI_2, 0.0),
-        Stroke::Line(right, y + r, right, bottom - r),
-        Stroke::Arc(right - r, bottom - r, r, 0.0, FRAC_PI_2),
-        Stroke::Line(right - r, bottom, x + r, bottom),
-        Stroke::Arc(x + r, bottom - r, r, FRAC_PI_2, PI),
-        Stroke::Line(x, bottom - r, x, y + r),
-        Stroke::Arc(x + r, y + r, r, -PI, -FRAC_PI_2),
+        Stroke::Line(x + tl, y, right - tr, y),
+        Stroke::Arc(right - tr, y + tr, tr, -FRAC_PI_2, 0.0),
+        Stroke::Line(right, y + tr, right, bottom - br),
+        Stroke::Arc(right - br, bottom - br, br, 0.0, FRAC_PI_2),
+        Stroke::Line(right - br, bottom, x + bl, bottom),
+        Stroke::Arc(x + bl, bottom - bl, bl, FRAC_PI_2, PI),
+        Stroke::Line(x, bottom - bl, x, y + tl),
+        Stroke::Arc(x + tl, y + tl, tl, -PI, -FRAC_PI_2),
     ]
 }
 
@@ -1060,17 +1093,16 @@ impl Canvas<'_> {
 pub struct Covered {
     /// 圆角矩形的范围（物理像素）。
     area: IRect,
-    /// 圆角半径向上取整后的像素数，已夹取到短边的一半以内。
+    /// 最大的圆角半径向上取整后的像素数。
     r: i32,
 }
 
 impl Covered {
-    /// 创建覆盖范围：`area` 是矩形，`radius` 是圆角半径（物理像素）。
-    pub(crate) fn new(area: IRect, radius: f32) -> Self {
-        let limit = ((area.x1 - area.x0).min(area.y1 - area.y0) as f32 / 2.0).max(0.0);
+    /// 创建覆盖范围：`area` 是矩形，`radii` 是四角的半径（物理像素）。
+    pub(crate) fn new(area: IRect, radii: [f32; 4]) -> Self {
         Covered {
             area,
-            r: radius.clamp(0.0, limit).ceil() as i32,
+            r: widest(fit_area(radii, area)),
         }
     }
 

@@ -108,7 +108,7 @@ fn composite_matches_the_pixel_by_pixel_result() {
         for scale in [0.5, 0.9, 0.97, 1.0] {
             for radius in [0.0, 3.0, 8.0, 14.0] {
                 let mut px = vec![under; w * h];
-                canvas(&mut px, w, h).blend_layer(area, &layer, opacity, scale, radius);
+                canvas(&mut px, w, h).blend_layer(area, &layer, opacity, scale, [radius; 4]);
                 let expected = reference_layer((w, h), under, &layer, (opacity, scale, radius));
                 for (i, (&got, &want)) in px.iter().zip(&expected).enumerate() {
                     // 缩放时纵向、横向分两步取整，每个通道最多相差 2。
@@ -134,9 +134,16 @@ fn skipping_what_an_opaque_card_covers_changes_nothing_you_can_see() {
         let mut px = vec![0xff20_4060u32; 40 * 40];
         let mut c = canvas(&mut px, 40, 40);
         let card = IRect::new(8, 6, 24, 26);
-        let skip = covered.then(|| Covered::new(card, 5.0));
+        let skip = covered.then(|| Covered::new(card, [5.0; 4]));
         c.rect(IRect::new(0, 0, 40, 40), 0x5900_0000, ALL, skip);
-        c.shadow(IRect::new(8, 9, 24, 26), 5.0, 6.0, 0x8000_0000, ALL, skip);
+        c.shadow(
+            IRect::new(8, 9, 24, 26),
+            [5.0; 4],
+            6.0,
+            0x8000_0000,
+            ALL,
+            skip,
+        );
         c.rounded_rect(IRect::new(7, 5, 26, 28), [6.0; 4], 0x14ff_ffff, ALL, skip);
         c.rounded_rect(card, [5.0; 4], 0xffee_eeee, ALL, None);
         px
@@ -185,15 +192,19 @@ fn shadow_row_spans_match_pixel_distances() {
     let background = 0xffc0_90e0;
     let color = 0x9917_2391;
     let clip = IRect::new(2, 2, 29, 33);
-    for (area, radius, blur) in [
-        (IRect::new(4, 8, 28, 16), 3.5_f32, 6.5_f32),
-        (IRect::new(8, 5, 17, 31), 5.0, 6.0),
-        (IRect::new(8, 5, 25, 28), 0.0, 4.0),
+    for (area, radii, blur) in [
+        (IRect::new(4, 8, 28, 16), [3.5; 4], 6.5_f32),
+        (IRect::new(8, 5, 17, 31), [5.0; 4], 6.0),
+        (IRect::new(8, 5, 25, 28), [0.0; 4], 4.0),
+        (IRect::new(6, 5, 22, 20), [12.0, 4.0, 12.0, 4.0], 5.0),
     ] {
-        for covered in [None, Some(Covered::new(IRect::new(10, 10, 18, 23), 2.0))] {
+        for covered in [
+            None,
+            Some(Covered::new(IRect::new(10, 10, 18, 23), [2.0; 4])),
+        ] {
             let mut pixels = vec![background; 34 * 34];
-            canvas(&mut pixels, 34, 34).shadow(area, radius, blur, color, clip, covered);
-            let radius = radius.min(area.width().min((area.y1 - area.y0) as usize) as f32 / 2.0);
+            canvas(&mut pixels, 34, 34).shadow(area, radii, blur, color, clip, covered);
+            let radii = fit_area(radii, area);
             let spread = blur.ceil() as i32;
             for y in 0..34 {
                 for x in 0..34 {
@@ -207,7 +218,7 @@ fn shadow_row_spans_match_pixel_distances() {
                             let (left, right) = c.span(y);
                             (left..right).contains(&x)
                         }) {
-                        let d = rounded_distance(area, radius, x as f32 + 0.5, y as f32 + 0.5);
+                        let d = rounded_distance(area, radii, x as f32 + 0.5, y as f32 + 0.5);
                         let u = ((d / blur + 1.0) / 2.0).clamp(0.0, 1.0);
                         let alpha = ((color >> 24) as f32 * (1.0 - u * u * (3.0 - 2.0 * u))) as u32;
                         mix(background, color, alpha)
@@ -357,13 +368,8 @@ fn rounded_rect_spans_match_pixel_by_pixel() {
     // 宽度）、半透明、被卡片覆盖一部分的情况都包括在内。
     let reference = |area: IRect, radii: [f32; 4], color: u32, covered: Option<Covered>| {
         let mut px = vec![0xff20_4060u32; 30 * 30];
-        let limit = ((area.x1 - area.x0).min(area.y1 - area.y0) as f32 / 2.0).max(0.0);
-        let radii = radii.map(|r| r.clamp(0.0, limit));
+        let radii = fit_area(radii, area);
         let r_max = radii.iter().copied().fold(0.0, f32::max).ceil() as i32;
-        let center = (
-            (area.x0 + area.x1) as f32 / 2.0,
-            (area.y0 + area.y1) as f32 / 2.0,
-        );
         let v = area.intersect(IRect::new(0, 0, 30, 30));
         for y in v.y0..v.y1 {
             let py = y as f32 + 0.5;
@@ -380,8 +386,7 @@ fn rounded_rect_spans_match_pixel_by_pixel() {
                         continue;
                     }
                     let px = x as f32 + 0.5;
-                    let r = corner_radius(radii, px < center.0, py < center.1);
-                    let d = rounded_distance(area, r, px, py);
+                    let d = rounded_distance(area, radii, px, py);
                     let cov = ((0.5 - d).clamp(0.0, 1.0) * 255.0) as u32;
                     if cov > 0 {
                         *p = blend(*p, color, cov);
@@ -394,11 +399,12 @@ fn rounded_rect_spans_match_pixel_by_pixel() {
     let cases = [
         (IRect::new(2, 3, 21, 17), [6.0, 2.0, 0.0, 4.5]),
         (IRect::new(4, 4, 5, 12), [4.0; 4]),
+        (IRect::new(3, 4, 23, 16), [14.0, 5.0, 14.0, 5.0]),
         (IRect::new(-3, 1, 30, 25), [7.0; 4]),
     ];
     for (area, radii) in cases {
         for color in [0xffee_eeee, 0x80ff_ffff] {
-            for covered in [None, Some(Covered::new(IRect::new(6, 6, 12, 14), 3.0))] {
+            for covered in [None, Some(Covered::new(IRect::new(6, 6, 12, 14), [3.0; 4]))] {
                 let mut px = vec![0xff20_4060u32; 30 * 30];
                 canvas(&mut px, 30, 30).rounded_rect(area, radii, color, ALL, covered);
                 let want = reference(area, radii, color, covered);
@@ -625,14 +631,14 @@ fn limited_canvas_prevents_writes_outside_region() {
         let mut sub = canvas.limited(region);
         sub.rect(full_area, 0xff11_2233, full_area, None);
         sub.paste_tinted(full_area, &layer, 0x8000_ff00);
-        sub.blend_layer(full_area, &layer, 0.5, 0.9, 6.0);
+        sub.blend_layer(full_area, &layer, 0.5, 0.9, [6.0; 4]);
         sub.blend_layer_at(
             full_area,
             &layer,
             (20.0, 15.0),
             (1.0, 1.0),
             1.0,
-            4.0,
+            [4.0; 4],
             0.5,
             full_area,
         );
@@ -662,21 +668,21 @@ fn finish_card_matches_shadow_under_opaque_rounded_card() {
             240usize,
             200usize,
             IRect::new(20, 16, 200, 160),
-            12.0_f32,
+            [12.0; 4],
             IRect::new(0, 0, 240, 200),
         ),
         (
             240,
             200,
             IRect::new(20, 16, 200, 160),
-            12.0,
+            [26.0, 10.0, 26.0, 10.0],
             IRect::new(10, 8, 120, 120),
         ),
         (
             48,
             48,
             IRect::new(14, 12, 18, 18),
-            10.0,
+            [10.0; 4],
             IRect::new(0, 0, 48, 48),
         ),
     ];
@@ -694,7 +700,7 @@ fn finish_card_matches_shadow_under_opaque_rounded_card() {
             alpha: 22.0,
         },
     ];
-    for (w, h, card, radius, clip) in specs {
+    for (w, h, card, radii, clip) in specs {
         let mut ref_px = vec![outer_bg; w * h];
         {
             let mut c = canvas(&mut ref_px, w, h);
@@ -705,26 +711,26 @@ fn finish_card_matches_shadow_under_opaque_rounded_card() {
                     x1: card.x1,
                     y1: card.y1 + s.offset_y as i32,
                 };
-                c.shadow(shifted, radius, s.blur, s.color, clip, None);
+                c.shadow(shifted, radii, s.blur, s.color, clip, None);
             }
-            c.rounded_rect(card, [radius; 4], card_bg, clip, None);
+            c.rounded_rect(card, radii, card_bg, clip, None);
         }
 
         let mut got_px = vec![outer_bg; w * h];
         {
             let mut c = canvas(&mut got_px, w, h);
             c.rect(card, card_bg, clip, None);
-            c.finish_card(card, radius, outer_bg, &shadows, clip);
+            c.finish_card(card, radii, outer_bg, &shadows, clip);
         }
 
-        let r = radius.min((card.x1 - card.x0).min(card.y1 - card.y0) as f32 / 2.0);
+        let radii = fit_area(radii, card);
         for y in 0..h as i32 {
             for x in 0..w as i32 {
                 let idx = y as usize * w + x as usize;
                 let (a, b) = (ref_px[idx], got_px[idx]);
                 if (clip.x0..clip.x1).contains(&x)
                     && (clip.y0..clip.y1).contains(&y)
-                    && rounded_distance(card, r, x as f32 + 0.5, y as f32 + 0.5) <= -0.5
+                    && rounded_distance(card, radii, x as f32 + 0.5, y as f32 + 0.5) <= -0.5
                 {
                     assert_eq!(b, card_bg, "corner interior darkened at ({x}, {y})");
                 }
@@ -738,4 +744,21 @@ fn finish_card_matches_shadow_under_opaque_rounded_card() {
             }
         }
     }
+}
+
+/// 半径之和超过边长时按比例缩小，大小两个角仍保持比例；相邻的两段圆弧首尾相接，没有缺口。
+#[test]
+fn leaf_corners_keep_their_proportion_in_a_small_box() {
+    assert_eq!(
+        fit_radii([14.0, 5.0, 14.0, 5.0], 40.0, 38.0),
+        [14.0, 5.0, 14.0, 5.0]
+    );
+    let [large, small, ..] = fit_radii([14.0, 5.0, 14.0, 5.0], 40.0, 9.5);
+    assert_eq!((large, small), (7.0, 2.5));
+    // 大圆角超过高度的一半：圆弧越过中线后仍属于同一个角。
+    let area = IRect::new(0, 0, 40, 24);
+    let radii = [16.0, 4.0, 16.0, 4.0];
+    assert!(rounded_distance(area, radii, 0.5, 14.5) > -0.51);
+    assert!(rounded_distance(area, radii, 0.5, 4.5) > 3.0);
+    assert!(rounded_distance(area, radii, 0.5, 21.5) < 0.0);
 }

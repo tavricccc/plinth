@@ -19,11 +19,13 @@ impl Frame<'_> {
     pub fn finish_card(
         &mut self,
         card: Rect,
-        radius: f32,
+        radius: impl Into<Corners>,
         outer_bg: Color,
         shadows: &[ShadowLayer],
     ) {
-        if card.w <= 0.0 || card.h <= 0.0 || (shadows.is_empty() && radius <= 0.5) {
+        let radii = self.radii(radius);
+        if card.w <= 0.0 || card.h <= 0.0 || (shadows.is_empty() && radii.iter().all(|&r| r <= 0.5))
+        {
             return;
         }
         let s = self.scale;
@@ -73,6 +75,6 @@ impl Frame<'_> {
         };
         self.settle(settle_area.intersect(clip));
         self.canvas
-            .finish_card(card_px, radius * s, outer_argb, raw, clip);
+            .finish_card(card_px, radii, outer_argb, raw, clip);
     }
 }
