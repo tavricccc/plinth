@@ -34,6 +34,7 @@ mod math_source;
 pub mod note_links;
 mod parse_options;
 pub use parse_options::ParseOptions;
+pub mod task_words;
 pub mod todos;
 mod types;
 pub mod web_link;
