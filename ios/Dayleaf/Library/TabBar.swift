@@ -79,6 +79,7 @@ struct TabBar: View {
         return Button { withAnimation(.quick) { library.go(to: tab) } } label: {
             VStack(spacing: 3) {
                 Image(systemName: tab.symbol).font(.system(size: 18, weight: .regular)).frame(height: 22)
+                    .accessibilityHidden(true)
                 Text(tab.title).interfaceFont(11, style: .caption2)
             }
             .foregroundStyle(isOn ? theme.accent.text.color : theme.textMuted.color)

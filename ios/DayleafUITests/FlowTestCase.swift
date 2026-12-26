@@ -34,7 +34,7 @@ class FlowTestCase: XCTestCase {
         XCTAssertTrue(app.buttons["日曆"].firstMatch.waitForExistence(timeout: 20))
         let sidebar = app.otherElements["sidebar"]
         let places = sidebar.exists ? sidebar : app.descendants(matching: .any).matching(identifier: "tabs").firstMatch
-        places.buttons[place].tap()
+        places.buttons[place].firstMatch.tap()
         settle()
     }
 
