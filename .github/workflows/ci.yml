@@ -20,10 +20,10 @@ name: CI
 
 on:
   pull_request:
-    branches: [dev, "release/*"]
+    branches: [main, "release/*"]
     types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
   push:
-    branches: [dev, main, "release/*"]
+    branches: [main, "release/*"]
   workflow_dispatch:
 
 permissions:

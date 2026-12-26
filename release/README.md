@@ -180,13 +180,8 @@ version (see below). Neither needs a repository Variable.
 
 Each release also has a signed appcast for the in-app updater, `appcast-windows.xml`. It lists the
 NSIS and MSI installers, each with its EdDSA signature; the portable zip is a download only. The
-portable zip still reads the appcast and only notifies: the update button opens the downloads page,
-or suggests `scoop update dayleaf` for Scoop. `SHA256SUMS` covers the assets assembled before
-publication.
-
-### Windows package managers
-
-- **Scoop** (`dayleaf`): the bucket manifest lives at `bucket/dayleaf.json` so users can install via `scoop bucket add dayleaf https://github.com/tavricccc/dayleaf` and `scoop install dayleaf/dayleaf` (and the same manifest format is ready for `ScoopInstaller/Extras` once eligible). It depends on these release names staying unchanged: the tag `v<version>`, `Dayleaf-<version>-windows-x64-portable.zip`, `SHA256SUMS`, and `dayleaf.exe`, `bin\dayleaf.cmd`, and the `data` folder inside the zip. Scoop persists `data` across versions. After publishing a stable release, update `bucket/dayleaf.json` with `node release/windows/scoop.mjs --version <version> --checksums <path/to/SHA256SUMS>`. A Scoop install detects Scoop's install record (`scoop-install.json`, or legacy `install.json` + `manifest.json`) beside `dayleaf.exe` via `Delivery::Scoop` and tells the user to run `scoop update dayleaf` instead of self-updating.
+portable zip still reads the appcast and only notifies: the update button opens the downloads page.
+`SHA256SUMS` covers the assets assembled before publication.
 
 ### Stable & Beta update channels
 
@@ -210,8 +205,7 @@ Windows NSIS installations are per-user; MSI installations are per-machine and u
 UpgradeCode `00FDC6A5-D527-59AE-B4A5-E051B25222F3`. Do not change it between releases. Each installer
 writes `dayleaf-installation` beside the executable. The updater selects the matching NSIS/MSI
 enclosure, verifies its signature, waits for the app to exit, installs silently, and restarts only
-when requested. MSI updates request elevation when required. Portable installations
-continue to use manual or Scoop updates.
+when requested. MSI updates request elevation when required. Portable installations continue to use manual updates.
 
 ## Verification and publication
 

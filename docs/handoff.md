@@ -6,7 +6,7 @@
 
 ## 產品方向
 
-- **平台**：只有 Windows 和 iPhone / iPad。macOS、Linux、網頁版的程式碼已刪除。
+- **平台**：Windows、iPhone / iPad 和網頁版（`cloud/dayleaf-sync-worker/public/`）。macOS 和 Linux 桌面版程式碼已刪除。
 - **與上游無關**：不必保持接近。以好用、快、好維護為準。
 - **Typst**：Windows、iPhone、iPad 都能編輯。不做協作、線上套件和所見即所得。
 - **沒有的功能**：分頁、擴充功能、主題匯入、自訂配色、終端機、命令面板、Vim、SSH 工作空間、AI 來源紀錄。舊設定安靜略過，不動使用者資料夾裡的檔案。
@@ -56,7 +56,7 @@
 ## 發佈與後端
 
 - 分支 `feat/cloud-library-home` 備份在個人 fork `personal`。絕不推送到 `origin` / DEEIX-AI。
-- Worker 部署在 `https://dayleaf-sync.tavric.workers.dev`。目前版本 `45671ef8-7400-495d-a695-f380a4f6f5d2`，回滾版本 `5b6d107a-a4e8-4332-a5f0-f49871fea6fa`。
+- Worker 名稱為 `dayleaf`，部署在 `https://dayleaf.tavric.qzz.io`。D1 和 R2 維持內部名稱 `plinth-sync`，因為 Cloudflare 無法改名。筆記庫的隱藏資料夾改為 `.dayleaf`（雲端資料未使用舊名稱）。
 - 重新打包 Windows 時，先清掉 `bundle/stage/fonts` 的舊檔。
 - **上游授權**：dbed7fdd 之後是 GPL。不可移植：384660f8、04b70486、54732b9c、5d4fc0de、9381d149、3e29a07b、5cd73af4、f0aa0571。可移植：1084d693、1618b366、dc542b2f、3aa91bea。
 

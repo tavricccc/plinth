@@ -9,7 +9,6 @@ import { BETA_CHANNEL_BASE, STABLE_CHANNEL_BASE, channelBase, channelOf, msiVers
 import { mainCIRun, mainReleaseTag } from "./main-release.mjs";
 import { formatReleaseChangelog, releaseNotes, shouldMarkLatest, shouldSyncBetaChannel } from "./publish.mjs";
 import { compareSemver, isPrerelease, parseSemver, root } from "./version.mjs";
-import { parsePortableChecksum, updateScoopManifest, validateScoopManifest } from "../windows/scoop.mjs";
 
 test("main publication requires the approved version, commit and dispatch context", () => {
   const sha = "a".repeat(40);
@@ -180,11 +179,11 @@ test("formatReleaseChangelog and releaseNotes compose GitHub release bodies clea
   assert.ok(body.indexOf("### ✨ Feature") < body.indexOf("### ⏬ Download"));
   assert.match(body, /Dayleaf-0\.2\.0-windows-x64-setup\.exe/);
   assert.match(body, /SHA256SUMS/);
-  assert.match(body, /https:\/\/github\.com\/DEEIX-AI\/dayleaf\/blob\/v0\.2\.0\/CHANGELOG\.zh-CN\.md/);
+  assert.match(body, /https:\/\/github\.com\/tavricccc\/dayleaf\/blob\/v0\.2\.0\/CHANGELOG\.zh-CN\.md/);
 });
 
-test("all historical versions in checked-in changelogs pass categorized validation", () => {
-  for (const version of ["0.0.1", "0.0.2", "0.0.3", "0.0.4", "0.0.5", "0.0.6", "0.0.7", "0.0.8"]) {
+test("all checked-in changelog versions pass categorized validation", () => {
+  for (const version of ["0.1.0"]) {
     checkRelease({ directory: root, version });
   }
 });
@@ -219,45 +218,4 @@ test("shouldMarkLatest and shouldSyncBetaChannel handle beta, graduation, and ho
   const during020Beta = [rel("v0.1.0"), rel("v0.2.0-beta.1"), rel("beta", true)];
   assert.equal(shouldMarkLatest("0.1.1", during020Beta), true);
   assert.equal(shouldSyncBetaChannel("0.1.1", during020Beta), false);
-});
-
-test("checked-in Scoop manifest passes validation", () => {
-  const manifest = JSON.parse(readFileSync(join(root, "bucket", "dayleaf.json"), "utf8"));
-  validateScoopManifest(manifest);
-});
-
-test("parsePortableChecksum and updateScoopManifest validate and update version and digest", () => {
-  const digest = "a".repeat(64);
-  const checksums = [
-    `${"b".repeat(64)}  Dayleaf-0.1.0-windows-x64.msi`,
-    `${digest}  Dayleaf-0.1.0-windows-x64-portable.zip`,
-  ].join("\n");
-  assert.equal(parsePortableChecksum(checksums, "0.1.0"), digest);
-  assert.throws(() => parsePortableChecksum(checksums, "0.2.0"), /missing Dayleaf-0\.2\.0-windows-x64-portable\.zip/);
-  assert.throws(() => parsePortableChecksum("not-a-hash  file.zip", "0.1.0"), /Invalid SHA256SUMS line/);
-
-  const dir = mkdtempSync(join(tmpdir(), "dayleaf-scoop-manifest-"));
-  try {
-    const manifestPath = join(dir, "dayleaf.json");
-    writeFileSync(manifestPath, readFileSync(join(root, "bucket", "dayleaf.json"), "utf8"));
-    const updated = updateScoopManifest({ version: "0.1.0", sha256: digest, manifestPath });
-    assert.equal(updated.version, "0.1.0");
-    assert.equal(
-      updated.architecture["64bit"].url,
-      "https://github.com/tavricccc/dayleaf/releases/download/v0.1.0/Dayleaf-0.1.0-windows-x64-portable.zip",
-    );
-    assert.equal(updated.architecture["64bit"].hash, digest);
-    validateScoopManifest(JSON.parse(readFileSync(manifestPath, "utf8")));
-
-    assert.throws(
-      () => updateScoopManifest({ version: "0.1.0-beta.1", sha256: digest, manifestPath }),
-      /stable X\.Y\.Z/,
-    );
-    assert.throws(
-      () => updateScoopManifest({ version: "0.1.0", sha256: "bad", manifestPath }),
-      /64-char lowercase hex/,
-    );
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
 });

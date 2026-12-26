@@ -162,7 +162,7 @@ function existingDraft(releases, tag) {
 }
 
 const RELEASE_TAG_LINK_RE =
-  /^\[[^\]]+\]\(https:\/\/github\.com\/DEEIX-AI\/dayleaf\/releases\/tag\/v[^)]+\)$/;
+  /^\[[^\]]+\]\(https:\/\/github\.com\/tavricccc\/dayleaf\/releases\/tag\/v[^)]+\)$/;
 
 export function formatReleaseChangelog(changelogContent, version) {
   const section = extractChangelogSection(changelogContent, version);
