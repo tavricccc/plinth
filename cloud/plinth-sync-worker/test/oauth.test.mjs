@@ -112,9 +112,18 @@ test("first visit redirects to single-owner setup and blocks second registration
   const tooShort = await fetch(`${origin}/setup`, {
     method: "POST",
     redirect: "manual",
+    headers: { Origin: "null", "Sec-Fetch-Site": "same-origin" },
     body: new URLSearchParams({ username: USER, password: "123", confirm: "123" }),
   });
   assert.equal(tooShort.status, 400);
+
+  const crossSite = await fetch(`${origin}/setup`, {
+    method: "POST",
+    redirect: "manual",
+    headers: { Origin: "https://evil.example", "Sec-Fetch-Site": "cross-site" },
+    body: new URLSearchParams({ username: USER, password: PASS, confirm: PASS }),
+  });
+  assert.equal(crossSite.status, 400);
 
   const created = await fetch(`${origin}/setup`, {
     method: "POST",

@@ -233,7 +233,9 @@ export function clearSessionCookie(request) {
 
 /** Checks that a browser POST comes from the same origin (CSRF guard). */
 export function isSameOrigin(request) {
+  const fetchSite = request.headers.get("Sec-Fetch-Site");
+  if (fetchSite) return fetchSite === "same-origin" || fetchSite === "none";
   const origin = request.headers.get("Origin");
-  if (!origin) return true;
+  if (!origin || origin === "null") return true;
   return origin === new URL(request.url).origin;
 }
