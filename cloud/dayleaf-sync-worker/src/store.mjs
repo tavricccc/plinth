@@ -291,6 +291,19 @@ export class Store {
     return results;
   }
 
+  /** All active text notes with their text bodies. */
+  async allNotes(vault, folder = "") {
+    const { results } = await this.db
+      .prepare(
+        `SELECT ${NOTE_COLUMNS}, b.body ${FROM}
+         WHERE f.vault = ?1 AND ${NOTES} AND substr(f.path, 1, length(?2)) = ?2
+         ORDER BY f.path`,
+      )
+      .bind(vault, folder)
+      .all();
+    return results;
+  }
+
   /** Notes that contain every term in their text or path; matches in the title come first. */
   async search(vault, terms, { folder, limit }) {
     const params = terms.map((term) => foldCase(term));

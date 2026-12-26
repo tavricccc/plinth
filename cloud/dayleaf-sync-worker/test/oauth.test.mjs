@@ -131,7 +131,7 @@ test("first visit redirects to single-owner setup and blocks second registration
     body: new URLSearchParams({ username: USER, password: PASS, confirm: PASS }),
   });
   assert.equal(created.status, 303);
-  assert.equal(created.headers.get("location"), "/account");
+  assert.equal(created.headers.get("location"), "/");
   assert.match(created.headers.get("set-cookie") ?? "", /dayleaf_session=/);
 
   // A second account can never be created.
@@ -181,7 +181,7 @@ for (const [vault, redirect] of [
 
     const second = await connect();
     await second.done;
-    assert.equal((await second.client.listTools()).tools.length, 9);
+    assert.equal((await second.client.listTools()).tools.length, 17);
     await second.client.close();
 
     // An access token that no longer works is renewed without the user.

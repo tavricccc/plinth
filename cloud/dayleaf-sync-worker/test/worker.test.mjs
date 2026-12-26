@@ -268,7 +268,7 @@ test("an agent finds, reads and changes notes that devices then receive", async 
     "assets/cat.png": Buffer.from([0, 1]),
   });
   const { client, tool } = await agent("agent");
-  assert.equal((await client.listTools()).tools.length, 9);
+  assert.equal((await client.listTools()).tools.length, 17);
 
   const { notes } = await tool("list_notes");
   assert.deepEqual(notes.map((n) => n.title).sort(), ["Draft", "十二月"]);

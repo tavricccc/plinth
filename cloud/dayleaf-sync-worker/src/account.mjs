@@ -19,7 +19,7 @@ const json = (body, status = 200) =>
 
 /** Only allows relative paths on this origin as post-login redirect targets. */
 function safeNext(raw) {
-  if (typeof raw !== "string" || !raw.startsWith("/") || raw.startsWith("//")) return "/account";
+  if (typeof raw !== "string" || !raw.startsWith("/") || raw.startsWith("//")) return "/";
   return raw;
 }
 
@@ -39,10 +39,6 @@ const field = (data, name) => {
 export async function handleAccount(request, env) {
   const url = new URL(request.url);
   switch (`${request.method} ${url.pathname}`) {
-    case "GET /": {
-      const hasAccount = await new Account(env).exists();
-      return redirect(hasAccount ? "/account" : "/setup");
-    }
     case "POST /v1/auth/login":
       return deviceLogin(request, env);
     case "POST /v1/auth/logout":
