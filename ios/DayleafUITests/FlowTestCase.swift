@@ -49,6 +49,7 @@ class FlowTestCase: XCTestCase {
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: week.midX * 0.8, dy: week.maxY + 60)).tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         settle()
+        XCTAssertTrue(app.buttons["收起鍵盤"].isHittable, "the tools stand on the keyboard")
     }
 
     func hideKeyboard() {
