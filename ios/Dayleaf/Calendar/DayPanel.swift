@@ -103,25 +103,29 @@ private struct ThoughtRow: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
-            Button { capture.open(thought) } label: {
-                Group {
-                    if typeSize.isAccessibilitySize {
-                        VStack(alignment: .leading, spacing: 2) { time; text }
-                    } else {
-                        HStack(alignment: .firstTextBaseline, spacing: 4) {
-                            time.frame(width: timeWidth, alignment: .leading)
-                            text
-                        }
+            Group {
+                if typeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 2) { time; text }
+                } else {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        time.frame(width: timeWidth, alignment: .leading)
+                        text
                     }
                 }
-                .padding(.leading, TodoRow.boxEdge)
-                .padding(.vertical, 6)
-                .frame(minHeight: 44)
-                .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .padding(.leading, TodoRow.boxEdge)
+            .padding(.vertical, 6)
+            .frame(minHeight: 44)
+            .contentShape(.rect)
+            // A button would take the long press that opens the menu.
+            .onTapGesture { capture.open(thought) }
+            .contentShape([.contextMenuPreview, .hoverEffect], Leaf.row)
+            .contextMenu { menu }
+            .accessibilityElement(children: .ignore)
             .accessibilityLabel(thought.plainText)
             .accessibilityValue(thought.time ?? "")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { capture.open(thought) }
             Menu { menu } label: {
                 Image(systemName: "ellipsis").font(.system(size: 14, weight: .medium))
                     .foregroundStyle(theme.textMuted.color)
@@ -130,8 +134,6 @@ private struct ThoughtRow: View {
             }
             .accessibilityLabel("隨手記選項")
         }
-        .contentShape([.contextMenuPreview, .hoverEffect], Leaf.row)
-        .contextMenu { menu }
     }
 
     private var time: some View {
