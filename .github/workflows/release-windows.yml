@@ -50,7 +50,7 @@ jobs:
 
       - name: Configure build
         env:
-          PLINTH_UPDATE_PRIVATE_KEY: ${{ secrets.PLINTH_UPDATE_PRIVATE_KEY }}
+          DAYLEAF_UPDATE_PRIVATE_KEY: ${{ secrets.DAYLEAF_UPDATE_PRIVATE_KEY }}
         run: |
           args=()
           if [[ -n "${WINDOWS_CERTIFICATE_THUMBPRINT:-}" ]]; then
@@ -59,7 +59,7 @@ jobs:
           node release/common/config.mjs "${args[@]}" --output "$RUNNER_TEMP/build-config.json"
       - name: Compile
         run: |
-          cargo build --release --locked --target "$TARGET" -p plinth
+          cargo build --release --locked --target "$TARGET" -p dayleaf
           cargo xtask icons "target/$TARGET/release/bundle/icons"
       - name: Install native packaging tools
         shell: pwsh
@@ -72,7 +72,7 @@ jobs:
         run: ./release/windows/sign.ps1 -Target $env:TARGET
       - name: Bundle NSIS and MSI installers
         env:
-          PLINTH_UPDATE_PRIVATE_KEY: ${{ secrets.PLINTH_UPDATE_PRIVATE_KEY }}
+          DAYLEAF_UPDATE_PRIVATE_KEY: ${{ secrets.DAYLEAF_UPDATE_PRIVATE_KEY }}
         run: |
           pwsh -NoProfile -File release/windows/package.ps1 -Phase installers -Target "$TARGET"
       - name: Package portable
@@ -80,7 +80,7 @@ jobs:
         run: ./release/windows/package.ps1 -Phase portable -Target $env:TARGET
       - name: Sign the update feed
         env:
-          PLINTH_UPDATE_PRIVATE_KEY: ${{ secrets.PLINTH_UPDATE_PRIVATE_KEY }}
+          DAYLEAF_UPDATE_PRIVATE_KEY: ${{ secrets.DAYLEAF_UPDATE_PRIVATE_KEY }}
         run: |
           node release/common/sign-updates.mjs --platform windows-x64 --bundle "target/$TARGET/release/bundle"
           cargo run --locked --package xtask -- verify-updates --bundle "target/$TARGET/release/bundle"
@@ -90,7 +90,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $root = "target/$env:TARGET/release"
           $files = @(
-            "$root/plinth.exe"
+            "$root/dayleaf.exe"
           )
           $files += Get-ChildItem "$root/bundle/nsis/*-setup.exe", "$root/bundle/msi/*.msi" |
             ForEach-Object FullName

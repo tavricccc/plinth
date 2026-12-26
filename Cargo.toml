@@ -2,34 +2,34 @@
 resolver = "3"
 members = ["crates/*", "xtask"]
 exclude = ["third_party"]
-default-members = ["crates/plinth"]
+default-members = ["crates/dayleaf"]
 
 [workspace.package]
 edition = "2024"
 rust-version = "1.92"
 publish = false
 license = "Apache-2.0"
-repository = "https://github.com/DEEIX-AI/plinth"
-homepage = "https://github.com/DEEIX-AI/plinth"
+repository = "https://github.com/tavricccc/dayleaf"
+homepage = "https://github.com/tavricccc/dayleaf"
 
 [workspace.dependencies]
-plinth-config = { path = "crates/plinth-config" }
-plinth-core = { path = "crates/plinth-core" }
-plinth-emoji = { path = "crates/plinth-emoji" }
-plinth-syntax = { path = "crates/plinth-syntax" }
-plinth-render = { path = "crates/plinth-render" }
-plinth-editor = { path = "crates/plinth-editor" }
-plinth-preview = { path = "crates/plinth-preview" }
-plinth-i18n = { path = "crates/plinth-i18n" }
-plinth-markdown = { path = "crates/plinth-markdown" }
-plinth-version = { path = "crates/plinth-version" }
-plinth-backend = { path = "crates/plinth-backend" }
-plinth-app = { path = "crates/plinth-app" }
-plinth-cpui = { path = "crates/plinth-cpui" }
-plinth-richtext = { path = "crates/plinth-richtext" }
-plinth-typeset = { path = "crates/plinth-typeset" }
-plinth-typst = { path = "crates/plinth-typst" }
-plinth-theme = { path = "crates/plinth-theme" }
+dayleaf-config = { path = "crates/dayleaf-config" }
+dayleaf-core = { path = "crates/dayleaf-core" }
+dayleaf-emoji = { path = "crates/dayleaf-emoji" }
+dayleaf-syntax = { path = "crates/dayleaf-syntax" }
+dayleaf-render = { path = "crates/dayleaf-render" }
+dayleaf-editor = { path = "crates/dayleaf-editor" }
+dayleaf-preview = { path = "crates/dayleaf-preview" }
+dayleaf-i18n = { path = "crates/dayleaf-i18n" }
+dayleaf-markdown = { path = "crates/dayleaf-markdown" }
+dayleaf-version = { path = "crates/dayleaf-version" }
+dayleaf-backend = { path = "crates/dayleaf-backend" }
+dayleaf-app = { path = "crates/dayleaf-app" }
+dayleaf-cpui = { path = "crates/dayleaf-cpui" }
+dayleaf-richtext = { path = "crates/dayleaf-richtext" }
+dayleaf-typeset = { path = "crates/dayleaf-typeset" }
+dayleaf-typst = { path = "crates/dayleaf-typst" }
+dayleaf-theme = { path = "crates/dayleaf-theme" }
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
 
@@ -131,26 +131,26 @@ debug = false
 strip = "symbols"
 
 # 逐像素合成在未优化时耗时增加数十倍。
-[profile.dev.package.plinth-render]
+[profile.dev.package.dayleaf-render]
 opt-level = 2
 
 # 预览解码/缩放与 Markdown 解析排版均属计算密集型内部 crate，dev 构建同样开优化。
-[profile.dev.package.plinth-preview]
+[profile.dev.package.dayleaf-preview]
 opt-level = 2
 
-[profile.dev.package.plinth-typeset]
+[profile.dev.package.dayleaf-typeset]
 opt-level = 2
 
-[profile.dev.package.plinth-richtext]
+[profile.dev.package.dayleaf-richtext]
 opt-level = 2
 
-[profile.dev.package.plinth-markdown]
+[profile.dev.package.dayleaf-markdown]
 opt-level = 2
 
-[profile.dev.package.plinth-core]
+[profile.dev.package.dayleaf-core]
 opt-level = 2
 
-[profile.dev.package.plinth-typst]
+[profile.dev.package.dayleaf-typst]
 opt-level = 2
 
 # 优化级别取 2：与 3 相比滚动、高亮、查找都在测量误差以内，二进制小约 0.6 MB。
@@ -161,54 +161,54 @@ opt-level = 2
 lto = "fat"
 codegen-units = 1
 strip = true
-# 不用 `panic = "abort"`：Typst 的 panic 要能接住（`plinth_typst::catches_panics`）；其余的由 panic 钩子中止进程。
+# 不用 `panic = "abort"`：Typst 的 panic 要能接住（`dayleaf_typst::catches_panics`）；其余的由 panic 钩子中止进程。
 
 [profile.release.package."*"]
 opt-level = "s"
 
 # 应用层按体积优化（二进制小约 0.7 MB）：其中是事件处理、命令、布局和各界面的绘制；逐像素合成、
-# 文本存储、语法高亮、查找在各自的 crate 中，级别不变。可执行文件单独在 `plinth` crate 中：
+# 文本存储、语法高亮、查找在各自的 crate 中，级别不变。可执行文件单独在 `dayleaf` crate 中：
 # 链接时优化的流程由可执行 crate 的级别决定，该 crate 设为 `"s"` 时二进制反而增大。
-[profile.release.package.plinth-app]
+[profile.release.package.dayleaf-app]
 opt-level = "s"
 
 # Cargo 的 `package."*"` 仅覆盖外部依赖，不覆盖 workspace 内部 crate；把非热点的内部
-# crate 同样按体积优化（`plinth`、`plinth-render`、`plinth-core`、`plinth-syntax`、`plinth-editor`
+# crate 同样按体积优化（`dayleaf`、`dayleaf-render`、`dayleaf-core`、`dayleaf-syntax`、`dayleaf-editor`
 # 仍保持 `opt-level = 2`）。
-[profile.release.package.plinth-backend]
+[profile.release.package.dayleaf-backend]
 opt-level = "s"
 
-[profile.release.package.plinth-config]
+[profile.release.package.dayleaf-config]
 opt-level = "s"
 
-[profile.release.package.plinth-cpui]
+[profile.release.package.dayleaf-cpui]
 opt-level = "s"
 
-[profile.release.package.plinth-emoji]
+[profile.release.package.dayleaf-emoji]
 opt-level = "s"
 
-[profile.release.package.plinth-i18n]
+[profile.release.package.dayleaf-i18n]
 opt-level = "s"
 
-[profile.release.package.plinth-markdown]
+[profile.release.package.dayleaf-markdown]
 opt-level = "s"
 
-[profile.release.package.plinth-preview]
+[profile.release.package.dayleaf-preview]
 opt-level = "s"
 
-[profile.release.package.plinth-richtext]
+[profile.release.package.dayleaf-richtext]
 opt-level = "s"
 
-[profile.release.package.plinth-theme]
+[profile.release.package.dayleaf-theme]
 opt-level = "s"
 
-[profile.release.package.plinth-typeset]
+[profile.release.package.dayleaf-typeset]
 opt-level = "s"
 
-[profile.release.package.plinth-typst]
+[profile.release.package.dayleaf-typst]
 opt-level = "s"
 
-[profile.release.package.plinth-version]
+[profile.release.package.dayleaf-version]
 opt-level = "s"
 
 # 文件内查找、全局搜索：按体积优化时纯文字查找慢约 7%。

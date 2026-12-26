@@ -1,6 +1,6 @@
-# Plinth 原生 Mermaid 全图谱实景示例
+# Dayleaf 原生 Mermaid 全图谱实景示例
 
-本文档覆盖 **Plinth 当前原生支持的全部 17 种 Mermaid 图表**，全部采用真实工程结构、今日实测性能对比数据与标准协议定义编写，可直接用于预览渲染与全屏缩放核验。
+本文档覆盖 **Dayleaf 当前原生支持的全部 17 种 Mermaid 图表**，全部采用真实工程结构、今日实测性能对比数据与标准协议定义编写，可直接用于预览渲染与全屏缩放核验。
 
 ---
 
@@ -8,9 +8,9 @@
 
 ```mermaid
 flowchart LR
-  MD[".md 原文 (Rope)"] --> Parse["plinth-preview 解析"]
-  Parse --> Typeset["plinth-typeset 统一排版"]
-  subgraph Render["plinth-render 合成层"]
+  MD[".md 原文 (Rope)"] --> Parse["dayleaf-preview 解析"]
+  Parse --> Typeset["dayleaf-typeset 统一排版"]
+  subgraph Render["dayleaf-render 合成层"]
     direction TB
     Swash["swash 字形光栅化"] --> Canvas["CPU 像素画布"]
     Canvas --> Surface["macOS IOSurface"]
@@ -41,8 +41,8 @@ stateDiagram-v2
 ```mermaid
 sequenceDiagram
   participant User as 用户
-  participant App as plinth-app
-  participant Render as plinth-render
+  participant App as dayleaf-app
+  participant Render as dayleaf-render
   participant CA as macOS CoreAnimation
 
   User->>App: 在编辑区停止输入
@@ -110,11 +110,11 @@ erDiagram
 
 ---
 
-## 6. 思维导图（`mindmap`）：Plinth 产品定位与能力全景
+## 6. 思维导图（`mindmap`）：Dayleaf 产品定位与能力全景
 
 ```mermaid
 mindmap
-  root((Plinth))
+  root((Dayleaf))
     核心定位
       本地优先 Markdown
       Rust 原生渲染
@@ -166,11 +166,11 @@ gitGraph
 
 ```mermaid
 gantt
-  title Plinth 性能基线与图表扩展记录
+  title Dayleaf 性能基线与图表扩展记录
   dateFormat YYYY-MM-DD
   section 黑盒性能对比
   搭建 ScreenCaptureKit 探针 :done, p1, 2026-12-03, 1d
-  完成 Plinth vs Typora 36 轮压测 :done, p2, after p1, 1d
+  完成 Dayleaf vs Typora 36 轮压测 :done, p2, after p1, 1d
   硬件 CALayer 光标静置降到 0% :done, p3, after p2, 1d
   section 侧栏打磨
   根目录主页行与百叶窗图标 :done, s1, 2026-12-03, 1d
@@ -196,10 +196,10 @@ pie showData
 
 ```mermaid
 sankey-beta
-1 MB 实测样本,Plinth (release),68
+1 MB 实测样本,Dayleaf (release),68
 1 MB 实测样本,Typora 1.14.18,592
 1 MB 实测样本,Typora 2.0-beta2,552.6
-Plinth (release),Plinth 单进程,68
+Dayleaf (release),Dayleaf 单进程,68
 Typora 1.14.18,Typora 1 主进程,45
 Typora 1.14.18,Typora 1 WebKit Helpers,547
 Typora 2.0-beta2,Typora 2 主进程,92
@@ -215,7 +215,7 @@ xychart-beta
   title "不同文档体积下总物理内存占用对比（越低越好）"
   x-axis ["10 KB", "200 KB", "1 MB"]
   y-axis "物理内存 (MB)" 0 --> 620
-  bar "Plinth (release)" [51, 53, 68]
+  bar "Dayleaf (release)" [51, 53, 68]
   bar "Typora 1.14.18" [263, 316, 594]
   bar "Typora 2.0-beta2" [420.5, 386.4, 551.6]
 ```
@@ -247,11 +247,11 @@ quadrantChart
 
 ---
 
-## 13. 时间轴（`timeline`）：Plinth 原生图表与架构演进
+## 13. 时间轴（`timeline`）：Dayleaf 原生图表与架构演进
 
 ```mermaid
 timeline
-  title Plinth 图表与渲染体系演进
+  title Dayleaf 图表与渲染体系演进
   section 基础 9 图
   第一批核心图 : flowchart 流程图 : sequenceDiagram 时序图 : pie 饼图 : stateDiagram 状态图
   第二批工程图 : classDiagram 类图 : erDiagram 实体关系图 : mindmap 思维导图 : gitGraph / gantt
@@ -274,7 +274,7 @@ kanban
     t4[桌面端实景视觉走查]
     t5[更多主题与截图回归]
   done[今日已完成]
-    t6[Plinth vs Typora 黑盒对比]
+    t6[Dayleaf vs Typora 黑盒对比]
     t7[CALayer 硬件光标 0% 静置 CPU]
     t8[侧栏根目录主页行与百叶窗图标]
     t9[16 种 Mermaid 图表全量原生支持]
@@ -288,7 +288,7 @@ kanban
 radar-beta
   title 1 MB Markdown 实测综合对比（越高越好）
   axis open["首帧启动"], mem["内存克制"], fps["滚动帧率"], cpu["低 CPU 开销"], huge["5 MB 完整性"]
-  curve plinth["Plinth (release)"]{96, 98, 95, 96, 98}
+  curve dayleaf["Dayleaf (release)"]{96, 98, 95, 96, 98}
   curve typora1["Typora 1.14.18"]{58, 35, 78, 72, 30}
   curve typora2["Typora 2.0-beta2"]{42, 38, 25, 35, 25}
   min 0
@@ -326,10 +326,10 @@ packet-beta
 
 ```mermaid
 C4Context
-  title Plinth 本地优先架构上下文
-  Person(writer, "写作者", "使用 Plinth 编辑本地 Markdown 笔记")
-  System(plinth, "Plinth", "纯 Rust 原生实时排版编辑器")
+  title Dayleaf 本地优先架构上下文
+  Person(writer, "写作者", "使用 Dayleaf 编辑本地 Markdown 笔记")
+  System(dayleaf, "Dayleaf", "纯 Rust 原生实时排版编辑器")
   System_Ext(fs, "本地文件系统", "纯文本 .md 与 .base 文件")
-  Rel(writer, plinth, "输入与排版")
-  Rel(plinth, fs, "原子读写")
+  Rel(writer, dayleaf, "输入与排版")
+  Rel(dayleaf, fs, "原子读写")
 ```

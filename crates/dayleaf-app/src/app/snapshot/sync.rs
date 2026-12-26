@@ -1,0 +1,192 @@
+//! S4 同步引擎、防双重同步与编辑器三方自动合并端到端测试。
+
+use std::path::{Path, PathBuf};
+
+use dayleaf_config::SyncConflictPolicy;
+use dayleaf_editor::{Changes, Command};
+use std::time::{Duration, SystemTime};
+
+use super::*;
+use crate::app::NoticeKind;
+use crate::app::sync::validate_sync_binding;
+
+fn temp_dir(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("dayleaf-s4-test-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dayleaf_config::files::canonicalize(&dir).unwrap_or(dir)
+}
+
+fn touch_later(path: &Path) {
+    let file = std::fs::File::options().write(true).open(path).unwrap();
+    file.set_modified(SystemTime::now() + Duration::from_secs(2))
+        .unwrap();
+}
+
+#[test]
+fn double_sync_guard_blocks_system_cloud_folders() {
+    let dir = temp_dir("guard");
+    let onedrive = dir.join("OneDrive/Notes");
+    std::fs::create_dir_all(&onedrive).unwrap();
+    let err = validate_sync_binding(&onedrive).expect_err("OneDrive must be rejected");
+    assert!(
+        err.contains("OneDrive"),
+        "error should name system provider: {err}"
+    );
+
+    let local = dir.join("LocalNotes");
+    std::fs::create_dir_all(&local).unwrap();
+    validate_sync_binding(&local).expect("plain local folder must be allowed");
+
+    let mut app = app_with(&onedrive, false);
+    app.sync_active_workspace();
+    assert_eq!(app.notice.kind, NoticeKind::Warning);
+    let notice = app.notice.text.as_deref().unwrap_or("");
+    assert!(notice.contains("OneDrive"), "unexpected notice: {notice}");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn editor_three_way_auto_merge_disjoint_edits_and_supports_undo() {
+    let dir = temp_dir("automerge");
+    let note = dir.join("note.md");
+    std::fs::write(&note, "line 1\nline 2\nline 3\nline 4\n").unwrap();
+
+    let mut app = app_with(&dir, false);
+    app.open_path(&note);
+    let doc_idx = app.editor.active.unwrap();
+    // 默认策略就是 AutoMerge。
+    assert_eq!(
+        app.config.sync_conflict_policy.unwrap_or_default(),
+        SyncConflictPolicy::AutoMerge
+    );
+
+    // 本地修改第 1 行；外部修改第 4 行（互不重叠）。
+    app.run(Command::Insert("local ".into()));
+    assert_eq!(
+        app.editor.documents[doc_idx]
+            .text()
+            .rope()
+            .unwrap()
+            .to_string(),
+        "local line 1\nline 2\nline 3\nline 4\n"
+    );
+
+    std::fs::write(&note, "line 1\nline 2\nline 3\ndisk line 4\n").unwrap();
+    touch_later(&note);
+    app.apply_changes(Changes {
+        paths: vec![note.clone()],
+        rescan: false,
+    });
+
+    assert!(
+        app.active_conflict().is_none(),
+        "disjoint edits should auto-merge without prompting conflict"
+    );
+    assert_eq!(
+        app.editor.documents[doc_idx]
+            .text()
+            .rope()
+            .unwrap()
+            .to_string(),
+        "local line 1\nline 2\nline 3\ndisk line 4\n"
+    );
+
+    // 单步 Undo 可完整回到三方合并前的本地状态。
+    app.run(Command::Undo);
+    assert_eq!(
+        app.editor.documents[doc_idx]
+            .text()
+            .rope()
+            .unwrap()
+            .to_string(),
+        "local line 1\nline 2\nline 3\nline 4\n"
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn editor_overlapping_edits_and_always_ask_keep_conflict_card() {
+    let dir = temp_dir("conflict");
+    let overlap = dir.join("overlap.md");
+    std::fs::write(&overlap, "alpha\nbeta\n").unwrap();
+
+    let mut app = app_with(&dir, false);
+    app.open_path(&overlap);
+    let idx = app.editor.active.unwrap();
+    app.run(Command::Insert("mine ".into()));
+    std::fs::write(&overlap, "theirs\nbeta\n").unwrap();
+    touch_later(&overlap);
+    app.apply_changes(Changes {
+        paths: vec![overlap.clone()],
+        rescan: false,
+    });
+
+    assert_eq!(app.active_conflict().as_deref(), Some("overlap.md"));
+    assert_eq!(
+        app.editor.documents[idx].text().rope().unwrap().to_string(),
+        "mine alpha\nbeta\n"
+    );
+
+    // 切到 AlwaysAsk 后，即使是不重叠改行也保留冲突卡片。
+    let disjoint = dir.join("disjoint.md");
+    std::fs::write(&disjoint, "top\nmid\nbot\n").unwrap();
+    app.config.sync_conflict_policy = Some(SyncConflictPolicy::AlwaysAsk);
+    app.open_path(&disjoint);
+    let didx = app.editor.active.unwrap();
+    app.run(Command::Insert("local ".into()));
+    std::fs::write(&disjoint, "top\nmid\ndisk bot\n").unwrap();
+    touch_later(&disjoint);
+    app.apply_changes(Changes {
+        paths: vec![disjoint.clone()],
+        rescan: false,
+    });
+
+    assert_eq!(app.active_conflict().as_deref(), Some("disjoint.md"));
+    assert_eq!(
+        app.editor.documents[didx]
+            .text()
+            .rope()
+            .unwrap()
+            .to_string(),
+        "local top\nmid\nbot\n"
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn inflight_sync_import_and_delete_guards_skip_duplicate_triggers() {
+    use crate::app::import::ImportFormat;
+
+    let dir = temp_dir("inflight-guards");
+    let target = dir.join("keep.md");
+    std::fs::write(&target, "# Keep\n").unwrap();
+    let mut app = app_with(&dir, false);
+
+    app.tasks.syncing = true;
+    app.sync_active_workspace();
+    assert_eq!(
+        app.status.message.as_deref(),
+        Some(dayleaf_i18n::t!("sync-in-progress"))
+    );
+
+    app.tasks.importing = true;
+    app.finish_import(ImportFormat::Auto, dir.clone());
+    assert_eq!(
+        app.status.message.as_deref(),
+        Some(dayleaf_i18n::t!("import-in-progress"))
+    );
+
+    app.tasks.deleting = true;
+    app.delete_entries(std::slice::from_ref(&target), true);
+    assert!(target.exists());
+    assert_eq!(
+        app.status.message.as_deref(),
+        Some(dayleaf_i18n::t!("common-trash-in-progress"))
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

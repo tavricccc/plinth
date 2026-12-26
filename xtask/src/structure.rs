@@ -1,4 +1,4 @@
-//! 代码结构的测试：crate 之间的依赖方向、各 crate 重复的 clippy 设置、`plinth-app` 内各层的边界。
+//! 代码结构的测试：crate 之间的依赖方向、各 crate 重复的 clippy 设置、`dayleaf-app` 内各层的边界。
 
 use std::path::{Path, PathBuf};
 
@@ -7,44 +7,44 @@ use crate::root;
 /// 各 crate 允许依赖的 workspace 内的包；依赖只能指向更底层的 crate，未列出的 crate 不允许依赖
 /// 任何内部包。
 ///
-/// `plinth-mobile-ffi` 是 iOS 应用的核心，不依赖窗口、渲染和编辑器。
+/// `dayleaf-mobile-ffi` 是 iOS 应用的核心，不依赖窗口、渲染和编辑器。
 const LAYERS: &[(&str, &[&str])] = &[
-    ("plinth", &["app"]),
-    ("plinth-cli", &["config", "core", "preview"]),
+    ("dayleaf", &["app"]),
+    ("dayleaf-cli", &["config", "core", "preview"]),
     (
-        "plinth-mobile-ffi",
+        "dayleaf-mobile-ffi",
         &[
             "config", "core", "i18n", "markdown", "preview", "syntax", "theme", "typst",
         ],
     ),
     (
-        "plinth-app",
+        "dayleaf-app",
         &[
             "backend", "config", "core", "cpui", "editor", "emoji", "i18n", "markdown", "preview",
             "render", "richtext", "syntax", "theme", "typeset", "typst", "version",
         ],
     ),
-    ("plinth-cpui", &["render"]),
+    ("dayleaf-cpui", &["render"]),
     (
-        "plinth-richtext",
+        "dayleaf-richtext",
         &["core", "markdown", "render", "syntax", "theme", "typeset"],
     ),
     (
-        "plinth-editor",
+        "dayleaf-editor",
         &["backend", "config", "core", "i18n", "preview", "syntax"],
     ),
     (
-        "plinth-typeset",
+        "dayleaf-typeset",
         &["emoji", "i18n", "markdown", "render", "syntax", "theme"],
     ),
     (
-        "plinth-config",
+        "dayleaf-config",
         &["backend", "core", "i18n", "markdown", "syntax"],
     ),
-    ("plinth-preview", &["backend", "core", "i18n", "markdown"]),
-    ("plinth-syntax", &["core"]),
-    ("plinth-core", &["emoji"]),
-    ("plinth-render", &["config", "emoji", "theme"]),
+    ("dayleaf-preview", &["backend", "core", "i18n", "markdown"]),
+    ("dayleaf-syntax", &["core"]),
+    ("dayleaf-core", &["emoji"]),
+    ("dayleaf-render", &["config", "emoji", "theme"]),
     (
         "xtask",
         &[
@@ -105,7 +105,7 @@ fn workspace_dependencies_follow_the_layers() {
             .map_or(&[][..], |(_, deps)| deps);
         for line in manifest.lines() {
             let key = line.split(['=', '.', ' ']).next().unwrap_or_default();
-            if let Some(dep) = key.strip_prefix("plinth-")
+            if let Some(dep) = key.strip_prefix("dayleaf-")
                 && !allowed.contains(&dep)
             {
                 wrong.push(format!("{name} → {key}"));
@@ -135,7 +135,7 @@ fn crate_clippy_configs_repeat_the_root_settings() {
     }
 }
 
-/// `plinth-app` 的逻辑层（`app/`）只在帧入口调用绘制层，并以字段持有绘制缓存的类型；写作页
+/// `dayleaf-app` 的逻辑层（`app/`）只在帧入口调用绘制层，并以字段持有绘制缓存的类型；写作页
 /// （`app/workspace/writing`）目前直接使用绘制层的命中结果，不检查。
 #[test]
 fn app_logic_does_not_reference_the_view() {
@@ -146,7 +146,7 @@ fn app_logic_does_not_reference_the_view() {
                 && !ALLOWED.iter().any(|name| after.starts_with(name))
         })
     };
-    let src = root().join("crates/plinth-app/src");
+    let src = root().join("crates/dayleaf-app/src");
     let writing = src.join("app/workspace/writing");
     let mut found = Vec::new();
     for path in ["app", "app.rs"] {
@@ -155,7 +155,7 @@ fn app_logic_does_not_reference_the_view() {
     assert_eq!(found, Vec::<String>::new());
 }
 
-/// `plinth-app` 只在滚动模块（`app/scroll/`）中写入编辑区的滚动位置 `scroll_line`：赋值、复合赋值
+/// `dayleaf-app` 只在滚动模块（`app/scroll/`）中写入编辑区的滚动位置 `scroll_line`：赋值、复合赋值
 /// 和可变借用都算写入。
 #[test]
 fn scroll_line_is_written_only_by_the_scroll_module() {
@@ -174,7 +174,7 @@ fn scroll_line_is_written_only_by_the_scroll_module() {
     assert!(writes("std::mem::swap(&mut doc.scroll_line, &mut row);"));
     assert!(!writes("(Some(at), _) if at == doc.scroll_line => {"));
 
-    let src = root().join("crates/plinth-app/src");
+    let src = root().join("crates/dayleaf-app/src");
     let found = violations(&src, &src.join("app/scroll"), &writes);
     assert_eq!(found, Vec::<String>::new());
 }

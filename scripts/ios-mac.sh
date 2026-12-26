@@ -2,11 +2,11 @@
 # Build the iOS app from Windows: the Rust core here, the Swift app on the Mac over SSH.
 set -euo pipefail
 
-HOST="${PLINTH_MAC_HOST:-macos}"
-REMOTE_DIR="${PLINTH_MAC_DIR:-projects/plinth}" # relative to the home directory on the Mac
-DEVICE="${PLINTH_SIMULATOR:-iPhone 17}"
+HOST="${DAYLEAF_MAC_HOST:-macos}"
+REMOTE_DIR="${DAYLEAF_MAC_DIR:-projects/dayleaf}" # relative to the home directory on the Mac
+DEVICE="${DAYLEAF_SIMULATOR:-iPhone 17}"
 TARGET=x86_64-apple-ios # the simulator of an x86_64 Mac
-LIB="target/$TARGET/release/libplinth_mobile_ffi.a"
+LIB="target/$TARGET/release/libdayleaf_mobile_ffi.a"
 
 cd "$(dirname "$0")/.."
 
@@ -18,7 +18,7 @@ BRANCH="$(git symbolic-ref --short HEAD)"
 COMMIT="$(git rev-parse HEAD)"
 
 echo "Building the Rust core for $TARGET"
-IPHONEOS_DEPLOYMENT_TARGET=17.0 cargo rustc --locked --release -p plinth-mobile-ffi \
+IPHONEOS_DEPLOYMENT_TARGET=17.0 cargo rustc --locked --release -p dayleaf-mobile-ffi \
   --target "$TARGET" --crate-type staticlib
 
 echo "Sending $BRANCH to $HOST"
@@ -40,11 +40,11 @@ cd ios
 ID="$(xcrun simctl list devices available | grep -F "    $4 (" | head -1 | grep -oE '[0-9A-F-]{36}')"
 xcrun simctl bootstatus "$ID" -b >/dev/null
 open -a Simulator
-if ! xcodebuild build -project Plinth.xcodeproj -scheme Plinth -destination "id=$ID" \
+if ! xcodebuild build -project Dayleaf.xcodeproj -scheme Dayleaf -destination "id=$ID" \
   -derivedDataPath build MARKETING_VERSION="$(tr -d '[:space:]' < ../VERSION)" > build.log 2>&1; then
   grep -E "error:|\*\* " build.log || tail -30 build.log
   exit 1
 fi
-xcrun simctl install "$ID" build/Build/Products/Debug-iphonesimulator/Plinth.app
-xcrun simctl launch --terminate-running-process "$ID" io.github.tavricccc.plinth
+xcrun simctl install "$ID" build/Build/Products/Debug-iphonesimulator/Dayleaf.app
+xcrun simctl launch --terminate-running-process "$ID" io.github.tavricccc.dayleaf
 REMOTE

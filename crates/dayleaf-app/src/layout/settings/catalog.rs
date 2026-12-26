@@ -1,0 +1,873 @@
+//! 设置项枚举、控件类型、预设选项表与显示标签格式化函数。
+
+use std::collections::HashMap;
+use std::sync::LazyLock;
+
+use super::*;
+use dayleaf_i18n::t;
+
+pub(crate) fn language_label(choice: dayleaf_i18n::LocaleChoice) -> &'static str {
+    use dayleaf_i18n::{Locale, LocaleChoice};
+    match choice {
+        LocaleChoice::Auto => t!("settings-language-auto"),
+        LocaleChoice::Fixed(Locale::ZhCn) => "简体中文",
+        LocaleChoice::Fixed(Locale::ZhTw) => "繁體中文",
+        LocaleChoice::Fixed(Locale::EnUs) => "English",
+    }
+}
+
+pub(crate) const OPEN_FOLDER_OPTIONS: [Option<bool>; 3] = [None, Some(false), Some(true)];
+
+pub(crate) fn open_folder_label(choice: Option<bool>) -> &'static str {
+    match choice {
+        None => t!("settings-open-folder-ask"),
+        Some(false) => t!("settings-open-folder-current"),
+        Some(true) => t!("settings-open-folder-new"),
+    }
+}
+
+/// 外观页「字体大小」的可选预设值（Tailwind v3 档位，逻辑像素）。
+pub const FONT_SIZE_OPTIONS: [f32; 6] = [12.0, 14.0, 16.0, 18.0, 20.0, 24.0];
+/// 外观页「行高」的可选预设值（Tailwind v3 `leading-*` 档位倍数）。
+pub const LINE_HEIGHT_OPTIONS: [f32; 6] = [1.0, 1.25, 1.375, 1.5, 1.625, 2.0];
+/// Markdown 正文的附加字间距（Tailwind v3 `tracking-*` 档位，em）。
+pub const LETTER_SPACING_OPTIONS: [f32; 6] = [-0.05, -0.025, 0.0, 0.025, 0.05, 0.1];
+/// 外观页「内容宽度」的可选预设值（Tailwind v3 `container` 档位，逻辑像素）。
+pub const CONTENT_WIDTH_OPTIONS: [u16; 5] = [640, 768, 1024, 1280, 1536];
+/// 外观页「段落间距」的可选预设值（Tailwind v3 间距比例，em）。
+pub const PARAGRAPH_SPACING_OPTIONS: [f32; 6] = [0.0, 0.5, 0.75, 1.0, 1.25, 1.5];
+/// 外观页「段落首行缩进」的可选预设值（字符 / `em`，`0` 表示关闭）。
+pub const FIRST_LINE_INDENT_OPTIONS: [u8; 4] = [0, 1, 2, 4];
+
+const FONT_SIZE_TIER_LABELS: [Label; 6] = [
+    || t!("settings-font-size-xs"),
+    || t!("settings-font-size-sm"),
+    || t!("settings-font-size-base"),
+    || t!("settings-font-size-lg"),
+    || t!("settings-font-size-xl"),
+    || t!("settings-font-size-2xl"),
+];
+const LINE_HEIGHT_TIER_LABELS: [Label; 6] = [
+    || t!("settings-line-height-none"),
+    || t!("settings-line-height-tight"),
+    || t!("settings-line-height-snug"),
+    || t!("settings-line-height-normal"),
+    || t!("settings-line-height-relaxed"),
+    || t!("settings-line-height-loose"),
+];
+const LETTER_SPACING_TIER_LABELS: [Label; 6] = [
+    || t!("settings-letter-spacing-tighter"),
+    || t!("settings-letter-spacing-tight"),
+    || t!("settings-letter-spacing-normal"),
+    || t!("settings-letter-spacing-wide"),
+    || t!("settings-letter-spacing-wider"),
+    || t!("settings-letter-spacing-widest"),
+];
+const CONTENT_WIDTH_TIER_LABELS: [Label; 5] = [
+    || t!("settings-content-width-sm"),
+    || t!("settings-content-width-md"),
+    || t!("settings-content-width-lg"),
+    || t!("settings-content-width-xl"),
+    || t!("settings-content-width-2xl"),
+];
+const PARAGRAPH_SPACING_TIER_LABELS: [Label; 6] = [
+    || t!("settings-paragraph-spacing-none"),
+    || t!("settings-paragraph-spacing-tight"),
+    || t!("settings-paragraph-spacing-snug"),
+    || t!("settings-paragraph-spacing-normal"),
+    || t!("settings-paragraph-spacing-relaxed"),
+    || t!("settings-paragraph-spacing-loose"),
+];
+
+fn match_f32_preset(options: &[f32], value: f32, eps: f32) -> Option<usize> {
+    options.iter().position(|&opt| (opt - value).abs() < eps)
+}
+
+fn format_font_size_value(px: f32) -> String {
+    format!("{} px", format_number(px))
+}
+
+fn format_letter_spacing_value(value: f32) -> String {
+    if value.abs() < 0.0005 {
+        "0 em".to_owned()
+    } else {
+        let sign = if value > 0.0 { "+" } else { "" };
+        format!("{sign}{} em", format_number(value))
+    }
+}
+
+fn format_content_width_value(px: u16) -> String {
+    format!("{px} px")
+}
+
+fn format_paragraph_spacing_value(em: f32) -> String {
+    format!("{} em", format_number(em))
+}
+
+/// 返回「字体大小」第 `index` 档预设的（档位名, 数值）文本对，用于菜单对齐分列显示。
+pub fn font_size_option_parts(index: usize) -> Option<(&'static str, String)> {
+    let &px = FONT_SIZE_OPTIONS.get(index)?;
+    Some((FONT_SIZE_TIER_LABELS[index](), format_font_size_value(px)))
+}
+
+/// 返回「行高」第 `index` 档预设的（档位名, 数值）文本对，用于菜单对齐分列显示。
+pub fn line_height_option_parts(index: usize) -> Option<(&'static str, String)> {
+    let &v = LINE_HEIGHT_OPTIONS.get(index)?;
+    Some((LINE_HEIGHT_TIER_LABELS[index](), format_number(v)))
+}
+
+/// 返回「字间距」第 `index` 档预设的（档位名, 数值）文本对，用于菜单对齐分列显示。
+pub fn letter_spacing_option_parts(index: usize) -> Option<(&'static str, String)> {
+    let &value = LETTER_SPACING_OPTIONS.get(index)?;
+    Some((
+        LETTER_SPACING_TIER_LABELS[index](),
+        format_letter_spacing_value(value),
+    ))
+}
+
+/// 返回「内容宽度」第 `index` 档预设的（档位名, 数值）文本对，用于菜单对齐分列显示。
+pub fn content_width_option_parts(index: usize) -> Option<(&'static str, String)> {
+    let &px = CONTENT_WIDTH_OPTIONS.get(index)?;
+    Some((
+        CONTENT_WIDTH_TIER_LABELS[index](),
+        format_content_width_value(px),
+    ))
+}
+
+/// 返回「内容宽度」全宽档位的（档位名, 数值）文本对，用于菜单对齐分列显示。
+pub fn content_width_full_parts() -> (&'static str, String) {
+    (t!("settings-content-width-full"), "100%".to_owned())
+}
+
+/// 返回「段落间距」第 `index` 档预设的（档位名, 数值）文本对，用于菜单对齐分列显示。
+pub fn paragraph_spacing_option_parts(index: usize) -> Option<(&'static str, String)> {
+    let &em = PARAGRAPH_SPACING_OPTIONS.get(index)?;
+    Some((
+        PARAGRAPH_SPACING_TIER_LABELS[index](),
+        format_paragraph_spacing_value(em),
+    ))
+}
+
+/// 格式化字体大小选项的显示文本。
+pub fn font_size_label(value: Option<f32>) -> String {
+    match value {
+        None => t!("settings-theme-auto").to_owned(),
+        Some(px) => {
+            let formatted = format_font_size_value(px);
+            match match_f32_preset(&FONT_SIZE_OPTIONS, px, 0.05) {
+                Some(i) => format!("{} ({formatted})", FONT_SIZE_TIER_LABELS[i]()),
+                None => formatted,
+            }
+        }
+    }
+}
+
+/// 格式化字间距选项的显示文本。
+pub fn letter_spacing_label(value: Option<f32>) -> String {
+    match value {
+        None => t!("settings-theme-auto").to_owned(),
+        Some(value) => {
+            let formatted = format_letter_spacing_value(value);
+            match match_f32_preset(&LETTER_SPACING_OPTIONS, value, 0.0005) {
+                Some(i) => format!("{} ({formatted})", LETTER_SPACING_TIER_LABELS[i]()),
+                None => formatted,
+            }
+        }
+    }
+}
+
+/// 格式化行高选项的显示文本。
+pub fn line_height_label(value: Option<f32>) -> String {
+    match value {
+        None => t!("settings-theme-auto").to_owned(),
+        Some(v) => {
+            let formatted = format_number(v);
+            match match_f32_preset(&LINE_HEIGHT_OPTIONS, v, 0.0005) {
+                Some(i) => format!("{} ({formatted})", LINE_HEIGHT_TIER_LABELS[i]()),
+                None => formatted,
+            }
+        }
+    }
+}
+
+/// 返回「内容宽度」全宽档位的显示文本。
+pub fn content_width_full_label() -> String {
+    let (tier, value) = content_width_full_parts();
+    format!("{tier} ({value})")
+}
+
+/// 格式化内容宽度选项的显示文本。
+pub fn content_width_label(
+    px: Option<u16>,
+    text_width: Option<dayleaf_config::TextWidth>,
+) -> String {
+    match px {
+        Some(px) => {
+            let formatted = format_content_width_value(px);
+            match CONTENT_WIDTH_OPTIONS.iter().position(|&opt| opt == px) {
+                Some(i) => format!("{} ({formatted})", CONTENT_WIDTH_TIER_LABELS[i]()),
+                None => formatted,
+            }
+        }
+        None => match text_width {
+            Some(dayleaf_config::TextWidth::Full) => content_width_full_label(),
+            Some(choice) => text_width_label(choice).to_owned(),
+            None => t!("settings-theme-auto").to_owned(),
+        },
+    }
+}
+
+/// 格式化段落间距选项的显示文本。
+pub fn paragraph_spacing_label(value: Option<f32>) -> String {
+    match value {
+        None => t!("settings-theme-auto").to_owned(),
+        Some(em) => {
+            let formatted = format_paragraph_spacing_value(em);
+            match match_f32_preset(&PARAGRAPH_SPACING_OPTIONS, em, 0.0005) {
+                Some(i) => format!("{} ({formatted})", PARAGRAPH_SPACING_TIER_LABELS[i]()),
+                None => formatted,
+            }
+        }
+    }
+}
+
+/// 格式化段落首行缩进选项的显示文本。
+pub fn first_line_indent_label(chars: u8) -> String {
+    if chars == 0 {
+        t!("settings-first-line-indent-off").to_owned()
+    } else {
+        t!("settings-first-line-indent-chars", count = chars).to_owned()
+    }
+}
+
+fn format_number(value: f32) -> String {
+    let text = format!("{value:.3}");
+    let trimmed = text.trim_end_matches('0').trim_end_matches('.');
+    if trimmed == "-0" {
+        "0".to_owned()
+    } else {
+        trimmed.to_owned()
+    }
+}
+
+/// 一个设置项。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[cfg_attr(not(feature = "experimental-modules"), allow(dead_code))]
+pub enum Setting {
+    #[default]
+    Language,
+    RestoreWindow,
+    RemoteImages,
+    UiZoom,
+    /// 外观 → 界面：状态栏显示模式（隐藏 / 底部通栏 / 悬浮胶囊）。
+    StatusBarMode,
+    /// 外观 → 状态栏：有选中文字时显示“已选 / 总数”。
+    StatusBarShowSelection,
+    /// 外观 → 状态栏：悬浮胶囊闲置时自动淡出。
+    StatusBarAutoFade,
+    /// 外观 → 排版：正文段落方向与块级 RTL 镜像。
+    TextDirection,
+    /// 整体界面布局预设（极简沉浸 / 清透文档 / 全面工作台）。
+    LayoutPreset,
+    /// 界面图标风格（智能 / 线性 / 填充）。
+    IconStyle,
+    /// 是否在侧栏隐藏 Markdown 文件的 `.md` / `.markdown` 扩展名。
+    HideMarkdownExt,
+    /// 侧栏文件树右键菜单风格（笔记优先 / 传统文件树）。
+    TreeMenuStyle,
+    /// 在顶栏左上角显示主菜单按钮（`ui.menuButton`）。
+    AppMenuButton,
+    MarkdownHideSyntax,
+    SelectionToolbar,
+    MarkdownAutoPair,
+    MarkdownShortcuts,
+    MarkdownTabEscape,
+    OpenFolder,
+    /// 图片与附件页：图片在库内的存放位置和写进笔记的链接，只供查看。
+    ImageStorage,
+    ImageName,
+    MarkdownDropFileAction,
+    /// 在 Dayleaf 数据目录下新建独立托管工作区并自动生成 `Welcome.md`。
+    WorkspaceNewManaged,
+    /// 一键创建或打开 iCloud 云盘中的 Dayleaf 常用目录。
+    SyncAddICloudFolder,
+    /// 通过系统面板将本机或云盘文件夹加入常用列表。
+    SyncAddFolder,
+    WorkspaceConfig,
+    /// 导入时自动将外链图片本地化。
+    ImportLocalizeImages,
+    /// 导入完成后自动打开目标目录。
+    ImportOpenAfter,
+    /// 当前启用的导出预设方案。
+    ExportPreset,
+    /// 打开或编辑导出预设配置文件（`export-presets.json`）。
+    ExportPresetsFile,
+    /// 默认导出 PDF 纸张尺寸。
+    ExportPdfPageSize,
+    /// 导出 HTML 时内联样式与图片。
+    ExportHtmlInlineAssets,
+    /// 导出标准 Markdown 时对 YAML Front Matter 的处理。
+    ExportMarkdownFrontMatter,
+    /// 外部 Pandoc 可执行文件路径。
+    ExportPandocPath,
+    /// 深浅卡片：自动、浅色、深色。
+    Theme,
+    /// 强调色：十个色相之一。
+    AccentColor,
+    /// 界面字体（侧栏、标题与菜单）。
+    UiFont,
+    /// 正文字体（Markdown 正文）。
+    BodyFont,
+    /// 标题字体（Markdown H1–H6）。
+    HeadingFont,
+    /// 代码字体（Markdown 代码块、行内代码与源码）。
+    CodeFont,
+    /// 字体大小。
+    MarkdownFontSize,
+    /// 正文行高。
+    LineHeight,
+    /// Markdown 正文的附加字间距。
+    LetterSpacing,
+    /// 编辑窗口内容宽度。
+    ContentWidth,
+    /// 段落间距。
+    ParagraphSpacing,
+    /// 顶层纯文本段落首行缩进。
+    FirstLineIndent,
+    /// 编辑区字体。
+    EditorFont,
+    /// 编辑区字号。
+    EditorSize,
+    /// Tab 宽度。
+    TabWidth,
+    /// 自动保存。
+    AutoSave,
+    /// 热退出：退出时不逐个询问是否保存，下次打开时恢复未保存的修改。
+    HotExit,
+    /// 关闭窗口或退出前先确认。
+    ConfirmClose,
+    /// 是否将打开过的文件夹与外部文件记入最近列表。
+    RememberRecentFiles,
+    /// 打开放弃（不保存）草稿的临时恢复目录。
+    DiscardedDraftsFolder,
+    /// 打开当前工作区新建笔记的自定义模板目录。
+    TemplatesFolder,
+    /// 保存时自动在末尾补充换行符。
+    InsertFinalNewline,
+    /// 新建文档默认使用的换行符风格。
+    DefaultLineEnding,
+    /// 启动行为（打开新文件、恢复文件夹、恢复文件和文件夹）。
+    StartupBehavior,
+    /// 默认文件位置。
+    DefaultFileLocation,
+    /// 文件树显示的文件范围。
+    FilesVisibility,
+    /// 工作区排除匹配模式（逗号分隔）。
+    FilesExclude,
+    /// 自动换行。
+    WordWrap,
+    /// 文件视图底部的大纲。
+    Outline,
+    /// 显示行号。
+    LineNumbers,
+    /// 差异单栏显示。
+    DiffInline,
+    /// 文件树把连续的单子目录合并显示为一行。
+    CompactFolders,
+    /// Markdown 预览显示行号（`markdown.lineNumbers`）。
+    MarkdownLineNumbers,
+    /// Markdown 代码块显示行号和分隔线（`markdown.codeLineNumbers`）。
+    MarkdownCodeLineNumbers,
+    /// Render ordinary single newlines as visible breaks in Markdown (`markdown.preserveLineBreaks`).
+    MarkdownPreserveLineBreaks,
+    /// 编辑 Markdown 时淡化光标所在段落以外的文字（`markdown.focusMode`）。
+    MarkdownFocus,
+    /// 编辑 Markdown 时光标所在的行停在中间（`markdown.typewriterMode`）。
+    MarkdownTypewriter,
+    /// 定时检查更新。
+    CheckUpdates,
+    /// 应用内更新检查使用的版本通道（稳定版 / 测试版）。
+    UpdateChannel,
+    /// 联网命令的代理策略（跟随系统 / 直连 / 自定义地址）。
+    NetworkProxy,
+    /// 重置所有确认弹窗的「不再询问」记录。
+    ResetWarnings,
+    /// `dayleaf` 命令行工具：说明它已由安装包加入 PATH。
+    ShellCommand,
+    /// 「关于」页的版本号，只读。
+    Version,
+    /// 「通用」页的更新状态和「检查更新」按钮。
+    Updates,
+    /// 「关于」页的「更新日志」：在阅读标签中打开，列出各版的更改。
+    ReleaseNotes,
+    /// 「关于」页的官网链接。
+    Website,
+    /// 「关于」页的源代码仓库（GitHub）链接。
+    Repository,
+    /// 「关于」页的开源许可：许可证名称，链接到许可证全文。
+    License,
+    /// 「连接 Agent」页：复制 `npx skills add` 安装命令。
+    AgentInstallSkill,
+    /// 「连接 Agent」页：复制完整的 Agent 安装提示词。
+    AgentSetupPrompt,
+    /// 「连接 Agent」页：打开 `docs/AGENT_INSTALL.md` 说明链接。
+    AgentInstallGuide,
+    /// 「连接 Agent」页：一键安装 `dayleaf-cli` 到 `~/.local/bin`。
+    AgentInstallCli,
+    /// 「连接 Agent」页：复制常用 `dayleaf-cli` 示例命令。
+    AgentCliExamples,
+    /// 「连接 Agent」页：重新扫描本机 CLI Agent 与 Skill 安装状态。
+    AgentRescan,
+    /// 「快捷键」页顶部的搜索框。
+    ///
+    /// 该页没有设置项，选中这一项即表示停留在该页。
+    KeySearch,
+    /// 通用页：外部传入文件打开方式。
+    ExternalFileOpen,
+    /// 外观页：状态栏和统计弹窗的字数统计单位。
+    WordCountUnit,
+    /// 外观页：界面过渡与微交互动效开关。
+    UiAnimations,
+    /// 编辑与写作页：中文与英文数字间自动加空格。
+    AutoSpaceCjk,
+    /// 编辑与写作页：中文全角括号、书名号、直角引号自动配对。
+    AutoPairCjk,
+    /// 编辑与写作页：中文引号优先输入「」和『』直角引号。
+    CornerQuotes,
+    /// 编辑与写作页：全角井号、大于号、顿号等中文快捷前缀转换为 Markdown 块。
+    CjkShortcuts,
+    /// 编辑与写作页：英文直引号自动转换为弯引号（`markdown.smartQuotes`）。
+    MarkdownSmartQuotes,
+    /// 编辑与写作页：`--` / `---` 自动转换为短/长破折号（`markdown.smartDashes`）。
+    MarkdownSmartDashes,
+    /// 编辑与写作页：短输入序列自动替换为排版符号（`markdown.textReplacements`）。
+    MarkdownTextReplacements,
+    /// 编辑与写作页：打字机模式与专注模式开关联动。
+    MarkdownTypewriterSyncFocus,
+    /// 编辑与写作页：实时预览中单击链接的行为（进入编辑或直接打开）。
+    MarkdownLinkClick,
+    /// 编辑与写作页：复制纯文本时保留 Markdown 标记。
+    MarkdownCopyAsMarkdown,
+    /// 编辑与写作页：粘贴富文本/HTML 时自动转为 Markdown。
+    MarkdownPasteHtmlAsMarkdown,
+    /// 编辑与写作页：英文拼写检查与波浪线提示。
+    SpellCheck,
+    /// 编辑与写作页：输入英文时自动更正常见拼写错误（`markdown.spellAutoCorrect`）。
+    SpellAutoCorrect,
+    /// 编辑与写作页：自定义拼写检查词典词条（逗号分隔）。
+    SpellCheckDictionary,
+    /// Markdown 页：严格 `CommonMark` / GFM 模式（关闭非标准扩展语法）。
+    MarkdownStrictMode,
+    /// Markdown 页：无序列表默认标记符号（`-` / `*` / `+`）。
+    MarkdownBulletMarker,
+    /// Markdown 页：YAML Front Matter 默认展示方式（属性面板 / YAML 源码 / 隐藏）。
+    MarkdownFrontMatterView,
+    /// Markdown 页：文档没有 YAML 属性时隐藏空属性头面板。
+    MarkdownHideEmptyFrontMatter,
+    /// Markdown 页：扩展行内高亮语法 `==文本==`。
+    MarkdownExtHighlight,
+    /// Markdown 页：扩展行内上标与下标语法 `^sup^` / `~sub~`。
+    MarkdownExtSuperSub,
+    /// Markdown 页：Obsidian 风格双链 `[[...]]` 与嵌入语法。
+    MarkdownExtWikiLinks,
+    /// Markdown 页：行内/尾注脚注语法 `[^id]`。
+    MarkdownExtFootnotes,
+    /// Markdown 页：提示块语法 `> [!NOTE]`。
+    MarkdownExtCallouts,
+    /// Markdown 页：隐藏注释语法 `%%...%%`。
+    MarkdownExtComments,
+    /// Markdown 页：代码块长行自动折行；关闭后改为横向滚动。
+    MarkdownCodeWordWrap,
+    /// Markdown 页：数学公式总开关。
+    MarkdownMathEnabled,
+    /// Markdown 页：允许单 `$ ... $` 行内公式定界符。
+    MarkdownMathSingleDollar,
+    /// Markdown 页：支持 `\( ... \)` 与 `\[ ... \]` LaTeX 数学定界符。
+    MarkdownMathLatexDelimiters,
+    /// Markdown 页：已完成任务列表项 `- [x]` 附带删除线。
+    MarkdownTaskStrikethrough,
+    /// Markdown 页：`:emoji:` 短码表情替换。
+    MarkdownExtEmoji,
+    /// Markdown 页：自动识别裸网址与邮箱为链接（Autolink）。
+    MarkdownExtAutolink,
+    /// Markdown 页：将 `[TOC]` 展开为文内目录。
+    MarkdownExtToc,
+    /// Markdown 页：超宽表格保留列宽并横向滚动。
+    MarkdownTableHorizontalScroll,
+    /// Markdown 页：块级数学公式对齐方式（居中 / 左对齐）。
+    MarkdownMathAlign,
+    /// Markdown 页：启用 `mermaid` 代码块矢量图表渲染。
+    MarkdownMermaidEnabled,
+    /// Markdown 页：过高的 Mermaid 图表按视口比例自动折叠。
+    MarkdownDiagramCollapseTall,
+    /// Markdown 页：新建空文档默认以一级标题（`# `）起笔。
+    NewDocDefaultH1,
+    /// Markdown 页：长代码段或表格默认折叠，点击展开阅读。
+    CollapseTallBlocks,
+    /// Markdown 页：支持 Typora 风格 `Ctrl+1–Ctrl+6` 快速切换标题层级。
+    HeadingShortcutsTypora,
+    /// 文件与工作区页：侧栏文件树行高密度（紧凑 / 舒适）。
+    SidebarDensity,
+    /// 文件与工作区页：大纲面板停靠位置（左侧栏 / 右侧停靠）。
+    OutlineSide,
+    /// 文件与工作区页：删除文件或目录前先弹出二次确认。
+    ConfirmDelete,
+    /// 文件与工作区页：删除后的回收站去向（系统回收站 / 工作区 `.trash/` / 彻底删除）。
+    TrashDestination,
+    /// 文件与工作区页：新建笔记与「另存为」默认扩展名（`.md` / `.markdown` / `.txt`）。
+    DefaultFileExtension,
+    /// 文件与工作区页：未命名笔记首次保存时默认使用的文件名策略。
+    DefaultFileName,
+    /// 文件与工作区页：工作区文件树排序规则。
+    FileTreeSortOrder,
+    /// 文件与工作区页：清空「最近打开」的文件夹与文件历史记录。
+    ClearRecentFiles,
+    /// 文件与工作区页：移动或重命名笔记时自动或确认更新双链与相对 Markdown 链接。
+    AutoUpdateLinksOnRename,
+    /// 图像与附件页：写入图片链接时对空格、`%`、`#` 等字符做百分号编码（`markdown.escapeImageUrl`）。
+    ImageEscapeUrl,
+    /// Images page: whether pictures become WebP when they are put into a library.
+    ImageCompress,
+    /// Images page: quality of these pictures.
+    ImageQuality,
+    /// 图像与附件页：粘贴含网络图片的网页或 Markdown 时自动下载并本地化。
+    ImageLocalizeRemote,
+    /// 图像与附件页：扫描工作区并安全清理未被任何笔记引用的本地图片。
+    CleanUnusedImages,
+    /// 图像与附件页：把笔记中位于库外的本机图片复制进库，并改写链接。
+    ImportOutsideImages,
+    /// 同步页：打开「同步通道配置」表单二级页面。
+    CloudServer,
+    /// 导入与导出页：导出完成后的后置动作（仅提示 / 显示所在目录 / 打开文件）。
+    ExportAfterAction,
+    /// 导入与导出页：导出 PDF 时生成书签目录大纲（`/Outlines`）。
+    ExportPdfOutline,
+    /// 导入与导出页：导出 PDF 时展示页眉页脚与页码。
+    ExportPdfHeaderFooter,
+    /// 导入与导出页：导出 PNG 长图时的像素倍率（1x / 2x / 3x）。
+    ExportImageScale,
+    /// 导入与导出页：导出标准 Markdown 时将 `[[WikiLink]]` 转为相对链接。
+    ExportMarkdownWikilinks,
+    /// 导入与导出页：图形化导出预设管理入口（下钻二级页面）。
+    ExportPresetsManager,
+    /// 导入与导出二级页：选择要编辑的预设。
+    ExportSubpagePreset,
+    /// 导入与导出二级页：预设名称。
+    ExportSubpageName,
+    /// 导入与导出二级页：设为当前默认预设。
+    ExportSubpageApply,
+    /// 导入与导出二级页：复制为新预设。
+    ExportSubpageDuplicate,
+    /// 导入与导出二级页：删除当前自定义预设。
+    ExportSubpageDelete,
+    /// 导入与导出二级页：预设 PDF 纸张尺寸。
+    ExportSubpagePdfPageSize,
+    /// 导入与导出二级页：预设 PDF 书签大纲。
+    ExportSubpagePdfOutline,
+    /// 导入与导出二级页：预设 PDF 页眉页脚与页码。
+    ExportSubpagePdfHeaderFooter,
+    /// 导入与导出二级页：预设 PNG 导出倍率。
+    ExportSubpageImageScale,
+    /// 导入与导出二级页：预设 HTML 内联资源。
+    ExportSubpageHtmlInlineAssets,
+    /// 导入与导出二级页：预设 Markdown Front Matter 策略。
+    ExportSubpageMarkdownFrontMatter,
+    /// 导入与导出二级页：预设 Markdown 双链转相对链接。
+    ExportSubpageMarkdownWikilinks,
+    /// 状态栏：创建/编辑日期格式。
+    StatusBarDateFormat,
+    /// 同步二级页：远端地址或 API 基准 URL。
+    SyncFormRemoteUrl,
+    /// 同步二级页：同步服务器账号。
+    SyncFormUsername,
+    /// 同步二级页：同步服务器密码（仅用于登录换取设备会话令牌，不落盘）。
+    SyncFormPassword,
+    /// 同步二级页：保存当前工作区同步通道配置。
+    SyncFormSave,
+    /// 同步二级页：移除当前工作区同步绑定。
+    SyncFormRemove,
+    /// 关于页：一键复制环境与版本诊断信息。
+    CopyDiagnostics,
+    /// 关于页：打开本地日志与崩溃记录目录。
+    OpenLogsDirectory,
+    /// 关于页：产品灵感与致谢信息。
+    Tribute,
+}
+
+impl Setting {
+    /// 名称或说明中是否含有 `query`；`query` 须已去掉首尾空白并转为小写，比较时不区分大小写。
+    pub fn matches(self, query: &str) -> bool {
+        let has = |text: &str| text.to_lowercase().contains(query);
+        has(self.label()) || self.description().is_some_and(has)
+    }
+
+    /// 返回搜索 `query` 时列出的设置项，顺序与搜索结果中从上到下的顺序相同（见
+    /// [`search_sections`]）；键盘上下移动按此顺序进行。
+    pub fn found(query: &str) -> Vec<Setting> {
+        (search_sections(query).into_iter())
+            .flat_map(|(_, section)| section.items)
+            .collect()
+    }
+
+    /// 返回各页的全部设置项，顺序为从第一页到最后一页、
+    /// 每页从上到下。
+    ///
+    /// 键盘上下移动按此顺序进行，越过一页的首尾时切换到相邻页。
+    pub fn all() -> Vec<Setting> {
+        SettingsPage::ALL
+            .into_iter()
+            .flat_map(|page| match page {
+                // 「快捷键」页没有设置项，移动到该页即选中该页的搜索框。
+                SettingsPage::Keys => vec![Setting::KeySearch],
+                page => page
+                    .sections()
+                    .into_iter()
+                    .flat_map(|section| section.items)
+                    .collect(),
+            })
+            .collect()
+    }
+
+    /// 返回设置项所在的页。
+    pub fn page(self) -> Option<SettingsPage> {
+        static PAGES: LazyLock<HashMap<Setting, SettingsPage>> = LazyLock::new(|| {
+            let mut pages = HashMap::from([(Setting::KeySearch, SettingsPage::Keys)]);
+            for page in SettingsPage::ALL {
+                for section in page.sections() {
+                    for setting in section.items {
+                        let previous = pages.insert(setting, page);
+                        debug_assert!(previous.is_none(), "设置项被重复分组：{setting:?}");
+                    }
+                }
+            }
+            for (entry, page) in [
+                (Setting::ExportPresetsManager, SettingsPage::ImportExport),
+                (Setting::CloudServer, SettingsPage::Workspaces),
+            ] {
+                for section in super::pages::subpage_sections(entry) {
+                    for setting in section.items {
+                        let previous = pages.insert(setting, page);
+                        debug_assert!(previous.is_none(), "二级页设置项重复：{setting:?}");
+                    }
+                }
+            }
+            pages
+        });
+        PAGES.get(&self).copied()
+    }
+}
+
+/// 设置项右边的控件种类。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SettingControl {
+    /// 字体名输入框。
+    Font,
+    /// 普通文本输入框。
+    Text,
+    /// 加减数值。
+    Stepper,
+    /// 分段控件（2–3 项短枚举选项）。
+    Segmented,
+    /// 一组可以直接点选的色块：主题卡片和强调色圆点。
+    Swatches,
+    /// 开关。
+    Switch,
+    /// 默认 shell、Git 程序：点击后弹出菜单或直接输入的值。
+    Command,
+    /// 点击后弹出菜单的值，显示当前选择。
+    Choice,
+    /// 「快捷键」页的搜索框；不按设置行排列，整页单独布局（[`KeysLayout`]）。
+    Search,
+    /// Clicking the displayed value copies it to the clipboard.
+    CopyValue,
+    /// 右侧一段链接文字，后跟外链箭头；点击后在浏览器中打开。
+    Link,
+    /// 右侧的按钮（「检查更新」）。
+    Button,
+}
+
+/// 返回一段界面文字的函数；文字随当前界面语言变化，常量表中以此代替字符串。
+pub type Label = fn() -> &'static str;
+
+const LAYOUT_PRESET_LABELS: [Label; 3] = [
+    || t!("settings-layout-preset-minimal"),
+    || t!("settings-layout-preset-document"),
+    || t!("settings-layout-preset-workbench"),
+];
+
+const TREE_MENU_STYLE_LABELS: [Label; 2] = [
+    || t!("settings-tree-menu-style-note-first"),
+    || t!("settings-tree-menu-style-file-explorer"),
+];
+
+const DEFAULT_LINE_ENDING_LABELS: [Label; 2] = [
+    || t!("settings-default-eol-lf"),
+    || t!("settings-default-eol-crlf"),
+];
+
+const AUTO_SAVE_LABELS: [Label; 3] = [
+    || t!("settings-auto-save-off"),
+    || t!("settings-auto-save-focus"),
+    || t!("settings-auto-save-delay"),
+];
+
+const TRASH_DESTINATION_LABELS: [Label; 3] = [
+    || t!("settings-trash-dest-system"),
+    || t!("settings-trash-dest-workspace"),
+    || t!("settings-trash-dest-permanent"),
+];
+
+const DEFAULT_FILE_EXT_LABELS: [Label; 3] = [
+    || t!("settings-default-ext-md"),
+    || t!("settings-default-ext-markdown"),
+    || t!("settings-default-ext-txt"),
+];
+
+const DEFAULT_FILE_NAME_LABELS: [Label; 2] = [
+    || t!("settings-default-file-name-untitled"),
+    || t!("settings-default-file-name-heading"),
+];
+
+const LINK_UPDATE_POLICY_LABELS: [Label; 3] = [
+    || t!("settings-auto-update-links-always"),
+    || t!("settings-auto-update-links-ask"),
+    || t!("settings-auto-update-links-never"),
+];
+
+const MARKDOWN_FOCUS_LABELS: [Label; 3] = [
+    || t!("settings-markdown-focus-off"),
+    || t!("settings-markdown-focus-sentence"),
+    || t!("settings-markdown-focus-paragraph"),
+];
+
+const MARKDOWN_LINK_CLICK_LABELS: [Label; 2] = [
+    || t!("settings-link-click-edit"),
+    || t!("settings-link-click-open"),
+];
+
+const FRONT_MATTER_VIEW_LABELS: [Label; 3] = [
+    || t!("settings-markdown-front-matter-properties"),
+    || t!("settings-markdown-front-matter-source"),
+    || t!("settings-markdown-front-matter-hidden"),
+];
+
+const BULLET_MARKER_LABELS: [Label; 3] = [
+    || t!("settings-markdown-bullet-dash"),
+    || t!("settings-markdown-bullet-asterisk"),
+    || t!("settings-markdown-bullet-plus"),
+];
+
+const MATH_ALIGN_LABELS: [Label; 2] = [
+    || t!("settings-markdown-math-align-center"),
+    || t!("settings-markdown-math-align-left"),
+];
+
+const EXPORT_PDF_PAGE_SIZE_LABELS: [Label; 3] = [
+    || t!("settings-export-pdf-a4"),
+    || t!("settings-export-pdf-letter"),
+    || t!("settings-export-pdf-a5"),
+];
+
+const EXPORT_FRONT_MATTER_LABELS: [Label; 2] = [
+    || t!("settings-export-front-matter-keep"),
+    || t!("settings-export-front-matter-strip"),
+];
+
+const EXPORT_IMAGE_SCALE_LABELS: [Label; 3] = [
+    || t!("settings-export-image-scale-1x"),
+    || t!("settings-export-image-scale-2x"),
+    || t!("settings-export-image-scale-3x"),
+];
+
+const EXPORT_AFTER_ACTION_LABELS: [Label; 3] = [
+    || t!("settings-export-after-none"),
+    || t!("settings-export-after-reveal"),
+    || t!("settings-export-after-open"),
+];
+
+const STATUS_BAR_MODE_LABELS: [Label; 3] = [
+    || t!("settings-status-bar-mode-hidden"),
+    || t!("settings-status-bar-mode-bar"),
+    || t!("settings-status-bar-mode-floating"),
+];
+
+const TEXT_DIRECTION_LABELS: [Label; 3] = [
+    || t!("settings-text-direction-auto"),
+    || t!("settings-text-direction-ltr"),
+    || t!("settings-text-direction-rtl"),
+];
+
+const STATUS_BAR_DATE_FORMAT_LABELS: [Label; 4] = [
+    || t!("settings-status-bar-date-format-relative"),
+    || t!("settings-status-bar-date-format-short"),
+    || t!("settings-status-bar-date-format-full"),
+    || t!("settings-status-bar-date-format-date"),
+];
+
+const UPDATE_CHANNEL_LABELS: [Label; 2] = [
+    || t!("settings-update-channel-stable"),
+    || t!("settings-update-channel-beta"),
+];
+
+const SIDEBAR_DENSITY_LABELS: [Label; 2] = [
+    || t!("settings-sidebar-density-compact"),
+    || t!("settings-sidebar-density-comfortable"),
+];
+
+const OUTLINE_SIDE_LABELS: [Label; 2] = [
+    || t!("settings-outline-side-left"),
+    || t!("settings-outline-side-right"),
+];
+
+const ICON_STYLE_LABELS: [Label; 3] = [
+    || t!("settings-icon-style-smart"),
+    || t!("settings-icon-style-regular"),
+    || t!("settings-icon-style-filled"),
+];
+
+const CONTENT_WIDTH_LABELS: [Label; 4] = [
+    || t!("settings-text-width-narrow"),
+    || t!("settings-text-width-standard"),
+    || t!("settings-text-width-wide"),
+    || t!("settings-text-width-full"),
+];
+
+impl Setting {
+    /// 返回分段控件各段从左到右的标签函数列表；非分段控件返回 `None`。
+    pub fn segmented_labels(self) -> Option<&'static [Label]> {
+        match self {
+            Setting::ContentWidth => Some(&CONTENT_WIDTH_LABELS),
+            Setting::LayoutPreset => Some(&LAYOUT_PRESET_LABELS),
+            Setting::IconStyle => Some(&ICON_STYLE_LABELS),
+            Setting::TreeMenuStyle => Some(&TREE_MENU_STYLE_LABELS),
+            Setting::StatusBarMode => Some(&STATUS_BAR_MODE_LABELS),
+            Setting::StatusBarDateFormat => Some(&STATUS_BAR_DATE_FORMAT_LABELS),
+            Setting::TextDirection => Some(&TEXT_DIRECTION_LABELS),
+            Setting::AutoSave => Some(&AUTO_SAVE_LABELS),
+            Setting::TrashDestination => Some(&TRASH_DESTINATION_LABELS),
+            Setting::DefaultFileExtension => Some(&DEFAULT_FILE_EXT_LABELS),
+            Setting::DefaultFileName => Some(&DEFAULT_FILE_NAME_LABELS),
+            Setting::AutoUpdateLinksOnRename => Some(&LINK_UPDATE_POLICY_LABELS),
+            Setting::DefaultLineEnding => Some(&DEFAULT_LINE_ENDING_LABELS),
+            Setting::MarkdownFocus => Some(&MARKDOWN_FOCUS_LABELS),
+            Setting::MarkdownLinkClick => Some(&MARKDOWN_LINK_CLICK_LABELS),
+            Setting::MarkdownFrontMatterView => Some(&FRONT_MATTER_VIEW_LABELS),
+            Setting::MarkdownBulletMarker => Some(&BULLET_MARKER_LABELS),
+            Setting::MarkdownMathAlign => Some(&MATH_ALIGN_LABELS),
+            Setting::ExportPdfPageSize | Setting::ExportSubpagePdfPageSize => {
+                Some(&EXPORT_PDF_PAGE_SIZE_LABELS)
+            }
+            Setting::ExportImageScale | Setting::ExportSubpageImageScale => {
+                Some(&EXPORT_IMAGE_SCALE_LABELS)
+            }
+            Setting::ExportAfterAction => Some(&EXPORT_AFTER_ACTION_LABELS),
+            Setting::ExportMarkdownFrontMatter | Setting::ExportSubpageMarkdownFrontMatter => {
+                Some(&EXPORT_FRONT_MATTER_LABELS)
+            }
+            Setting::UpdateChannel => Some(&UPDATE_CHANNEL_LABELS),
+            Setting::SidebarDensity => Some(&SIDEBAR_DENSITY_LABELS),
+            Setting::OutlineSide => Some(&OUTLINE_SIDE_LABELS),
+            _ => None,
+        }
+    }
+}

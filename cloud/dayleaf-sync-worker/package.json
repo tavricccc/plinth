@@ -1,0 +1,17 @@
+{
+  "name": "dayleaf-sync-worker",
+  "private": true,
+  "type": "module",
+  "description": "Sync server and MCP endpoint for Dayleaf notes on Cloudflare Workers",
+  "scripts": {
+    "dev": "wrangler dev",
+    "test": "node --test \"test/*.test.mjs\"",
+    "test:engine": "node test/engine.mjs",
+    "deploy": "cf deploy"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "cf": "^1.2.0",
+    "wrangler": "4.176.0"
+  }
+}

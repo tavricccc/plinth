@@ -1,0 +1,671 @@
+//! 鼠标位置的目标判断：点击与悬停共用的目标判断、悬停高亮和指针样式。
+
+use super::*;
+
+impl App {
+    /// 返回窗口坐标 (`x`, `y`)（逻辑像素）处最上层的可交互目标。
+    ///
+    /// 悬停（[`App::hover_at`]）与左键按下（[`App::on_mouse_down`]）都以此为准。判断顺序与绘制
+    /// 层次相反，上层的部件先判断；顺序只在此处定义，新增部件只需在此处放到正确的位置。
+    ///
+    /// 只依据位置，不区分按键；设置浮层、右键和中键由调用方先行处理。
+    pub(in crate::app) fn library_card_at_pointer(&self) -> Option<usize> {
+        match self.target_at(self.pointer.mouse.0, self.pointer.mouse.1) {
+            Target::Library(crate::app::workspace::library::LibraryTarget::Card(index)) => {
+                Some(index)
+            }
+            _ => None,
+        }
+    }
+
+    pub(super) fn target_at(&self, x: f32, y: f32) -> Target {
+        let l = &self.layout;
+        // 窗口最外圈的细边用于改变窗口大小，位于所有部件之上；窗口按钮位于顶栏右端。
+        if let Some(direction) = self.resize_edge_at(x, y) {
+            return Target::ResizeEdge(direction);
+        }
+        if let Some(control) = self.window_control_at(x, y) {
+            return Target::WindowControl(control);
+        }
+        // 链接地址的补全列表浮在文字上。
+        if self
+            .preview
+            .markdown
+            .link_hover
+            .as_ref()
+            .is_some_and(|h| h.card.contains(x, y))
+            || self
+                .preview
+                .markdown
+                .link_popover
+                .as_ref()
+                .is_some_and(|p| p.card.contains(x, y))
+            || self
+                .preview
+                .markdown
+                .math_popover
+                .as_ref()
+                .is_some_and(|p| p.card.contains(x, y))
+        {
+            return Target::Blocked;
+        }
+        if let Some(card) = self.hits.suggest_card
+            && card.contains(x, y)
+        {
+            return hit(&self.hits.suggest, x, y).map_or(Target::Blocked, Target::Suggest);
+        }
+        if let Some(card) = self.hits.selection_card
+            && card.contains(x, y)
+        {
+            let tool = hit(&self.hits.selection_tools, x, y);
+            return tool.map_or(Target::Blocked, Target::SelectionTool);
+        }
+        // 浮于编辑区之上的提示条：只响应其中的按钮，卡片的其余区域遮挡下方的部件。
+        if self.hits.notice_button.is_some_and(|b| b.contains(x, y)) {
+            return Target::NoticeButton;
+        }
+        if self
+            .hits
+            .notice_card
+            .is_some_and(|card| card.contains(x, y))
+        {
+            return Target::Blocked;
+        }
+        if let Some((card, buttons)) = &self.hits.conflict_card
+            && card.contains(x, y)
+        {
+            return buttons
+                .iter()
+                .find(|(rect, _)| rect.contains(x, y))
+                .map_or(Target::Blocked, |&(_, action)| Target::Conflict(action));
+        }
+        if let Some((card, buttons)) = &self.hits.deleted_card
+            && card.contains(x, y)
+        {
+            return buttons
+                .iter()
+                .find(|(rect, _)| rect.contains(x, y))
+                .map_or(Target::Blocked, |&(_, action)| Target::Deleted(action));
+        }
+        if let Some((card, buttons)) = &self.hits.versions_card
+            && card.contains(x, y)
+        {
+            return buttons
+                .iter()
+                .find(|(rect, _)| rect.contains(x, y))
+                .map_or(Target::Blocked, |&(_, action)| Target::Version(action));
+        }
+        // 快速打开面板位于编辑区和侧栏之上。
+        if self.overlays.picker.open && (l.picker.contains(x, y) || self.property_input_at(x, y)) {
+            if let Some((list, content)) = self.picker_scrollbar()
+                && list.contains(x, y)
+                && x >= list.right() - SCROLLBAR_HIT
+                && let Some(thumb) = scrollbar_thumb(list, self.overlays.picker.scroll, content)
+            {
+                let grab = thumb_grab(y, thumb.y, thumb.h);
+                return Target::Scrollbar(Scrollbar::Picker, grab);
+            }
+            return Target::Picker;
+        }
+        if self.panels.sidebar.peek
+            && !self.sidebar_open()
+            && l.sidebar.right() > 0.0
+            && (l.sidebar.contains(x, y)
+                || self.in_tree_overflow(x, y)
+                || self.in_result_overflow(x, y))
+        {
+            return self.peek_sidebar_target_at(x, y);
+        }
+        if self.hits.tree_more.is_some_and(|more| more.contains(x, y)) {
+            return Target::TreeMore;
+        }
+        // 搜索结果列表的滚动条位于行的右端，先于行判断。显示全名的那一行覆盖在滚动条
+        // 之上：鼠标移到这一行的右端时全名保持显示，按下作用于这一行。
+        let over_result_row = self.over_result_overflow_row(y);
+        let side = |bar| matches!(bar, Scrollbar::Panel | Scrollbar::Outline);
+        if let Some((bar, grab)) = self.scrollbar_at(x, y).filter(|(bar, _)| side(*bar))
+            && !(over_result_row && bar == Scrollbar::Panel)
+        {
+            return Target::Scrollbar(bar, grab);
+        }
+        // 大纲标题行的上沿跨在文件树和大纲之间，先于两者判定。
+        if self.outline_divider().contains(x, y) {
+            return Target::OutlineDivider;
+        }
+        if let Some(hover) = self.panel_hover_at(x, y) {
+            return Target::Panel(hover);
+        }
+        // 跳转条绘制在查找条之上（窄窗口中两者会重叠）；正在输入名称的行位于文件树中。
+        if (self.bars.goto_input.is_some() && self.prompt_bar().contains(x, y))
+            || self.name_input_rect().is_some_and(|r| r.contains(x, y))
+        {
+            return Target::Prompt;
+        }
+        if l.search.contains(x, y) {
+            return Target::Search;
+        }
+        // 名称显示不全而展开的行（文件树）覆盖在分隔条上，该行优先；
+        // 其余各行仍可拖动分隔条。
+        let over_row = self.over_tree_overflow_row(y);
+        let over_any = over_row || over_result_row;
+        if self.panels.sidebar.visible && !over_any && l.splitter.contains(x, y) {
+            return Target::Splitter;
+        }
+        if let Some(tool) = hit(&self.hits.tree_tools, x, y) {
+            return Target::TreeTool(tool);
+        }
+        if self.hits.project.contains(x, y) {
+            return Target::ProjectName;
+        }
+        if l.app_menu_button.contains(x, y) {
+            return Target::AppMenuButton;
+        }
+        if self.sidebar_button_shown() && l.sidebar_button.contains(x, y) {
+            return Target::SidebarButton;
+        }
+        if self.hits.workspace_history.iter().any(|r| r.contains(x, y))
+            && let Some(index) = self
+                .hits
+                .workspace_history
+                .iter()
+                .position(|r| r.contains(x, y))
+        {
+            return Target::WorkspaceHistory(index == 1);
+        }
+        // 切换到不可预览的文件后，三段切换收起的动画过程中不响应点击。
+        if l.preview.contains(x, y) && self.preview_switch_available() {
+            use dayleaf_editor::PreviewMode::*;
+            let segments = crate::layout::preview_segments(l.preview);
+            // 按钮之间的空隙归属于距离较近的一段，否则点击空隙时没有响应。
+            let gap = |s: &dayleaf_render::Rect| (s.x - x).max(x - s.right()).max(0.0);
+            let at = (0..3)
+                .min_by(|&a, &b| gap(&segments[a]).total_cmp(&gap(&segments[b])))
+                .unwrap_or(0);
+            return Target::Preview([Source, Split, Preview][at]);
+        }
+        // 切换到非网页文件后，按钮收起的动画过程中不响应点击。
+        if l.browser.contains(x, y) && self.browser_page().is_some() {
+            return Target::Browser;
+        }
+        if l.doc_outline_toggle.contains(x, y) && self.in_document_outline() {
+            return Target::DocAction(crate::app::workspace::doc_chrome::DocActionButton::Outline);
+        }
+        if l.doc_actions.contains(x, y) {
+            if let Some((_, button)) = self
+                .doc_action_rects()
+                .into_iter()
+                .find(|(rect, _)| rect.contains(x, y))
+            {
+                return Target::DocAction(button);
+            }
+            return Target::Blocked;
+        }
+        if let Some(index) = hit(&self.hits.crumbs, x, y) {
+            return Target::Crumb(index);
+        }
+        if let Some(&(_, row, action)) = self
+            .hits
+            .tree_row_actions
+            .iter()
+            .rev()
+            .find(|(rect, _, _)| rect.contains(x, y))
+        {
+            return Target::TreeRowAction(row, action);
+        }
+        // 展开的行覆盖文件树的滚动条，鼠标进入滚动条时该行不收起。
+        if let Some((bar, grab)) = self
+            .scrollbar_at(x, y)
+            .filter(|(bar, _)| !(over_row && *bar == Scrollbar::Tree))
+        {
+            return Target::Scrollbar(bar, grab);
+        }
+        if l.minimap.contains(x, y) {
+            return Target::Minimap;
+        }
+        if let Some(item) = hit(&self.hits.status, x, y) {
+            return Target::Status(item);
+        }
+        if self
+            .hits
+            .status_capsules
+            .iter()
+            .any(|capsule| capsule.contains(x, y))
+        {
+            return Target::Blocked;
+        }
+        if l.split_divider.contains(x, y) {
+            return Target::SplitDivider;
+        }
+        if let Some(index) = self.pane_divider_at(x, y) {
+            return Target::PaneDivider(index);
+        }
+        if y < TOP_BAR_END || l.top_bar.contains(x, y) {
+            return Target::TitleBar;
+        }
+        if self.library_home_button().contains(x, y) {
+            return Target::Library(crate::app::workspace::library::LibraryTarget::Root);
+        }
+        if let Some(target) = self.tree_target_at(x, y) {
+            return target;
+        }
+        if self.library_shown() && l.editor.contains(x, y) {
+            return hit(&self.hits.library, x, y).map_or(Target::Blocked, Target::Library);
+        }
+        if let Some(target) = self.json_at(x, y) {
+            return Target::Json(target);
+        }
+        if let Some(target) = self.base_at(x, y) {
+            return Target::Base(target);
+        }
+        if let Some(action) = hit(&self.hits.placeholder, x, y) {
+            return Target::Placeholder(action);
+        }
+        if let Some(target) = hit(&self.hits.diff, x, y) {
+            return Target::Diff(target);
+        }
+        if let Some(action) = hit(&self.hits.start, x, y) {
+            return Target::Start(action);
+        }
+        if let Some(row) = self.sticky_at(x, y) {
+            return Target::Sticky(row);
+        }
+        if let Some(line) = self.folded_at(x, y) {
+            return Target::Folded(line);
+        }
+        if let Some(line) = hit(&self.hits.long_lines, x, y) {
+            return Target::LongLine(line);
+        }
+        if self.editor.active.is_some()
+            && self.active_shows_text()
+            && l.gutter.contains(x, y)
+            && y >= l.text.y
+        {
+            return Target::Gutter;
+        }
+        // 图片悬停操作浮条优先于调整把手和正文。
+        if let Some((image, action)) = self.image_action_at(x, y) {
+            return Target::ImageAction(image, action);
+        }
+        // 图片的把手优先于图片上的链接。
+        if self.image_handle_at(x, y).is_some() {
+            return Target::ImageHandle;
+        }
+        // 表格边缘按钮与 `+` 插入热区优先于表格列分隔线拖拽。
+        if let Some(link) = self.markdown_link_at(x, y)
+            && self.markdown_link_is_control(link)
+        {
+            return Target::MarkdownLink(link);
+        }
+        if let Some((block, col)) = self.table_col_resize_at(x, y) {
+            return Target::TableColResize(block, col);
+        }
+        // 可编辑的预览中默认单击正文链接用于放置光标编辑文字、按住 `Ctrl`/`Ctrl` 单击打开，
+        // 设为「直接打开」时相反；预览控件与 `[TOC]` 目录项始终保持直接单击生效。
+        let open_on_click =
+            self.config.markdown_link_click == Some(dayleaf_config::LinkClickBehavior::Open);
+        let cmd_held = self.pointer.modifiers.control_key();
+        if let Some(link) = self.markdown_link_at(x, y)
+            && (!self.markdown_live()
+                || self.markdown_link_is_control(link)
+                || self.markdown_link_is_anchor(link)
+                || (open_on_click ^ cmd_held))
+        {
+            return Target::MarkdownLink(link);
+        }
+        if let Some(image) = self.image_at(x, y) {
+            return Target::MarkdownImage(image);
+        }
+        if let Some(tool) = hit(&self.hits.pdf_tools, x, y) {
+            return Target::PdfTool(tool);
+        }
+        if self.preview.pdf.strip.contains(x, y) {
+            let thumb = self
+                .hits
+                .pdf_thumbs
+                .iter()
+                .find(|(rect, _)| rect.contains(x, y));
+            return thumb.map_or(Target::Blocked, |&(_, to)| Target::PdfThumb(to));
+        }
+        if self.on_typst_pages(x, y) {
+            return Target::TypstPages;
+        }
+        if l.message.contains(x, y) {
+            return Target::TypstMessage;
+        }
+        // 表格或行内链接之外的块级左侧手柄。
+        if let Some(handle) = self.block_handle_at(x, y) {
+            return Target::BlockHandle(handle);
+        }
+        // 在预览上按下时选择文字并获得焦点，以便用键盘滚动和复制。可编辑的预览中停在链接上时
+        // 记下是哪个链接，用来提示地址。
+        if self.preview.markdown.area.contains(x, y) {
+            return Target::MarkdownText(self.markdown_link_at(x, y));
+        }
+        if self.picture_at(x, y) {
+            return Target::Picture;
+        }
+        if l.editor.contains(x, y) && self.editor.active.is_some() {
+            return Target::Editor;
+        }
+        Target::None
+    }
+
+    /// 纵坐标 `y` 是否位于正在显示完整名称的行上；该行位于最上层，覆盖分隔条和文件树的滚动条。
+    ///
+    /// 只有已展开的行优先。沿边缘上下移动到其他行时，该行尚未展开，滚动条正常响应。
+    pub(in crate::app) fn over_tree_overflow_row(&self, y: f32) -> bool {
+        self.panels
+            .tree
+            .overflow
+            .is_some_and(|(rect, _)| (rect.y..rect.bottom()).contains(&y))
+    }
+
+    /// 返回浮动自动唤出侧栏（peek sheet）内部的命中目标；命中遮罩空白时拦截下层编辑区。
+    fn peek_sidebar_target_at(&self, x: f32, y: f32) -> Target {
+        let l = &self.layout;
+        if l.app_menu_button.contains(x, y) {
+            return Target::AppMenuButton;
+        }
+        if self.sidebar_button_shown() && l.sidebar_button.contains(x, y) {
+            return Target::SidebarButton;
+        }
+        if self.name_input_rect().is_some_and(|r| r.contains(x, y)) {
+            return Target::Prompt;
+        }
+        if self.hits.tree_more.is_some_and(|more| more.contains(x, y)) {
+            return Target::TreeMore;
+        }
+        let over_row = self.over_tree_overflow_row(y);
+        let over_result_row = self.over_result_overflow_row(y);
+        if let Some((bar, grab)) = self.scrollbar_at(x, y).filter(|(bar, _)| {
+            matches!(bar, Scrollbar::Tree | Scrollbar::Panel | Scrollbar::Outline)
+                && !(over_row && *bar == Scrollbar::Tree)
+                && !(over_result_row && *bar == Scrollbar::Panel)
+        }) {
+            return Target::Scrollbar(bar, grab);
+        }
+        if self.outline_divider().contains(x, y) {
+            return Target::OutlineDivider;
+        }
+        if let Some(hover) = self.panel_hover_at(x, y) {
+            return Target::Panel(hover);
+        }
+        if let Some(tool) = hit(&self.hits.tree_tools, x, y) {
+            return Target::TreeTool(tool);
+        }
+        if self.hits.project.contains(x, y) {
+            return Target::ProjectName;
+        }
+        if let Some(&(_, row, action)) = self
+            .hits
+            .tree_row_actions
+            .iter()
+            .rev()
+            .find(|(rect, _, _)| rect.contains(x, y))
+        {
+            return Target::TreeRowAction(row, action);
+        }
+        if self.library_home_button().contains(x, y) {
+            return Target::Library(crate::app::workspace::library::LibraryTarget::Root);
+        }
+        if let Some(target) = self.tree_target_at(x, y) {
+            return target;
+        }
+        Target::Blocked
+    }
+
+    /// 返回文件树（或浮动溢出全名行）处的命中目标。
+    fn tree_target_at(&self, x: f32, y: f32) -> Option<Target> {
+        let l = &self.layout;
+        if !(l.tree.contains(x, y) || self.in_tree_overflow(x, y)) {
+            return None;
+        }
+        let row = self.tree_row_at(y);
+        if self.notebook_sidebar()
+            && l.tree.contains(x, y)
+            && let Some(row) = row
+            && let Some(entry) = self
+                .editor
+                .workspace
+                .as_ref()
+                .and_then(|ws| ws.rows().get(row))
+            && entry.kind == dayleaf_editor::EntryKind::Dir
+        {
+            let left = l.tree.x
+                + 10.0
+                + (entry.depth + self.tree_depth_offset()) as f32 * crate::theme::TREE_INDENT
+                - self.panels.tree.scroll_x;
+            if (left..left + 16.0).contains(&x) {
+                return Some(Target::TreeDisclosure(row));
+            }
+        }
+        Some(Target::Tree(row))
+    }
+
+    /// 返回侧栏顶部切换按钮、页内目录与搜索面板中的悬停目标；不在这些位置时返回 `None`。
+    pub(super) fn panel_hover_at(&self, x: f32, y: f32) -> Option<Hover> {
+        if self.layout.outline.contains(x, y)
+            && !(self.panels.sidebar.peek
+                && !self.panels.sidebar.visible
+                && self.layout.sidebar.contains(x, y))
+            && !(self.panels.sidebar.visible
+                && self.layout.sidebar.contains(x, y)
+                && self.layout.splitter.contains(x, y))
+            && self.scrollbar_at(x, y).is_none()
+        {
+            return Some(hit(&self.hits.outline, x, y).map_or(Hover::None, Hover::Outline));
+        }
+
+        let sidebar = self.layout.sidebar;
+
+        let spilled = self.in_result_overflow(x, y);
+        if sidebar.right() <= 0.0 || !(sidebar.contains(x, y) || spilled) {
+            return None;
+        }
+
+        if let Some(view) = hit(&self.sidebar_tabs(), x, y) {
+            return Some(Hover::ViewTab(view));
+        }
+        if let Some(target) = self.notebook_sidebar_at(x, y) {
+            return Some(Hover::NotebookNav(target));
+        }
+        // 第二行的项目和分支，三个视图都一样。
+        if self.hits.project.contains(x, y) {
+            return Some(Hover::ProjectName);
+        }
+
+        // 面板只负责顶栏以下、分隔条以左的区域；侧栏开关和分隔条由后面的判断处理。写全名的结果行
+        // 覆盖在分隔条和滚动条之上，伸出侧栏的那一段同样属于这一行。
+        let panel = self.panel_rect();
+        let over_overflow = self.over_result_overflow_row(y);
+        let on_splitter =
+            self.panels.sidebar.visible && self.layout.splitter.contains(x, y) && !over_overflow;
+        let in_panel = panel.contains(x, y) || self.in_result_overflow(x, y);
+
+        if !self.panel_shown() || !in_panel || on_splitter {
+            return None;
+        }
+
+        let parts = self.panel_parts();
+        let g = &self.panels.global;
+
+        if let Some(button) = parts.button_at(x, y, g.replace_open) {
+            return Some(Hover::Panel(button));
+        }
+
+        if parts.results.contains(x, y) || (over_overflow && self.in_result_overflow(x, y)) {
+            let index = self.result_row_at(y)?;
+            if self.notebook_sidebar() && !g.replace_open {
+                return Some(Hover::Result(index));
+            }
+            let (replace, dismiss) = self.result_actions(index);
+
+            return Some(if dismiss.contains(x, y) {
+                Hover::RowAction(index, RowAction::Dismiss)
+            } else if replace.is_some_and(|r| r.contains(x, y)) {
+                Hover::RowAction(index, RowAction::Replace)
+            } else {
+                Hover::Result(index)
+            });
+        }
+
+        Some(Hover::None)
+    }
+
+    /// 返回鼠标所在输入框对应的焦点；只考虑正在显示的输入框。
+    pub(in crate::app) fn field_at(&self, x: f32, y: f32) -> Option<Focus> {
+        let visible = [
+            (Focus::Search, self.bars.find.open, &self.bars.find.input),
+            (
+                Focus::Replace,
+                self.bars.find.open && self.bars.find.replace_open,
+                &self.bars.find.replace_input,
+            ),
+        ];
+        let prompt = self
+            .bars
+            .goto_input
+            .as_ref()
+            .map(|f| (Focus::Prompt, true, f));
+        let shown = self.panel_shown();
+        let g = &self.panels.global;
+        let panel = [
+            (Focus::GlobalQuery, shown, &g.query),
+            (Focus::GlobalReplace, shown && g.replace_open, &g.replace),
+            (Focus::GlobalInclude, shown && g.details_open, &g.include),
+            (Focus::GlobalExclude, shown && g.details_open, &g.exclude),
+        ];
+
+        let base_cell = self
+            .preview
+            .base
+            .cell_edit
+            .as_ref()
+            .map(|e| (Focus::BaseCell, true, &e.field));
+        let base_search = self
+            .preview
+            .base
+            .active_search_field_ref()
+            .map(|f| (Focus::BaseSearch, self.base_visible(), f));
+        let base_filter = self
+            .preview
+            .base
+            .active_filter_field_ref()
+            .map(|f| (Focus::BaseFilterValue, self.base_visible(), f));
+
+        visible
+            .into_iter()
+            .chain(prompt)
+            .chain(base_cell)
+            .chain(base_search)
+            .chain(base_filter)
+            .chain(panel)
+            .find(|(_, shown, f)| *shown && f.view.area.contains(x, y))
+            .map(|(focus, ..)| focus)
+    }
+}
+
+/// 窗口中某一点上最上层的可交互目标，见 [`App::target_at`]。
+#[derive(Debug, Clone, Copy)]
+pub(super) enum Target {
+    /// 遮挡下方但此处没有按钮的区域：提示条、卡片的空白处。
+    ///
+    /// 点击时不做任何操作，也不传给下方的部件。
+    Blocked,
+    NoticeButton,
+    Conflict(crate::app::editor::conflict::ConflictAction),
+    Deleted(crate::app::editor::conflict::DeletedAction),
+    Version(crate::app::editor::conflict::VersionAction),
+    /// 快速打开面板内。
+    Picker,
+    TreeMore,
+    /// 滚动条，以及按下时抓住滑块的位置。
+    Scrollbar(Scrollbar, f32),
+    /// 侧栏中由视图切换、项目名、分支、搜索和提交面板处理的区域，参数为悬停目标。
+    Panel(Hover),
+    /// PDF 预览缩略图栏中的一页，参数为点击后正文滚动到的位置（逻辑像素）。
+    PdfThumb(f32),
+    /// PDF 预览右下角工具栏上的按钮。
+    PdfTool(crate::app::preview::pdf::PdfTool),
+    /// Typst 的页面。
+    TypstPages,
+    /// 编辑区下方的 Typst 提示。
+    TypstMessage,
+    /// 跳转条，或正在输入名称的行。
+    Prompt,
+    Search,
+    Splitter,
+    TreeTool(crate::layout::TreeTool),
+    ProjectName,
+    AppMenuButton,
+    SidebarButton,
+    WorkspaceHistory(bool),
+    Library(crate::app::workspace::library::LibraryTarget),
+    Json(crate::app::preview::json::Target),
+    Base(crate::app::preview::base::Target),
+    /// 标题行右端「源代码 / 分栏 / 预览」三段切换中的一段。
+    Preview(dayleaf_editor::PreviewMode),
+    /// 标题行右端「在浏览器中打开」。
+    Browser,
+    /// 文档操作按钮（`⋯`）。
+    DocAction(crate::app::workspace::doc_chrome::DocActionButton),
+    /// Markdown 预览中的链接，参数为其在本帧 `links` 中的下标。
+    MarkdownLink(usize),
+    /// 链接地址补全列表的一行，参数为行号。
+    Suggest(usize),
+    /// 格式工具栏中的按钮。
+    SelectionTool(crate::app::preview::markdown::toolbar::Tool),
+    /// Markdown 预览中可以选择文字的区域；参数为鼠标下的链接（可编辑的预览中单击链接放置
+    /// 光标，不打开它）。
+    MarkdownText(Option<usize>),
+    /// 可编辑的预览中图片的把手。
+    ImageHandle,
+    /// Markdown 表格列的右边界分隔线（块序号，列序号）。
+    TableColResize(usize, usize),
+    /// Markdown 预览中悬停图片的操作按钮。
+    ImageAction(
+        crate::app::preview::markdown::resize::ImageAt,
+        crate::app::preview::markdown::resize::ImageAction,
+    ),
+    /// Markdown 预览中的图片主体。
+    MarkdownImage(crate::app::preview::markdown::resize::ImageAt),
+    /// 可编辑的预览中左侧块级手柄，参数为本帧 `blocks.hits` 下标。
+    BlockHandle(usize),
+    /// 状态栏路径中的一段，参数为段号（从 0 起）。
+    Crumb(usize),
+    /// 状态栏右侧的一项。
+    Status(crate::app::StatusItem),
+    /// 顶栏空白处，按下后拖动窗口。
+    TitleBar,
+    /// 应用绘制的标题栏上的窗口按钮。
+    WindowControl(WindowControl),
+    /// 可拖动以改变窗口大小的边缘，参数为方向。
+    ResizeEdge(winit::window::ResizeDirection),
+    /// 文件树（含向右展开显示全名的区域），参数为鼠标所在的行。
+    Tree(Option<usize>),
+    /// Directory row hover quick action button (`+` or `…`).
+    TreeRowAction(usize, crate::app::TreeRowAction),
+    TreeDisclosure(usize),
+    Placeholder(crate::app::PlaceholderAction),
+    Diff(crate::app::DiffTarget),
+    Start(crate::app::StartAction),
+    Sticky(crate::app::editor::sticky::StickyRow),
+    /// 折叠处，参数为行号（从 0 起）。
+    Folded(usize),
+    /// 超长行截断说明中的「显示整行」，参数为行号（从 0 起）。
+    LongLine(usize),
+    /// 行号栏（包含折叠箭头）。
+    Gutter,
+    Editor,
+    /// 图片或 SVG 的预览区域。
+    Picture,
+    /// 文件视图中大纲标题行的上沿。
+    OutlineDivider,
+    /// 分栏预览中间的分隔线。
+    SplitDivider,
+    /// 编辑区窗格之间的第几道分隔线。
+    PaneDivider(usize),
+    /// 编辑区右侧的缩略图。
+    Minimap,
+    None,
+}

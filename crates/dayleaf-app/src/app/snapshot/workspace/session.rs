@@ -1,0 +1,653 @@
+//! 开始页与现场的测试：最近目录、现场的保存与恢复、切换目录、未保存内容的备份、
+//! 临时打开的文件，以及目录锁在多个实例间的行为。
+
+use super::*;
+use dayleaf_config::Tab;
+
+#[test]
+fn session_is_saved_on_exit_and_restored_next_time() {
+    let dir = search_folder("session");
+    let mut app = app_with(&dir.join("src/main.rs"), false);
+    app.open_path(&dir.join("Cargo.toml"));
+    app.open_path(&dir.join("src/config.rs"));
+    app.new_file();
+    let doomed = dir.join("gone.txt");
+    std::fs::write(&doomed, "x").unwrap();
+    app.open_path(&doomed);
+    std::fs::remove_file(&doomed).unwrap();
+    // 回到 `Cargo.toml`。
+    let cargo = app
+        .editor
+        .documents
+        .iter()
+        .position(|d| d.name() == "Cargo.toml")
+        .unwrap();
+    app.show_document(cargo);
+
+    app.save_session();
+    let session = app.state.last_session().cloned().unwrap();
+    // 没有备份时，不记录未命名的新文档和磁盘上已不存在的文件。
+    let names: Vec<String> = session
+        .tabs
+        .iter()
+        .map(|tab| match tab {
+            Tab::File(p) => p.file_name().unwrap().to_string_lossy().into_owned(),
+            Tab::Untitled(name) => name.clone(),
+        })
+        .collect();
+    // 最近用过的在最后。
+    assert_eq!(names, ["main.rs", "config.rs", "Cargo.toml"]);
+    assert_eq!(session.active, Some(2));
+
+    // 下次启动：目录、打开着的笔记和当前笔记都恢复。
+    let mut editor = Editor::default();
+    assert!(crate::open_session_folder(&mut editor, &session));
+    crate::app::restore_at_launch(&mut editor, Some(&session), None);
+    assert_eq!(
+        editor.workspace.as_ref().map(|w| w.root.clone()),
+        Some(session.folder.clone())
+    );
+    let reopened: Vec<String> = editor
+        .documents
+        .iter()
+        .map(|d| d.name().into_owned())
+        .collect();
+    assert_eq!(reopened, ["main.rs", "config.rs", "Cargo.toml"]);
+    assert_eq!(editor.active().unwrap().name(), "Cargo.toml");
+    // 只读了当前笔记，其余的切换过去时再读。
+    let pending: Vec<bool> = editor.documents.iter().map(|d| d.is_pending()).collect();
+    assert_eq!(pending, [true, true, false]);
+    // 运行期间切换目录时恢复的笔记都只占位，当前笔记交给后台读取，不在事件循环中读文件。
+    let mut switched = Editor::default();
+    assert!(crate::open_session_folder(&mut switched, &session));
+    crate::app::restore_tabs(&mut switched, Some(&session), None);
+    assert!(switched.documents.iter().all(|d| d.is_pending()));
+    let mut restored = blank_app(false);
+    restored.editor = editor;
+    restored.show_document(0);
+    assert!(!restored.editor.documents[0].is_pending());
+    assert!(restored.editor.documents[0].text().line_count() > 0);
+
+    // 目录已不存在：不恢复任何内容，显示开始页。
+    let mut editor = Editor::default();
+    let gone = Session {
+        folder: dir.join("no-such-dir"),
+        ..session.clone()
+    };
+    assert!(!crate::open_session_folder(&mut editor, &gone));
+    assert!(editor.workspace.is_none() && editor.documents.is_empty());
+
+    // 未打开目录就退出，下次启动仍是开始页（该目录的现场仍然保留，从最近列表打开时使用）。
+    let mut app = blank_app(false);
+    app.state.set_session(session.clone());
+    app.state.last = Some(session.folder.clone());
+    app.save_session();
+    assert!(app.state.last_session().is_none());
+    assert!(app.state.session_for(&session.folder).is_some());
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 返回存放备份的临时目录路径（名称含 `name` 和进程号），并清除已有的同名目录。
+pub(in crate::app::snapshot) fn backup_root(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("dayleaf-backups-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    dir
+}
+
+/// 模拟时间流逝，使所有待写的备份立即写入完成。
+///
+/// 先清除已排定的到期时刻：上一次调用未能写入（如备份锁被占用）时，重试排在模拟的时刻之后，
+/// 不清除则本次调用不会重试。
+pub(in crate::app::snapshot) fn back_up_now(app: &mut App) {
+    app.forget_backup_due();
+    let later = Instant::now() + Duration::from_secs(5);
+    app.backup_tick(Instant::now());
+    app.backup_tick(later);
+    app.collect_backups(true);
+    app.backup_tick(later);
+    app.collect_backups(true);
+}
+
+#[test]
+fn quitting_keeps_unsaved_changes_for_next_time() {
+    let dir = search_folder("hot-exit");
+    let root = backup_root("hot-exit");
+    let mut app = app_with(&dir.join("src/main.rs"), false);
+    app.config.auto_save = Some(dayleaf_config::AutoSave::Off);
+    app.backup.root = Some(root.clone());
+    app.run(Command::Insert("// 还没存\n".into()));
+    app.new_file();
+    app.run(Command::Insert("草稿".into()));
+    app.open_path(&dir.join("Cargo.toml"));
+    let gone = dir.join("gone.txt");
+    std::fs::write(&gone, "x").unwrap();
+    app.open_path(&gone);
+    app.run(Command::Insert("留着 ".into()));
+    std::fs::remove_file(&gone).unwrap();
+    app.show_document(1);
+
+    // 退出：不询问是否保存，直接退出（未保存的内容由备份保留）。
+    app.request_quit();
+    assert!(app.closing.prompt.is_none() && app.closing.quit_requested);
+    app.save_session();
+    let session = app.state.last_session().cloned().unwrap();
+    assert_eq!(
+        session.tabs.len(),
+        4,
+        "未命名的、磁盘上没有了的也记着：{session:?}"
+    );
+    assert!(matches!(session.tabs[3], Tab::Untitled(_)));
+    assert_eq!(session.active, Some(3));
+    let main = std::fs::read_to_string(dir.join("src/main.rs")).unwrap();
+    assert!(!main.contains("还没存"), "文件本身没动");
+
+    // 下次启动：笔记、先后次序、当前笔记和未保存的内容都恢复，且仍处于未保存状态。
+    drop(app);
+    let mut editor = Editor::default();
+    assert!(crate::open_session_folder(&mut editor, &session));
+    let restored = crate::app::restore_at_launch(&mut editor, Some(&session), Some(&root));
+    let mut next = App::new(editor, None, Bench::from_env(), Config::default());
+    next.panels.sidebar.legacy_chrome = true;
+    next.backup.root = Some(root.clone());
+    next.adopt_restored(restored);
+    let docs: Vec<(String, bool)> = next
+        .editor
+        .documents
+        .iter()
+        .map(|d| (d.name().into_owned(), d.is_dirty()))
+        .collect();
+    assert_eq!(
+        docs,
+        [
+            ("main.rs".into(), true),
+            ("Cargo.toml".into(), false),
+            ("gone.txt".into(), true),
+            ("untitled".into(), true),
+        ]
+    );
+    assert_eq!(next.editor.active, Some(3));
+    let text = |app: &App, i: usize| app.editor.documents[i].text().rope().unwrap().to_string();
+    assert!(text(&next, 0).starts_with("// 还没存\n"));
+    assert_eq!(text(&next, 3), "草稿");
+    assert_eq!(text(&next, 2), "留着 x");
+    // 刚恢复的内容无需立即重新备份。
+    next.backup_tick(Instant::now() + Duration::from_secs(5));
+    assert!(next.backup.job.is_none());
+
+    // Ctrl+Z 撤销回磁盘上的内容后，文档不再有未保存的修改：对应的备份删除；保存后的备份同样删除。
+    next.show_document(0);
+    next.run(Command::Undo);
+    assert!(!next.editor.documents[0].is_dirty());
+    next.show_document(2);
+    next.save_active();
+    assert_eq!(std::fs::read_to_string(&gone).unwrap(), "留着 x");
+    back_up_now(&mut next);
+    let left = dayleaf_editor::backup::Backups::new(&root, next.editor.root()).read_all();
+    assert_eq!(left.len(), 1, "只剩未命名的那一个：{left:?}");
+
+    // 关闭它（不保存）：备份连同备份目录一起删除。
+    next.close_document(3);
+    next.answer_save_prompt(SaveChoice::Discard);
+    back_up_now(&mut next);
+    // 备份根目录下允许剩下锁文件（文件而非目录），其余子目录必须为空。
+    assert!(
+        !root.exists()
+            || std::fs::read_dir(&root).unwrap().all(|e| {
+                let path = e.unwrap().path();
+                !path.is_dir() || std::fs::read_dir(path).unwrap().next().is_none()
+            })
+    );
+
+    let _ = std::fs::remove_file(&gone);
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn unsaved_changes_survive_a_crash() {
+    let dir = search_folder("crash");
+    let root = backup_root("crash");
+    let mut app = app_with(&dir.join("src/main.rs"), false);
+    app.config.auto_save = Some(dayleaf_config::AutoSave::Off);
+    app.backup.root = Some(root.clone());
+    app.save_session();
+    let session = app.state.last_session().cloned().unwrap();
+
+    // 修改后不立即写备份，约 1 秒（`BACKUP_DELAY`）后在后台写入。
+    app.run(Command::Insert("a".into()));
+    let now = Instant::now();
+    let due = app.backup_tick(now).expect("一会儿再来写");
+    assert!(due > now && due <= now + Duration::from_secs(1));
+    assert!(app.backup.job.is_none());
+    // 持续输入不会推迟已确定的到期时刻：到点即写。
+    app.run(Command::Insert("b".into()));
+    assert_eq!(app.backup_tick(now + Duration::from_millis(500)), Some(due));
+    app.new_file();
+    app.run(Command::Insert("新的".into()));
+    back_up_now(&mut app);
+
+    // 程序异常终止：来不及询问，也来不及记录现场。下次启动仍然能恢复，排在现场标签之后。
+    drop(app);
+    let mut editor = Editor::default();
+    assert!(crate::open_session_folder(&mut editor, &session));
+    crate::app::restore_at_launch(&mut editor, Some(&session), Some(&root));
+    let texts: Vec<String> = editor
+        .documents
+        .iter()
+        .map(|d| d.text().rope().unwrap().chars().take(2).collect())
+        .collect();
+    assert_eq!(texts, ["ab", "新的"]);
+    assert!(editor.documents.iter().all(|d| d.is_dirty()));
+
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_second_dayleaf_on_the_same_folder_leaves_the_first_ones_backups_alone() {
+    let dir = search_folder("two-dayleafs");
+    let root = backup_root("two-dayleafs");
+    let mut first = app_with(&dir.join("src/main.rs"), false);
+    first.backup.root = Some(root.clone());
+    first.run(Command::Insert("第一个 ".into()));
+    back_up_now(&mut first);
+    first.save_session();
+    let session = first.state.last_session().cloned().unwrap();
+
+    // 第二个实例打开同一个目录：第一个实例仍在使用的备份不恢复。
+    let mut editor = Editor::default();
+    assert!(crate::open_session_folder(&mut editor, &session));
+    let restored = crate::app::restore_at_launch(&mut editor, Some(&session), Some(&root));
+    assert!(editor.documents.iter().all(|d| !d.is_dirty()));
+    let mut second = App::new(editor, None, Bench::from_env(), Config::default());
+    second.backup.root = Some(root.clone());
+    second.adopt_restored(restored);
+    assert!(
+        second
+            .notice
+            .text
+            .as_deref()
+            .is_some_and(|n| n.contains("另一个 Dayleaf"))
+    );
+
+    // 第二个实例中修改并保存：不触碰第一个实例的备份；第二个实例自己不做备份，退出时仍然询问。
+    second.run(Command::Insert("第二个 ".into()));
+    back_up_now(&mut second);
+    second.save_active();
+    back_up_now(&mut second);
+    let backups = dayleaf_editor::backup::Backups::new(&root, first.editor.root());
+    let left = backups.read_all();
+    assert_eq!(left.len(), 1);
+    assert!(left[0].text().unwrap().starts_with("第一个 "));
+    // 第一个退出、放开锁以后，第二个下次备份时接手，未保存的修改从此也有备份。
+    drop(first);
+    second.run(Command::Insert("接手 ".into()));
+    // 锁仍被占用的那一次备份不写，之后的备份重试：这里另开一个句柄占用锁文件。
+    let held = backups.lock();
+    assert!(held.is_some(), "第一个实例退出后锁仍被占用");
+    back_up_now(&mut second);
+    assert!(!second.holds_backup_lock());
+    drop(held);
+    // 真实的子进程随时可能再次短暂占用锁，重试到取到为止；不另开句柄探测锁是否空闲，探测用的
+    // 句柄同样会被子进程继承。
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        back_up_now(&mut second);
+        if second.holds_backup_lock() || Instant::now() >= deadline {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    // 同一个文件只有一个备份文件：以第二个实例中打开的内容为准。
+    let left = backups.read_all();
+    assert_eq!(left.len(), 1);
+    let text = left[0].text().unwrap();
+    assert!(
+        text.starts_with("第二个 接手 "),
+        "备份内容：{text:?}；第二个持有锁：{}",
+        second.holds_backup_lock(),
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn with_hot_exit_off_quitting_asks_and_then_drops_the_backups() {
+    let dir = search_folder("hot-exit-off");
+    let root = backup_root("hot-exit-off");
+    let mut app = app_with(&dir.join("src/main.rs"), false);
+    app.config.auto_save = Some(dayleaf_config::AutoSave::Off);
+    app.backup.root = Some(root.clone());
+    app.config.hot_exit = Some(false);
+    app.run(Command::Insert("x".into()));
+
+    // 关闭热退出（`hot_exit`）时仍然备份：程序异常终止后仍可恢复。
+    back_up_now(&mut app);
+    let backups = dayleaf_editor::backup::Backups::new(&root, app.editor.root());
+    assert_eq!(backups.read_all().len(), 1);
+
+    // 退出时仍然询问；取消则不做任何改动。
+    app.request_quit();
+    assert!(app.closing.prompt.is_some() && !app.closing.quit_requested);
+    app.answer_save_prompt(SaveChoice::Cancel);
+    assert_eq!(backups.read_all().len(), 1);
+    // 关闭窗口时同样询问；取消则窗口、目录和标签都不动。
+    app.request_close_window();
+    assert!(app.closing.prompt.is_some());
+    app.answer_save_prompt(SaveChoice::Cancel);
+    assert!(!app.window.closed && !app.closing.quit_requested);
+    assert!(app.editor.workspace.is_some() && !app.editor.documents.is_empty());
+
+    // 不保存：退出并删除备份，下次启动不恢复。
+    app.request_quit();
+    app.answer_save_prompt(SaveChoice::Discard);
+    assert!(app.closing.quit_requested);
+    assert!(backups.read_all().is_empty());
+    app.save_session();
+    let session = app.state.last_session().cloned().unwrap();
+    drop(app);
+    let mut editor = Editor::default();
+    assert!(crate::open_session_folder(&mut editor, &session));
+    crate::app::restore_at_launch(&mut editor, Some(&session), Some(&root));
+    assert!(editor.documents.iter().all(|d| !d.is_dirty()));
+
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn waiting_asks_about_other_unsaved_files_before_quitting() {
+    let dir = search_folder("wait-others");
+    let message = dir.join("COMMIT_EDITMSG");
+    std::fs::write(&message, "\n").unwrap();
+    let args = crate::cli::parse([message.into_os_string()]).unwrap();
+    let args = crate::cli::Args { wait: true, ..args };
+    let mut editor = Editor::default();
+    assert!(crate::open_targets(&mut editor, &args).is_empty());
+    let mut app = App::new(editor, None, Bench::from_env(), Config::default());
+    app.start_one_off(&args);
+    let mut dayleaf = crate::dayleaf::Dayleaf::new(None, None);
+    let key = dayleaf.add_detached(app);
+    dayleaf.app(key).panels.sidebar.legacy_chrome = true;
+
+    // 等待期间又新建了一个文件并写入内容，没有保存（临时打开时不写备份）。
+    dayleaf.app(key).new_file();
+    dayleaf.app(key).run(Command::Insert("草稿".into()));
+    let message = dayleaf.app(key).editor.documents[0].id;
+    // 关闭等待的标签：先询问另一个文档是否保存，不直接退出而丢弃其内容。
+    dayleaf
+        .app(key)
+        .request_close(crate::app::CloseRequest::Documents(vec![message]));
+    let (_, exit) = dayleaf.settle_for_test();
+    assert!(!exit && dayleaf.app(key).closing.prompt.is_some());
+
+    // 取消后窗口保持打开；之后按正常流程退出，选择不保存同样可以退出。
+    dayleaf.app(key).answer_save_prompt(SaveChoice::Cancel);
+    let (_, exit) = dayleaf.settle_for_test();
+    assert!(!exit && dayleaf.app(key).closing.prompt.is_none());
+    assert_eq!(dayleaf.app(key).editor.documents.len(), 1);
+    dayleaf.app(key).request_quit();
+    dayleaf.app(key).answer_save_prompt(SaveChoice::Discard);
+    assert!(dayleaf.settle_for_test().1);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_tab_set_to_read_only_refuses_edits_until_cleared() {
+    use crate::keymap::Action;
+    let dir = search_folder("session-read-only");
+    let mut app = app_with(&dir, false);
+    app.open_path(&dir.join("src/main.rs"));
+    let text = |app: &App| {
+        app.editor
+            .active()
+            .unwrap()
+            .text()
+            .rope()
+            .unwrap()
+            .to_string()
+    };
+    let before = text(&app);
+
+    // 设为只读：输入、粘贴、撤销都不改内容，状态栏有可以点按的只读标记。
+    app.run_action(Action::ToggleReadOnly);
+    assert!(app.editor.active().unwrap().is_locked());
+    app.run(Command::Insert("x".into()));
+    app.run(Command::Paste("y".into()));
+    assert_eq!(text(&app), before);
+    assert!(!app.editor.active().unwrap().is_dirty());
+    paint(&mut app);
+    let chip = |app: &App| {
+        let found = (app.hits.status.iter()).find(|(_, item)| *item == StatusItem::ReadOnly);
+        found.map(|(rect, _)| *rect).expect("状态栏有只读标记")
+    };
+    let listed = |app: &mut App| {
+        let rect = chip(app);
+        crate::app::snapshot::click(app, (rect.x + 4.0, rect.y + 4.0));
+        let menu = app
+            .overlays
+            .context_menu
+            .as_ref()
+            .expect("点按标记弹出菜单");
+        menu.entries.clone()
+    };
+    let item = crate::app::input::context_menu::MenuEntry::Item;
+
+    // 只读的标签记在会话里，下次启动时恢复。
+    app.save_session();
+    let session = app.state.last_session().cloned().unwrap();
+    assert_eq!((session.readonly.len(), session.readonly_all), (1, false));
+    let mut editor = Editor::default();
+    assert!(crate::open_session_folder(&mut editor, &session));
+    crate::app::restore_at_launch(&mut editor, Some(&session), None);
+    assert!(editor.active().unwrap().is_locked());
+
+    // 点按标记弹出菜单：取消此文件的只读，或把全部文件设为只读。
+    let menu = listed(&mut app);
+    let expected = [
+        item(MenuCommand::ReadOnly(false), true),
+        item(MenuCommand::ReadOnlyAll(true), true),
+    ];
+    assert_eq!(menu, expected);
+    app.run_menu_command(MenuCommand::ReadOnly(false));
+    assert!(!app.editor.active().unwrap().is_locked());
+    app.run(Command::Insert("x".into()));
+    assert!(app.editor.active().unwrap().is_dirty());
+
+    // 可以编辑时标记仍在。全部设为只读：已打开的和之后打开的标签都不能编辑，下次启动沿用。
+    paint(&mut app);
+    let menu = listed(&mut app);
+    assert_eq!(menu[0], item(MenuCommand::ReadOnly(true), true));
+    app.run_menu_command(MenuCommand::ReadOnlyAll(true));
+    let dirty = text(&app);
+    app.run(Command::Insert("z".into()));
+    assert_eq!(text(&app), dirty);
+    app.open_path(&dir.join("src/config.rs"));
+    let other = text(&app);
+    app.run(Command::Insert("z".into()));
+    assert_eq!(text(&app), other);
+    paint(&mut app);
+    assert_eq!(
+        listed(&mut app)[0],
+        item(MenuCommand::ReadOnly(true), false)
+    );
+    app.overlays.context_menu = None;
+    app.save_session();
+    let session = app.state.last_session().cloned().unwrap();
+    assert!(session.readonly.is_empty() && session.readonly_all);
+    let mut editor = Editor::default();
+    assert!(crate::open_session_folder(&mut editor, &session));
+    crate::app::restore_at_launch(&mut editor, Some(&session), None);
+    assert!(editor.all_locked() && editor.active().unwrap().readonly_reason().is_some());
+    app.run_action(Action::ToggleReadOnlyAll);
+    assert!(!app.editor.all_locked());
+    app.switch_note(true);
+    assert_eq!(text(&app), dirty);
+
+    // 有未保存的修改时设为只读：不能再编辑，仍可以保存。
+    app.run_action(Action::ToggleReadOnly);
+    let dirty = text(&app);
+    app.run(Command::Insert("z".into()));
+    assert_eq!(text(&app), dirty);
+    app.run_action(Action::Save);
+    app.wait_for_saves();
+    assert!(!app.editor.active().unwrap().is_dirty());
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn restoring_a_session_keeps_source_scroll_and_explicit_file_encoding() {
+    let dir = search_folder("session-scroll-and-encoding");
+    let path = dir.join("log.txt");
+    std::fs::write(&path, "line of ASCII text\n".repeat(200)).unwrap();
+    let mut app = app_with(&dir, false);
+    app.open_path(&path);
+    paint(&mut app);
+    let encoding = dayleaf_editor::Encoding::from_key("GBK").unwrap();
+    let doc = app.editor.active_mut().unwrap();
+    doc.keep_chosen(Some(encoding));
+    doc.scroll_line = 70.0;
+    assert_eq!(doc.selection.head, 0);
+    app.save_session();
+
+    let mut restored = blank_app(false);
+    restored.state = app.state;
+    restored.open_folder_now(&dir);
+    paint(&mut restored);
+    let doc = restored.editor.active().unwrap();
+    assert_eq!(doc.selection.head, 0);
+    assert_eq!(doc.scroll_line, 70.0);
+    assert_eq!(doc.reads_with(), Some(encoding));
+    assert_eq!(doc.encoding, encoding);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn save_all_resumes_after_the_active_background_save_releases_the_workspace_lock() {
+    let dir = search_folder("save-all-waits-for-lock");
+    let mut app = app_with(&dir, false);
+    app.config.auto_save = Some(dayleaf_config::AutoSave::Off);
+    let paths = [dir.join("one.txt"), dir.join("two.txt")];
+    for path in &paths {
+        std::fs::write(path, "original").unwrap();
+        app.open_path(path);
+        app.run(Command::Insert("changed ".into()));
+    }
+    let root = app.editor.root().unwrap().to_path_buf();
+    let lock = dayleaf_config::WorkspaceLayout::new(&root)
+        .try_acquire_lock()
+        .unwrap()
+        .unwrap();
+    let saving = dayleaf_editor::DocumentId(u64::MAX);
+    app.disk.saves.running.insert(saving);
+    app.save_all();
+    assert!(app.disk.save_all.is_some());
+    for path in &paths {
+        assert_eq!(std::fs::read_to_string(path).unwrap(), "original");
+    }
+    drop(lock);
+    app.disk.saves.running.remove(&saving);
+    app.poll_saves();
+    assert!(app.disk.save_all.is_none());
+    for path in &paths {
+        assert_eq!(std::fs::read_to_string(path).unwrap(), "changed original");
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn discarding_dirty_drafts_archives_snapshots_and_renders_settings_entry() {
+    let dir = search_folder("discarded-drafts-archive");
+    let root = backup_root("discarded-drafts-archive");
+    let _ = std::fs::remove_dir_all(&root);
+    let note = dir.join("saved.md");
+    std::fs::write(&note, "original\n").unwrap();
+
+    let mut app = app_with(&note, false);
+    app.config.auto_save = Some(dayleaf_config::AutoSave::Off);
+    app.backup.root = Some(root.join("backups"));
+
+    // 1. 修改有路径文件与新建未命名笔记，点击「不保存」关闭后均归档至恢复目录。
+    app.run(Command::Insert("edited ".into()));
+    let saved_id = app.editor.active().unwrap().id;
+    app.new_file();
+    app.run(Command::Insert("# Unsaved Draft\nBody".into()));
+    let untitled_id = app.editor.active().unwrap().id;
+
+    app.request_close(crate::app::CloseRequest::Documents(vec![
+        saved_id,
+        untitled_id,
+    ]));
+    assert!(app.closing.prompt.is_some());
+    app.answer_save_prompt(SaveChoice::Discard);
+
+    let discarded_dir = app.discarded_drafts_dir().unwrap();
+    let files: Vec<PathBuf> = std::fs::read_dir(&discarded_dir)
+        .unwrap()
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .collect();
+    assert_eq!(files.len(), 2, "expected 2 archived drafts, got {files:?}");
+    let contents: Vec<String> = files
+        .iter()
+        .map(|p| std::fs::read_to_string(p).unwrap())
+        .collect();
+    assert!(contents.iter().any(|c| c == "edited original\n"));
+    assert!(contents.iter().any(|c| c == "# Unsaved Draft\nBody"));
+
+    // 2. 空未命名草稿不产生空快照文件。
+    let before = std::fs::read_dir(&discarded_dir).unwrap().count();
+    app.new_file();
+    let empty_id = app.editor.active().unwrap().id;
+    app.archive_discarded_drafts(&[empty_id]);
+    assert_eq!(std::fs::read_dir(&discarded_dir).unwrap().count(), before);
+
+    // 3. 验证「文件与同步」设置页渲染恢复目录入口。
+    app.open_settings();
+    app.settings_show_page(SettingsPage::Workspace);
+    paint(&mut app);
+    assert!(
+        app.settings_layout()
+            .row(Setting::DiscardedDraftsFolder)
+            .is_some()
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn windows_without_a_folder_back_up_into_separate_slots() {
+    use dayleaf_editor::backup::Backups;
+
+    let root = backup_root("folderless-slots");
+    let mut first = blank_app(false);
+    let mut second = blank_app(false);
+    for app in [&mut first, &mut second] {
+        app.backup.root = Some(root.clone());
+        app.new_file();
+    }
+    first.run(Command::Insert("第一个".into()));
+    second.run(Command::Insert("第二个".into()));
+    back_up_now(&mut first);
+    back_up_now(&mut second);
+
+    // 第二个无目录窗口不再因为取不到 `empty` 的锁而失去备份。
+    assert_eq!(Backups::folderless(&root, 0).read_all().len(), 1);
+    assert_eq!(Backups::folderless(&root, 1).read_all().len(), 1);
+
+    // 再写一遍不会在两个槽位之间来回搬：内容没变时不重写。
+    back_up_now(&mut second);
+    assert_eq!(Backups::folderless(&root, 1).read_all().len(), 1);
+
+    second.request_quit();
+    assert!(
+        second.closing.prompt.is_none() && second.closing.quit_requested,
+        "退出时这份内容已有备份，不必询问"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}

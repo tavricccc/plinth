@@ -1,0 +1,636 @@
+//! 文件树右键菜单：当前目标的菜单项、文案和命令执行。
+
+use dayleaf_i18n::t;
+
+use super::*;
+use crate::app::input::context_menu::{MenuCommand, MenuEntry, tree_menu, tree_selection_menu};
+
+impl App {
+    pub(in crate::app) fn finish_folder_prompt(&mut self, prompt: dayleaf_editor::FolderPrompt) {
+        if prompt.files == 0 {
+            self.flash(t!("workspace-prompt-no-files"));
+        } else {
+            self.set_clipboard(prompt.text, false);
+            self.flash(if prompt.limited {
+                t!("workspace-prompt-copied-limited", count = prompt.files)
+            } else {
+                t!("workspace-prompt-copied", count = prompt.files)
+            });
+        }
+    }
+
+    /// 返回右键点中文件树时的菜单项；`path` 为 `None` 时作用于根目录。
+    pub(in crate::app) fn tree_menu_entries(&mut self, path: Option<&Path>) -> Vec<MenuEntry> {
+        if path.is_some()
+            && self
+                .editor
+                .workspace
+                .as_ref()
+                .is_some_and(|w| w.multi_selected())
+        {
+            let mut menu = tree_selection_menu(self.tree_selected_files().len());
+            if self.tree_selected_markdown_files().len() >= 2 {
+                let insert_at = menu
+                    .iter()
+                    .position(|entry| matches!(entry, MenuEntry::Separator))
+                    .unwrap_or(menu.len());
+                menu.insert(
+                    insert_at,
+                    MenuEntry::Item(MenuCommand::TreeMergeNotes, true),
+                );
+            }
+            return menu;
+        }
+
+        // 目录自己的一行和空白处一样：不能改名、剪切、删除。
+        let folder =
+            path.filter(|p| (self.editor.workspace.as_ref()).is_some_and(|ws| ws.is_folder_row(p)));
+        let kind = path.filter(|_| folder.is_none()).and_then(|p| {
+            let ws = self.editor.workspace.as_ref()?;
+            ws.row_of(p).map(|i| ws.rows()[i].kind).or_else(|| {
+                (p.starts_with(&ws.root) && p != ws.root)
+                    .then(|| dayleaf_backend::fs::metadata(p).ok())
+                    .flatten()
+                    .map(|m| {
+                        if m.is_dir() {
+                            EntryKind::Dir
+                        } else {
+                            EntryKind::File
+                        }
+                    })
+            })
+        });
+        let can_paste = self.can_paste_into_tree();
+        let pinned = kind.map(|_| path.is_some_and(|p| self.is_note_pinned(p)));
+        if self.notebook_sidebar()
+            && self.effective_tree_menu_style() == dayleaf_config::TreeMenuStyle::NoteFirst
+            && kind == Some(EntryKind::File)
+        {
+            let is_image_or_svg = path.is_some_and(|p| {
+                dayleaf_preview::image::is_image(p) || dayleaf_preview::image::is_svg(p)
+            });
+            let can_export =
+                !is_image_or_svg && path.is_some_and(dayleaf_preview::markdown::is_markdown);
+            let typst = path.is_some_and(dayleaf_typst::is_typst);
+            return notebook_note_first_file_menu(
+                can_paste,
+                is_image_or_svg,
+                can_export,
+                typst,
+                pinned.unwrap_or(false),
+            );
+        }
+        let mut menu = if self.notebook_sidebar() {
+            notebook_tree_menu(kind, can_paste, pinned)
+        } else {
+            tree_menu(kind, can_paste)
+        };
+        if kind.is_none() && !self.notebook_sidebar() {
+            menu.extend(self.folder_items(folder));
+        }
+        if kind != Some(EntryKind::File) {
+            // With the other commands that copy something about the folder.
+            insert_after(
+                &mut menu,
+                &[MenuCommand::CopyRelativePath, MenuCommand::CopyPath],
+                MenuCommand::CopyFolderPrompt,
+            );
+        }
+        if kind == Some(EntryKind::Dir) && self.writing_workspace() {
+            let icon_items = (0..crate::app::workspace::writing::FolderIcon::ALL.len())
+                .map(|idx| MenuEntry::Item(MenuCommand::FolderIconChoice(idx as u8), true))
+                .collect();
+            menu.extend([
+                MenuEntry::Separator,
+                MenuEntry::Submenu("資料夾圖示".to_owned(), None, icon_items),
+            ]);
+        }
+        if kind == Some(EntryKind::File) {
+            insert_after(
+                &mut menu,
+                &[MenuCommand::OpenInNewWindow],
+                MenuCommand::OpenInStandaloneWindow,
+            );
+        }
+        if kind == Some(EntryKind::File)
+            && path.is_some_and(|p| {
+                dayleaf_preview::image::is_image(p) || dayleaf_preview::image::is_svg(p)
+            })
+        {
+            menu.push(MenuEntry::Item(MenuCommand::CopyImagePixels, true));
+        }
+        insert_after(
+            &mut menu,
+            &[MenuCommand::Reveal],
+            MenuCommand::OpenDefaultApp,
+        );
+        menu
+    }
+
+    /// 返回文件树菜单里的「复制路径」文案。
+    pub(in crate::app) fn tree_copy_path_label(&self) -> &'static str {
+        if self.notebook_sidebar() {
+            t!("menu-copy-file-path")
+        } else {
+            MenuCommand::CopyPath.label()
+        }
+    }
+
+    /// 执行文件树菜单中的命令 `command`；`path` 为右键点中的项，`None` 表示根目录。
+    pub(in crate::app) fn run_tree_command(&mut self, command: MenuCommand, path: Option<PathBuf>) {
+        let Some(root) = self.editor.root().map(Path::to_path_buf) else {
+            return;
+        };
+        let target = path.clone().unwrap_or_else(|| root.clone());
+
+        // 选中了多项时（菜单只有这几项）作用于选中的各项。
+        if path.is_some()
+            && self
+                .editor
+                .workspace
+                .as_ref()
+                .is_some_and(|w| w.multi_selected())
+        {
+            let selection = self.editor.workspace.as_ref().map(|w| w.selection());
+            let selection = selection.unwrap_or_default();
+            match command {
+                MenuCommand::OpenFiles => self.open_tree_selection(),
+                MenuCommand::TreeMergeNotes => self.merge_selected_notes(),
+                MenuCommand::CompareFiles => {
+                    if let [left, right] = &self.tree_selected_files()[..] {
+                        self.compare_files(left, right);
+                    }
+                }
+                MenuCommand::Cut => self.cut_entries(&self.tree_targets()),
+                MenuCommand::Copy => {
+                    self.copy_entries(&self.tree_targets());
+                }
+                MenuCommand::Delete => self.ask_delete_all(self.tree_targets(), false),
+                MenuCommand::CopyPath => self.copy_paths(&selection, false),
+                MenuCommand::CopyRelativePath => self.copy_paths(&selection, true),
+                _ => {}
+            }
+            return;
+        }
+
+        match command {
+            MenuCommand::TreePinNote(pin) => self.set_note_pinned(&target, pin),
+            MenuCommand::TreeOpenSplitRight => {
+                self.panes.dropped_into = None;
+                self.open_in_split(
+                    &target,
+                    self.editor.panes.focused,
+                    (dayleaf_editor::panes::Axis::Row, false),
+                );
+                self.panes.dropped_into = None;
+            }
+            MenuCommand::SplitDown => {
+                self.panes.dropped_into = None;
+                self.open_in_split(
+                    &target,
+                    self.editor.panes.focused,
+                    (dayleaf_editor::panes::Axis::Column, false),
+                );
+                self.panes.dropped_into = None;
+            }
+            MenuCommand::TreeCopyNoteLink => {
+                let name = target
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or_default();
+                let stem = crate::app::lifecycle::window::strip_markdown_ext(name);
+                if !stem.is_empty() {
+                    self.set_clipboard(format!("[[{stem}]]"), false);
+                }
+            }
+            MenuCommand::CopyMarkdown => {
+                if let Some(text) = self.tree_file_markdown_source(&target) {
+                    self.set_clipboard(text, false);
+                }
+            }
+            MenuCommand::TreeCopyAsRichText => {
+                if let Some(text) = self.tree_file_markdown_source(&target) {
+                    self.copy_markdown_source_as_rich_text(&text);
+                }
+            }
+            MenuCommand::TreeCopyAsHtml => {
+                if let Some(text) = self.tree_file_markdown_source(&target) {
+                    self.copy_markdown_source_as_html(&text);
+                }
+            }
+            MenuCommand::TreeCopyAsPlainText => {
+                if let Some(text) = self.tree_file_markdown_source(&target) {
+                    self.copy_markdown_source_as_plain_text(&text);
+                }
+            }
+            MenuCommand::DesktopAction(action) => self.run_desktop_menu_action(action),
+            MenuCommand::OpenInStandaloneWindow => {
+                self.link
+                    .shared
+                    .request(crate::dayleaf::Request::OpenStandaloneFile(target));
+            }
+            MenuCommand::OpenInNewWindow => {
+                if self.is_folder(&target) {
+                    self.open_in_new_window(&target);
+                } else {
+                    self.link
+                        .shared
+                        .request(crate::dayleaf::Request::OpenFileInNewWindow(target));
+                }
+            }
+            MenuCommand::NewFile | MenuCommand::NewFolder => {
+                if path.is_some()
+                    && self
+                        .editor
+                        .workspace
+                        .as_ref()
+                        .is_some_and(|ws| ws.row_of(&target).is_none())
+                    && let Some(ws) = &mut self.editor.workspace
+                {
+                    ws.reveal(&target);
+                }
+                // 右键时已选中了那一行（空白处则取消选中），新建的位置由选中的行决定。
+                self.start_new_entry(command == MenuCommand::NewFolder);
+            }
+            MenuCommand::NewBase => {
+                let dir = if self.is_folder(&target) {
+                    target
+                } else {
+                    target.parent().unwrap_or(&root).to_path_buf()
+                };
+                self.create_new_base_file(&dir);
+            }
+            MenuCommand::CloseFolder if target == root => self.close_folder(),
+            MenuCommand::AddFolder => self.ask_add_folder(),
+            MenuCommand::RemoveFolder => self.remove_folder(&target),
+            MenuCommand::Reveal => self.reveal_in_file_manager(&target),
+            MenuCommand::OpenDefaultApp => {
+                if let Err(error) = crate::system::open_with_default_app(&target) {
+                    self.notify(
+                        NoticeKind::Error,
+                        t!(
+                            "workspace-open-default-app-failed",
+                            error = error.to_string()
+                        ),
+                    );
+                }
+            }
+            MenuCommand::FindInFolder => self.find_in_folder(&target),
+            MenuCommand::CopyImagePixels => self.copy_image_pixels(target),
+            MenuCommand::CopyPath => self.copy_path(&target, false),
+            MenuCommand::CopyRelativePath => self.copy_path(&target, true),
+            MenuCommand::CopyFolderPrompt => {
+                if let Some(proxy) = self.link.proxy.clone() {
+                    dayleaf_editor::background::spawn(move || {
+                        let prompt = dayleaf_editor::folder_prompt(&target);
+                        let _ = proxy.send_event(UserEvent::CopiedFolderPrompt(prompt));
+                    });
+                } else {
+                    self.finish_folder_prompt(dayleaf_editor::folder_prompt(&target));
+                }
+            }
+            MenuCommand::Rename => {
+                if path.is_some()
+                    && self
+                        .editor
+                        .workspace
+                        .as_ref()
+                        .is_some_and(|ws| ws.row_of(&target).is_none())
+                    && let Some(ws) = &mut self.editor.workspace
+                {
+                    ws.reveal(&target);
+                }
+                self.start_rename(&target);
+            }
+            MenuCommand::TreeExport(format) => self.start_export_path(format, target),
+            MenuCommand::TreeDuplicateNote => self.duplicate_paths(vec![target]),
+            MenuCommand::TreeMoveTo => self.pick(Pick::MoveTo(vec![target])),
+            MenuCommand::FolderIconChoice(idx) => {
+                if let Ok(rel) = target.strip_prefix(&root)
+                    && let Some(&icon) =
+                        crate::app::workspace::writing::FolderIcon::ALL.get(usize::from(idx))
+                {
+                    let rel_str = rel.to_string_lossy().replace('\\', "/");
+                    self.update_state(|state| {
+                        state.set_folder_icon(&root, &rel_str, Some(icon.id()));
+                    });
+                    self.request_redraw();
+                }
+            }
+            MenuCommand::Delete => self.ask_delete(&target),
+            MenuCommand::Cut => self.cut_entries(std::slice::from_ref(&target)),
+            MenuCommand::Copy => self.copy_entry(&target),
+            // 右键时已选中了那一行（空白处则取消选中），粘贴到的目录由选中的行决定。
+            MenuCommand::Paste => self.paste_into_tree(),
+            _ => {}
+        }
+    }
+
+    fn tree_file_markdown_source(&self, target: &Path) -> Option<String> {
+        let active_text = self.open_file_markdown_source(target);
+        active_text.or_else(|| dayleaf_backend::fs::read_to_string(target).ok())
+    }
+
+    fn open_file_markdown_source(&self, target: &Path) -> Option<String> {
+        self.editor
+            .documents
+            .iter()
+            .find(|d| d.holds_file_text() && d.path.as_deref() == Some(target))
+            .and_then(|d| d.text().rope().map(|r| r.to_string()))
+    }
+
+    pub(in crate::app) fn is_note_pinned(&self, path: &Path) -> bool {
+        let Some(ws) = &self.editor.workspace else {
+            return false;
+        };
+        if ws.is_pinned_note(path) {
+            return true;
+        }
+        dayleaf_config::files::canonicalize(path)
+            .ok()
+            .is_some_and(|canon| ws.is_pinned_note(&canon))
+    }
+
+    pub(in crate::app) fn set_note_pinned(&mut self, path: &Path, pin: bool) {
+        let on_disk = dayleaf_backend::fs::exists(path);
+        let key = if on_disk {
+            dayleaf_config::files::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+        } else {
+            path.to_path_buf()
+        };
+        let changed = if let Some(ws) = &mut self.editor.workspace {
+            let mut changed = ws.set_note_pinned(key.clone(), pin);
+            if !pin && on_disk {
+                changed |= ws.set_note_pinned(path.to_path_buf(), false);
+            }
+            changed
+        } else {
+            false
+        };
+        if changed {
+            self.sync_workspace_pins();
+            self.invalidate_flat_notes();
+            self.remember_session();
+            self.relayout();
+            self.request_redraw();
+        }
+    }
+
+    fn tree_selected_markdown_files(&self) -> Vec<PathBuf> {
+        self.tree_selected_files()
+            .into_iter()
+            .filter(|p| dayleaf_preview::markdown::is_markdown(p))
+            .collect()
+    }
+
+    fn merge_selected_notes(&mut self) {
+        let notes = self.tree_selected_markdown_files();
+        if notes.len() < 2 {
+            return;
+        }
+        let Some(first) = notes.first() else {
+            return;
+        };
+        let Some(dir) = first
+            .parent()
+            .map(Path::to_path_buf)
+            .or_else(|| self.editor.root().map(Path::to_path_buf))
+        else {
+            return;
+        };
+        let Some(root) = self.folder_root(&dir) else {
+            return;
+        };
+
+        let mut sections = Vec::with_capacity(notes.len());
+        let mut front_matter = String::new();
+        for (idx, path) in notes.iter().enumerate() {
+            let text = match self.open_file_markdown_source(path) {
+                Some(t) => t,
+                None => match dayleaf_backend::fs::read_to_string(path) {
+                    Ok(t) => t,
+                    Err(error) => {
+                        self.notify(
+                            NoticeKind::Error,
+                            t!(
+                                "workspace-compare-read-failed",
+                                name = dayleaf_editor::display_name(path),
+                                error = error.to_string()
+                            ),
+                        );
+                        return;
+                    }
+                },
+            };
+            let normalized = text.replace("\r\n", "\n");
+            let body = if let dayleaf_preview::markdown::properties::Header::Valid { end, .. } =
+                dayleaf_preview::markdown::properties::header(&normalized)
+            {
+                if idx == 0 {
+                    front_matter = normalized[..end].trim_end().to_owned();
+                }
+                normalized[end..].trim()
+            } else {
+                normalized.trim()
+            };
+            let raw_name = dayleaf_editor::display_name(path);
+            let title = self.note_display_name(&raw_name);
+            let section = if body.starts_with("# ") {
+                body.to_owned()
+            } else if body.is_empty() {
+                format!("# {title}")
+            } else {
+                format!("# {title}\n\n{body}")
+            };
+            sections.push(section);
+        }
+
+        let mut merged = String::new();
+        if !front_matter.is_empty() {
+            merged.push_str(&front_matter);
+            merged.push_str("\n\n");
+        }
+        merged.push_str(&sections.join("\n\n---\n\n"));
+        merged.push('\n');
+
+        let first_stem = first
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .filter(|s| !s.is_empty())
+            .unwrap_or("Merged");
+        let suffix = t!("workspace-merged-note-stem");
+        let mut name = format!("{first_stem} - {suffix}.md");
+        let mut index = 2usize;
+        while dayleaf_backend::fs::symlink_metadata(dir.join(&name)).is_ok() {
+            name = format!("{first_stem} - {suffix} {index}.md");
+            index += 1;
+        }
+
+        match dayleaf_editor::create_at(&root, &dir, &name, EntryKind::File, merged.as_bytes()) {
+            Ok(dest) => {
+                if let Some(ws) = &mut self.editor.workspace {
+                    ws.created(&dest);
+                    if let Some(row) = ws.selected {
+                        self.scroll_tree_to(row, false);
+                    }
+                }
+                self.open_path(&dest);
+                self.invalidate_flat_notes();
+                self.picker_touched(vec![dest.clone()]);
+                self.notebook_search_changed(false, std::slice::from_ref(&dest));
+                self.flash(t!(
+                    "workspace-notes-merged",
+                    count = notes.len(),
+                    name = name
+                ));
+                self.request_redraw();
+            }
+            Err(error) => {
+                self.notify(NoticeKind::Error, error.to_string());
+            }
+        }
+    }
+}
+
+/// The notebook sidebar shows only applicable clipboard commands and keeps item actions separate.
+/// Put `command` right after the first of `anchors` that `menu` has, or at its end.
+fn insert_after(menu: &mut Vec<MenuEntry>, anchors: &[MenuCommand], command: MenuCommand) {
+    let at = (anchors.iter())
+        .find_map(|anchor| {
+            (menu.iter()).position(|entry| matches!(entry, MenuEntry::Item(c, _) if c == anchor))
+        })
+        .map_or(menu.len(), |i| i + 1);
+    menu.insert(at, MenuEntry::Item(command, true));
+}
+
+fn notebook_tree_menu(
+    kind: Option<EntryKind>,
+    can_paste: bool,
+    pinned: Option<bool>,
+) -> Vec<MenuEntry> {
+    use MenuCommand::*;
+    use MenuEntry::{Item, Separator};
+
+    let mut menu = Vec::new();
+    if let Some(is_pinned) = pinned {
+        menu.extend([Item(TreePinNote(!is_pinned), true), Separator]);
+    }
+    if kind == Some(EntryKind::File) {
+        menu.extend([
+            Item(TreeOpenSplitRight, true),
+            Item(SplitDown, true),
+            Item(OpenInNewWindow, true),
+            Separator,
+        ]);
+    } else if kind == Some(EntryKind::Dir) {
+        menu.extend([Item(OpenInNewWindow, true), Separator]);
+    }
+    menu.extend([
+        Item(NewFile, true),
+        Item(NewBase, true),
+        Item(NewFolder, true),
+        Separator,
+    ]);
+    if can_paste {
+        menu.extend([Item(Paste, true), Separator]);
+    }
+    menu.extend([Item(Reveal, true), Separator, Item(CopyPath, true)]);
+    if kind.is_some() {
+        menu.extend([
+            Item(CopyRelativePath, true),
+            Separator,
+            Item(Cut, true),
+            Item(Copy, true),
+            Item(Rename, true),
+            Item(Delete, true),
+        ]);
+    }
+    menu
+}
+
+/// 笔记优先（Bear 风格）单篇笔记右键菜单：高频笔记操作置顶，文件系统与路径操作折叠到最下方子菜单。
+fn notebook_note_first_file_menu(
+    can_paste: bool,
+    is_image_or_svg: bool,
+    can_export: bool,
+    typst: bool,
+    pinned: bool,
+) -> Vec<MenuEntry> {
+    use crate::app::export::ExportFormat;
+    use MenuCommand::*;
+    use MenuEntry::{Item, Separator, Submenu};
+
+    let copy_as = vec![
+        Item(CopyMarkdown, !is_image_or_svg),
+        Item(TreeCopyAsRichText, !is_image_or_svg),
+        Item(TreeCopyAsHtml, !is_image_or_svg),
+        Item(TreeCopyAsPlainText, !is_image_or_svg),
+    ];
+    let mut export = vec![
+        Item(TreeExport(ExportFormat::Markdown), can_export),
+        Item(TreeExport(ExportFormat::Html), can_export),
+        Item(TreeExport(ExportFormat::Pdf), can_export),
+        Item(TreeExport(ExportFormat::Png), can_export),
+    ];
+    #[cfg(feature = "experimental-modules")]
+    export.extend([
+        Item(TreeExport(ExportFormat::Docx), can_export),
+        Item(TreeExport(ExportFormat::Epub), can_export),
+        Item(TreeExport(ExportFormat::Latex), can_export),
+        Item(TreeExport(ExportFormat::Rtf), can_export),
+    ]);
+    if typst {
+        export = (crate::app::export::typst::FORMATS)
+            .map(|format| Item(TreeExport(format), true))
+            .into();
+    }
+    let mut file_ops = vec![
+        Item(OpenDefaultApp, true),
+        Item(Reveal, true),
+        Item(CopyPath, true),
+        Item(CopyRelativePath, true),
+        Separator,
+        Item(Cut, true),
+        Item(Copy, true),
+    ];
+    if can_paste {
+        file_ops.push(Item(Paste, true));
+    }
+    file_ops.extend([
+        Item(NewFile, true),
+        Item(NewBase, true),
+        Item(NewFolder, true),
+        Item(OpenInNewWindow, true),
+    ]);
+    if is_image_or_svg {
+        file_ops.push(Item(CopyImagePixels, true));
+    }
+
+    let mut menu = vec![
+        Item(TreePinNote(!pinned), true),
+        Item(OpenInStandaloneWindow, true),
+        Item(TreeOpenSplitRight, true),
+        Item(SplitDown, true),
+        Separator,
+        Item(TreeCopyNoteLink, true),
+        Submenu(t!("menu-tree-copy-as-group").to_owned(), None, copy_as),
+        Submenu(
+            t!("menu-export-group").to_owned(),
+            Some(crate::app::desktop_menu::spec::MenuAnchorIcon::Export),
+            export,
+        ),
+        Separator,
+        Item(Rename, true),
+        Item(TreeDuplicateNote, true),
+        Item(TreeMoveTo, true),
+        Item(Delete, true),
+        Separator,
+        Submenu(t!("menu-tree-file-ops-group").to_owned(), None, file_ops),
+    ];
+    if typst {
+        // These copies are made from Markdown.
+        let title = t!("menu-tree-copy-as-group");
+        menu.retain(|entry| !matches!(entry, Submenu(name, ..) if name == title));
+    }
+    menu
+}

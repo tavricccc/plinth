@@ -81,14 +81,14 @@ fn root() -> PathBuf {
         .to_path_buf()
 }
 
-/// 构建 release 版的主程序 `plinth`；带 `--locked`，依赖版本与 `Cargo.lock` 一致。
+/// 构建 release 版的主程序 `dayleaf`；带 `--locked`，依赖版本与 `Cargo.lock` 一致。
 ///
 /// # Errors
 ///
 /// `cargo build` 启动失败或退出状态非零时返回错误描述。
 fn build_release() -> Result<(), String> {
     let status = Command::new(env!("CARGO"))
-        .args(["build", "--release", "--locked", "-p", "plinth"])
+        .args(["build", "--release", "--locked", "-p", "dayleaf"])
         .current_dir(root())
         .status()
         .map_err(|e| e.to_string())?;

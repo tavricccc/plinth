@@ -1,0 +1,26 @@
+[package]
+name = "dayleaf-typst"
+description = "Typst documents: typesetting, page pictures, places in the source and export. No editor and no user interface, shared by the Windows and the iPhone app."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+# The same versions as Typst uses: only what is needed to talk to it.
+comemo = "0.5"
+memmap2 = "0.9"
+rayon = "1"
+tiny-skia = "0.12"
+typst = "0.15.1"
+typst-ide = "0.15.1"
+typst-layout = "0.15.1"
+typst-pdf = "0.15.1"
+typst-render = "0.15.1"
+typst-svg = "0.15.1"
+fontdb = { version = "0.23", default-features = false, features = ["std", "fs", "memmap"] }
+
+[lints]
+workspace = true

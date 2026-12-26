@@ -1,0 +1,932 @@
+//! 文本与坐标层：位置映射、坐标桥、块结构与围栏边界查询。
+//!
+//! 职责：
+//! - 通过 [`ChangeMap`] 在文本变更后精确映射派生位置（异步解析范围、光标锚点、装饰层区间等）；
+//! - 通过 [`SourceBridge`] 统一字符偏移、UTF-8 字节偏移与解析块范围的换算；
+//! - 提供叶子块、围栏块、行边界与段落边界的无状态查询。
+
+use std::borrow::Cow;
+use std::ops::Range;
+
+use dayleaf_core::Selection;
+use dayleaf_markdown::{self as markdown, LeafRange, Markdown};
+use ropey::{Rope, RopeSlice};
+
+/// 可编辑的预览中显示原文的块的缓存键；各字段均不变时沿用上一次的排版。
+pub type LiveKey = (usize, Range<usize>, u64, Option<usize>, String);
+
+/// 可编辑的预览中光标所在的叶子块（见 [`dayleaf_markdown::Markdown::leaves`]），该块显示原文。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LiveLeaf {
+    /// 所在顶层块序号。
+    pub block: usize,
+    /// 所在顶层块在原文中的字节范围。
+    pub range: Range<usize>,
+    /// 当前叶子块在原文中的字节范围。
+    pub leaf: Range<usize>,
+    /// 上一版解析记录的叶子块末尾字节偏移。
+    pub parsed_end: usize,
+    /// 当前文档版本号。
+    pub revision: u64,
+    /// 是否为正文叶子块（段落、标题、块间空行）。
+    pub prose: bool,
+    /// 是否为表格叶子块。
+    pub table: bool,
+    /// 光标当前行是否为叶子块内的空白行。
+    pub blank: bool,
+    /// 光标在原文中的字节偏移。
+    pub at: usize,
+    /// 非正文块中光标位于首行或末行时的行号。
+    pub edge: Option<usize>,
+}
+
+impl LiveLeaf {
+    /// 构造本叶子块的缓存键；`preedit` 是输入法正在组合的文字，在正文中排入光标所在的行，
+    /// 因此其变化同样需要重排。
+    pub fn key(&self, preedit: &str) -> LiveKey {
+        (
+            self.block,
+            self.leaf.clone(),
+            self.revision,
+            (self.table || self.prose).then_some(self.at).or(self.edge),
+            if self.prose || self.table {
+                preedit.to_owned()
+            } else {
+                String::new()
+            },
+        )
+    }
+}
+
+/// 位置映射时的边界倾向：当偏移落在插入点或被删除区间内时的落点规则。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Assoc {
+    /// 偏向变更起点（插入点左侧 / 删除区间起点）。
+    Before,
+    /// 偏向变更终点（插入点右侧 / 删除区间替换后的末尾）。
+    After,
+}
+
+use crate::coords::{ByteOffset, CharOffset, CoordUnit};
+
+/// 原文 UTF-8 字节变更。
+pub type ByteChangeMap = ChangeMap<ByteOffset>;
+
+/// 原文 Unicode 标量变更。
+pub type CharChangeMap = ChangeMap<CharOffset>;
+
+/// 一组已应用的原子编辑（按原文本偏移升序且互不重叠），用于把旧位置精确映射到新文本。
+///
+/// 借鉴 `CodeMirror` 6 的 `ChangeDesc` 思想，支持按顺序组合多步变更；坐标单位由调用方统一
+/// （UTF-8 字节偏移或字符偏移均可，只要构图与查询口径一致）。
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct ChangeMap<U: CoordUnit = ByteOffset> {
+    /// 各处编辑按原文本起点升序排列：`(old_start, old_len, new_len)`。
+    edits: Vec<(U, usize, usize)>,
+}
+
+impl<U: CoordUnit> ChangeMap<U> {
+    /// 空映射：所有位置保持不变。
+    pub fn empty() -> Self {
+        Self::default()
+    }
+
+    /// 构造单处替换的映射：原文本 `start..start + old_len` 替换为长度为 `new_len` 的文本。
+    pub fn single(start: U, old_len: usize, new_len: usize) -> Self {
+        if old_len == 0 && new_len == 0 {
+            return Self::empty();
+        }
+        Self {
+            edits: vec![(start, old_len, new_len)],
+        }
+    }
+
+    /// 是否不包含任何有效变更。
+    pub fn is_empty(&self) -> bool {
+        self.edits.is_empty()
+    }
+
+    /// 新旧文本的总长度差（`new_len - old_len`）。
+    pub fn len_delta(&self) -> isize {
+        self.edits
+            .iter()
+            .map(|&(_, old_len, new_len)| new_len as isize - old_len as isize)
+            .sum()
+    }
+
+    /// 将旧文本中的位置 `pos` 映射到新文本。
+    pub fn map_pos(&self, pos: U, assoc: Assoc) -> U {
+        let pos = pos.offset();
+        let mut delta: isize = 0;
+        for &(start, old_len, new_len) in &self.edits {
+            let start = start.offset();
+            let end = start + old_len;
+            if pos < start {
+                break;
+            }
+            if pos > end {
+                delta += new_len as isize - old_len as isize;
+                continue;
+            }
+            // `pos` 落在 `start..=end` 内。
+            let mapped = if old_len == 0 {
+                // 纯插入点 `pos == start`：按倾向决定留在插入前还是跳到插入后。
+                match assoc {
+                    Assoc::Before => start as isize + delta,
+                    Assoc::After => start as isize + delta + new_len as isize,
+                }
+            } else if pos == start {
+                start as isize + delta
+            } else if pos == end {
+                start as isize + delta + new_len as isize
+            } else {
+                // 严格落在被替换/删除的区间内部。
+                match assoc {
+                    Assoc::Before => start as isize + delta,
+                    Assoc::After => start as isize + delta + new_len as isize,
+                }
+            };
+            return U::from_offset(mapped.max(0) as usize);
+        }
+        U::from_offset((pos as isize + delta).max(0) as usize)
+    }
+
+    /// 将旧文本中的左闭右开区间 `range` 映射到新文本。
+    ///
+    /// 起点使用 [`Assoc::After`]、终点使用 [`Assoc::Before`]，避免在区间外部紧贴边界处输入时
+    /// 意外把新文字吸进旧区间（适合装饰层、批注锚点等）。
+    pub fn map_range(&self, range: Range<U>) -> Range<U> {
+        let start = self.map_pos(range.start, Assoc::After);
+        let end = self.map_pos(range.end, Assoc::Before);
+        start..end.max(start)
+    }
+
+    /// 将旧文本中的块范围 `range` 映射到新文本，允许在块边界继续输入时向外扩展。
+    pub fn map_block_range(&self, range: Range<U>) -> Range<U> {
+        let start = self.map_pos(range.start, Assoc::Before);
+        let end = self.map_pos(range.end, Assoc::After);
+        start..end.max(start)
+    }
+}
+
+/// 按时间顺序排列的多步 [`ChangeMap`] 序列，用于在多次增量编辑后依次映射旧位置。
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct ChangeSeq<U: CoordUnit = ByteOffset> {
+    steps: Vec<ChangeMap<U>>,
+}
+
+impl<U: CoordUnit> ChangeSeq<U> {
+    /// 是否为空序列。
+    pub fn is_empty(&self) -> bool {
+        self.steps.is_empty()
+    }
+
+    /// 返回按先后排列的全部变更步骤。
+    pub fn steps(&self) -> &[ChangeMap<U>] {
+        &self.steps
+    }
+
+    /// 追加一步变更映射。
+    pub fn push(&mut self, map: ChangeMap<U>) {
+        if !map.is_empty() {
+            self.steps.push(map);
+        }
+    }
+
+    /// 清空已累积的变更（通常在新一版解析完成后调用）。
+    pub fn clear(&mut self) {
+        self.steps.clear();
+    }
+
+    /// 依次经过全部步骤映射位置 `pos`。
+    pub fn map_pos(&self, mut pos: U, assoc: Assoc) -> U {
+        for step in &self.steps {
+            pos = step.map_pos(pos, assoc);
+        }
+        pos
+    }
+
+    /// 依次经过全部步骤映射区间 `range`（内收缩边界语义）。
+    pub fn map_range(&self, mut range: Range<U>) -> Range<U> {
+        for step in &self.steps {
+            range = step.map_range(range);
+        }
+        range
+    }
+
+    /// 依次经过全部步骤映射块区间 `range`（外扩展边界语义）。
+    pub fn map_block_range(&self, mut range: Range<U>) -> Range<U> {
+        for step in &self.steps {
+            range = step.map_block_range(range);
+        }
+        range
+    }
+}
+
+/// 光标所在的围栏代码块或 `$$` 公式块的边界信息。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Fenced {
+    /// 开围栏所在的行号。
+    pub first: usize,
+    /// 该块最后一行的行号：已闭合时为闭围栏。
+    pub last: usize,
+    /// 是否有闭围栏。
+    pub closed: bool,
+    /// 开围栏是否只有围栏字符，不带语言名。
+    pub bare: bool,
+    /// 内容是否为空（没有行，或各行均为空白）。
+    pub empty: bool,
+    /// 内容各行的行号范围。
+    pub content: Range<usize>,
+}
+
+/// 可编辑 Markdown 的原文坐标桥与结构查询视图。
+///
+/// 统一处理字符偏移 ↔ UTF-8 字节偏移 ↔ 上一版解析范围的位移对齐，以及叶子块定位、
+/// 正文判定、隐藏块前缀长度与围栏边界查询。
+pub struct SourceBridge<'a> {
+    rope: &'a Rope,
+    parsed: &'a Markdown,
+    revision: u64,
+    checked: Option<u64>,
+}
+
+impl<'a> SourceBridge<'a> {
+    /// 基于当前原文 `rope`、最新解析结果 `parsed` 及对应版本号构造坐标桥。
+    pub fn new(rope: &'a Rope, parsed: &'a Markdown, revision: u64, checked: Option<u64>) -> Self {
+        Self {
+            rope,
+            parsed,
+            revision,
+            checked,
+        }
+    }
+
+    /// 解析结果是否与当前文档版本一致。
+    pub fn is_fresh(&self) -> bool {
+        self.checked == Some(self.revision)
+    }
+
+    /// 将字符偏移安全转换为 UTF-8 字节偏移（超出文档长度时钳制到末尾）。
+    pub fn char_to_byte(&self, char_idx: CharOffset) -> ByteOffset {
+        Self::to_byte(self.rope, char_idx)
+    }
+
+    /// 将字符偏移转换为字节偏移，不需要解析快照。
+    pub fn to_byte(rope: &Rope, offset: CharOffset) -> ByteOffset {
+        ByteOffset(rope.char_to_byte(offset.0.min(rope.len_chars())))
+    }
+
+    /// 将 UTF-8 字节偏移安全转换为字符偏移（超出文档长度时钳制到末尾）。
+    pub fn byte_to_char(&self, byte_idx: ByteOffset) -> CharOffset {
+        Self::to_char(self.rope, byte_idx)
+    }
+
+    /// 将字节偏移转换为字符偏移，不需要解析快照。
+    pub fn to_char(rope: &Rope, offset: ByteOffset) -> CharOffset {
+        CharOffset(rope.byte_to_char(offset.0.min(rope.len_bytes())))
+    }
+
+    /// 将任意字节偏移钳制并对齐到合法 UTF-8 字符边界。
+    pub fn snap_byte(&self, byte_idx: usize) -> usize {
+        self.char_to_byte(self.byte_to_char(ByteOffset(byte_idx))).0
+    }
+
+    /// 当输入领先于后台解析时，将上一版解析结果中的字节位置按当前文档长度差平移。
+    pub fn shift_parsed(&self, parsed_byte: usize) -> usize {
+        let len = self.rope.len_bytes();
+        let delta = len as i64 - self.parsed.len as i64;
+        usize::try_from(parsed_byte as i64 + delta)
+            .unwrap_or(0)
+            .min(len)
+    }
+
+    /// 查找原文字节偏移 `caret` 所在的叶子块，输入领先于解析时按当前原文对齐范围。
+    pub fn leaf_at(&self, caret: usize) -> Option<LiveLeaf> {
+        let len = self.rope.len_bytes();
+        let caret = self.snap_byte(caret);
+        let delta = len as i64 - self.parsed.len as i64;
+        // 输入领先于异步解析时，先将当前光标还原到上一版解析坐标系，再在旧 `leaves` / `ranges`
+        // 中查找归属块，避免刚输入的多字节字符（如中文）越过未平移的下一块起点而跳块。
+        let parsed_caret = if delta > 0 {
+            caret.saturating_sub(delta as usize)
+        } else {
+            caret
+        };
+        let i = self
+            .parsed
+            .leaves
+            .partition_point(|l| l.range.start <= parsed_caret);
+        let line = self.rope.byte_to_line(caret);
+        let line_start = self.rope.line_to_byte(line);
+        let line_end = self
+            .rope
+            .try_line_to_byte(line + 1)
+            .map_or(len, |b| b.saturating_sub(1).max(caret))
+            .min(len);
+        let row = self.rope.line(line);
+        let row_has_content = || {
+            let text = Cow::<str>::from(row);
+            let (quote, _) = markdown::enter::margins(&text);
+            !text[quote..].trim().is_empty()
+        };
+        let row_is_quote_blank = || {
+            let text = Cow::<str>::from(row);
+            let (quote, _) = markdown::enter::margins(&text);
+            quote > 0 && text[quote..].trim().is_empty()
+        };
+        let block_of = |at: usize| {
+            self.parsed
+                .ranges
+                .iter()
+                .rposition(|r| r.contains(&at))
+                .or_else(|| {
+                    self.parsed
+                        .ranges
+                        .iter()
+                        .rposition(|r| r.start == at && r.end == at)
+                })
+        };
+        let prev = i.checked_sub(1).map(|k| &self.parsed.leaves[k]);
+        let next = self.parsed.leaves.get(i);
+        let (found, leaf, gap) = match (prev, next) {
+            (Some(leaf), _) if caret <= self.shift_parsed(leaf.range.end).max(leaf.range.start) => {
+                (
+                    leaf,
+                    leaf.range.start..self.shift_parsed(leaf.range.end),
+                    false,
+                )
+            }
+            // 光标在块的标记上（引用的 `>`、提示块的 `[!NOTE]`、列表的序号）或引用开头的空行上，
+            // 尚未到达其第一个叶子块：取该叶子块，从当前空引用行/块起点显示原文。
+            (_, Some(leaf))
+                if block_of(leaf.range.start)
+                    .is_some_and(|block| block_of(parsed_caret) == Some(block))
+                    && (row_has_content()
+                        || (row_is_quote_blank()
+                            && prev.is_none_or(|p| {
+                                block_of(p.range.start) != block_of(leaf.range.start)
+                            }))) =>
+            {
+                let start = leaf.range.start;
+                let raw_start = if row_is_quote_blank() {
+                    block_of(leaf.range.start).map_or(start, |block| {
+                        self.parsed.ranges[block].start.min(line_start).min(start)
+                    })
+                } else if leaf.prose
+                    && (line_start..=line_end).contains(&start)
+                    && markdown::enter::task_body_start(
+                        Cow::<str>::from(row).trim_end_matches(['\r', '\n']),
+                    )
+                    .is_some_and(|body| line_start + body <= start)
+                {
+                    start
+                } else {
+                    line_start.min(start)
+                };
+                (
+                    leaf,
+                    raw_start..self.shift_parsed(leaf.range.end).max(start),
+                    false,
+                )
+            }
+            // 光标在叶子块之后的空行上：范围延伸到光标所在行，使光标在原文的空行上有位置。
+            (Some(leaf), _) => (leaf, leaf.range.start..line_end, true),
+            (None, Some(leaf)) => {
+                let start = leaf.range.start;
+                (
+                    leaf,
+                    start..self.shift_parsed(leaf.range.end).max(start),
+                    false,
+                )
+            }
+            (None, None) => return None,
+        };
+        // 块之间的空行视为正文：回车另起一段。
+        let prose = gap || found.prose;
+        let table = !gap && found.table;
+        let before = self.rope.byte_slice(line_start..caret.max(line_start));
+        let blank = line_start > found.range.start
+            && found.prose
+            && before.chars().all(char::is_whitespace);
+        let block = block_of(found.range.start)?;
+        let range = self.parsed.ranges[block].start
+            ..self
+                .shift_parsed(self.parsed.ranges[block].end)
+                .max(leaf.end);
+        // 输入之后、重新解析之前，范围来自上一版文档：起点可能已超出文档，也可能不在字符边界上；
+        // 先将范围限制在当前文档内，之后才能按范围截取原文。
+        let leaf =
+            self.snap_byte(leaf.start)..self.snap_byte(leaf.end).max(self.snap_byte(leaf.start));
+        let range =
+            self.snap_byte(range.start)..self.snap_byte(range.end).max(self.snap_byte(range.start));
+        let last = self.rope.byte_to_line(leaf.end.min(len));
+        let edge =
+            (!prose && !table && (line <= self.rope.byte_to_line(leaf.start) || line + 1 >= last))
+                .then_some(line);
+        Some(LiveLeaf {
+            block,
+            range,
+            leaf,
+            parsed_end: found.range.end,
+            revision: self.revision,
+            prose,
+            table,
+            blank,
+            at: caret,
+            edge,
+        })
+    }
+
+    /// 原文第 `at` 个字节所在的叶子块是否为正文（段落、标题）；解析结果不是当前版本时为 `None`。
+    pub fn prose_at(&self, at: usize) -> Option<bool> {
+        if !self.is_fresh() {
+            return None;
+        }
+        Some(
+            leaf_at_or_before(self.parsed, at)
+                .is_some_and(|leaf| leaf.prose && at <= leaf.range.end),
+        )
+    }
+
+    /// 返回第 `line` 行开头在预览中不显示的块标记长度（字符）；解析结果落后时返回 0。
+    pub fn hidden_prefix_chars(&self, line: usize) -> usize {
+        if !self.is_fresh() || line >= self.rope.len_lines() {
+            return 0;
+        }
+        let start = self.rope.line_to_byte(line);
+        let text = self.rope.line(line).to_string();
+        let text = text.trim_end_matches(['\n', '\r']);
+        let Some(leaf) = leaf_at_or_before(self.parsed, start + text.len()) else {
+            return 0;
+        };
+        let hidden = if leaf.range.start >= start {
+            let mut prefix = leaf.range.start - start;
+            if leaf.prose
+                && let Some(atx) = markdown::enter::atx_heading_prefix_len(&text[prefix..])
+            {
+                prefix += atx;
+            }
+            prefix
+        } else if leaf.prose && start <= leaf.range.end {
+            markdown::enter::indent(text)
+        } else {
+            0
+        };
+        self.byte_to_char(ByteOffset(start + hidden)).0 - self.rope.line_to_char(line)
+    }
+
+    /// 返回 `caret` 所在的围栏代码块或 `$$` 公式各行的位置；不在围栏块中时为 `None`。
+    pub fn fenced_at(&self, caret: usize) -> Option<Fenced> {
+        let live = self.leaf_at(caret).filter(|l| !l.prose && !l.table)?;
+        fenced_lines(self.rope, live.leaf)
+    }
+
+    /// 在解析结果与原文保持一致的范围内，返回 `source` 所在段落（或回退到单行）的选区。
+    pub fn paragraph_selection(
+        &self,
+        source: usize,
+        unchanged_lines: impl FnOnce(u64) -> usize,
+        line_span: impl FnOnce(usize) -> Range<usize>,
+    ) -> Option<Selection> {
+        let revision = self.checked?;
+        let leaf = leaf_at_or_before(self.parsed, source).filter(|leaf| source <= leaf.range.end);
+        if revision != self.revision {
+            // 相邻行的修改也可能改变段落结构，例如加入标题下划线。
+            let unchanged = unchanged_lines(revision);
+            let limit = self.rope.line_to_byte(unchanged.saturating_sub(1));
+            if source >= limit || leaf.is_some_and(|leaf| leaf.range.end > limit) {
+                return None;
+            }
+        }
+
+        let Some(leaf) = leaf.filter(|leaf| leaf.prose) else {
+            let line = self.rope.byte_to_line(source);
+            let span = line_span(line);
+            let start = (span.start + self.hidden_prefix_chars(line)).min(span.end);
+            return Some(Selection::new(start, span.end));
+        };
+        let mut start = leaf.range.start;
+        let mut end = leaf.range.end;
+        // 保留段内换行，段尾的分隔换行留在选区外。
+        while end > start && matches!(self.rope.get_byte(end - 1), Some(b'\r' | b'\n')) {
+            end -= 1;
+        }
+        let slice = self.rope.byte_slice(start..end);
+        let first_line = Cow::<str>::from(slice.line(0));
+        let first_line = first_line.trim_end_matches(['\r', '\n']);
+        if let Some(atx) = markdown::enter::atx_heading_prefix_len(first_line) {
+            start = (start + atx).min(end);
+        }
+        Some(Selection::new(
+            self.byte_to_char(ByteOffset(start)).0,
+            self.byte_to_char(ByteOffset(end)).0,
+        ))
+    }
+}
+
+/// 返回起点不晚于 `source` 的最后一个叶子块。
+pub fn leaf_at_or_before(parsed: &Markdown, source: usize) -> Option<&LeafRange> {
+    let end = parsed
+        .leaves
+        .partition_point(|leaf| leaf.range.start <= source);
+    end.checked_sub(1).map(|index| &parsed.leaves[index])
+}
+
+/// 查找已解析围栏代码块或公式块的边界；较短或后跟代码的围栏行视为内容。
+pub fn fenced_lines(rope: &Rope, range: Range<usize>) -> Option<Fenced> {
+    let len = rope.len_bytes();
+    let start = range.start.min(len);
+    let first = rope.byte_to_line(start);
+    let opening = rope.byte_slice(start..rope.line_to_byte(first + 1));
+    let opening = Cow::<str>::from(opening);
+    let open = opening.trim();
+    let mark = open.bytes().next()?;
+    let min = match mark {
+        b'`' | b'~' => 3,
+        b'$' => 2,
+        _ => return None,
+    };
+    let count = open.bytes().take_while(|&b| b == mark).count();
+    if count < min {
+        return None;
+    }
+    let quotes = rope
+        .byte_slice(rope.line_to_byte(first)..start)
+        .chars()
+        .filter(|&c| c == '>')
+        .count();
+    let text = |line| {
+        let raw = Cow::<str>::from(rope.line(line));
+        let mut body = raw.as_ref();
+        for _ in 0..quotes {
+            let Some(rest) = body.trim_start_matches([' ', '\t']).strip_prefix('>') else {
+                break;
+            };
+            body = rest;
+        }
+        body.trim_matches([' ', '\t', '\r', '\n']).to_owned()
+    };
+    let end = range.end.min(len).saturating_sub(1).max(start);
+    let mut last = rope.byte_to_line(end);
+    while last > first && text(last).is_empty() {
+        last -= 1;
+    }
+    // 单行 `$$...$$` 公式没有独立的闭围栏行。
+    if first == last && mark == b'$' && open[count..].ends_with("$$") {
+        return None;
+    }
+    let close = text(last);
+    let closed = last > first && close.len() >= count && close.bytes().all(|b| b == mark);
+    let content = first + 1..if closed { last } else { last + 1 };
+    Some(Fenced {
+        first,
+        last,
+        closed,
+        bare: count == open.len(),
+        empty: content.clone().all(|line| text(line).is_empty()),
+        content,
+    })
+}
+
+/// 返回第 `line` 行末尾（换行符之前）的位置（字符偏移）。
+pub fn line_end(rope: &Rope, line: usize) -> usize {
+    let text = rope.line(line);
+    let ending = text
+        .chars_at(text.len_chars())
+        .reversed()
+        .take_while(|c| matches!(c, '\n' | '\r'))
+        .count();
+    rope.line_to_char(line) + text.len_chars() - ending
+}
+
+/// 第 `line` 行的文字，不含换行符。
+pub fn line_text(rope: &Rope, line: usize) -> String {
+    let text = rope.line(line).to_string();
+    text.trim_end_matches(['\n', '\r']).to_owned()
+}
+
+/// 找段落的边界时往前、往后各看多少行：很长的一段不再找下去。
+const PARAGRAPH_LOOK: usize = 500;
+
+/// 光标 `at`（字符位置）所在的段落：前后到空行为止的首行和末行，各方向最多看 500 行。
+pub fn paragraph_lines(rope: &Rope, at: usize) -> (usize, usize) {
+    let line = rope.char_to_line(at.min(rope.len_chars()));
+    let blank = |l: usize| line_text(rope, l).trim().is_empty();
+    if blank(line) {
+        return (line, line);
+    }
+    let lines = rope.len_lines();
+    let first = (line.saturating_sub(PARAGRAPH_LOOK)..line)
+        .rev()
+        .find(|&l| blank(l))
+        .map_or(line.saturating_sub(PARAGRAPH_LOOK), |l| l + 1);
+    let last = (line + 1..lines.min(line + 1 + PARAGRAPH_LOOK))
+        .find(|&l| blank(l))
+        .map_or((lines - 1).min(line + PARAGRAPH_LOOK), |l| l - 1);
+    (first, last)
+}
+
+/// `lines` 中的各行结束后是否处于围栏代码块内。
+///
+/// 依据 `CommonMark` 统计开、闭围栏：行首最多 3 个空格，之后为至少 3 个反引号或波浪号；
+/// 闭围栏与开围栏字符相同、长度不短于开围栏，且其后没有其他字符。
+pub fn in_fence<'a>(lines: impl Iterator<Item = RopeSlice<'a>>) -> bool {
+    let mut open: Option<(u8, usize)> = None;
+    for line in lines {
+        let text = Cow::<str>::from(line);
+        let text = text.trim_end_matches(['\n', '\r']);
+        let trimmed = text.trim_start_matches(' ');
+        if text.len() - trimmed.len() > 3 {
+            continue;
+        }
+        let Some(&mark) = trimmed
+            .as_bytes()
+            .first()
+            .filter(|b| matches!(b, b'`' | b'~'))
+        else {
+            continue;
+        };
+        let run = trimmed.bytes().take_while(|&b| b == mark).count();
+        if run < 3 {
+            continue;
+        }
+        match open {
+            None if mark == b'~' || !trimmed[run..].contains('`') => open = Some((mark, run)),
+            Some((m, n)) if m == mark && run >= n && trimmed[run..].trim_end().is_empty() => {
+                open = None;
+            }
+            _ => {}
+        }
+    }
+    open.is_some()
+}
+
+/// 网址 `url` 是否指向图片（按 `?`、`#` 之前的扩展名判断）。
+pub fn is_image_url(url: &str) -> bool {
+    let path = url
+        .split(['?', '#'])
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    let images = [
+        ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".avif", ".bmp",
+    ];
+    url.starts_with("http") && images.iter().any(|ext| path.ends_with(ext))
+}
+
+/// `text` 是否像一个网址。
+pub fn is_url(text: &str) -> bool {
+    ["https://", "http://", "mailto:"]
+        .iter()
+        .any(|p| text.len() > p.len() && text.starts_with(p))
+        && !text.contains(char::is_whitespace)
+}
+
+fn is_cjk_sentence_char(c: char) -> bool {
+    matches!(
+        c as u32,
+        0x3040..=0x309F
+            | 0x30A0..=0x30FF
+            | 0x3100..=0x312F
+            | 0x3400..=0x4DBF
+            | 0x4E00..=0x9FFF
+            | 0xAC00..=0xD7AF
+            | 0xF900..=0xFAFF
+    )
+}
+
+fn is_sentence_closer(c: char) -> bool {
+    matches!(
+        c,
+        '”' | '’' | '」' | '』' | '）' | '】' | '》' | '"' | '\'' | ')' | ']'
+    )
+}
+
+fn consume_closers(text: &str, mut end: usize) -> usize {
+    for c in text[end..].chars() {
+        if !is_sentence_closer(c) {
+            break;
+        }
+        end += c.len_utf8();
+    }
+    end
+}
+
+fn sentence_spans_in_paragraph(para: &str) -> Vec<Range<usize>> {
+    let mut spans = Vec::new();
+    let mut raw_start = 0usize;
+    let mut i = 0usize;
+    while i < para.len() {
+        let ch = para[i..].chars().next().unwrap_or('\0');
+        let next_i = i + ch.len_utf8();
+
+        if matches!(ch, '。' | '！' | '？') {
+            let end = consume_closers(para, next_i);
+            spans.push(raw_start..end);
+            raw_start = end;
+            i = end;
+            continue;
+        }
+
+        if matches!(ch, '.' | '!' | '?') {
+            let prev = para[..i].chars().next_back();
+            let next_after_ch = para[next_i..].chars().next();
+            let is_decimal_or_identifier_dot = ch == '.'
+                && ((prev.is_some_and(|p| p.is_ascii_digit())
+                    && next_after_ch.is_some_and(|n| n.is_ascii_digit()))
+                    || (prev.is_some_and(|p| !p.is_whitespace())
+                        && next_after_ch.is_some_and(|n| {
+                            n.is_ascii_alphanumeric() || matches!(n, '/' | ':' | '_' | '-')
+                        })));
+            if is_decimal_or_identifier_dot {
+                i = next_i;
+                continue;
+            }
+            let mut end = next_i;
+            while end < para.len() && matches!(para[end..].chars().next(), Some('.' | '!' | '?')) {
+                end += 1;
+            }
+            end = consume_closers(para, end);
+            let boundary_ok = para[end..]
+                .chars()
+                .next()
+                .is_none_or(|c| c.is_whitespace() || is_cjk_sentence_char(c));
+            if boundary_ok {
+                spans.push(raw_start..end);
+                raw_start = end;
+                i = end;
+                continue;
+            }
+            i = end;
+            continue;
+        }
+
+        i = next_i;
+    }
+    if raw_start < para.len() || spans.is_empty() {
+        spans.push(raw_start..para.len());
+    }
+    spans
+        .into_iter()
+        .map(|range| {
+            let slice = &para[range.clone()];
+            let lead = slice.len() - slice.trim_start().len();
+            let trail = slice.trim_end().len();
+            if lead >= trail {
+                range.start..range.start
+            } else {
+                (range.start + lead)..(range.start + trail)
+            }
+        })
+        .collect()
+}
+
+/// 返回包含字节位置 `caret_byte` 的句子字节范围（限定于光标所在段落内，识别中文与英文句末标点并跳过小数点与域名点）。
+pub fn sentence_byte_range(rope: &Rope, caret_byte: usize) -> Range<usize> {
+    let caret_byte = caret_byte.min(rope.len_bytes());
+    let caret_char = rope.byte_to_char(caret_byte);
+    let (first_line, last_line) = paragraph_lines(rope, caret_char);
+    let p_start = rope.line_to_byte(first_line);
+    let p_end = rope.char_to_byte(line_end(rope, last_line));
+    if p_start >= p_end {
+        return p_start..p_start;
+    }
+    let para = rope.byte_slice(p_start..p_end).to_string();
+    let rel = caret_byte.saturating_sub(p_start).min(para.len());
+    let spans = sentence_spans_in_paragraph(&para);
+    let picked = spans
+        .iter()
+        .find(|span| span.start <= rel && rel <= span.end)
+        .or_else(|| {
+            spans
+                .iter()
+                .rev()
+                .find(|span| span.start <= rel)
+                .or_else(|| spans.first())
+        })
+        .cloned()
+        .unwrap_or(0..para.len());
+    (p_start + picked.start)..(p_start + picked.end)
+}
+
+/// 返回包含字符位置 `caret_char` 的句子字符范围。
+pub fn sentence_char_range(rope: &Rope, caret_char: usize) -> Range<usize> {
+    let caret_byte = rope.char_to_byte(caret_char.min(rope.len_chars()));
+    let bytes = sentence_byte_range(rope, caret_byte);
+    rope.byte_to_char(bytes.start)..rope.byte_to_char(bytes.end)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn change_map_tracks_insert_delete_and_replace_positions() {
+        // 在偏移 5 处插入 3 个单位。
+        let ins = ChangeMap::single(ByteOffset(5), 0, 3);
+        assert_eq!(ins.map_pos(ByteOffset(4), Assoc::Before), ByteOffset(4));
+        assert_eq!(ins.map_pos(ByteOffset(5), Assoc::Before), ByteOffset(5));
+        assert_eq!(ins.map_pos(ByteOffset(5), Assoc::After), ByteOffset(8));
+        assert_eq!(ins.map_pos(ByteOffset(6), Assoc::Before), ByteOffset(9));
+
+        // 紧贴装饰区间的两侧输入不会把新字吸进装饰区间。
+        assert_eq!(
+            ins.map_range(ByteOffset(5)..ByteOffset(10)),
+            ByteOffset(8)..ByteOffset(13)
+        );
+        assert_eq!(
+            ins.map_range(ByteOffset(0)..ByteOffset(5)),
+            ByteOffset(0)..ByteOffset(5)
+        );
+        // 块范围允许在边界向外扩展。
+        assert_eq!(
+            ins.map_block_range(ByteOffset(5)..ByteOffset(10)),
+            ByteOffset(5)..ByteOffset(13)
+        );
+        assert_eq!(
+            ins.map_block_range(ByteOffset(0)..ByteOffset(5)),
+            ByteOffset(0)..ByteOffset(8)
+        );
+
+        // 删除区间 4..8 替换为 2 个单位（4..6）。
+        let rep = ChangeMap::single(ByteOffset(4), 4, 2);
+        assert_eq!(rep.map_pos(ByteOffset(3), Assoc::After), ByteOffset(3));
+        assert_eq!(rep.map_pos(ByteOffset(4), Assoc::After), ByteOffset(4));
+        assert_eq!(rep.map_pos(ByteOffset(6), Assoc::Before), ByteOffset(4));
+        assert_eq!(rep.map_pos(ByteOffset(6), Assoc::After), ByteOffset(6));
+        assert_eq!(rep.map_pos(ByteOffset(8), Assoc::Before), ByteOffset(6));
+        assert_eq!(rep.map_pos(ByteOffset(10), Assoc::Before), ByteOffset(8));
+        assert_eq!(rep.len_delta(), -2);
+    }
+
+    #[test]
+    fn coordinate_bridge_handles_multibyte_utf8_and_clamping() {
+        let text = "你好🚀world\n第二行";
+        let rope = Rope::from_str(text);
+        let parsed = markdown::parse(text);
+        let src = SourceBridge::new(&rope, &parsed, 1, Some(1));
+
+        // 「你」占 3 字节，「好」占 3 字节，「🚀」占 4 字节。
+        assert_eq!(src.char_to_byte(CharOffset(0)), ByteOffset(0));
+        assert_eq!(src.char_to_byte(CharOffset(1)), ByteOffset(3));
+        assert_eq!(src.char_to_byte(CharOffset(2)), ByteOffset(6));
+        assert_eq!(src.char_to_byte(CharOffset(3)), ByteOffset(10));
+        assert_eq!(src.char_to_byte(CharOffset(999)), ByteOffset(text.len()));
+
+        // 落在多字节字符中间的字节偏移会自动对齐到合法字符边界，不会 panic。
+        assert_eq!(src.snap_byte(1), 0);
+        assert_eq!(src.snap_byte(7), 6);
+        assert_eq!(src.snap_byte(999), text.len());
+        assert_eq!(src.byte_to_char(ByteOffset(10)), CharOffset(3));
+    }
+
+    #[test]
+    fn leaf_at_shifts_ranges_when_typing_ahead_of_parse() {
+        let old = "第一段文字\n\n第二段";
+        let parsed = markdown::parse(old);
+        // 模拟用户在后台解析回来前在第一段末尾继续输入了 2 个汉字（6 字节）。
+        let typed = "第一段文字追加\n\n第二段";
+        let rope = Rope::from_str(typed);
+        let src = SourceBridge::new(&rope, &parsed, 2, Some(1));
+
+        assert!(!src.is_fresh());
+        assert_eq!(src.prose_at(0), None);
+        assert_eq!(src.hidden_prefix_chars(0), 0);
+
+        let caret = "第一段文字追加".len();
+        let leaf = src.leaf_at(caret).expect("应定位到正在输入的第一段");
+        assert!(leaf.prose);
+        assert!(!leaf.table);
+        assert_eq!(leaf.revision, 2);
+        assert!(leaf.leaf.end >= caret);
+        assert!(typed.is_char_boundary(leaf.leaf.start));
+        assert!(typed.is_char_boundary(leaf.leaf.end));
+    }
+
+    #[test]
+    fn sentence_range_handles_cjk_english_decimals_urls_and_multiline_paragraphs() {
+        let text = "第一句：Pi≈3.14。第二句访问 https://dayleaf.dev/docs！\nThird line? Wait \"really?\" Yes.\n\nNext paragraph.";
+        let rope = Rope::from_str(text);
+
+        let at_pi = text.find("3.14").unwrap();
+        let s1 = sentence_byte_range(&rope, at_pi);
+        assert_eq!(&text[s1], "第一句：Pi≈3.14。");
+
+        let at_url = text.find("dayleaf.dev").unwrap();
+        let s2 = sentence_byte_range(&rope, at_url);
+        assert_eq!(&text[s2], "第二句访问 https://dayleaf.dev/docs！");
+
+        let at_third = text.find("Third").unwrap();
+        let s3 = sentence_byte_range(&rope, at_third);
+        assert_eq!(&text[s3], "Third line?");
+
+        let at_really = text.find("really").unwrap();
+        let s4 = sentence_byte_range(&rope, at_really);
+        assert_eq!(&text[s4], "Wait \"really?\"");
+
+        let at_next = text.find("Next").unwrap();
+        let s5 = sentence_char_range(&rope, rope.byte_to_char(at_next));
+        assert_eq!(rope.slice(s5).to_string(), "Next paragraph.");
+    }
+}

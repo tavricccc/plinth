@@ -1,16 +1,16 @@
-// Validate and update the Scoop bucket manifest (`bucket/plinth.json`).
+// Validate and update the Scoop bucket manifest (`bucket/dayleaf.json`).
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 import { isPrerelease, parseSemver, root } from "../common/version.mjs";
 
-const REPO_URL = "https://github.com/DEEIX-AI/plinth";
+const REPO_URL = "https://github.com/tavricccc/dayleaf";
 const SHA256_RE = /^[0-9a-f]{64}$/;
-const DEFAULT_MANIFEST = join(root, "bucket", "plinth.json");
+const DEFAULT_MANIFEST = join(root, "bucket", "dayleaf.json");
 
 export function portableAssetName(version) {
-  return `Plinth-${version}-windows-x64-portable.zip`;
+  return `Dayleaf-${version}-windows-x64-portable.zip`;
 }
 
 export function portableAssetUrl(version) {
@@ -67,16 +67,16 @@ export function validateScoopManifest(manifest) {
 
   const hasBin = Array.isArray(manifest.bin)
     && manifest.bin.some(
-      (entry) => Array.isArray(entry) && entry[0] === "plinth.exe" && entry[1] === "plinth" && entry[2] === "--launcher",
+      (entry) => Array.isArray(entry) && entry[0] === "dayleaf.exe" && entry[1] === "dayleaf" && entry[2] === "--launcher",
     );
   if (!hasBin) {
-    throw new Error('Scoop manifest bin must include ["plinth.exe", "plinth", "--launcher"]');
+    throw new Error('Scoop manifest bin must include ["dayleaf.exe", "dayleaf", "--launcher"]');
   }
 
   const hasShortcut = Array.isArray(manifest.shortcuts)
-    && manifest.shortcuts.some((entry) => Array.isArray(entry) && entry[0] === "plinth.exe" && entry[1] === "Plinth");
+    && manifest.shortcuts.some((entry) => Array.isArray(entry) && entry[0] === "dayleaf.exe" && entry[1] === "Dayleaf");
   if (!hasShortcut) {
-    throw new Error('Scoop manifest shortcuts must include ["plinth.exe", "Plinth"]');
+    throw new Error('Scoop manifest shortcuts must include ["dayleaf.exe", "Dayleaf"]');
   }
 
   if (manifest.persist !== "data") {
@@ -87,7 +87,7 @@ export function validateScoopManifest(manifest) {
     throw new Error(`Scoop manifest checkver.github must be ${REPO_URL}`);
   }
 
-  const expectedAutoupdateUrl = `${REPO_URL}/releases/download/v$version/Plinth-$version-windows-x64-portable.zip`;
+  const expectedAutoupdateUrl = `${REPO_URL}/releases/download/v$version/Dayleaf-$version-windows-x64-portable.zip`;
   if (manifest.autoupdate?.architecture?.["64bit"]?.url !== expectedAutoupdateUrl) {
     throw new Error(`Scoop manifest autoupdate.architecture.64bit.url must be ${expectedAutoupdateUrl}`);
   }

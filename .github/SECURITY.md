@@ -17,7 +17,7 @@ disclosing the problem publicly.
 
 ## Scope
 
-Reports are in scope when they affect Plinth itself, for example:
+Reports are in scope when they affect Dayleaf itself, for example:
 
 - the in-app updater: signature verification, the update manifests, or how updates are installed
 - opening files or folders: parsing, previews, and anything that can execute code without the user
@@ -27,8 +27,8 @@ Reports are in scope when they affect Plinth itself, for example:
 Out of scope:
 
 - problems that require an attacker to already control the user's account or machine
-- vulnerabilities in third-party tools that Plinth runs on the user's behalf, such as Git or code
-  formatters, unless Plinth invokes them unsafely
+- vulnerabilities in third-party tools that Dayleaf runs on the user's behalf, such as Git or code
+  formatters, unless Dayleaf invokes them unsafely
 - denial of service by opening a deliberately huge or malformed file, unless it leads to more than
   a crash
 

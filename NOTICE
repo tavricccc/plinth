@@ -1,17 +1,22 @@
-Plinth
-Copyright 2026 Loosand and Plinth contributors
+Dayleaf
+Copyright 2026 Dayleaf contributors
 
 This product is licensed under the Apache License, Version 2.0.
 See the LICENSE file for the full license text.
 
-Source: https://github.com/DEEIX-AI/plinth
+Source: https://github.com/tavricccc/dayleaf
 
 Derivative Work Notice
 
-Plinth is an independent derivative work originally based on Winc, substantially
-modified and refocused as a local-first Markdown writing application.
+Dayleaf is an independent derivative work based on Plinth, substantially
+modified. It is not affiliated with or endorsed by the authors of Plinth.
 
 Original Upstream Attribution
+
+Plinth
+Copyright 2026 Loosand and Plinth contributors
+Licensed under the Apache License, Version 2.0.
+Source: https://github.com/DEEIX-AI/plinth
 
 winc
 Copyright 2026 Chenyme and DEEIX AI

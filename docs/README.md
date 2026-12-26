@@ -1,4 +1,4 @@
-# Plinth 文档导航与维护规范
+# Dayleaf 文档导航与维护规范
 
 为避免「长期设计/规范」与「阶段实施进度」互相耦合，仓库文档按生命周期分层存放：
 
@@ -8,7 +8,7 @@
 
 - [`../CHANGELOG.md`](../CHANGELOG.md) / [`../CHANGELOG.zh-CN.md`](../CHANGELOG.zh-CN.md) — 发行说明 / 更新日志（应用内直接打包展示）
 - [`../examples/workspace/`](../examples/workspace/) — 给新用户试用的示例 Markdown 工作区
-- [`./AGENT_INSTALL.md`](./AGENT_INSTALL.md) — 供外部 AI Agent 安装 `plinth-cli` 与技能的指引（保留原路径以兼容已发布的客户端链接）
+- [`./AGENT_INSTALL.md`](./AGENT_INSTALL.md) — 供外部 AI Agent 安装 `dayleaf-cli` 与技能的指引（保留原路径以兼容已发布的客户端链接）
 - [`./privacy.md`](./privacy.md) / [`./privacy.zh-CN.md`](./privacy.zh-CN.md) — 隐私设置与反馈脱敏说明
 
 ---

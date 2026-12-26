@@ -1,5 +1,5 @@
 name: Feature request
-description: Propose a product or technical improvement for Plinth.
+description: Propose a product or technical improvement for Dayleaf.
 title: "[Feature]: "
 labels:
   - enhancement
@@ -8,7 +8,7 @@ body:
     id: area
     attributes:
       label: Area
-      description: The part of Plinth this proposal affects.
+      description: The part of Dayleaf this proposal affects.
       options:
         - Markdown / Live preview
         - Editor

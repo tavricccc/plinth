@@ -1,0 +1,1006 @@
+//! 右键菜单（文件树和编辑区）、点击项目名弹出的最近项目菜单，以及状态栏和设置中的
+//! 菜单。
+//!
+//! 每个菜单先用 [`MenuEntry`] 描述各项（文字、快捷键、图标、子菜单），再交给平台显示；
+//! 选中后返回 [`MenuCommand`]，由 [`App::run_menu_command`] 统一执行。
+
+use dayleaf_editor::encoding::CHOICES;
+use std::path::{Path, PathBuf};
+
+use dayleaf_core::{Indent, LineEnding};
+use dayleaf_editor::{DocumentId, EntryKind};
+use dayleaf_i18n::t;
+
+use super::*;
+use crate::icons;
+use crate::keymap::{self, Action, Context, Stroke};
+
+mod anchors;
+mod labels;
+mod menus;
+mod popup;
+mod present;
+mod run;
+
+pub use menus::*;
+pub(crate) use popup::{
+    CHECK_COLUMN, ICON_COLUMN, MenuIcon, POPUP_PAD, POPUP_TEXT_X, PopupHit, PopupLevel, PopupMenu,
+    PopupRow, WorkspaceMenuIcon, folder_rows,
+};
+pub(crate) use run::TrashOutcome;
+
+const NOTEBOOK_MENU_WIDTH: f32 = 236.0;
+
+/// 菜单项上显示的文字：标题、右侧对齐的附加数值、标题下方的一行小字，以及悬停提示。
+#[derive(Debug, Clone, PartialEq)]
+pub struct MenuLabel {
+    /// 标题。
+    pub title: String,
+    /// 同行右侧对齐展示的数值或说明（例如设置档位对应的具体数值）。
+    pub detail: Option<String>,
+    /// 标题下方的小字。
+    pub subtitle: Option<String>,
+    /// 悬停提示。
+    pub tooltip: Option<String>,
+}
+
+impl MenuLabel {
+    /// 只有标题的文字。
+    pub(crate) fn plain(title: &str) -> MenuLabel {
+        MenuLabel {
+            title: title.to_owned(),
+            detail: None,
+            subtitle: None,
+            tooltip: None,
+        }
+    }
+
+    /// 标题与同行右侧对齐数值的两栏文字。
+    pub(crate) fn with_detail(title: &str, detail: String) -> MenuLabel {
+        MenuLabel {
+            title: title.to_owned(),
+            detail: Some(detail),
+            subtitle: None,
+            tooltip: None,
+        }
+    }
+}
+
+/// 菜单项左边图标的宽和高（逻辑像素），等于 `icons::folder` 绘制的目录图标的尺寸 15×12。
+const MENU_ICON: (f32, f32) = (15.0, 12.0);
+
+/// 菜单在第一项上方留出的空白（逻辑像素）。
+///
+/// 弹出位置是第一项的左上角，因此菜单外框比内容高出此值。
+const MENU_TOP_PADDING: f32 = 5.0;
+
+/// 按钮下方弹出的菜单与按钮的间距（逻辑像素，经验值），所有按钮菜单（包括「⋯」）共用。
+const MENU_GAP: f32 = 4.0;
+
+/// 弹出菜单的按钮。
+///
+/// 菜单打开期间，按钮绘制为按下的样子。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MenuButton {
+    /// 顶栏左上角的主菜单按钮（`☰`）。
+    AppMenu,
+    /// 侧栏顶部的项目名。
+    Project,
+    /// 文件树工具栏收起按钮以后的「⋯」。
+    TreeMore,
+    /// 状态栏路径中的第几段（从 0 起）。
+    Crumb(usize),
+    /// 状态栏右侧的缩进、行尾等项。
+    Status(StatusItem),
+    /// 文档右上角胶囊中的更多操作按钮（`⋮`）。
+    DocMore,
+}
+
+/// 菜单中的一条命令。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MenuCommand {
+    NewFile,
+    NewBase,
+    NewFolder,
+    /// 把一个目录加为窗口的附加目录。
+    AddFolder,
+    AddNotebookWorkspace,
+    RecentlyDeleted,
+    DeletedItem(usize),
+    RestoreDeleted,
+    PurgeDeleted,
+    NoDeletedItems,
+    /// 在应用托管目录下新建独立工作区。
+    NewManagedWorkspace,
+    /// 打开「设置 › 工作区管理」。
+    ManageWorkspaces,
+    WorkspacePinToggle,
+    WorkspaceHideFromList,
+    NotebookOutline,
+    NotebookNameOrder(bool),
+    TreeModifiedOrder,
+    /// 按创建时间降序排列文件树。
+    TreeCreatedOrder,
+    TreeManualOrder,
+    NotebookShowHidden,
+    SwitchNotebookWorkspace(usize),
+    /// 从窗口中移除附加的目录，不改动磁盘上的内容。
+    RemoveFolder,
+    /// 给窗口中的这组目录起名。
+    RenameGroup,
+    /// 最近列表第几项是一组目录时，其子菜单的第一项：打开这一组。
+    OpenGroup(usize),
+    /// 最近列表第几项这一组中的第几个目录（0 为打开的目录）：单独打开它。
+    GroupFolder(usize, usize),
+    /// 在文件树中导出指定路径的 Markdown 笔记。
+    TreeExport(crate::app::export::ExportFormat),
+    /// 合并文件树中多选的 Markdown 笔记。
+    TreeMergeNotes,
+    /// 在系统文件管理器中显示。
+    Reveal,
+    /// 只在该目录中做全局搜索。
+    FindInFolder,
+    CopyPath,
+    CopyRelativePath,
+    /// 编辑区：复制 `路径:行`。
+    CopyReference,
+    Rename,
+    Delete,
+    /// 文件树里多选时：在编辑区打开选中的各个文件（目录跳过）；搜索结果里：打开这一行所在的
+    /// 文件，匹配行还选中这一处。
+    OpenFiles,
+    /// 在新窗口中打开文件或目录。
+    OpenInNewWindow,
+    /// 文件树里正好选中两个文件时：并排比较它们。
+    CompareFiles,
+    /// 拆分时关闭前台窗格，里面的笔记留在后台。
+    ClosePane,
+    SplitDown,
+    /// 把标签设为只读（`true`）或恢复为可以编辑。
+    ReadOnly(bool),
+    /// 把窗口里的全部标签设为只读（`true`）或恢复。
+    ReadOnlyAll(bool),
+    /// 「快捷键」页：按新键取代命令原有的快捷键。
+    ShortcutChange,
+    /// 「快捷键」页：移除命令的全部快捷键。
+    ShortcutRemove,
+    /// 「快捷键」页：恢复命令的默认快捷键。
+    ShortcutReset,
+    /// 在文件树中显示并选中该文件。
+    RevealInTree,
+    /// Template menu of the quick capture panel: a template, by its index.
+    CaptureTemplate(usize),
+    /// 项目名菜单：最近列表中的目录，参数为列表下标（从 0 起）。
+    OpenRecent(usize),
+    /// 在新窗口中打开最近列表中的目录。
+    OpenRecentInNewWindow(usize),
+    /// 项目菜单：新建窗口。
+    NewWindow,
+    OpenFolder,
+    OpenDefaultApp,
+    CopyFolderPrompt,
+    CloseFolder,
+    Cut,
+    Copy,
+    Paste,
+    /// 在当前行添加书签。
+    AddBookmark,
+    /// 删除当前行的书签。
+    RemoveBookmark,
+    /// 列出当前文档的全部书签。
+    ListBookmarks,
+    /// 拼写检查右键菜单：用第 `0..` 条建议词替换错词。
+    SpellReplace(usize),
+    /// 拼写检查右键菜单：暂无建议占位（禁用）。
+    SpellNoSuggestions,
+    /// 拼写检查右键菜单：添加到用户词典白名单。
+    SpellAddToDictionary,
+    /// 设置中「启动选项」菜单的一项，参数为
+    /// [`StartupBehavior::ALL`](dayleaf_config::StartupBehavior::ALL) 中的序号（从 0 起）。
+    StartupBehavior(usize),
+    /// 设置中「默认文件位置」菜单的「无」。
+    DefaultFileLocationNone,
+    /// 设置中「默认文件位置」菜单中的预设目录（下标指向 `App::default_file_location_options`）。
+    DefaultFileLocationPreset(usize),
+    /// 设置中「默认文件位置」菜单的「选择文件夹…」。
+    DefaultFileLocationChoose,
+    /// 设置中「向正文拖入普通文件」菜单的一项，参数为
+    /// [`DropFileAction::ALL`](dayleaf_config::DropFileAction::ALL) 中的序号（从 0 起）。
+    MarkdownDropFileAction(usize),
+    /// 设置中「文件树可见性」菜单的一项，参数为
+    /// [`FileTreeVisibility::ALL`](dayleaf_config::FileTreeVisibility::ALL) 中的序号（从 0 起）。
+    FilesVisibility(usize),
+    /// 设置工作区页中「文件树排序方式」菜单的一项，参数为
+    /// [`FileTreeSortOrder::ALL`](dayleaf_config::FileTreeSortOrder::ALL) 中的序号（从 0 起）。
+    FileTreeSortOrder(usize),
+    /// Active export preset index into `App::export_presets.presets`.
+    ExportPreset(usize),
+    /// Preset selected for editing in the Export Presets Manager subpage.
+    ExportSubpagePreset(usize),
+    SettingsLanguage(dayleaf_i18n::LocaleChoice),
+    OpenFolderMode(Option<bool>),
+    /// 设置通用页中「外部文件打开方式」菜单的一项。
+    ExternalFileOpen(usize),
+    /// 设置通用页中「网络代理」菜单：跟随系统。
+    NetworkProxySystem,
+    /// 设置通用页中「网络代理」菜单：直连（不使用代理）。
+    NetworkProxyDirect,
+    /// 设置通用页中「网络代理」菜单：输入自定义代理地址。
+    NetworkProxyCustom,
+    /// 设置外观页中「字数统计单位」菜单的一项，参数为
+    /// [`WordCountUnit::ALL`](dayleaf_config::WordCountUnit::ALL) 中的序号。
+    WordCountUnit(usize),
+    /// 状态栏信息摘要只读项（字数统计明细 / 文件路径 / 编码头等，按编号路由动态文案）。
+    StatusInfo(u8),
+    /// 状态栏大纲弹窗：跳转到第 `usize` 个标题。
+    StatusJumpHeading(usize),
+    /// 状态栏保存状态弹窗：浏览本地版本历史。
+    StatusOpenHistory,
+    /// 状态栏保存状态弹窗：在文件管理器中显示。
+    StatusRevealFile,
+    /// 状态栏保存状态弹窗：切换只读状态。
+    StatusToggleReadOnly,
+    /// 状态栏拼写检查弹窗：跳至首个拼写问题。
+    StatusSpellJumpFirst,
+    /// 状态栏拼写检查弹窗：重新检查拼写。
+    StatusSpellRecheck,
+    /// 状态栏拼写检查弹窗：切换输入时拼写检查。
+    StatusSpellToggle,
+    /// 状态栏文字方向菜单：选择 `TextDirection::ALL[usize]`。
+    StatusTextDirection(usize),
+    /// 设置外观页中「字体大小」菜单的一项：`None` 为自动，`Some(i)` 为预设序号。
+    MarkdownFontSize(Option<usize>),
+    /// 设置外观页中「字体大小」菜单的「自定义…」，进入输入框。
+    MarkdownFontSizeCustom,
+    /// 设置外观页中「行高」菜单的一项：`None` 为自动，`Some(i)` 为预设序号。
+    LineHeight(Option<usize>),
+    /// 设置外观页中「行高」菜单的「自定义…」，进入输入框。
+    LineHeightCustom,
+    LetterSpacing(Option<usize>),
+    /// 设置外观页中「字间距」菜单的「自定义…」，进入输入框。
+    LetterSpacingCustom,
+    /// 设置外观页中「内容宽度」菜单的一项：`None` 为自动，`Some(i)` 为预设序号。
+    ContentWidth(Option<usize>),
+    /// 设置外观页中「内容宽度」菜单的「全宽 (100%)」。
+    ContentWidthFull,
+    /// 设置外观页中「内容宽度」菜单的「自定义…」，进入输入框。
+    ContentWidthCustom,
+    /// 设置外观页中「段落间距」菜单的一项：`None` 为自动，`Some(i)` 为预设序号。
+    ParagraphSpacing(Option<usize>),
+    /// 设置外观页中「段落间距」菜单的「自定义…」，进入输入框。
+    ParagraphSpacingCustom,
+    /// 设置外观页中「段落首行缩进」菜单的一项，参数为 [`FIRST_LINE_INDENT_OPTIONS`] 的序号。
+    FirstLineIndent(usize),
+    /// 设置中字体菜单的「系统默认」。
+    FontDefault,
+    /// 设置中字体菜单的一项，参数为 [`dayleaf_render::installed_fonts`] 中的序号（从 0 起）。
+    Font(usize),
+    /// 设置中字体菜单「后备字体」中的一项，参数同 [`MenuCommand::Font`]：加入或移出字体列表。
+    FallbackFont(usize),
+    IndentUsingSpaces,
+    IndentUsingTabs,
+    /// 缩进宽度：空格缩进时为空格数，制表符缩进时为一个 Tab 占的列数。
+    IndentSize(usize),
+    /// 把已有的缩进转换为空格。
+    ConvertToSpaces,
+    /// 把已有的缩进转换为制表符。
+    ConvertToTabs,
+    /// 从内容中重新检测缩进方式。
+    DetectIndentation,
+    /// 更换行尾。
+    LineEnding(LineEnding),
+    /// 通过编码重新打开，参数为编码在 `encoding::CHOICES` 中的序号（从 0 起）。
+    ReopenEncoding(usize),
+    /// 通过编码保存，参数为编码在 `encoding::CHOICES` 中的序号（从 0 起）。
+    SaveEncoding(usize),
+    /// 状态栏语言菜单：改用这种语言，参数为语言在 `dayleaf_syntax::languages()` 中的序号（从 0 起）。
+    UseLanguage(usize),
+    /// 状态栏语言菜单：改为纯文本。
+    UsePlainText,
+    /// 状态栏语言菜单：按文件名重新识别。
+    DetectLanguage,
+    /// 文件树工具栏的「⋯」：刷新目录。
+    TreeRefresh,
+    /// 文件树工具栏的「⋯」：折叠所有目录。
+    TreeCollapseAll,
+    /// 文件树工具栏的「⋯」：定位当前文件。
+    TreeLocate,
+    SelectAll,
+    /// Markdown 预览：把光标放到右键点中的字在原文中的位置，切回文字（只看预览时改为分栏）。
+    /// Markdown 预览：显示行号（显示时打勾）。
+    MarkdownLineNumbers,
+    /// Markdown 代码块：显示行号和分隔线（显示时打勾）。
+    MarkdownCodeLineNumbers,
+    /// 搜索结果：替换这一行，`true` 是文件行（替换这个文件里剩下的全部匹配），`false` 是匹配行
+    /// （只替换这一处）。
+    ///
+    /// 替换输入展开时才有。
+    ReplaceResult(bool),
+    /// 搜索结果：把这一行从结果中移除，不改文件。
+    DismissResult,
+    /// 可编辑的预览中光标位于表格内时的表格操作：增删行和列、修改对齐、删除整张表。
+    ///
+    /// 操作名与表格工具栏共用，见 `view::preview::markdown` 的 `table_tools`。
+    Table(&'static str),
+    /// 把右键点击的图片的宽度改为正文宽度的百分比，0 表示去掉写明的大小。
+    ImageWidth(u32),
+    /// 可编辑的预览：粘贴为纯文本。
+    PastePlain,
+    CopyMarkdown,
+    CopyRichText,
+    CopyPlainText,
+    CopyHtml,
+    /// 界面缩放比例选项（百分比）。
+    ZoomPercent(u16),
+    EditProperty,
+    PropertyExportYaml,
+    PropertyImportYaml,
+    PropertyType(dayleaf_preview::markdown::properties::Kind),
+    PropertyAddKind(dayleaf_preview::markdown::properties::path::ValueKind),
+    PropertyNestedType(dayleaf_preview::markdown::properties::path::ValueKind),
+    PropertyNestedToggleFlow,
+    PropertyNestedInsert(i8),
+    PropertyNestedMove(i8),
+    PropertyNestedDelete,
+    PropertyMoveUp,
+    PropertyMoveDown,
+    PropertyToggleListStyle,
+    PropertyCheck(bool),
+    PropertyOption(usize),
+    /// 打开右键点击的本地图片。
+    OpenImage,
+    CopyImagePixels,
+    SaveImageToVault,
+    CopyLinkText,
+    CopyLinkAddress,
+    /// 桌面主菜单里的编辑器/应用命令。
+    DesktopAction(Action),
+    /// 桌面主菜单里的「检查更新…」。
+    CheckForUpdates,
+    /// 桌面主菜单里的帮助链接（标题与网址）。
+    OpenLink(&'static str, &'static str),
+    /// 桌面主菜单里的全屏切换。
+    ToggleFullscreen,
+    /// 在无侧栏的独立文档窗口中打开文件。
+    OpenInStandaloneWindow,
+    /// 一键应用界面布局预设。
+    LayoutPreset(dayleaf_config::LayoutPreset),
+    /// 在右侧分栏中打开笔记。
+    TreeOpenSplitRight,
+    /// 拷贝笔记 `[[标题]]` 双链。
+    TreeCopyNoteLink,
+    /// Pin (`true`) or unpin (`false`) a note in the file tree and flat list.
+    TreePinNote(bool),
+    /// 复制为富文本。
+    TreeCopyAsRichText,
+    /// 复制为 HTML。
+    TreeCopyAsHtml,
+    /// 复制为纯文本。
+    TreeCopyAsPlainText,
+    /// Duplicate note or file.
+    TreeDuplicateNote,
+    /// Move note or file to another folder.
+    TreeMoveTo,
+    /// `.base` 数据库表头菜单：升序排序。
+    BaseSortAsc,
+    /// `.base` 数据库表头菜单：降序排序。
+    BaseSortDesc,
+    /// `.base` 数据库表头菜单：清除排序。
+    BaseSortClear,
+    /// `.base` 数据库表头菜单：按当前列分组。
+    BaseGroupColumn,
+    /// `.base` 数据库菜单：不分组。
+    BaseGroupClear,
+    /// `.base` 数据库「分组」菜单中第 `i` 个属性。
+    BaseGroupProperty(usize),
+    /// `.base` 数据库表头「汇总」子菜单选项。
+    BaseSummary(Option<dayleaf_preview::base::SummaryOp>),
+    /// `.base` 数据库表头「隐藏列」。
+    BaseHideColumn,
+    /// `.base` 数据库表头「左移一列」。
+    BaseMoveColumnLeft,
+    /// `.base` 数据库表头「右移一列」。
+    BaseMoveColumnRight,
+    /// `.base` 数据库切换视图类型（Table / Cards / List）。
+    BaseViewKind(dayleaf_preview::base::ViewKind),
+    /// `.base` 数据库新建指定类型视图。
+    BaseAddView(dayleaf_preview::base::ViewKind),
+    /// `.base` 数据库复制当前视图。
+    BaseDuplicateView,
+    /// `.base` 数据库删除当前视图。
+    BaseDeleteView,
+    /// `.base` 数据库筛选器选择第 `i` 个属性。
+    BaseFilterPickProp(usize),
+    /// `.base` 数据库筛选器选择比较操作符。
+    BaseFilterPickOp(dayleaf_preview::base::FilterOp),
+    /// Folder icon selection in writing mode (index into `FolderIcon::ALL`).
+    FolderIconChoice(u8),
+    /// Quick thought context menu actions.
+    WritingThoughtEdit,
+    WritingThoughtToDiary,
+    WritingThoughtToTask,
+    WritingThoughtDelete,
+    /// Todo row context menu actions.
+    WritingTodoEdit,
+    WritingTodoOpenNote,
+    WritingTodoToggle,
+    WritingTodoDelete,
+}
+
+/// 行尾菜单中可列出的行尾；CR 只在文件本来就是 CR 时才列出。
+const LINE_ENDINGS: [LineEnding; 3] = [LineEnding::Lf, LineEnding::CrLf, LineEnding::Cr];
+
+/// 缩进宽度菜单中列出的宽度范围，1 到 8（空格数，或一个 Tab 占的列数）。
+pub const INDENT_SIZES: std::ops::RangeInclusive<usize> = 1..=8;
+
+impl MenuCommand {
+    /// 返回菜单项的标题；带数据的项（最近的目录、工作树）由调用方给出标题，这里返回空串。
+    pub fn label(self) -> &'static str {
+        match self {
+            MenuCommand::NewFile => t!("menu-new-file"),
+            MenuCommand::NewBase => t!("menu-new-base"),
+            MenuCommand::NewFolder => t!("menu-new-folder"),
+            MenuCommand::AddFolder => t!("cmd-add-folder"),
+            MenuCommand::RecentlyDeleted => t!("recent-trash"),
+            MenuCommand::DeletedItem(_) => "",
+            MenuCommand::RestoreDeleted => t!("recent-trash-restore"),
+            MenuCommand::PurgeDeleted => t!("common-delete-button"),
+            MenuCommand::NoDeletedItems => t!("recent-trash-empty"),
+            MenuCommand::AddNotebookWorkspace => t!("workspace-add-notebook"),
+            MenuCommand::NewManagedWorkspace => t!("workspace-new-managed"),
+            MenuCommand::ManageWorkspaces => t!("workspace-manage-workspaces"),
+            MenuCommand::WorkspacePinToggle => t!("workspace-pin"),
+            MenuCommand::WorkspaceHideFromList => t!("workspace-hide-from-list"),
+            MenuCommand::NotebookOutline => t!("workspace-outline-title"),
+            MenuCommand::NotebookNameOrder(false) => t!("workspace-tree-name-ascending"),
+            MenuCommand::NotebookNameOrder(true) => t!("workspace-tree-name-descending"),
+            MenuCommand::TreeModifiedOrder => t!("workspace-tree-modified-order"),
+            MenuCommand::TreeCreatedOrder => t!("workspace-tree-created-order"),
+            MenuCommand::TreeManualOrder => t!("workspace-tree-manual-order"),
+            MenuCommand::TreeExport(format) => {
+                use crate::app::export::ExportFormat::*;
+                match format {
+                    Pdf => Action::ExportPdf.title(),
+                    Html => Action::ExportHtml.title(),
+                    Png => Action::ExportImage.title(),
+                    Svg => Action::ExportSvg.title(),
+                    Markdown => Action::ExportMarkdown.title(),
+                    Docx => Action::ExportDocx.title(),
+                    Epub => Action::ExportEpub.title(),
+                    Latex => Action::ExportLatex.title(),
+                    Rtf => Action::ExportRtf.title(),
+                }
+            }
+            MenuCommand::TreeMergeNotes => t!("menu-tree-merge-notes"),
+            MenuCommand::NotebookShowHidden => t!("workspace-tree-show-hidden"),
+            MenuCommand::SwitchNotebookWorkspace(_) => "",
+            MenuCommand::RemoveFolder => t!("menu-remove-folder"),
+            MenuCommand::RenameGroup => t!("menu-rename-group"),
+            MenuCommand::OpenGroup(_) => t!("menu-open-group"),
+            MenuCommand::GroupFolder(..) => "",
+            MenuCommand::Reveal => crate::system::reveal_label(),
+            MenuCommand::OpenDefaultApp => t!("menu-open-default-app"),
+            MenuCommand::CopyFolderPrompt => t!("menu-copy-folder-prompt"),
+            MenuCommand::FindInFolder => t!("cmd-find-in-folder"),
+            MenuCommand::CopyPath => t!("cmd-copy-path"),
+            MenuCommand::CopyRelativePath => t!("cmd-copy-relative-path"),
+            MenuCommand::CopyReference => t!("cmd-copy-reference"),
+            MenuCommand::Rename => t!("cmd-rename-file"),
+            MenuCommand::Delete => t!("cmd-delete-file"),
+            MenuCommand::ClosePane => t!("menu-close-pane"),
+            MenuCommand::SplitDown => t!("cmd-split-down"),
+            MenuCommand::OpenFiles => t!("cmd-open-selected"),
+            MenuCommand::OpenInNewWindow => t!("menu-open-in-new-window"),
+            MenuCommand::CompareFiles => t!("menu-compare-selected"),
+            MenuCommand::ReadOnly(true) => t!("menu-set-read-only"),
+            MenuCommand::ReadOnly(false) => t!("menu-clear-read-only"),
+            MenuCommand::ReadOnlyAll(true) => t!("menu-set-read-only-all"),
+            MenuCommand::ReadOnlyAll(false) => t!("menu-clear-read-only-all"),
+            MenuCommand::ShortcutChange => t!("menu-shortcut-change"),
+            MenuCommand::ShortcutRemove => t!("menu-shortcut-remove"),
+            MenuCommand::ShortcutReset => t!("menu-shortcut-reset"),
+            MenuCommand::RevealInTree => t!("menu-reveal-in-tree"),
+            MenuCommand::OpenRecent(_)
+            | MenuCommand::CaptureTemplate(_)
+            | MenuCommand::OpenRecentInNewWindow(_) => "",
+            MenuCommand::ExternalFileOpen(i) => dayleaf_config::ExternalFileOpen::ALL
+                .get(i)
+                .map_or("", |&choice| {
+                    crate::layout::external_file_open_label(choice)
+                }),
+            MenuCommand::NetworkProxySystem => t!("settings-network-proxy-system"),
+            MenuCommand::NetworkProxyDirect => t!("settings-network-proxy-direct"),
+            MenuCommand::NetworkProxyCustom => t!("settings-network-proxy-custom"),
+            MenuCommand::TreeRefresh => t!("workspace-tree-tool-refresh"),
+            MenuCommand::TreeCollapseAll => t!("menu-tree-collapse-all"),
+            MenuCommand::TreeLocate => t!("menu-tree-locate"),
+            MenuCommand::SelectAll => t!("cmd-select-all"),
+            MenuCommand::MarkdownLineNumbers => t!("menu-markdown-line-numbers"),
+            MenuCommand::MarkdownCodeLineNumbers => t!("menu-markdown-code-line-numbers"),
+            MenuCommand::ReplaceResult(true) => t!("cmd-replace-all"),
+            MenuCommand::ReplaceResult(false) => t!("cmd-replace"),
+            MenuCommand::DismissResult => t!("menu-search-dismiss"),
+            MenuCommand::Table(op) => match op {
+                "row-above" => t!("menu-table-insert-row-above"),
+                "row" => t!("menu-table-insert-row-below"),
+                "column-left" => t!("menu-table-insert-column-left"),
+                "column" => t!("menu-table-insert-column-right"),
+                "move-row-up" => t!("menu-table-move-row-up"),
+                "move-row-down" => t!("menu-table-move-row-down"),
+                "move-col-left" => t!("menu-table-move-col-left"),
+                "move-col-right" => t!("menu-table-move-col-right"),
+                "sort-asc" => t!("menu-table-sort-asc"),
+                "sort-desc" => t!("menu-table-sort-desc"),
+                "copy-row" => t!("menu-table-copy-row"),
+                "copy-column" => t!("menu-table-copy-column"),
+                "cut-row" => t!("menu-table-cut-row"),
+                "cut-column" => t!("menu-table-cut-column"),
+                "copy-table" => t!("menu-table-copy-table"),
+                "select-table" => t!("menu-table-select-table"),
+                "delete-row" => t!("preview-table-delete-row"),
+                "delete-column" => t!("preview-table-delete-column"),
+                "left" => t!("menu-table-align-left"),
+                "center" => t!("menu-table-align-center"),
+                "right" => t!("menu-table-align-right"),
+                "reset-widths" => t!("menu-table-reset-widths"),
+                "delete" => t!("preview-table-delete"),
+                _ => "",
+            },
+            MenuCommand::SpellReplace(_) => "",
+            MenuCommand::SpellNoSuggestions => t!("menu-spell-no-suggestions"),
+            MenuCommand::SpellAddToDictionary => t!("menu-spell-add-dictionary"),
+            MenuCommand::StartupBehavior(i) => dayleaf_config::StartupBehavior::ALL
+                .get(i)
+                .map_or("", |&choice| crate::layout::startup_behavior_label(choice)),
+            MenuCommand::DefaultFileLocationNone => t!("settings-default-file-location-none"),
+            MenuCommand::DefaultFileLocationPreset(_) => "",
+            MenuCommand::DefaultFileLocationChoose => t!("settings-default-file-location-choose"),
+            MenuCommand::MarkdownDropFileAction(i) => dayleaf_config::DropFileAction::ALL
+                .get(i)
+                .map_or("", |&choice| crate::layout::drop_file_action_label(choice)),
+            MenuCommand::FilesVisibility(i) => dayleaf_config::FileTreeVisibility::ALL
+                .get(i)
+                .map_or("", |&choice| crate::layout::files_visibility_label(choice)),
+            MenuCommand::FileTreeSortOrder(i) => dayleaf_config::FileTreeSortOrder::ALL
+                .get(i)
+                .map_or("", |&choice| {
+                    crate::layout::file_tree_sort_order_label(choice)
+                }),
+            MenuCommand::SettingsLanguage(choice) => crate::layout::language_label(choice),
+            MenuCommand::OpenFolderMode(choice) => crate::layout::open_folder_label(choice),
+            MenuCommand::FontDefault => t!("settings-font-default"),
+            MenuCommand::ExportPreset(_) | MenuCommand::ExportSubpagePreset(_) => "",
+            MenuCommand::MarkdownFontSize(None)
+            | MenuCommand::LineHeight(None)
+            | MenuCommand::LetterSpacing(None)
+            | MenuCommand::ContentWidth(None)
+            | MenuCommand::ParagraphSpacing(None) => t!("settings-theme-auto"),
+            MenuCommand::MarkdownFontSizeCustom
+            | MenuCommand::LineHeightCustom
+            | MenuCommand::LetterSpacingCustom
+            | MenuCommand::ContentWidthCustom
+            | MenuCommand::ParagraphSpacingCustom => t!("settings-custom-value"),
+            MenuCommand::WordCountUnit(_)
+            | MenuCommand::StatusInfo(_)
+            | MenuCommand::StatusJumpHeading(_)
+            | MenuCommand::StatusOpenHistory
+            | MenuCommand::StatusRevealFile
+            | MenuCommand::StatusToggleReadOnly
+            | MenuCommand::StatusSpellJumpFirst
+            | MenuCommand::StatusSpellRecheck
+            | MenuCommand::StatusSpellToggle
+            | MenuCommand::StatusTextDirection(_)
+            | MenuCommand::MarkdownFontSize(Some(_))
+            | MenuCommand::LineHeight(Some(_))
+            | MenuCommand::LetterSpacing(Some(_))
+            | MenuCommand::ContentWidth(Some(_))
+            | MenuCommand::ContentWidthFull
+            | MenuCommand::ParagraphSpacing(Some(_))
+            | MenuCommand::FirstLineIndent(_) => "",
+            MenuCommand::Font(_) | MenuCommand::FallbackFont(_) => "",
+            MenuCommand::NewWindow => t!("cmd-new-window"),
+            MenuCommand::PastePlain => t!("menu-paste-plain"),
+            MenuCommand::CopyMarkdown => t!("cmd-markdown-copy"),
+            MenuCommand::CopyRichText => t!("cmd-markdown-copy-rich"),
+            MenuCommand::CopyPlainText => t!("cmd-markdown-copy-plain"),
+            MenuCommand::CopyHtml => t!("cmd-markdown-copy-html"),
+            MenuCommand::DesktopAction(action) => {
+                crate::app::input::desktop_menu::spec::action_title(action)
+            }
+            MenuCommand::CheckForUpdates => t!("menu-check-updates"),
+            MenuCommand::OpenLink(title, _) => title,
+            MenuCommand::ToggleFullscreen => t!("menu-fullscreen"),
+            MenuCommand::OpenInStandaloneWindow => t!("menu-open-in-standalone-window"),
+            MenuCommand::LayoutPreset(preset) => match preset {
+                dayleaf_config::LayoutPreset::Minimal => t!("menu-layout-preset-minimal"),
+                dayleaf_config::LayoutPreset::Document => t!("menu-layout-preset-document"),
+                dayleaf_config::LayoutPreset::Workbench => t!("menu-layout-preset-workbench"),
+            },
+            MenuCommand::TreeOpenSplitRight => t!("menu-tree-open-split-right"),
+            MenuCommand::TreeCopyNoteLink => t!("menu-tree-copy-note-link"),
+            MenuCommand::TreePinNote(true) => t!("menu-tree-pin-note"),
+            MenuCommand::TreePinNote(false) => t!("menu-tree-unpin-note"),
+            MenuCommand::TreeCopyAsRichText => t!("menu-tree-copy-as-rich-text"),
+            MenuCommand::TreeCopyAsHtml => t!("menu-tree-copy-as-html"),
+            MenuCommand::TreeCopyAsPlainText => t!("menu-tree-copy-as-plain-text"),
+            MenuCommand::TreeDuplicateNote => t!("menu-tree-duplicate-note"),
+            MenuCommand::TreeMoveTo => t!("menu-move-to"),
+            MenuCommand::EditProperty => t!("properties-edit"),
+            MenuCommand::PropertyType(kind) => {
+                crate::app::preview::markdown::properties::kind_label(kind)
+            }
+            MenuCommand::PropertyExportYaml => t!("properties-copy-yaml"),
+            MenuCommand::PropertyImportYaml => t!("properties-paste-yaml"),
+            MenuCommand::PropertyAddKind(kind) | MenuCommand::PropertyNestedType(kind) => {
+                crate::app::preview::markdown::properties::value_kind_label(kind)
+            }
+            MenuCommand::PropertyNestedToggleFlow => t!("properties-inline-flow"),
+            MenuCommand::PropertyNestedInsert(delta) if delta < 0 => t!("properties-insert-above"),
+            MenuCommand::PropertyNestedInsert(_) => t!("properties-insert-below"),
+            MenuCommand::PropertyNestedMove(delta) if delta < 0 => t!("properties-move-up"),
+            MenuCommand::PropertyNestedMove(_) => t!("properties-move-down"),
+            MenuCommand::PropertyNestedDelete => t!("properties-delete-field"),
+            MenuCommand::PropertyMoveUp => t!("properties-move-up"),
+            MenuCommand::PropertyMoveDown => t!("properties-move-down"),
+            MenuCommand::PropertyToggleListStyle => t!("properties-toggle-list-style"),
+            MenuCommand::PropertyCheck(true) => t!("properties-check"),
+            MenuCommand::PropertyCheck(false) => t!("properties-uncheck"),
+            MenuCommand::PropertyOption(_) => t!("properties-options"),
+            MenuCommand::OpenImage => t!("menu-open-image"),
+            MenuCommand::CopyImagePixels => t!("menu-copy-image-pixels"),
+            MenuCommand::SaveImageToVault => t!("menu-save-image-to-vault"),
+            MenuCommand::CopyLinkText => t!("menu-copy-link-text"),
+            MenuCommand::CopyLinkAddress => t!("menu-copy-link-address"),
+            MenuCommand::ImageWidth(percent) => match percent {
+                25 => "25%",
+                50 => "50%",
+                75 => "75%",
+                100 => "100%",
+                _ => t!("menu-image-original-size"),
+            },
+            MenuCommand::OpenFolder => t!("cmd-open-folder"),
+            MenuCommand::CloseFolder => t!("cmd-close-folder"),
+            MenuCommand::Cut => t!("cmd-cut"),
+            MenuCommand::Copy => t!("cmd-copy"),
+            MenuCommand::Paste => t!("cmd-paste"),
+            MenuCommand::AddBookmark => t!("menu-add-bookmark"),
+            MenuCommand::RemoveBookmark => t!("menu-remove-bookmark"),
+            MenuCommand::ListBookmarks => t!("cmd-list-bookmarks"),
+            MenuCommand::IndentUsingSpaces => t!("cmd-indent-using-spaces"),
+            MenuCommand::IndentUsingTabs => t!("cmd-indent-using-tabs"),
+            MenuCommand::IndentSize(n) => ["1", "2", "3", "4", "5", "6", "7", "8"]
+                .get(n.wrapping_sub(1))
+                .copied()
+                .unwrap_or(""),
+            MenuCommand::ConvertToSpaces => t!("cmd-convert-indentation-to-spaces"),
+            MenuCommand::ConvertToTabs => t!("cmd-convert-indentation-to-tabs"),
+            MenuCommand::DetectIndentation => t!("cmd-detect-indentation"),
+            MenuCommand::LineEnding(eol) => eol.label(),
+            MenuCommand::ReopenEncoding(i) | MenuCommand::SaveEncoding(i) => {
+                CHOICES.get(i).map_or("", |(_, label)| label)
+            }
+            MenuCommand::UseLanguage(i) => {
+                dayleaf_syntax::languages().get(i).map_or("", |l| l.name)
+            }
+            MenuCommand::UsePlainText => dayleaf_syntax::detect("").name,
+            MenuCommand::DetectLanguage => t!("menu-detect-language"),
+            MenuCommand::BaseSortAsc => t!("base-sort-asc"),
+            MenuCommand::BaseSortDesc => t!("base-sort-desc"),
+            MenuCommand::BaseSortClear => t!("base-sort-clear"),
+            MenuCommand::BaseGroupColumn => t!("base-group-by"),
+            MenuCommand::BaseGroupClear => t!("base-group-none"),
+            MenuCommand::BaseGroupProperty(_) => "",
+            MenuCommand::BaseSummary(None) => t!("base-summary-none"),
+            MenuCommand::BaseSummary(Some(op)) => {
+                use dayleaf_preview::base::SummaryOp;
+                match op {
+                    SummaryOp::Count => t!("base-summary-count"),
+                    SummaryOp::Empty => t!("base-summary-empty"),
+                    SummaryOp::Filled => t!("base-summary-filled"),
+                    SummaryOp::Unique => t!("base-summary-unique"),
+                    SummaryOp::Sum => t!("base-summary-sum"),
+                    SummaryOp::Average => t!("base-summary-average"),
+                    SummaryOp::Min => t!("base-summary-min"),
+                    SummaryOp::Max => t!("base-summary-max"),
+                    SummaryOp::Median => t!("base-summary-median"),
+                    SummaryOp::Range => t!("base-summary-range"),
+                    SummaryOp::Checked => t!("base-summary-checked"),
+                    SummaryOp::Unchecked => t!("base-summary-unchecked"),
+                }
+            }
+            MenuCommand::BaseHideColumn => t!("base-col-hide"),
+            MenuCommand::BaseMoveColumnLeft => t!("base-col-move-left"),
+            MenuCommand::BaseMoveColumnRight => t!("base-col-move-right"),
+            MenuCommand::BaseViewKind(kind) | MenuCommand::BaseAddView(kind) => {
+                use dayleaf_preview::base::ViewKind;
+                match kind {
+                    ViewKind::Table => t!("base-view-table"),
+                    ViewKind::Cards => t!("base-view-cards"),
+                    ViewKind::List => t!("base-view-list"),
+                }
+            }
+            MenuCommand::BaseDuplicateView => t!("base-view-duplicate"),
+            MenuCommand::BaseDeleteView => t!("base-view-delete"),
+            MenuCommand::BaseFilterPickProp(_) => "",
+            MenuCommand::ZoomPercent(_) => "",
+            MenuCommand::BaseFilterPickOp(op) => crate::app::preview::base::filter_op_label(op),
+            MenuCommand::FolderIconChoice(_) => "",
+            MenuCommand::WritingThoughtEdit => "編輯",
+            MenuCommand::WritingThoughtToDiary => "放進這天的日記",
+            MenuCommand::WritingThoughtToTask => "變成待辦",
+            MenuCommand::WritingThoughtDelete => "刪除",
+            MenuCommand::WritingTodoEdit => "編輯待辦…",
+            MenuCommand::WritingTodoOpenNote => "開啟所在筆記",
+            MenuCommand::WritingTodoToggle => "切換完成狀態",
+            MenuCommand::WritingTodoDelete => "刪除待辦",
+        }
+    }
+
+    /// 返回键位表中对应的命令，菜单右侧据此显示该命令的快捷键；没有对应命令时返回 `None`。
+    pub fn action(self) -> Option<Action> {
+        Some(match self {
+            MenuCommand::Reveal => Action::RevealInFinder,
+            MenuCommand::FindInFolder => Action::FindInFolder,
+            MenuCommand::CopyPath => Action::CopyPath,
+            MenuCommand::CopyRelativePath => Action::CopyRelativePath,
+            MenuCommand::CopyReference => Action::CopyReference,
+            MenuCommand::Rename => Action::RenameFile,
+            MenuCommand::CopyMarkdown => Action::MarkdownCopy,
+            MenuCommand::CopyRichText => Action::MarkdownCopyRich,
+            MenuCommand::CopyPlainText => Action::MarkdownCopyPlain,
+            MenuCommand::CopyHtml => Action::MarkdownCopyHtml,
+            MenuCommand::Delete => Action::DeleteFile,
+            MenuCommand::ClosePane => Action::CloseTab,
+            MenuCommand::SplitDown => Action::SplitDown,
+            MenuCommand::ReadOnly(_) => Action::ToggleReadOnly,
+            MenuCommand::ReadOnlyAll(_) => Action::ToggleReadOnlyAll,
+            MenuCommand::NewWindow => Action::NewWindow,
+            MenuCommand::OpenFolder => Action::OpenFolder,
+            MenuCommand::CloseFolder => Action::CloseFolder,
+            MenuCommand::Cut => Action::Cut,
+            MenuCommand::Copy => Action::Copy,
+            MenuCommand::Paste => Action::Paste,
+            MenuCommand::SelectAll => Action::SelectAll,
+            MenuCommand::AddBookmark | MenuCommand::RemoveBookmark => Action::ToggleBookmark,
+            MenuCommand::ListBookmarks => Action::ListBookmarks,
+            MenuCommand::NewFile => Action::NewFile,
+            MenuCommand::IndentUsingSpaces => Action::IndentUsingSpaces,
+            MenuCommand::IndentUsingTabs => Action::IndentUsingTabs,
+            MenuCommand::ConvertToSpaces => Action::ConvertIndentationToSpaces,
+            MenuCommand::ConvertToTabs => Action::ConvertIndentationToTabs,
+            MenuCommand::DetectIndentation => Action::DetectIndentation,
+            MenuCommand::DesktopAction(action) => action,
+            _ => return None,
+        })
+    }
+
+    /// 返回菜单右侧显示的快捷键：在此菜单弹出位置可用的单个按键。
+    ///
+    /// 两步组合键不写在菜单里，因此不返回。同一个键在这里先给了别的命令时也不返回：
+    /// 搜索面板里 `Alt+C` 是「区分大小写」开关，写在「复制路径」旁边时按下它不会生效。
+    pub fn shortcut(self, context: Context) -> Option<Stroke> {
+        // 右键菜单中的「新建文件…」是在点中的目录里新建，与 `Ctrl+N` 新建未命名文档不同，
+        // 因此不显示快捷键。
+        if matches!(self, MenuCommand::NewFile | MenuCommand::NewBase) {
+            return None;
+        }
+        let action = self.action()?;
+        let stroke = keymap::single_stroke(action, context)?;
+        match keymap::lookup(&keymap::current(), stroke, None, context) {
+            keymap::Lookup::Run(actions) if actions.first() == Some(&action) => Some(stroke),
+            _ => None,
+        }
+    }
+}
+
+/// 表格边缘悬停菜单的作用对象（整张表、某一行或某一列）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TableMenuKind {
+    /// 整张表（左上角按钮触发）。
+    Table,
+    /// 第 `row` 行（共 `rows` 个视觉行，含表头）。
+    Row { row: usize, rows: usize },
+    /// 第 `col` 列（共 `cols` 列，当前对齐 `align`）。
+    Column {
+        col: usize,
+        cols: usize,
+        align: dayleaf_preview::markdown::Align,
+    },
+}
+
+/// 菜单所作用的目标：右键点击的位置，或弹出菜单的按钮。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MenuTarget {
+    /// 顶栏左上角的主菜单。
+    AppMenu,
+    /// 文件树中的一项；`None` 表示空白处，即根目录。
+    Tree(Option<PathBuf>),
+    /// Workspace roots captured when the folder menu opens, with pinned roots first.
+    NotebookWorkspaces {
+        roots: Vec<PathBuf>,
+    },
+    /// Right-click context menu for an individual workspace row inside the switcher dropdown.
+    NotebookWorkspaceItem(PathBuf),
+    RecentlyDeleted(Vec<dayleaf_config::sync::trash::Item>),
+    DeletedItem(dayleaf_config::sync::trash::Item),
+    /// 编辑区中当前标签的文字。
+    Editor(DocumentId),
+    /// Markdown 预览（分栏右边，或只看预览时整个编辑区）。
+    Markdown,
+    /// An image opened in its own tab.
+    Picture(PathBuf),
+    /// 实时表格边缘控件弹出的菜单，绑定打开时的文档与版本号。
+    TableHandle {
+        doc: DocumentId,
+        revision: u64,
+        block: usize,
+        range: std::ops::Range<usize>,
+        kind: TableMenuKind,
+    },
+    /// The document and revision the property menu belongs to, plus the row (if any).
+    NoteProperty(crate::app::preview::markdown::properties::PropertyMenu),
+    /// 差异标签里的文字：`true` 是右侧（工作区，可以编辑），`false` 是左侧。
+    Diff(DocumentId, bool),
+    /// 侧栏顶部的项目名。
+    Project,
+    /// 设置的工作区页中的「启动选项」。
+    StartupBehavior,
+    /// 设置的工作区页中的「默认文件位置」。
+    DefaultFileLocation,
+    /// 设置的工作区页中的「向正文拖入文件」。
+    MarkdownDropFileAction,
+    /// 设置的工作区页中的「文件树可见性」。
+    FilesVisibility,
+    /// 设置工作区页中的「文件树排序方式」。
+    FileTreeSortOrder,
+    /// Active export preset dropdown in Import & Export settings.
+    ExportPreset,
+    /// Preset selector dropdown inside the Export Presets Manager subpage.
+    ExportSubpagePreset,
+    SettingsLanguage,
+    OpenFolderMode,
+    /// 设置通用页中的「外部文件打开方式」。
+    ExternalFileOpen,
+    /// 设置通用页中的「网络代理」。
+    NetworkProxy,
+    /// 设置外观页中的「字数统计单位」。
+    WordCountUnit,
+    /// 状态栏点击字数打开完整统计弹窗（含口径切换）。
+    StatusWords,
+    /// 状态栏点击当前标题打开大纲跳转弹窗。
+    StatusHeadingOutline,
+    /// 状态栏点击保存状态打开状态 / 历史 / 只读弹窗。
+    StatusSaveState(DocumentId),
+    /// 状态栏点击编码与行尾打开整合弹窗。
+    StatusEncodingEol(DocumentId),
+    /// 状态栏点击拼写状态打开拼写操作弹窗。
+    StatusSpellCheck,
+    /// 状态栏点击文字方向选择段落方向。
+    StatusTextDirection,
+    /// 状态栏中的界面缩放比例菜单。
+    Zoom,
+    /// 设置外观页中的「字体大小」。
+    MarkdownFontSize,
+    /// 设置外观页中的「行高」。
+    LineHeight,
+    LetterSpacing,
+    /// 设置外观页中的「内容宽度」。
+    ContentWidth,
+    /// 设置外观页中的「段落间距」。
+    ParagraphSpacing,
+    /// 设置外观页中的「段落首行缩进」。
+    FirstLineIndent,
+    /// 设置中字体一行的下拉按钮。
+    Font(Setting),
+    /// 状态栏中一个文档的缩进。
+    Indent(DocumentId),
+    /// 状态栏中一个文档的行尾。
+    LineEnding(DocumentId),
+    /// 状态栏中一个文档的编码。
+    Encoding(DocumentId),
+    /// 命令/文件菜单触发：按指定编码重新打开文档。
+    ReopenEncoding(DocumentId),
+    /// 命令/文件菜单触发：按指定编码保存文档。
+    SaveEncoding(DocumentId),
+    /// 无工作区侧栏「最近打开」的一行右键菜单。
+    RecentFolder(usize),
+    /// 设置页「常用文件夹与同步」的一行右键菜单。
+    SyncFolder(usize),
+    /// 状态栏中一个文档的只读标记。
+    ReadOnly(DocumentId),
+    /// 「快捷键」页中一个命令的一行。
+    Shortcut(Action),
+    /// 状态栏中一个文档的语言。
+    Language(DocumentId),
+    /// 文件树工具栏的「⋯」：收起的各个工具。
+    TreeTools,
+    /// Every template, in the quick capture panel.
+    CaptureTemplate,
+    /// 全局搜索结果里的一行：文件的路径和该文件中第几处匹配（`None` 是文件行），和
+    /// `GlobalSearch::selected` 的记法相同。
+    ///
+    /// 末尾是弹出菜单时的结果版本和替换文字：之后有变化时不替换。
+    SearchResult(PathBuf, Option<usize>, u64, String),
+    /// 状态栏路径一段的目录菜单（没有系统菜单时，各行是文件和目录，见 `PopupRow::Entry`）。
+    Folder,
+    /// 文档右上角「⋮」更多操作下拉菜单。
+    DocumentMore,
+    /// Obsidian Bases (`.base`) 列标题或分组菜单。
+    Base(crate::app::preview::base::BaseMenu),
+    /// Right-click menu on a quick thought entry in Day view.
+    WritingThought(
+        dayleaf_markdown::daily::Thought,
+        dayleaf_markdown::daily::DateKey,
+    ),
+    /// Right-click menu on a task row in Tasks, Calendar, or Day view.
+    WritingTodo(dayleaf_markdown::todos::Todo),
+}
+
+/// 菜单中的一行：一条命令（带是否可用），分隔线，或悬停时展开的子菜单。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MenuEntry {
+    /// 分组小标题（不可点击）。
+    Heading(String),
+    /// 一条命令，布尔值表示是否可用。
+    Item(MenuCommand, bool),
+    /// 分隔线。
+    Separator,
+    /// 子菜单，参数为标题、可选语义锚点图标和子项。
+    Submenu(
+        String,
+        Option<crate::app::desktop_menu::spec::MenuAnchorIcon>,
+        Vec<MenuEntry>,
+    ),
+}
+
+impl MenuEntry {
+    /// 菜单 `entries` 里第 `tag` 个命令：按显示顺序从 1 起数，子菜单里的也数进去，分隔线和子
+    /// 菜单的标题不算；0 和超出的编号是「没有」。
+    ///
+    /// 菜单上每一项的编号就是该序号（`App::popup_rows` 按同样的顺序编）。选中以后按弹出时记下的这份菜单（[`ContextMenu`]）找回命令，编号只在这一个
+    /// 菜单里有意义。
+    pub fn command_at(entries: &[MenuEntry], tag: isize) -> Option<MenuCommand> {
+        fn walk(entries: &[MenuEntry], seen: &mut isize, tag: isize) -> Option<MenuCommand> {
+            for entry in entries {
+                match entry {
+                    MenuEntry::Item(command, _) => {
+                        *seen += 1;
+                        if *seen == tag {
+                            return Some(*command);
+                        }
+                    }
+                    MenuEntry::Submenu(_, _, items) => {
+                        if let Some(command) = walk(items, seen, tag) {
+                            return Some(command);
+                        }
+                    }
+                    MenuEntry::Separator | MenuEntry::Heading(_) => {}
+                }
+            }
+            None
+        }
+        walk(entries, &mut 0, tag)
+    }
+
+    /// `entries`（含子菜单）中是否包含可用的 `command`。
+    pub(crate) fn offers(entries: &[MenuEntry], command: MenuCommand) -> bool {
+        entries.iter().any(|entry| match entry {
+            MenuEntry::Item(c, enabled) => *c == command && *enabled,
+            MenuEntry::Submenu(_, _, items) => MenuEntry::offers(items, command),
+            MenuEntry::Separator | MenuEntry::Heading(_) => false,
+        })
+    }
+}
+
+/// 当前弹出的菜单：作用的目标和菜单项。
+///
+/// 菜单项是否打勾、显示什么文字都根据该目标计算。
+#[derive(Debug, Clone)]
+pub struct ContextMenu {
+    /// 菜单作用的目标。
+    pub target: MenuTarget,
+    /// 菜单项。
+    pub entries: Vec<MenuEntry>,
+    /// 没有系统菜单时在窗口里画出来的菜单；用系统菜单时为 `None`。
+    pub popup: Option<PopupMenu>,
+}

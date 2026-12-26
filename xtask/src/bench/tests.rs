@@ -1,10 +1,10 @@
-//! 基准输出的解析测试：`PLINTH` 字段的提取，以及历史记录。
+//! 基准输出的解析测试：`DAYLEAF` 字段的提取，以及历史记录。
 
 use super::*;
 
 #[test]
 fn parses_bench_fields() {
-    let out = "PLINTH main_entry_epoch_ms=10.5\nPLINTH scroll_frames=300 p50_ms=1.59 p95_ms=2.57 max_ms=3.49 parse_p95_ms=0.12 layout_p95_ms=0.25 draw_p95_ms=2.01 present_p95_ms=0.19\n";
+    let out = "DAYLEAF main_entry_epoch_ms=10.5\nDAYLEAF scroll_frames=300 p50_ms=1.59 p95_ms=2.57 max_ms=3.49 parse_p95_ms=0.12 layout_p95_ms=0.25 draw_p95_ms=2.01 present_p95_ms=0.19\n";
     assert_eq!(field(out, "main_entry_epoch_ms"), Some(10.5));
     assert_eq!(field(out, "p95_ms"), Some(2.57));
     assert_eq!(field(out, "missing"), None);
@@ -50,7 +50,7 @@ fn bench_history_round_trips_jsonl_and_flags_regressions() {
     let decoded = BenchRecord::from_json_line(&line).expect("JSONL 行应可无损解析");
     assert_eq!(decoded, baseline);
 
-    let dir = std::env::temp_dir().join(format!("plinth-bench-history-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("dayleaf-bench-history-{}", std::process::id()));
     let path = dir.join("history.jsonl");
     let _ = std::fs::remove_file(&path);
     append_history(&path, &baseline).expect("应成功写入历史文件");

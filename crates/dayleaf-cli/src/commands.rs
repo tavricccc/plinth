@@ -1,0 +1,1068 @@
+//! `dayleaf-cli` 子命令实现：工作区管理、安全读写。
+
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use dayleaf_config::{Json, WORKSPACE_DIR, WorkspaceLayout, WorkspaceLock};
+use dayleaf_core::diff::line_hunks;
+use ignore::WalkBuilder;
+
+use crate::disk::preserve_document_format;
+use crate::outline::extract_headings;
+use crate::props::{parse_frontmatter, remove_property, set_property, validate_key};
+use crate::search::{SearchOptions, search_workspace};
+use crate::workspace_fs::{
+    read_optional_regular_utf8, read_regular_utf8, resolve_workspace_dir, resolve_workspace_file,
+    write_confined_bytes,
+};
+
+/// 内置 Agent 使用指南（唯一来源为仓库根目录 `skills/dayleaf/SKILL.md`）。
+pub const GUIDE: &str = include_str!("../../../skills/dayleaf/SKILL.md");
+
+/// 分类退出码：按 Agent 友好的约定区分错误类型。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExitCode {
+    /// 成功。
+    Ok = 0,
+    /// I/O 或内部错误。
+    Other = 1,
+    /// 参数用法错误。
+    Usage = 2,
+    /// 目标文件或工作区不存在。
+    NotFound = 3,
+    /// 版本冲突（`--expect-rev` 不匹配）。
+    Conflict = 4,
+}
+
+/// 命令执行失败的结构化错误信息。
+#[derive(Debug)]
+pub struct CliError {
+    pub code: &'static str,
+    pub message: String,
+    pub hint: Option<&'static str>,
+    pub exit: ExitCode,
+}
+
+impl CliError {
+    pub fn usage(message: impl Into<String>) -> Self {
+        Self {
+            code: "usage",
+            message: message.into(),
+            hint: Some("运行 `dayleaf-cli --help` 查看命令用法"),
+            exit: ExitCode::Usage,
+        }
+    }
+
+    pub fn not_found(message: impl Into<String>) -> Self {
+        Self {
+            code: "not_found",
+            message: message.into(),
+            hint: None,
+            exit: ExitCode::NotFound,
+        }
+    }
+
+    pub fn conflict(message: impl Into<String>) -> Self {
+        Self {
+            code: "conflict",
+            message: message.into(),
+            hint: Some("请重新读取文件获取最新 rev 后再重试"),
+            exit: ExitCode::Conflict,
+        }
+    }
+
+    pub fn io(err: std::io::Error) -> Self {
+        let exit = if err.kind() == std::io::ErrorKind::NotFound {
+            ExitCode::NotFound
+        } else {
+            ExitCode::Other
+        };
+        let code = if exit == ExitCode::NotFound {
+            "not_found"
+        } else {
+            "io"
+        };
+        Self {
+            code,
+            message: err.to_string(),
+            hint: None,
+            exit,
+        }
+    }
+}
+
+pub type Result<T> = std::result::Result<T, CliError>;
+
+/// 全局选项。
+pub struct GlobalOpts {
+    pub workspace: PathBuf,
+    pub json: bool,
+}
+
+/// 解析全局开关并执行子命令，返回面向 stdout 的文本。
+pub fn run(args: &[String]) -> Result<String> {
+    let mut workspace: Option<PathBuf> = None;
+    let mut json = false;
+    let mut rest = Vec::new();
+    let mut i = 0;
+
+    while i < args.len() {
+        let arg = &args[i];
+        if arg == "--" {
+            rest.extend(args[i + 1..].iter().cloned());
+            break;
+        }
+        match arg.as_str() {
+            "--json" => json = true,
+            "--workspace" | "-C" => {
+                i += 1;
+                let val = args
+                    .get(i)
+                    .ok_or_else(|| CliError::usage("--workspace 需要目录路径"))?;
+                workspace = Some(PathBuf::from(val));
+            }
+            s if s.starts_with("--workspace=") => {
+                workspace = Some(PathBuf::from(&s["--workspace=".len()..]));
+            }
+            "-h" | "--help" => return Ok(help_text()),
+            "-v" | "--version" => {
+                return Ok(format!("dayleaf-cli {}\n", env!("CARGO_PKG_VERSION")));
+            }
+            flag if takes_subcommand_value(flag) => {
+                rest.push(arg.clone());
+                if let Some(val) = args.get(i + 1) {
+                    i += 1;
+                    rest.push(val.clone());
+                }
+            }
+            _ => rest.push(arg.clone()),
+        }
+        i += 1;
+    }
+
+    let root = match workspace {
+        Some(path) => path,
+        None => std::env::current_dir().map_err(CliError::io)?,
+    };
+    if !root.is_dir() {
+        return Err(CliError::not_found(format!(
+            "工作区目录不存在：{}",
+            root.display()
+        )));
+    }
+    let opts = GlobalOpts {
+        workspace: root,
+        json,
+    };
+
+    let Some(cmd) = rest.first().map(String::as_str) else {
+        return Ok(help_text());
+    };
+    let tail = &rest[1..];
+
+    match cmd {
+        "init" => cmd_init(&opts, tail),
+        "ls" => cmd_ls(&opts, tail),
+        "outline" => cmd_outline(&opts, tail),
+        "search" => cmd_search(&opts, tail),
+        "props" | "properties" => cmd_props(&opts, tail),
+        "read" => cmd_read(&opts, tail),
+        "write" => cmd_write(&opts, tail),
+        "guide" => Ok(GUIDE.to_owned()),
+        "help" => Ok(help_text()),
+        other => Err(CliError::usage(format!("未知子命令：{other}"))),
+    }
+}
+
+fn cmd_init(opts: &GlobalOpts, args: &[String]) -> Result<String> {
+    if !args.is_empty() {
+        return Err(CliError::usage("`dayleaf-cli init` 不接受额外位置参数"));
+    }
+    let layout = WorkspaceLayout::new(&opts.workspace);
+    let _lock = acquire_workspace_lock(&layout)?;
+    layout.ensure_initialized().map_err(CliError::io)?;
+
+    if opts.json {
+        let out = Json::object([
+            (
+                "workspace",
+                Json::String(layout.root().display().to_string()),
+            ),
+            ("workspaceId", Json::String(layout.workspace_id())),
+            (
+                "dayleafDir",
+                Json::String(layout.dayleaf_dir().display().to_string()),
+            ),
+        ]);
+        Ok(format!("{}\n", out.write(0)))
+    } else {
+        Ok(format!(
+            "initialized {} (id: {})\n",
+            layout.dayleaf_dir().display(),
+            layout.workspace_id()
+        ))
+    }
+}
+
+fn cmd_ls(opts: &GlobalOpts, args: &[String]) -> Result<String> {
+    if args.len() > 1 {
+        return Err(CliError::usage(
+            "`dayleaf-cli ls [SUBDIR]` 最多接受一个子目录参数",
+        ));
+    }
+    let layout = WorkspaceLayout::new(&opts.workspace);
+    let base = match args.first() {
+        Some(sub) => resolve_workspace_dir(&layout, sub)?.1,
+        None => layout.root().to_path_buf(),
+    };
+
+    let mut entries = Vec::new();
+    let walker = WalkBuilder::new(&base)
+        .hidden(false)
+        .filter_entry(|entry| {
+            let name = entry.file_name().to_string_lossy();
+            name != WORKSPACE_DIR && name != ".git"
+        })
+        .build();
+
+    for item in walker {
+        let Ok(entry) = item else { continue };
+        if !entry.file_type().is_some_and(|ft| ft.is_file()) {
+            continue;
+        }
+        let path = entry.path();
+        if !is_markdown_path(path) {
+            continue;
+        }
+        let Some(norm) = layout.normalize_relative(path) else {
+            continue;
+        };
+        let Ok(text) = read_regular_utf8(path, &norm) else {
+            continue;
+        };
+        let rev = fingerprint(&text);
+        entries.push((norm, text.len(), text.chars().count(), rev));
+    }
+    entries.sort_by(|a, b| a.0.cmp(&b.0));
+
+    if opts.json {
+        let items = entries
+            .iter()
+            .map(|(path, bytes, chars, rev)| {
+                Json::object([
+                    ("file", Json::String(path.clone())),
+                    ("bytes", Json::Number(*bytes as f64)),
+                    ("chars", Json::Number(*chars as f64)),
+                    ("rev", Json::String(rev.clone())),
+                ])
+            })
+            .collect();
+        let out = Json::object([("files", Json::Array(items))]);
+        Ok(format!("{}\n", out.write(0)))
+    } else if entries.is_empty() {
+        Ok(String::new())
+    } else {
+        let mut out = String::new();
+        for (path, bytes, _, rev) in entries {
+            out.push_str(&format!("{path}\trev:{rev}\t{bytes}B\n"));
+        }
+        Ok(out)
+    }
+}
+
+fn cmd_outline(opts: &GlobalOpts, args: &[String]) -> Result<String> {
+    let mut target: Option<String> = None;
+    for arg in args {
+        match arg.as_str() {
+            "--all" => {}
+            s if s.starts_with('-') => {
+                return Err(CliError::usage(format!("outline 不支持参数：{s}")));
+            }
+            pos => {
+                if target.is_some() {
+                    return Err(CliError::usage("用法：dayleaf-cli outline [FILE|SUBDIR]"));
+                }
+                target = Some(pos.to_owned());
+            }
+        }
+    }
+
+    let layout = WorkspaceLayout::new(&opts.workspace);
+    let Some(raw_target) = target else {
+        return outline_directory(opts, &layout, layout.root());
+    };
+
+    let (norm, disk_path) = resolve_workspace_file(&layout, &raw_target)?;
+    if std::fs::metadata(&disk_path).is_ok_and(|m| m.file_type().is_dir()) {
+        return outline_directory(opts, &layout, &disk_path);
+    }
+
+    let text = read_existing_utf8(&disk_path, &norm)?;
+    let rev = fingerprint(&text);
+    let headings = extract_headings(&text);
+
+    if opts.json {
+        let out = outline_file_json(&norm, &rev, &text, &headings);
+        Ok(format!("{}\n", out.write(0)))
+    } else {
+        Ok(format_outline_file_text(&norm, &rev, &text, &headings))
+    }
+}
+
+fn outline_directory(opts: &GlobalOpts, layout: &WorkspaceLayout, base: &Path) -> Result<String> {
+    let mut files: Vec<(String, PathBuf)> = Vec::new();
+    let walker = WalkBuilder::new(base)
+        .hidden(false)
+        .filter_entry(|entry| {
+            let name = entry.file_name().to_string_lossy();
+            name != WORKSPACE_DIR && name != ".git"
+        })
+        .build();
+
+    for item in walker {
+        let Ok(entry) = item else { continue };
+        if !entry.file_type().is_some_and(|ft| ft.is_file()) {
+            continue;
+        }
+        let path = entry.path();
+        if !is_markdown_path(path) {
+            continue;
+        }
+        let Some(norm) = layout.normalize_relative(path) else {
+            continue;
+        };
+        files.push((norm, path.to_path_buf()));
+    }
+    files.sort_by(|a, b| a.0.cmp(&b.0));
+
+    let mut json_items = Vec::new();
+    let mut text_out = String::new();
+    for (norm, path) in files {
+        let Ok(text) = read_regular_utf8(&path, &norm) else {
+            continue;
+        };
+        let rev = fingerprint(&text);
+        let headings = extract_headings(&text);
+        if opts.json {
+            json_items.push(outline_file_json(&norm, &rev, &text, &headings));
+        } else {
+            text_out.push_str(&format_outline_file_text(&norm, &rev, &text, &headings));
+        }
+    }
+
+    if opts.json {
+        let out = Json::object([("files", Json::Array(json_items))]);
+        Ok(format!("{}\n", out.write(0)))
+    } else {
+        Ok(text_out)
+    }
+}
+
+fn outline_file_json(
+    norm: &str,
+    rev: &str,
+    text: &str,
+    headings: &[crate::outline::HeadingItem],
+) -> Json {
+    let items = headings
+        .iter()
+        .map(|h| {
+            Json::object([
+                ("level", Json::Number(f64::from(h.level))),
+                ("line", Json::Number(h.line as f64)),
+                ("text", Json::String(h.text.clone())),
+            ])
+        })
+        .collect();
+    Json::object([
+        ("file", Json::String(norm.to_owned())),
+        ("rev", Json::String(rev.to_owned())),
+        ("lines", Json::Number(count_lines(text) as f64)),
+        ("chars", Json::Number(text.chars().count() as f64)),
+        ("headings", Json::Array(items)),
+    ])
+}
+
+fn format_outline_file_text(
+    norm: &str,
+    rev: &str,
+    text: &str,
+    headings: &[crate::outline::HeadingItem],
+) -> String {
+    let mut out = format!(
+        "{norm}\trev:{rev}\tlines:{}\tchars:{}\n",
+        count_lines(text),
+        text.chars().count()
+    );
+    for h in headings {
+        out.push_str(&format!(
+            "L{}\t{} {}\n",
+            h.line,
+            "#".repeat(usize::from(h.level)),
+            h.text
+        ));
+    }
+    out
+}
+
+fn cmd_search(opts: &GlobalOpts, args: &[String]) -> Result<String> {
+    let mut query: Option<String> = None;
+    let mut subdir: Option<String> = None;
+    let mut case_sensitive = false;
+    let mut regex = false;
+    let mut max_results: Option<usize> = None;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "-i" | "--ignore-case" => case_sensitive = false,
+            "-s" | "--case-sensitive" => case_sensitive = true,
+            "-E" | "--regex" => regex = true,
+            flag @ ("--max-results" | "--limit") => {
+                let raw = next_value(args, &mut i, flag)?;
+                let n: usize = raw
+                    .trim()
+                    .parse()
+                    .map_err(|_| CliError::usage(format!("非法的数量上限：{raw}")))?;
+                max_results = Some(n);
+            }
+            "--path" => subdir = Some(next_value(args, &mut i, "--path")?),
+            s if s.starts_with('-') => {
+                return Err(CliError::usage(format!("search 不支持参数：{s}")));
+            }
+            pos => {
+                if query.is_none() {
+                    query = Some(pos.to_owned());
+                } else if subdir.is_none() {
+                    subdir = Some(pos.to_owned());
+                } else {
+                    return Err(CliError::usage(
+                        "用法：dayleaf-cli search <QUERY> [SUBDIR] [-i|-s] [-E|--regex] [--max-results N]",
+                    ));
+                }
+            }
+        }
+        i += 1;
+    }
+
+    let query = query.ok_or_else(|| {
+        CliError::usage(
+            "用法：dayleaf-cli search <QUERY> [SUBDIR] [-i|-s] [-E|--regex] [--max-results N]",
+        )
+    })?;
+    let layout = WorkspaceLayout::new(&opts.workspace);
+    let base = match subdir.as_deref() {
+        Some(sub) => resolve_workspace_dir(&layout, sub)?.1,
+        None => layout.root().to_path_buf(),
+    };
+
+    let summary = search_workspace(
+        &layout,
+        &base,
+        &SearchOptions {
+            query: query.clone(),
+            case_sensitive,
+            regex,
+            max_results,
+        },
+    )?;
+
+    if opts.json {
+        let items = summary
+            .matches
+            .iter()
+            .map(|m| {
+                Json::object([
+                    ("file", Json::String(m.file.clone())),
+                    ("line", Json::Number(m.line as f64)),
+                    ("column", Json::Number(m.column as f64)),
+                    ("text", Json::String(m.text.clone())),
+                ])
+            })
+            .collect();
+        let out = Json::object([
+            ("query", Json::String(query)),
+            ("totalMatches", Json::Number(summary.matches.len() as f64)),
+            ("filesMatched", Json::Number(summary.files_matched as f64)),
+            ("truncated", Json::Bool(summary.truncated)),
+            ("matches", Json::Array(items)),
+        ]);
+        Ok(format!("{}\n", out.write(0)))
+    } else {
+        let mut out = String::new();
+        for m in summary.matches {
+            out.push_str(&format!("{}:{}:{}: {}\n", m.file, m.line, m.column, m.text));
+        }
+        Ok(out)
+    }
+}
+
+fn cmd_props(opts: &GlobalOpts, args: &[String]) -> Result<String> {
+    let Some(sub) = args.first().map(String::as_str) else {
+        return Err(CliError::usage(
+            "用法：dayleaf-cli props <list|get|set|remove> ...",
+        ));
+    };
+    let tail = &args[1..];
+    match sub {
+        "list" | "ls" => cmd_props_list(opts, tail),
+        "get" => cmd_props_get(opts, tail),
+        "set" => cmd_props_set(opts, tail),
+        "remove" | "rm" | "delete" => cmd_props_remove(opts, tail),
+        other => Err(CliError::usage(format!("未知 props 子命令：{other}"))),
+    }
+}
+
+fn cmd_props_list(opts: &GlobalOpts, args: &[String]) -> Result<String> {
+    if args.len() != 1 {
+        return Err(CliError::usage("用法：dayleaf-cli props list <FILE>"));
+    }
+    let layout = WorkspaceLayout::new(&opts.workspace);
+    let (norm, disk_path) = resolve_workspace_file(&layout, &args[0])?;
+    let text = read_existing_utf8(&disk_path, &norm)?;
+    let rev = fingerprint(&text);
+    let fm = parse_frontmatter(&text);
+
+    if opts.json {
+        let props_obj = Json::object(
+            fm.entries
+                .iter()
+                .map(|entry| (entry.key.clone(), entry.value.to_json())),
+        );
+        let out = Json::object([
+            ("file", Json::String(norm)),
+            ("rev", Json::String(rev)),
+            ("hasFrontmatter", Json::Bool(fm.has_frontmatter)),
+            ("properties", props_obj),
+        ]);
+        Ok(format!("{}\n", out.write(0)))
+    } else {
+        let mut out = String::new();
+        for entry in fm.entries {
+            out.push_str(&format!("{}: {}\n", entry.key, entry.value.display_text()));
+        }
+        Ok(out)
+    }
+}
+
+fn cmd_props_get(opts: &GlobalOpts, args: &[String]) -> Result<String> {
+    if args.len() != 2 {
+        return Err(CliError::usage("用法：dayleaf-cli props get <FILE> <KEY>"));
+    }
+    let key = &args[1];
+    validate_key(key).map_err(CliError::usage)?;
+
+    let layout = WorkspaceLayout::new(&opts.workspace);
+    let (norm, disk_path) = resolve_workspace_file(&layout, &args[0])?;
+    let text = read_existing_utf8(&disk_path, &norm)?;
+    let rev = fingerprint(&text);
+    let fm = parse_frontmatter(&text);
+    let Some(value) = fm.get(key) else {
+        return Err(CliError::not_found(format!("属性不存在：{key}")));
+    };
+
+    if opts.json {
+        let out = Json::object([
+            ("file", Json::String(norm)),
+            ("rev", Json::String(rev)),
+            ("key", Json::String(key.clone())),
+            ("found", Json::Bool(true)),
+            ("value", value.to_json()),
+        ]);
+        Ok(format!("{}\n", out.write(0)))
+    } else {
+        Ok(format!("{}\n", value.display_text()))
+    }
+}
+
+fn cmd_props_set(opts: &GlobalOpts, args: &[String]) -> Result<String> {
+    let mut positional: Vec<String> = Vec::new();
+    let mut expect_rev: Option<String> = None;
+    let mut dry_run = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--dry-run" => dry_run = true,
+            "--expect-rev" => expect_rev = Some(next_value(args, &mut i, "--expect-rev")?),
+            s if s.starts_with('-') => {
+                return Err(CliError::usage(format!("props set 不支持参数：{s}")));
+            }
+            pos => positional.push(pos.to_owned()),
+        }
+        i += 1;
+    }
+
+    if positional.len() != 3 {
+        return Err(CliError::usage(
+            "用法：dayleaf-cli props set <FILE> <KEY> <VALUE> [--expect-rev REV] [--dry-run]",
+        ));
+    }
+    let (file, key, value) = (&positional[0], &positional[1], &positional[2]);
+    validate_key(key).map_err(CliError::usage)?;
+
+    let layout = WorkspaceLayout::new(&opts.workspace);
+    let _ = resolve_workspace_file(&layout, file)?;
+    let _lock = acquire_workspace_lock(&layout)?;
+    let (norm, disk_path) = resolve_workspace_file(&layout, file)?;
+    let old_text = read_existing_utf8(&disk_path, &norm)?;
+    let old_rev = fingerprint(&old_text);
+    if let Some(expected) = expect_rev.as_deref()
+        && old_rev != expected
+    {
+        return Err(CliError::conflict(format!(
+            "文件 {norm} 的版本不匹配：期望 {expected}，当前为 {old_rev}"
+        )));
+    }
+
+    let updated = set_property(&old_text, key, value);
+    let final_text = preserve_document_format(Some(&old_text), &updated);
+    let new_rev = fingerprint(&final_text);
+
+    if !dry_run {
+        write_confined_bytes(&layout, file, &disk_path, &norm, final_text.as_bytes())?;
+    }
+
+    if opts.json {
+        let out = Json::object([
+            ("file", Json::String(norm)),
+            ("key", Json::String(key.clone())),
+            ("value", Json::String(value.clone())),
+            ("rev", Json::String(new_rev)),
+            ("dryRun", Json::Bool(dry_run)),
+        ]);
+        Ok(format!("{}\n", out.write(0)))
+    } else if dry_run {
+        Ok(format!(
+            "dry-run set {norm} {key}={value} (rev:{new_rev})\n"
+        ))
+    } else {
+        Ok(format!("set {norm} {key}={value} (rev:{new_rev})\n"))
+    }
+}
+
+fn cmd_props_remove(opts: &GlobalOpts, args: &[String]) -> Result<String> {
+    let mut positional: Vec<String> = Vec::new();
+    let mut expect_rev: Option<String> = None;
+    let mut dry_run = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--dry-run" => dry_run = true,
+            "--expect-rev" => expect_rev = Some(next_value(args, &mut i, "--expect-rev")?),
+            s if s.starts_with('-') => {
+                return Err(CliError::usage(format!("props remove 不支持参数：{s}")));
+            }
+            pos => positional.push(pos.to_owned()),
+        }
+        i += 1;
+    }
+
+    if positional.len() != 2 {
+        return Err(CliError::usage(
+            "用法：dayleaf-cli props remove <FILE> <KEY> [--expect-rev REV] [--dry-run]",
+        ));
+    }
+    let (file, key) = (&positional[0], &positional[1]);
+    validate_key(key).map_err(CliError::usage)?;
+
+    let layout = WorkspaceLayout::new(&opts.workspace);
+    let _ = resolve_workspace_file(&layout, file)?;
+    let _lock = acquire_workspace_lock(&layout)?;
+    let (norm, disk_path) = resolve_workspace_file(&layout, file)?;
+    let old_text = read_existing_utf8(&disk_path, &norm)?;
+    let old_rev = fingerprint(&old_text);
+    if let Some(expected) = expect_rev.as_deref()
+        && old_rev != expected
+    {
+        return Err(CliError::conflict(format!(
+            "文件 {norm} 的版本不匹配：期望 {expected}，当前为 {old_rev}"
+        )));
+    }
+
+    let (updated, removed) = remove_property(&old_text, key);
+    let final_text = if removed {
+        preserve_document_format(Some(&old_text), &updated)
+    } else {
+        old_text.clone()
+    };
+    let new_rev = fingerprint(&final_text);
+
+    if removed && !dry_run {
+        write_confined_bytes(&layout, file, &disk_path, &norm, final_text.as_bytes())?;
+    }
+
+    if opts.json {
+        let out = Json::object([
+            ("file", Json::String(norm)),
+            ("key", Json::String(key.clone())),
+            ("removed", Json::Bool(removed)),
+            ("rev", Json::String(new_rev)),
+            ("dryRun", Json::Bool(dry_run)),
+        ]);
+        Ok(format!("{}\n", out.write(0)))
+    } else if !removed {
+        Ok(format!(
+            "unchanged {norm} (key not found: {key}, rev:{new_rev})\n"
+        ))
+    } else if dry_run {
+        Ok(format!("dry-run remove {norm} {key} (rev:{new_rev})\n"))
+    } else {
+        Ok(format!("removed {norm} {key} (rev:{new_rev})\n"))
+    }
+}
+
+fn cmd_read(opts: &GlobalOpts, args: &[String]) -> Result<String> {
+    let mut file_arg: Option<String> = None;
+    let mut lines_spec: Option<String> = None;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--lines" => {
+                i += 1;
+                lines_spec = Some(
+                    args.get(i)
+                        .ok_or_else(|| CliError::usage("--lines 需要形如 START-END 的参数"))?
+                        .clone(),
+                );
+            }
+            s if s.starts_with("--lines=") => {
+                lines_spec = Some(s["--lines=".len()..].to_owned());
+            }
+            s if s.starts_with('-') => {
+                return Err(CliError::usage(format!("read 不支持参数：{s}")));
+            }
+            pos => {
+                if file_arg.is_some() {
+                    return Err(CliError::usage("read 只能指定一个目标文件"));
+                }
+                file_arg = Some(pos.to_owned());
+            }
+        }
+        i += 1;
+    }
+
+    let file = file_arg
+        .ok_or_else(|| CliError::usage("用法：dayleaf-cli read <FILE> [--lines START-END]"))?;
+    let layout = WorkspaceLayout::new(&opts.workspace);
+    let (norm, disk_path) = resolve_workspace_file(&layout, &file)?;
+    let full_text = read_existing_utf8(&disk_path, &norm)?;
+    let rev = fingerprint(&full_text);
+
+    let (shown_text, line_range) = match lines_spec.as_deref() {
+        Some(spec) => {
+            let (start_line, end_line) = parse_line_bounds(spec)?;
+            let slice = slice_lines(&full_text, start_line, end_line);
+            (slice, Some((start_line, end_line)))
+        }
+        None => (full_text.clone(), None),
+    };
+
+    if opts.json {
+        let mut fields = vec![
+            ("file", Json::String(norm)),
+            ("rev", Json::String(rev)),
+            ("chars", Json::Number(full_text.chars().count() as f64)),
+            ("content", Json::String(shown_text)),
+        ];
+        if let Some((start, end)) = line_range {
+            fields.push((
+                "lines",
+                Json::object([
+                    ("start", Json::Number(start as f64)),
+                    ("end", end.map_or(Json::Null, |e| Json::Number(e as f64))),
+                ]),
+            ));
+        }
+        Ok(format!("{}\n", Json::object(fields).write(0)))
+    } else {
+        Ok(format!("# {norm} (rev:{rev})\n{shown_text}"))
+    }
+}
+
+fn cmd_write(opts: &GlobalOpts, args: &[String]) -> Result<String> {
+    let mut file_arg: Option<String> = None;
+    let mut text_arg: Option<String> = None;
+    let mut from_path: Option<String> = None;
+    let mut use_stdin = false;
+    let mut expect_rev: Option<String> = None;
+    let mut dry_run = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        let arg = args[i].as_str();
+        match arg {
+            "--stdin" => use_stdin = true,
+            "--dry-run" => dry_run = true,
+            "--text" => text_arg = Some(next_value(args, &mut i, "--text")?),
+            "--from" => from_path = Some(next_value(args, &mut i, "--from")?),
+            "--expect-rev" => expect_rev = Some(next_value(args, &mut i, "--expect-rev")?),
+            s if s.starts_with('-') => {
+                return Err(CliError::usage(format!("write 不支持参数：{s}")));
+            }
+            pos => {
+                if file_arg.is_some() {
+                    return Err(CliError::usage("write 只能指定一个目标文件"));
+                }
+                file_arg = Some(pos.to_owned());
+            }
+        }
+        i += 1;
+    }
+
+    let file = file_arg.ok_or_else(|| {
+        CliError::usage(
+            "用法：dayleaf-cli write <FILE> (--text STR | --stdin | --from PATH) [--expect-rev REV] [--dry-run]",
+        )
+    })?;
+    let new_text = load_input_text(text_arg, use_stdin, from_path)?;
+
+    let layout = WorkspaceLayout::new(&opts.workspace);
+    let _ = resolve_workspace_file(&layout, &file)?;
+
+    let _lock = acquire_workspace_lock(&layout)?;
+    let (norm, disk_path) = resolve_workspace_file(&layout, &file)?;
+    let old_text = read_optional_regular_utf8(&disk_path, &norm)?;
+    let old_rev = old_text.as_deref().map(fingerprint);
+    if let Some(expected) = expect_rev.as_deref()
+        && old_rev.as_deref() != Some(expected)
+    {
+        return Err(CliError::conflict(format!(
+            "文件 {norm} 的版本不匹配：期望 {expected}，当前为 {}",
+            old_rev.as_deref().unwrap_or("<missing>")
+        )));
+    }
+
+    let old_str = old_text.as_deref().unwrap_or("");
+    let final_text = preserve_document_format(old_text.as_deref(), &new_text);
+    let hunks = line_hunks(old_str, &final_text);
+    let new_rev = fingerprint(&final_text);
+
+    if dry_run {
+        if opts.json {
+            let hunk_items = hunks
+                .iter()
+                .map(|h| {
+                    Json::object([
+                        ("oldStart", Json::Number((h.old.start + 1) as f64)),
+                        ("oldEnd", Json::Number(h.old.end as f64)),
+                        ("newStart", Json::Number((h.new.start + 1) as f64)),
+                        ("newEnd", Json::Number(h.new.end as f64)),
+                    ])
+                })
+                .collect();
+            let out = Json::object([
+                ("file", Json::String(norm)),
+                ("dryRun", Json::Bool(true)),
+                ("rev", Json::String(new_rev)),
+                ("hunks", Json::Array(hunk_items)),
+            ]);
+            return Ok(format!("{}\n", out.write(0)));
+        }
+        return Ok(format!(
+            "dry-run {norm}: {} hunk(s), new rev:{new_rev}\n",
+            hunks.len()
+        ));
+    }
+
+    write_confined_bytes(&layout, &file, &disk_path, &norm, final_text.as_bytes())?;
+
+    if opts.json {
+        let out = Json::object([
+            ("file", Json::String(norm)),
+            ("rev", Json::String(new_rev)),
+            ("hunks", Json::Number(hunks.len() as f64)),
+        ]);
+        Ok(format!("{}\n", out.write(0)))
+    } else {
+        Ok(format!(
+            "wrote {norm} (rev:{new_rev}, hunks:{})\n",
+            hunks.len()
+        ))
+    }
+}
+
+fn takes_subcommand_value(flag: &str) -> bool {
+    matches!(
+        flag,
+        "--lines" | "--text" | "--from" | "--expect-rev" | "--max-results" | "--limit" | "--path"
+    )
+}
+
+const DEFAULT_LOCK_TIMEOUT: Duration = Duration::from_secs(10);
+
+fn configured_lock_timeout(default: Duration) -> Duration {
+    std::env::var("DAYLEAF_LOCK_TIMEOUT_MS")
+        .ok()
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .map(Duration::from_millis)
+        .unwrap_or(default)
+}
+
+fn acquire_workspace_lock(layout: &WorkspaceLayout) -> Result<WorkspaceLock> {
+    acquire_workspace_lock_with_timeout(layout, configured_lock_timeout(DEFAULT_LOCK_TIMEOUT))
+}
+
+fn acquire_workspace_lock_with_timeout(
+    layout: &WorkspaceLayout,
+    timeout: Duration,
+) -> Result<WorkspaceLock> {
+    let deadline = Instant::now() + timeout;
+    let mut delay = Duration::from_millis(5);
+    loop {
+        match layout.try_acquire_lock().map_err(CliError::io)? {
+            Some(lock) => return Ok(lock),
+            None => {
+                let now = Instant::now();
+                if now >= deadline {
+                    return Err(CliError::io(std::io::Error::new(
+                        std::io::ErrorKind::TimedOut,
+                        "timed out waiting for workspace lock",
+                    )));
+                }
+                std::thread::sleep(delay.min(deadline - now));
+                delay = (delay * 2).min(Duration::from_millis(50));
+            }
+        }
+    }
+}
+
+fn read_existing_utf8(path: &Path, norm: &str) -> Result<String> {
+    read_regular_utf8(path, norm)
+}
+
+fn load_input_text(
+    text_arg: Option<String>,
+    use_stdin: bool,
+    from_path: Option<String>,
+) -> Result<String> {
+    let sources =
+        usize::from(text_arg.is_some()) + usize::from(use_stdin) + usize::from(from_path.is_some());
+    if sources != 1 {
+        return Err(CliError::usage(
+            "请在 `--text`、`--stdin` 和 `--from` 中恰好选择一种输入来源",
+        ));
+    }
+    if let Some(text) = text_arg {
+        if text == "-" {
+            return read_stdin();
+        }
+        return Ok(text);
+    }
+    if use_stdin {
+        return read_stdin();
+    }
+    let path = from_path.unwrap_or_default();
+    std::fs::read_to_string(path).map_err(CliError::io)
+}
+
+fn read_stdin() -> Result<String> {
+    let mut buf = String::new();
+    std::io::stdin()
+        .read_to_string(&mut buf)
+        .map_err(CliError::io)?;
+    Ok(buf)
+}
+
+fn next_value(args: &[String], index: &mut usize, flag: &str) -> Result<String> {
+    *index += 1;
+    args.get(*index)
+        .cloned()
+        .ok_or_else(|| CliError::usage(format!("{flag} 需要参数值")))
+}
+
+fn is_markdown_path(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| matches!(ext.to_ascii_lowercase().as_str(), "md" | "markdown"))
+}
+
+fn count_lines(text: &str) -> usize {
+    if text.is_empty() {
+        0
+    } else {
+        text.lines().count()
+    }
+}
+
+fn parse_line_bounds(spec: &str) -> Result<(usize, Option<usize>)> {
+    if let Some((a, b)) = spec.split_once('-') {
+        let start: usize = a
+            .trim()
+            .parse()
+            .map_err(|_| CliError::usage(format!("非法的起始行号：{spec}")))?;
+        if start == 0 {
+            return Err(CliError::usage("行号从 1 起"));
+        }
+        let trimmed_b = b.trim();
+        let end = if trimmed_b.is_empty() {
+            None
+        } else {
+            let e: usize = trimmed_b
+                .parse()
+                .map_err(|_| CliError::usage(format!("非法的结束行号：{spec}")))?;
+            if e < start {
+                return Err(CliError::usage("结束行号不能小于起始行号"));
+            }
+            Some(e)
+        };
+        Ok((start, end))
+    } else {
+        let line: usize = spec
+            .trim()
+            .parse()
+            .map_err(|_| CliError::usage(format!("非法的行范围：{spec}")))?;
+        if line == 0 {
+            return Err(CliError::usage("行号从 1 起"));
+        }
+        Ok((line, Some(line)))
+    }
+}
+
+fn slice_lines(text: &str, start_line: usize, end_line: Option<usize>) -> String {
+    let mut out = String::new();
+    for (idx, line) in text.split_inclusive('\n').enumerate() {
+        let no = idx + 1;
+        if no < start_line {
+            continue;
+        }
+        if end_line.is_some_and(|end| no > end) {
+            break;
+        }
+        out.push_str(line);
+    }
+    out
+}
+
+fn fingerprint(text: &str) -> String {
+    format!("{:016x}", dayleaf_core::hash::fnv(text.bytes()))
+}
+
+fn help_text() -> String {
+    "\
+dayleaf-cli — Dayleaf 本地 Markdown 工作区命令行工具
+
+用法:
+  dayleaf-cli [--workspace DIR] [--json] <COMMAND>
+
+命令:
+  init                                初始化工作区 `.dayleaf/` 与默认 `.gitignore`
+  ls [SUBDIR]                         列出工作区内的 Markdown 文件及 rev
+  outline [FILE|SUBDIR]               提取单文件或工作区全部 Markdown 标题大纲与行号
+  search <QUERY> [SUBDIR] [-i|-s] [-E|--regex] [--max-results N]
+                                      在工作区 Markdown 笔记中执行全文搜索
+  props <list|get|set|remove> ...     读写笔记 YAML frontmatter 属性（支持 --dry-run / --expect-rev）
+  read <FILE> [--lines START-END]     读取文档正文（或行切片）与 rev
+  write <FILE> (--text STR|--stdin|--from PATH)
+        [--expect-rev REV] [--dry-run]
+  import <SOURCE> --to <DEST> [--format auto|notion|feishu|docx|markdown|html|epub] [--localize-images]
+                                      批量迁移文档到新目录并生成 import-report.md
+  guide                               输出面向外部 Agent 的使用指南 (SKILL.md)
+
+退出码:
+  0 成功  1 I/O或内部错误  2 用法错误  3 找不到目标  4 版本冲突 (--expect-rev)
+"
+    .to_owned()
+}

@@ -1,0 +1,27 @@
+[package]
+name = "dayleaf-mobile-ffi"
+description = "C ABI bridge exposing Dayleaf's Markdown, Typst, theme, merge and sync code to iOS."
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+dayleaf-config.workspace = true
+dayleaf-core.workspace = true
+dayleaf-i18n.workspace = true
+dayleaf-markdown.workspace = true
+dayleaf-preview.workspace = true
+dayleaf-syntax.workspace = true
+dayleaf-theme.workspace = true
+dayleaf-typst.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

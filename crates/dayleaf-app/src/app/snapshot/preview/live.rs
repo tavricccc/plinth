@@ -1,0 +1,650 @@
+//! Markdown 预览中实时编辑的测试：光标、按键和围栏代码块。
+
+use super::*;
+
+#[test]
+fn the_full_preview_edits_the_document() {
+    let (mut app, dir) = readme("md-live", false, PreviewMode::Preview);
+    // 刚打开时整篇按排版显示。
+    let shown = app.preview.markdown.full_text().unwrap();
+    assert!(!shown.contains("**Rust**"));
+    // 点击「启动快」：光标移到原文中对应的位置，被点击的文字位置不变。该段落仍按排版显示，
+    // 只显示光标接触到的标记，即「启动快」两侧的 `*`；未接触的 `**Rust**` 不显示标记。
+    let at = shown[..shown.find("启动快").unwrap()].chars().count();
+    let (x, y) = point_of(&app, at);
+    super::click(&mut app, (x, y));
+    assert_eq!(after_caret(&app, 3), "启动快");
+    let before = caret_screen_y(&app);
+    paint(&mut app);
+    let shown = app.preview.markdown.full_text().unwrap();
+    assert!(
+        shown.contains("一个用 Rust 写的") && shown.contains("*启动快*"),
+        "{shown}"
+    );
+    assert!(!shown.contains("# dayleaf"));
+    assert!((caret_screen_y(&app) - before).abs() < 1.0);
+
+    // 输入修改的是文档；重新解析之前，预览已显示刚输入的文字。
+    app.run(dayleaf_editor::Command::Insert("很".into()));
+    paint(&mut app);
+    assert!(
+        app.preview
+            .markdown
+            .full_text()
+            .unwrap()
+            .contains("很启动快")
+    );
+    settle(&mut app);
+    assert!(
+        app.editor
+            .active()
+            .unwrap()
+            .text()
+            .rope()
+            .unwrap()
+            .to_string()
+            .contains("*很启动快*")
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn empty_nested_task_outdents_after_the_existing_siblings() {
+    use dayleaf_editor::Command;
+    use winit::keyboard::{Key, NamedKey};
+
+    let enter = Key::Named(NamedKey::Enter);
+    for (name, ending) in [("lf", "\n"), ("crlf", "\r\n")] {
+        let source = "- [ ] Parent\n  - [ ] First\n  - Existing\n    - Grandchild\n- [ ] Next\n"
+            .replace('\n', ending);
+        let expected =
+            "- [ ] Parent\n  - [ ] First\n  - Existing\n    - Grandchild\n- [ ] |\n- [ ] Next\n"
+                .replace('\n', ending);
+        let (mut app, dir) = live_doc(&format!("md-task-outdent-{name}"), &source);
+        put_caret(&mut app, "First", true);
+        app.start_live_editing();
+        assert!(app.markdown_key(&enter, false));
+        let after_first_enter = with_caret(&app);
+        settle(&mut app);
+        assert!(app.markdown_key(&enter, false));
+        assert_eq!(with_caret(&app), expected);
+        app.run(Command::Undo);
+        assert_eq!(with_caret(&app), after_first_enter);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}
+
+#[test]
+fn enter_after_a_task_with_children_inserts_directly_below_the_task() {
+    use dayleaf_editor::Command;
+    use winit::keyboard::{Key, NamedKey};
+
+    let source = "- [ ] First\n  - See [[Target|reference]]\n- [ ] Following\n";
+    let (mut app, dir) = live_doc("md-live-task-with-child", source);
+    let shown = app
+        .preview
+        .markdown
+        .session
+        .layout
+        .as_ref()
+        .unwrap()
+        .full_text();
+    let first = shown.find("First").unwrap();
+    let point = point_of(&app, shown[..first].chars().count() + 2);
+    super::click(&mut app, point);
+    let end = NamedKey::End;
+    assert!(app.markdown_key(&Key::Named(end), false));
+    assert_eq!(with_caret(&app), source.replacen("First", "First|", 1));
+    assert!(app.markdown_key(&Key::Named(NamedKey::Enter), false));
+    assert_eq!(
+        with_caret(&app),
+        "- [ ] First\n- [ ] |\n  - See [[Target|reference]]\n- [ ] Following\n"
+    );
+    for after_parse in [false, true] {
+        if after_parse {
+            settle(&mut app);
+        } else {
+            paint(&mut app);
+        }
+        let shown = app
+            .preview
+            .markdown
+            .session
+            .layout
+            .as_ref()
+            .unwrap()
+            .full_text();
+        assert_eq!(shown.matches("reference").count(), 1, "{shown:?}");
+        assert!(!shown.contains("[[Target"), "{shown:?}");
+    }
+    app.run(Command::Undo);
+    assert_eq!(doc_text(&app), source);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn backspace_after_a_marker_removes_it() {
+    use winit::keyboard::{Key, NamedKey};
+    let backspace = Key::Named(NamedKey::Backspace);
+
+    let (mut app, dir) = live_doc(
+        "md-backspace",
+        "- [ ] 甲\n- 乙\n\n> 引\n\n```\n- x\n```\n\n## 题\n",
+    );
+    put_caret(&mut app, "甲", false);
+    // 逐层移除任务框和列表记号；「乙」成为上一项中的另一段。
+    assert!(app.markdown_key(&backspace, false));
+    assert!(
+        with_caret(&app).starts_with("- |甲\n"),
+        "{}",
+        with_caret(&app)
+    );
+    settle(&mut app);
+    put_caret(&mut app, "乙", false);
+    assert!(app.markdown_key(&backspace, false));
+    assert!(
+        with_caret(&app).contains("\n  |乙\n"),
+        "{}",
+        with_caret(&app)
+    );
+    settle(&mut app);
+    put_caret(&mut app, "引", false);
+    assert!(app.markdown_key(&backspace, false));
+    assert!(with_caret(&app).contains("\n|引\n"), "{}", with_caret(&app));
+    settle(&mut app);
+    // 标题的 `#` 全部移除，成为段落。
+    put_caret(&mut app, "题", false);
+    assert!(app.markdown_key(&backspace, false));
+    assert!(
+        with_caret(&app).ends_with("\n|题\n"),
+        "{}",
+        with_caret(&app)
+    );
+    settle(&mut app);
+    // 光标前还有文字或位于代码块中时，按普通删除处理，删除一个字符。
+    put_caret(&mut app, "引", true);
+    assert!(!app.markdown_key(&backspace, false));
+    put_caret(&mut app, "x", false);
+    assert!(!app.markdown_key(&backspace, false));
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn leaving_a_task_list_and_joining_paragraphs_preserves_the_crlf_note() {
+    use dayleaf_editor::Command;
+    use winit::keyboard::{Key, NamedKey};
+    let source = "- [x] 已做\r\n- [ ] ";
+    let (mut app, dir) = live_doc("md-task-exit-join", source);
+    put_caret(&mut app, "- [ ] ", true);
+    let enter = Key::Named(NamedKey::Enter);
+    assert!(app.markdown_key(&enter, false));
+    app.run(Command::Insert("第一段".into()));
+    settle(&mut app);
+    assert!(app.markdown_key(&enter, false));
+    app.run(Command::Insert("第二段".into()));
+    let split = "- [x] 已做\r\n\r\n第一段\r\n\r\n第二段";
+    assert_eq!(doc_text(&app), split);
+    put_caret(&mut app, "第二段", false);
+    assert!(app.markdown_key(&Key::Named(NamedKey::Backspace), false));
+    assert_eq!(with_caret(&app), "- [x] 已做\r\n\r\n第一段|第二段");
+    app.run(Command::Undo);
+    assert_eq!(doc_text(&app), split);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn one_backspace_removes_the_empty_paragraph_created_after_a_heading() {
+    use dayleaf_editor::Command;
+    use winit::keyboard::{Key, NamedKey};
+
+    let enter = Key::Named(NamedKey::Enter);
+    let backspace = Key::Named(NamedKey::Backspace);
+    for (name, source) in [
+        ("list", "# Skills\n\n- 第一项\n"),
+        ("adjacent-crlf", "# Skills\r\n2. 第一项\r\n"),
+        ("end", "# Skills"),
+    ] {
+        let (mut app, dir) = live_doc(&format!("md-enter-backspace-{name}"), source);
+        put_caret(&mut app, "Skills", true);
+        assert!(app.markdown_key(&enter, false));
+        settle(&mut app);
+        let empty_paragraph = with_caret(&app);
+        if !app.markdown_key(&backspace, false) {
+            app.run(Command::Backspace { word: false });
+        }
+        settle(&mut app);
+        assert_eq!(doc_text(&app), source, "{name}");
+        assert_eq!(app.live_caret_source(), Some("# Skills".len()), "{name}");
+        app.run(Command::Undo);
+        assert_eq!(with_caret(&app), empty_paragraph, "{name}");
+        app.run(Command::Redo);
+        assert_eq!(doc_text(&app), source, "{name}");
+        assert_eq!(app.live_caret_source(), Some("# Skills".len()), "{name}");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}
+
+#[test]
+fn shift_enter_keeps_a_visible_line_break_when_the_note_is_reopened() {
+    use dayleaf_editor::Command;
+    use winit::keyboard::{Key, ModifiersState, NamedKey};
+    let enter = Key::Named(NamedKey::Enter);
+    for (name, prefix, continuation) in [
+        ("paragraph", "", ""),
+        ("list", "- ", "  "),
+        ("quote", "> ", "> "),
+        ("nested-continuation", "- 先写一行\n  ", "  "),
+    ] {
+        let source = format!("{prefix}甲乙\n");
+        let (mut app, dir) = live_doc(&format!("md-hard-break-{name}"), &source);
+        put_caret(&mut app, "甲", true);
+        app.pointer.modifiers = ModifiersState::SHIFT;
+        assert!(app.markdown_key(&enter, false));
+        app.pointer.modifiers = ModifiersState::empty();
+        let expected = format!("{prefix}甲  \n{continuation}乙\n");
+        assert_eq!(doc_text(&app), expected, "{name}");
+        assert!(with_caret(&app).contains(&format!("{continuation}|乙")));
+        app.run(Command::Undo);
+        assert_eq!(doc_text(&app), source, "{name}");
+        app.run(Command::Redo);
+        assert_eq!(doc_text(&app), expected, "{name}");
+        let id = app.editor.active().unwrap().id;
+        assert!(app.save_document(id, None));
+        let path = dir.join("LIVE.md");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), expected);
+        let mut reopened = app_with(&path, false);
+        paint(&mut reopened);
+        reopened.set_preview_mode(PreviewMode::Preview);
+        settle(&mut reopened);
+        let shown = reopened.preview.markdown.full_text().unwrap();
+        assert!(shown.contains("甲\n乙"), "{name}: {shown:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[test]
+fn enter_at_an_existing_crlf_break_splits_the_paragraph_without_a_stray_lf() {
+    use winit::keyboard::{Key, NamedKey};
+    let (mut app, dir) = live_doc("md-enter-crlf", "第一行\r\n第二行\r\n");
+    put_caret(&mut app, "第一行", true);
+    assert!(app.markdown_key(&Key::Named(NamedKey::Enter), false));
+    assert_eq!(with_caret(&app), "第一行\r\n\r\n|第二行\r\n");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 删除键：嵌套空项上先退出一级缩进，再移除记号且不残留空格，最后回到上一行末尾。
+#[test]
+fn backspace_on_an_empty_item_removes_it_in_two_steps() {
+    use winit::keyboard::{Key, NamedKey};
+    let back = Key::Named(NamedKey::Backspace);
+    let (mut app, dir) = live_doc("md-back-item", "- 甲\n  - 乙\n  - \n\n后文\n");
+    put_caret(&mut app, "  - \n", true);
+    let doc = app.editor.active_mut().unwrap();
+    doc.selection = dayleaf_core::Selection::point(doc.selection.head - 1);
+    settle(&mut app);
+    assert!(app.markdown_key(&back, false));
+    settle(&mut app);
+    assert_eq!(with_caret(&app), "- 甲\n  - 乙\n- |\n\n后文\n");
+    assert!(app.markdown_key(&back, false));
+    settle(&mut app);
+    assert_eq!(with_caret(&app), "- 甲\n  - 乙\n|\n\n后文\n");
+    if !app.markdown_key(&back, false) {
+        app.run(dayleaf_editor::Command::Backspace { word: false });
+    }
+    settle(&mut app);
+    assert_eq!(with_caret(&app), "- 甲\n  - 乙|\n\n后文\n");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 有序列表中间回车续出一项：其后各项的序号顺延，光标停在新的一项里，撤销一步恢复原文。
+#[test]
+fn enter_in_an_ordered_list_renumbers_the_items_below() {
+    use winit::keyboard::{Key, NamedKey};
+    let text = "1. 一\n2. 二\n   - 子项\n3. 三\n\n后文\n";
+    let (mut app, dir) = live_doc("md-renumber", text);
+    put_caret(&mut app, "一", true);
+    assert!(app.markdown_key(&Key::Named(NamedKey::Enter), false));
+    settle(&mut app);
+    assert_eq!(
+        with_caret(&app),
+        "1. 一\n2. |\n3. 二\n   - 子项\n4. 三\n\n后文\n"
+    );
+    app.run(dayleaf_editor::Command::Undo);
+    assert_eq!(doc_text(&app), text);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 行内格式的命令只在可编辑的预览中可用：选中的文字加上、去掉标记，没有选区时插入一对标记；
+/// 代码块中不修改。
+#[test]
+fn format_commands_toggle_inline_marks_in_the_live_preview() {
+    use crate::keymap::Action;
+    let (mut app, dir) = live_doc("md-format", "正文 粗体 字\n\n```\ncode\n```\n");
+    let select = |app: &mut App, needle: &str| {
+        let at = doc_text(app).find(needle).unwrap();
+        let doc = app.editor.active_mut().unwrap();
+        let rope = doc.text().rope().unwrap();
+        let (a, b) = (rope.byte_to_char(at), rope.byte_to_char(at + needle.len()));
+        doc.selection = dayleaf_core::Selection::new(a, b);
+        settle(app);
+    };
+    select(&mut app, "粗体");
+    assert!(app.run_action(Action::MarkdownBold));
+    settle(&mut app);
+    assert!(doc_text(&app).starts_with("正文 **粗体** 字\n"));
+    let sel = app.editor.active().unwrap().selection;
+    assert_eq!(sel.to() - sel.from(), 2);
+    assert!(app.run_action(Action::MarkdownBold));
+    settle(&mut app);
+    assert!(doc_text(&app).starts_with("正文 粗体 字\n"));
+    // 高亮同样是行内格式：选中的文字加上 `==`，再来一次去掉。
+    select(&mut app, "字");
+    assert!(app.run_action(Action::MarkdownHighlight));
+    settle(&mut app);
+    assert!(doc_text(&app).starts_with("正文 粗体 ==字==\n"));
+    assert!(app.run_action(Action::MarkdownHighlight));
+    settle(&mut app);
+    assert!(doc_text(&app).starts_with("正文 粗体 字\n"));
+    put_caret(&mut app, "字", true);
+    assert!(app.run_action(Action::MarkdownCode));
+    assert_eq!(with_caret(&app), "正文 粗体 字`|`\n\n```\ncode\n```\n");
+    app.run(dayleaf_editor::Command::Undo);
+    put_caret(&mut app, "code", false);
+    let before = doc_text(&app);
+    assert!(!app.run_action(Action::MarkdownItalic));
+    assert_eq!(doc_text(&app), before);
+    // 源代码中同样可用（`markdown.shortcuts` 默认开着），关闭后同一个键执行其他命令。
+    app.set_preview_mode(PreviewMode::Source);
+    paint(&mut app);
+    assert!(app.action_available(Action::MarkdownBold));
+    app.config.markdown_shortcuts = Some(false);
+    assert!(!app.action_available(Action::MarkdownBold));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 输入规则（任务框简写、第三个围栏字符自动闭合、围栏开行回车自动闭合）必须支持单步撤销：
+/// 第 1 次撤销仅退回自动转换并保留用户原始输入，第 2 次撤销才撤回原始输入；组字期间不触发。
+#[test]
+fn input_rules_support_single_step_undo_and_respect_ime_preedit() {
+    use dayleaf_editor::Command;
+    use winit::keyboard::{Key, NamedKey};
+
+    let space = Key::Character(" ".into());
+    let tick = Key::Character("`".into());
+    let enter = Key::Named(NamedKey::Enter);
+
+    // 1. 空格任务框规则：`[]` + 空格 -> `- [ ] ` -> 1 次 Undo -> `[] ` -> 2 次 Undo -> `[]`。
+    {
+        let (mut app, dir) = live_doc("md-rule-undo-task", "前文\n\n\n\n后文\n");
+        let doc = app.editor.active_mut().unwrap();
+        doc.selection = dayleaf_core::Selection::point(4);
+        settle(&mut app);
+        app.run(Command::Insert("[]".into()));
+        paint(&mut app);
+        assert!(app.markdown_key(&space, false));
+        assert_eq!(with_caret(&app), "前文\n\n- [ ] |\n\n后文\n");
+
+        app.run(Command::Undo);
+        assert_eq!(with_caret(&app), "前文\n\n[] |\n\n后文\n");
+        app.run(Command::Undo);
+        assert_eq!(with_caret(&app), "前文\n\n[]|\n\n后文\n");
+        app.run(Command::Redo);
+        assert_eq!(with_caret(&app), "前文\n\n[] |\n\n后文\n");
+        app.run(Command::Redo);
+        assert_eq!(with_caret(&app), "前文\n\n- [ ] |\n\n后文\n");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // 2. 第三个反引号自动闭围栏：`` + ` -> ```|\n``` -> 1 次 Undo -> ```| -> 2 次 Undo -> ``|。
+    {
+        let (mut app, dir) = live_doc("md-rule-undo-fence-char", "前文\n\n\n\n后文\n");
+        let doc = app.editor.active_mut().unwrap();
+        doc.selection = dayleaf_core::Selection::point(4);
+        settle(&mut app);
+        app.run(Command::Insert("``".into()));
+        paint(&mut app);
+        assert!(app.markdown_key(&tick, false));
+        assert_eq!(with_caret(&app), "前文\n\n```|\n```\n\n后文\n");
+
+        app.run(Command::Undo);
+        assert_eq!(with_caret(&app), "前文\n\n```|\n\n后文\n");
+        app.run(Command::Undo);
+        assert_eq!(with_caret(&app), "前文\n\n``|\n\n后文\n");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // 3. 围栏开行回车自动闭围栏：```rust + Enter -> ```rust\n|\n``` -> 1 次 Undo -> ```rust\n| -> 2 次 Undo -> ```rust|。
+    {
+        let (mut app, dir) = live_doc("md-rule-undo-fence-enter", "前文\n\n```rust\n\n后文\n");
+        put_caret(&mut app, "```rust", true);
+        assert!(app.markdown_key(&enter, false));
+        assert_eq!(with_caret(&app), "前文\n\n```rust\n|\n```\n\n后文\n");
+
+        app.run(Command::Undo);
+        assert_eq!(with_caret(&app), "前文\n\n```rust\n|\n\n后文\n");
+        app.run(Command::Undo);
+        assert_eq!(with_caret(&app), "前文\n\n```rust|\n\n后文\n");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // 4. IME 组字期间不得触发空格任务框或围栏输入规则。
+    let (mut app, dir) = live_doc("md-rule-ime-guard", "前文\n\n[]\n\n后文\n");
+    put_caret(&mut app, "[]", true);
+    app.ime.preedit = "kong".into();
+    assert!(!app.markdown_key(&space, false));
+    assert_eq!(doc_text(&app), "前文\n\n[]\n\n后文\n");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn select_all_in_live_markdown_selects_block_then_body_excluding_frontmatter() {
+    let source = "---\ntitle: note\n---\n\nFirst paragraph\n\n| A | B |\n| --- | --- |\n| cell one | cell two |\n\n```rust\nlet x = 1;\n```\n";
+    let (mut app, dir) = live_doc("md-live-select-all-two-stage", source);
+    let selected = |app: &App| -> String {
+        let doc = app.editor.active().unwrap();
+        let rope = doc.text().rope().unwrap();
+        rope.slice(doc.selection.range()).to_string()
+    };
+    let body = source.strip_prefix("---\ntitle: note\n---\n\n").unwrap();
+
+    // 1. 段落内：第一次 Ctrl+A 选段落，第二次 Ctrl+A 选整篇正文（不含 frontmatter）
+    put_caret(&mut app, "paragraph", false);
+    app.start_live_editing();
+    app.run_action(crate::keymap::Action::SelectAll);
+    assert_eq!(selected(&app), "First paragraph");
+    app.run_action(crate::keymap::Action::SelectAll);
+    assert_eq!(selected(&app), body);
+
+    // 2. 表格单元格内：第一次 Ctrl+A 选单元格内容，第二次 Ctrl+A 选整篇正文
+    put_caret(&mut app, "cell one", false);
+    app.start_live_editing();
+    app.run_action(crate::keymap::Action::SelectAll);
+    assert_eq!(selected(&app), "cell one");
+    app.run_action(crate::keymap::Action::SelectAll);
+    assert_eq!(selected(&app), body);
+
+    // 3. 代码块内：第一次 Ctrl+A 选代码正文，第二次 Ctrl+A 选整篇正文
+    put_caret(&mut app, "let x = 1;", false);
+    app.start_live_editing();
+    app.run_action(crate::keymap::Action::SelectAll);
+    assert_eq!(selected(&app), "let x = 1;");
+    app.run_action(crate::keymap::Action::SelectAll);
+    assert_eq!(selected(&app), body);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn double_click_on_revealed_bold_keeps_word_selection_instead_of_markers() {
+    let source = "prefix **important** suffix\n";
+    let (mut app, dir) = live_doc("md-live-dblclick-bold", source);
+    let shown = app
+        .preview
+        .markdown
+        .session
+        .layout
+        .as_ref()
+        .unwrap()
+        .full_text();
+    let word = "important";
+    let word_start = source.find(word).unwrap();
+    let word_char = shown[..shown.find(word).unwrap()].chars().count();
+    // 取词内第一个插入点，避开隐藏标记与正文交界处的原文偏移歧义。
+    let (x, y) = point_of(&app, word_char + 1);
+
+    // 第一次点击显露 `**`，会引发水平位移并重绘，使原坐标落到新显露的 `**` 上。
+    super::click(&mut app, (x, y));
+    assert_eq!(app.live_caret_source(), Some(word_start + 1));
+    paint(&mut app);
+    assert!(app.preview.markdown.source_at(x, y).unwrap() < word_start);
+    // 原地双击（第二次点击）不应因为横向显露偏移而改成选中 `*`。
+    super::click(&mut app, (x, y));
+
+    let doc = app.editor.active().unwrap();
+    let selected = doc
+        .text()
+        .rope()
+        .unwrap()
+        .slice(doc.selection.range())
+        .to_string();
+    assert_eq!(selected, word);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn m6_1_live_hit_test_click_and_navigation_never_split_zwj_emoji() {
+    use dayleaf_core::movement;
+    use dayleaf_editor::Command;
+    use winit::keyboard::{Key, NamedKey};
+
+    let source = "甲👨‍👩‍👧‍👦乙👩‍💻🇨🇳👍🏽\n";
+    let (mut app, dir) = live_doc("md-zwj-grapheme", source);
+    let rope = ropey::Rope::from_str(source);
+    let mut expected = vec![0usize];
+    let mut acc = 0usize;
+    for (_, g) in movement::grapheme_indices(source) {
+        acc += g.chars().count();
+        expected.push(acc);
+    }
+
+    // 扫描整行横向屏幕坐标：每次 source_at 命中换算为字符偏移后必须严格落在字素簇边界。
+    let (click_pt, family_end) = {
+        let laid = app.preview.markdown.session.layout.as_ref().unwrap();
+        let area = app.preview.markdown.area;
+        let scroll = app.preview.markdown.scroll();
+        let (left, right) = laid.column_bounds();
+        let (_, y, h) = laid.caret_point(0).unwrap();
+        let probe_y = area.y - scroll + y + h / 2.0;
+        let mut step_x = left - 4.0;
+        while step_x <= right + 4.0 {
+            if let Some(byte_at) = laid.source_at(area.y, scroll, step_x, probe_y) {
+                let char_at = rope.byte_to_char(byte_at.min(rope.len_bytes()));
+                assert!(
+                    expected.contains(&char_at),
+                    "x={step_x} landed mid-grapheme at char={char_at} (byte={byte_at}), valid={expected:?}"
+                );
+            }
+            step_x += 1.5;
+        }
+
+        let family_start = expected[1];
+        let family_end = expected[2];
+        let (lx, _, _) = laid.caret_point(rope.char_to_byte(family_start)).unwrap();
+        let (rx, _, _) = laid.caret_point(rope.char_to_byte(family_end)).unwrap();
+        let screen_lx = area.x + (lx - laid.column_bounds().0);
+        let screen_rx = area.x + (rx - laid.column_bounds().0);
+        (((screen_lx * 0.25 + screen_rx * 0.75), probe_y), family_end)
+    };
+
+    // 点击 👨‍👩‍👧‍👦 右半部分应定位在字素簇边界，BackSpace 整簇删除。
+    super::click(&mut app, click_pt);
+    paint(&mut app);
+    let head = app.editor.active().unwrap().selection.head;
+    assert!(
+        expected.contains(&head),
+        "click landed mid-grapheme at {head}, expected one of {expected:?}"
+    );
+    app.run(Command::MoveLeft {
+        word: false,
+        extend: false,
+    });
+    app.run(Command::MoveRight {
+        word: false,
+        extend: false,
+    });
+    let doc_ref = app.editor.active().unwrap();
+    let head_after = doc_ref.selection.head;
+    assert!(expected.contains(&head_after));
+
+    // 光标停在 `👨‍👩‍👧‍👦` 之后按退格：整组家庭 Emoji 一次删除。
+    {
+        let doc = app.editor.active_mut().unwrap();
+        doc.selection = dayleaf_core::Selection::point(family_end);
+    }
+    let backspace = Key::Named(NamedKey::Backspace);
+    if !app.markdown_key(&backspace, false) {
+        app.run(Command::Backspace { word: false });
+    }
+    settle(&mut app);
+    assert_eq!(doc_text(&app), "甲乙👩‍💻🇨🇳👍🏽\n");
+    app.run(Command::Undo);
+    settle(&mut app);
+    assert_eq!(doc_text(&app), source);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn fenced_code_block_enter_inherits_indent_and_tab_indents_lines_in_live_preview() {
+    use dayleaf_editor::Command;
+    use winit::keyboard::{Key, ModifiersState, NamedKey};
+
+    let enter = Key::Named(NamedKey::Enter);
+    let tab = Key::Named(NamedKey::Tab);
+    let source = "```rust\n    let a = 1;\n    let b = 2;\n```\n";
+    let (mut app, dir) = live_doc("md-fenced-indent", source);
+
+    // 1. 内容行末尾按 Enter 继承当前 4 空格缩进。
+    put_caret(&mut app, "let a = 1;", true);
+    assert!(app.markdown_key(&enter, false));
+    settle(&mut app);
+    assert_eq!(
+        with_caret(&app),
+        "```rust\n    let a = 1;\n    |\n    let b = 2;\n```\n"
+    );
+    app.run(Command::Undo);
+    settle(&mut app);
+    assert_eq!(doc_text(&app), source);
+
+    // 2. 多行选区 Tab 缩进两行，⇧Tab 还原，开闭围栏行不受影响。
+    let a = doc_text(&app).find("let a").unwrap();
+    let b = doc_text(&app).find("let b = 2;").unwrap() + "let b = 2;".len();
+    {
+        let doc = app.editor.active_mut().unwrap();
+        let rope = doc.text().rope().unwrap();
+        doc.selection = dayleaf_core::Selection::new(rope.byte_to_char(a), rope.byte_to_char(b));
+    }
+    settle(&mut app);
+    assert!(app.markdown_key(&tab, false));
+    settle(&mut app);
+    assert_eq!(
+        doc_text(&app),
+        "```rust\n        let a = 1;\n        let b = 2;\n```\n"
+    );
+
+    app.pointer.modifiers = ModifiersState::SHIFT;
+    assert!(app.markdown_key(&tab, false));
+    app.pointer.modifiers = ModifiersState::empty();
+    settle(&mut app);
+    assert_eq!(doc_text(&app), source);
+
+    // 闭合围栏行按 Tab 被消费且不缩进 ```。
+    put_caret(&mut app, "```\n", false);
+    assert!(app.markdown_key(&tab, false));
+    settle(&mut app);
+    assert_eq!(doc_text(&app), source);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

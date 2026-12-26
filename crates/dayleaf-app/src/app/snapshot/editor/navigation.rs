@@ -1,0 +1,366 @@
+//! 导航与键位的测试：快速打开、转到符号、后退与前进、快捷键、编辑命令，以及粘滞滚动。
+
+use super::*;
+
+/// 创建一个小型 Python 项目并返回其目录。
+///
+/// `main.py` 使用 `helper`，而 `helper` 定义在 `lib/util.py` 中；`load` 在 `lib/util.py`
+/// 和 `lib/other.py` 中都有定义。
+pub(in crate::app::snapshot) fn navigation_folder(name: &str) -> PathBuf {
+    let dir = dayleaf_config::files::canonicalize(sample_folder(name)).unwrap();
+    std::fs::create_dir_all(dir.join("lib")).unwrap();
+    std::fs::write(
+        dir.join("main.py"),
+        "from lib.util import helper\n\ndef run():\n    total = 1\n    return helper(total)\n\nload()\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("lib/util.py"),
+        "def helper(x):\n    return x\n\ndef load():\n    pass\n",
+    )
+    .unwrap();
+    std::fs::write(dir.join("lib/other.py"), "def load():\n    pass\n").unwrap();
+    dir
+}
+
+/// 将光标放在当前文档中 `word` 第 `nth` 次出现（从 0 起）的位置，偏移为词首之后 1 个字符。
+fn caret_on(app: &mut App, word: &str, nth: usize) {
+    let text = app
+        .editor
+        .active()
+        .unwrap()
+        .text_range(0, usize::MAX)
+        .unwrap();
+    let at = text.match_indices(word).nth(nth).unwrap().0;
+    let pos = text[..at].chars().count() + 1;
+    app.select(pos, pos);
+}
+
+fn selected_text(app: &App) -> String {
+    let doc = app.editor.active().unwrap();
+    let s = doc.selection;
+    doc.text_range(s.from(), s.to()).unwrap()
+}
+
+fn active_name(app: &App) -> String {
+    app.editor.active().unwrap().name().into_owned()
+}
+
+#[test]
+fn quick_open_finds_files_after_editing_query() {
+    let dir = navigation_folder("quick-open");
+    let mut app = app_with(&dir, false);
+    app.open_path(&dir.join("main.py"));
+
+    app.open_picker();
+    app.overlays.picker.input.set_text("util");
+    app.picker_refresh();
+    let first = app
+        .overlays
+        .picker
+        .index
+        .file(app.overlays.picker.hits[0])
+        .unwrap()
+        .path
+        .to_owned();
+    assert!(first.ends_with("util.py"), "{first}");
+    app.close_picker();
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// 返回当前文档的名称和光标所在的行号（从 0 起）。
+fn where_am_i(app: &App) -> (String, usize) {
+    let doc = app.editor.active().unwrap();
+    (
+        active_name(app),
+        doc.text().pos_to_line_col(doc.selection.head).0,
+    )
+}
+
+#[test]
+fn back_and_forward_retrace_jumps() {
+    let dir = navigation_folder("back-forward");
+    let long: String = (0..200).map(|i| format!("line {i}\n")).collect();
+    std::fs::write(dir.join("long.txt"), long).unwrap();
+    let mut app = app_with(&dir, false);
+    app.open_path(&dir.join("main.py"));
+    app.track_navigation();
+
+    // 打开另一个文件，再跳到较远的第 150 行，之后在附近小幅移动到第 153 行
+    // （此处行号从 1 起，与界面一致）。
+    caret_on(&mut app, "helper", 1);
+    app.track_navigation();
+    app.open_path(&dir.join("lib/util.py"));
+    app.track_navigation();
+    app.open_path(&dir.join("long.txt"));
+    app.track_navigation();
+    app.goto_line("150");
+    app.track_navigation();
+    app.goto_line("153");
+    app.track_navigation();
+
+    app.navigate(false);
+    assert_eq!(where_am_i(&app), ("long.txt".to_owned(), 0));
+    app.navigate(false);
+    assert_eq!(where_am_i(&app), ("util.py".to_owned(), 0));
+    app.navigate(false);
+    // 回到跳离之前光标所在的位置。
+    assert_eq!(where_am_i(&app), ("main.py".to_owned(), 4));
+    assert_eq!(app.focus, Focus::Editor);
+    // 已到历史起点：位置不变。
+    app.navigate(false);
+    assert_eq!(where_am_i(&app), ("main.py".to_owned(), 4));
+
+    app.navigate(true);
+    app.navigate(true);
+    app.navigate(true);
+    // 附近的小幅移动并入了跳转的那一条记录：前进回到的是最后停留的那一行。
+    assert_eq!(where_am_i(&app), ("long.txt".to_owned(), 152));
+    let doc = app.editor.active().unwrap();
+    let visible = app.visible_lines() as f64;
+    assert!((doc.scroll_line..doc.scroll_line + visible).contains(&152.0));
+
+    // 关掉后停在开始页，后退重新打开刚关掉的那一份；文件已不存在的记录被跳过。
+    app.navigate(false);
+    app.navigate(false);
+    assert_eq!(active_name(&app), "util.py");
+    let util = app.editor.active.unwrap();
+    app.close_document(util);
+    app.track_navigation();
+    std::fs::remove_file(dir.join("long.txt")).unwrap();
+    let long = app
+        .editor
+        .documents
+        .iter()
+        .position(|d| d.name() == "long.txt")
+        .unwrap();
+    app.close_document(long);
+    app.track_navigation();
+    app.navigate(false);
+    assert_eq!(active_name(&app), "util.py");
+    app.navigate(true);
+    assert_eq!(active_name(&app), "util.py");
+    app.navigate(false);
+    assert_eq!(where_am_i(&app).0, "main.py");
+
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// 在 `dir` 中创建一个很长的 Python 文件并返回其路径。
+///
+/// 开头是一个类，中间隔着 200 行赋值语句，最后是两个函数。
+pub(in crate::app::snapshot) fn long_python(dir: &Path) -> PathBuf {
+    let mut text = String::from("class Shop:\n    def total(self):\n        pass\n");
+    for i in 0..200 {
+        text.push_str(&format!("x{i} = {i}\n"));
+    }
+    text.push_str("def render():\n    pass\n\ndef main():\n    pass\n");
+    let path = dir.join("shop.py");
+    std::fs::write(&path, text).unwrap();
+    path
+}
+
+fn symbol_names(app: &App) -> Vec<String> {
+    let list = app.overlays.picker.symbols.as_ref().unwrap();
+    app.overlays
+        .picker
+        .hits
+        .iter()
+        .map(|&i| list.items[i].name.clone())
+        .collect()
+}
+
+#[test]
+fn go_to_symbol_previews_filters_and_jumps() {
+    let dir = navigation_folder("symbols");
+    let path = long_python(&dir);
+    // 没有打开目录时同样可用。
+    let mut app = blank_app(false);
+    app.editor.open(&path);
+    app.relayout();
+    caret_on(&mut app, "pass", 0);
+
+    app.open_symbols();
+    assert!(app.overlays.picker.open && app.picker_lists_symbols());
+    assert_eq!(app.overlays.picker.input.text(), "@");
+    let names = symbol_names(&app);
+    assert_eq!(&names[..3], ["Shop", "total", "x0"]);
+    assert_eq!(&names[names.len() - 2..], ["render", "main"]);
+    // 查询为空时选中光标所在的符号。
+    assert_eq!(names[app.overlays.picker.selected], "total");
+
+    // 筛选：选中靠后的函数时，编辑区同步滚动到该函数，光标位置不变。
+    app.overlays.picker.input.set_text("@ren");
+    app.picker_refresh();
+    assert_eq!(symbol_names(&app), ["render"]);
+    let scrolled = app.editor.active().unwrap().scroll_line;
+    assert!(scrolled > 100.0, "{scrolled}");
+    assert_eq!(where_am_i(&app).1, 2);
+
+    // Esc：滚动位置恢复为打开前的值，光标位置不变。
+    app.close_picker();
+    assert_eq!(app.editor.active().unwrap().scroll_line, 0.0);
+    assert_eq!(where_am_i(&app).1, 2);
+    assert!(app.overlays.picker.symbols.is_none());
+
+    // 在快速打开中手动输入 `@` 同样进入符号列表；回车跳转并选中名字。
+    app.open_symbols();
+    app.overlays.picker.input.set_text("@main");
+    app.picker_refresh();
+    app.picker_accept();
+    assert!(!app.overlays.picker.open);
+    assert_eq!(where_am_i(&app), ("shop.py".to_owned(), 206));
+    assert_eq!(selected_text(&app), "main");
+    let doc = app.editor.active().unwrap();
+    assert!(doc.scroll_line > 100.0);
+
+    // 删除 `@` 回到文件列表，滚动位置同样恢复。
+    app.select(0, 0);
+    app.editor.active_mut().unwrap().scroll_line = 0.0;
+    app.open_symbols();
+    app.overlays.picker.input.set_text("@ren");
+    app.picker_refresh();
+    app.overlays.picker.input.set_text("ren");
+    app.picker_refresh();
+    assert!(app.overlays.picker.symbols.is_none());
+    assert_eq!(app.editor.active().unwrap().scroll_line, 0.0);
+
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// 模拟一次按键，返回该按键是否被当作快捷键处理。
+///
+/// `mods` 为修饰键名称：`"cmd"`、`"ctrl"`、`"shift"`、`"alt"`。
+/// `"cmd"` 同 `"ctrl"`；`"term"` 是 `Ctrl+Shift`。
+///
+/// # Panics
+///
+/// `mods` 中出现其他名称时 panic。
+pub(in crate::app::snapshot) fn press(
+    app: &mut App,
+    mods: &[&str],
+    key: crate::keymap::KeyCode,
+) -> bool {
+    use crate::keymap::{Mods, Stroke};
+    let mut m = Mods::NONE;
+    for name in mods {
+        m = m | match *name {
+            "term" => Mods::CTRL | Mods::SHIFT,
+            "cmd" | "ctrl" => Mods::CTRL,
+            "shift" => Mods::SHIFT,
+            "alt" => Mods::ALT,
+            other => panic!("{other}"),
+        };
+    }
+    app.on_shortcut(Stroke { key, mods: m })
+}
+
+#[test]
+fn shortcuts_come_from_the_keymap() {
+    use crate::keymap::KeyCode::{self, Char};
+
+    let dir = navigation_folder("keymap");
+    let mut app = app_with(&dir, false);
+    app.open_path(&dir.join("main.py"));
+
+    // 两段组合键（通过自定义配置验证）：按下第一段后在状态栏提示等待第二段，`Ctrl+K Ctrl+S` 打开设置中的「快捷键」页。
+    let cmd = "ctrl";
+    let chord_map = [(
+        "keyboardShortcuts".to_owned(),
+        vec![format!("{cmd}+k {cmd}+s")],
+    )]
+    .into();
+    crate::keymap::install(&crate::keymap::Custom::from_config(&chord_map).0);
+    assert!(press(&mut app, &["cmd"], Char('k')));
+    assert!(app.pending_chord.is_some());
+    assert!(
+        app.status
+            .message
+            .as_deref()
+            .unwrap()
+            .contains("请按第二个键")
+    );
+    assert!(press(&mut app, &["cmd"], Char('s')));
+    assert!(app.pending_chord.is_none());
+    assert!(app.settings.open);
+    assert_eq!(
+        app.settings.selected.page(),
+        Some(crate::layout::SettingsPage::Keys)
+    );
+    app.close_settings();
+    app.focus = Focus::Editor;
+
+    // 第二个键不匹配：只在状态栏提示，不执行其他操作；Esc 放弃组合键，且不给提示。
+    press(&mut app, &["cmd"], Char('k'));
+    press(&mut app, &[], Char('x'));
+    assert!(
+        app.status
+            .message
+            .as_deref()
+            .unwrap()
+            .ends_with("未分配任何命令")
+    );
+    press(&mut app, &["cmd"], Char('k'));
+    press(&mut app, &[], KeyCode::Escape);
+    assert_eq!(app.status.message, None);
+    crate::app::snapshot::restore_default_keys();
+
+    // 不是快捷键的按键不拦截：字符仍然输入编辑区。
+    assert!(!press(&mut app, &[], Char('g')));
+
+    // 编辑区命令：Ctrl+Shift+K 删除行。
+    let lines = |app: &App| app.editor.active().unwrap().text().line_count();
+    let before = lines(&app);
+    assert!(press(&mut app, &["cmd", "shift"], Char('k')));
+    assert_eq!(lines(&app), before - 1);
+
+    // 文件树中：空格打开文件，焦点仍留在文件树。
+    app.open_path(&dir.join("lib/util.py"));
+    app.show_files();
+    let main = row_of(&app, "main.py");
+    app.editor.workspace.as_mut().unwrap().selected = Some(main);
+    assert!(press(&mut app, &[], KeyCode::Space));
+    assert_eq!(active_name(&app), "main.py");
+    assert_eq!(app.focus, Focus::Tree);
+
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// 在 `dir` 中创建一个较长的 Python 文件并返回其路径。
+///
+/// 类中有两个方法，第一个方法有 60 行语句。
+pub(super) fn sticky_file(dir: &Path) -> PathBuf {
+    let mut text = String::from("import os\n\nclass Store:\n    def load(self):\n");
+    for i in 0..60 {
+        text.push_str(&format!("        x{i} = {i}\n"));
+    }
+    text.push_str("\n    def save(self):\n        pass\n");
+    let path = dir.join("store.py");
+    std::fs::write(&path, text).unwrap();
+    path
+}
+
+#[test]
+fn switching_tabs_closes_lists_that_belong_to_the_old_file() {
+    let dir = navigation_folder("switch-closes");
+    let path = long_python(&dir);
+    let other = dir.join("other.py");
+    std::fs::write(&other, "x = 1\n").unwrap();
+    let mut app = blank_app(false);
+    app.editor.open(&path);
+    app.editor.open(&other);
+    app.show_document(0);
+
+    // 符号列表属于 `shop.py`：切到其他标签后关闭，回车不会在 `other.py` 中跳到 `shop.py` 的行号。
+    app.open_symbols();
+    assert!(app.overlays.picker.open);
+    app.show_document(1);
+    assert!(!app.overlays.picker.open);
+    assert_eq!(app.focus, Focus::Editor);
+
+    // 由面板自身打开文件的操作（Ctrl+P 选中文件）仍然生效：先关闭面板，再切换标签。
+    app.open_symbols();
+    app.picker_accept();
+    assert!(!app.overlays.picker.open);
+}

@@ -1,0 +1,20 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // For tests and `npm run dev`; `cf deploy` reads the same settings from cloudflare.config.ts.
+  "name": "dayleaf-sync",
+  "main": "src/index.mjs",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "dayleaf-sync",
+      "database_id": "60baa5c7-fa00-4178-8fb1-1643577ca8f0",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Optional: only files over 1.4 MB need the bucket.
+  "r2_buckets": [{ "binding": "BLOBS", "bucket_name": "dayleaf-sync" }],
+  "triggers": { "crons": ["17 19 * * *"] },
+  "observability": { "enabled": true }
+}

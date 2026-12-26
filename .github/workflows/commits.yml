@@ -114,7 +114,7 @@ jobs:
             "repos/${GITHUB_REPOSITORY}/contents/VERSION?ref=${HEAD}")"
           version="${version//[[:space:]]/}"
           if [[ ! "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[1-9][0-9]*)?$ ]]; then
-            echo "::error::VERSION is not a valid Plinth semantic version: ${version}"
+            echo "::error::VERSION is not a valid Dayleaf semantic version: ${version}"
             exit 1
           fi
 

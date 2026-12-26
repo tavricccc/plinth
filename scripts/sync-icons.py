@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Synchronize bundled MingCute SVG icons (`regular/` and `filled/`) and generate the
-3 Plinth-authored MingCute-proportioned search glyphs (`regex`, `replace`, `replace-all`).
+3 Dayleaf-authored MingCute-proportioned search glyphs (`regex`, `replace`, `replace-all`).
 
 Usage:
     HTTPS_PROXY=http://127.0.0.1:7890 python3 scripts/sync-icons.py
@@ -21,7 +21,7 @@ MINGCUTE_BASE = (
 )
 
 ROOT = Path(__file__).resolve().parent.parent
-ICONS_DIR = ROOT / "crates" / "plinth-app" / "assets" / "icons"
+ICONS_DIR = ROOT / "crates" / "dayleaf-app" / "assets" / "icons"
 REGULAR_DIR = ICONS_DIR / "regular"
 FILLED_DIR = ICONS_DIR / "filled"
 
@@ -334,7 +334,7 @@ def main() -> None:
         last_err: Exception | None = None
         for _ in range(4):
             try:
-                req = urllib.request.Request(url, headers={"User-Agent": "plinth-icon-sync"})
+                req = urllib.request.Request(url, headers={"User-Agent": "dayleaf-icon-sync"})
                 with opener.open(req, timeout=30) as resp:
                     return resp.read().decode("utf-8")
             except Exception as err:

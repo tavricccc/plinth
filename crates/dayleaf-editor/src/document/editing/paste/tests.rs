@@ -1,0 +1,243 @@
+//! 粘贴文件与图片的测试：重名规则、复制目录与符号链接、Markdown 链接、扩展名猜测与 PNG 编码。
+
+use std::fs;
+
+use super::*;
+use crate::test_util::scratch;
+
+#[test]
+fn saved_images_never_overwrite() {
+    let dir = scratch("image");
+    let first = save_image(&dir, IMAGE_NAME, b"one").unwrap();
+    let second = save_image(&dir, IMAGE_NAME, b"two").unwrap();
+    assert_eq!(first, dir.join("image.png"));
+    assert_eq!(second, dir.join("image-1.png"));
+    assert_eq!(fs::read(&first).unwrap(), b"one");
+    assert_eq!(fs::read(&second).unwrap(), b"two");
+    // 图片目录不存在时先创建。
+    let third = save_image(&dir.join("assets/notes"), "shot.png", b"three").unwrap();
+    assert_eq!(third, dir.join("assets/notes/shot.png"));
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn copies_files_and_folders_without_overwriting() {
+    let dir = scratch("copy");
+    let src = dir.join("src");
+    fs::create_dir_all(src.join("folder/inner")).unwrap();
+    fs::write(src.join("a.txt"), "a").unwrap();
+    fs::write(src.join("folder/inner/b.txt"), "b").unwrap();
+    let dest = dir.join("dest");
+    fs::create_dir(&dest).unwrap();
+
+    let sources = [src.join("a.txt"), src.join("folder")];
+    let copied = copy_into(&sources, &dest, &Copying::default()).unwrap();
+    assert_eq!(copied, [dest.join("a.txt"), dest.join("folder")]);
+    assert_eq!(
+        fs::read_to_string(dest.join("folder/inner/b.txt")).unwrap(),
+        "b"
+    );
+
+    // 再粘贴一次：同名项已存在，按重名规则取名，原有内容不变。
+    fs::write(dest.join("a.txt"), "changed").unwrap();
+    let again = copy_into(&sources, &dest, &Copying::default()).unwrap();
+    assert_eq!(again, [dest.join("a 副本.txt"), dest.join("folder 副本")]);
+    assert_eq!(fs::read_to_string(dest.join("a.txt")).unwrap(), "changed");
+    let third = copy_into(&sources[..1], &dest, &Copying::default()).unwrap();
+    assert_eq!(third, [dest.join("a 副本 2.txt")]);
+
+    // 某一项失败时停止，错误中带上之前复制好的各项。
+    let missing = src.join("gone.txt");
+    let error = copy_into(
+        &[sources[0].clone(), missing.clone()],
+        &dest,
+        &Copying::default(),
+    )
+    .unwrap_err();
+    assert_eq!(error.path, missing);
+    assert_eq!(error.done, [dest.join("a 副本 3.txt")]);
+
+    // 粘贴到源文件所在的目录：得到一个副本。
+    let beside = copy_into(&sources[..1], &src, &Copying::default()).unwrap();
+    assert_eq!(beside, [src.join("a 副本.txt")]);
+
+    // 目录粘贴到自身：在旁边得到副本；粘贴到自身之内更深的位置则被拒绝。
+    let folder = src.join("folder");
+    let duplicate = copy_into(std::slice::from_ref(&folder), &folder, &Copying::default()).unwrap();
+    assert_eq!(duplicate, [src.join("folder 副本")]);
+    assert!(src.join("folder 副本/inner/b.txt").is_file());
+    let err = copy_into(
+        std::slice::from_ref(&src),
+        &src.join("folder"),
+        &Copying::default(),
+    )
+    .unwrap_err();
+    assert_eq!(err.error.kind(), io::ErrorKind::InvalidInput);
+    // 不存在的源报告是哪一项。
+    let missing = src.join("missing.txt");
+    let err = copy_into(std::slice::from_ref(&missing), &dest, &Copying::default()).unwrap_err();
+    assert_eq!(err.path, missing);
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn markdown_links_are_relative_and_escaped() {
+    let dir = scratch("links");
+    let docs = dir.join("docs");
+    fs::create_dir_all(docs.join("img")).unwrap();
+    fs::create_dir_all(dir.join("assets")).unwrap();
+    for file in [
+        "docs/img/a.png",
+        "assets/my logo.svg",
+        "assets/x(1.pdf",
+        "notes.txt",
+    ] {
+        fs::write(dir.join(file), "").unwrap();
+    }
+
+    let one = |file: &str| markdown_links(Some(&docs), Some(&dir), &[dir.join(file)]);
+    assert_eq!(
+        one("docs/img/a.png"),
+        Snippet {
+            text: "![a](img/a.png)".into(),
+            placeholder: Some(2..3),
+        }
+    );
+    // 空白和不配对的括号用尖括号括起来；文件写成链接，链接文字是完整的文件名。
+    assert_eq!(
+        one("assets/my logo.svg").text,
+        "![my logo](<../assets/my logo.svg>)"
+    );
+    assert_eq!(one("assets/x(1.pdf").text, "[x(1.pdf](<../assets/x(1.pdf>)");
+    assert_eq!(one("notes.txt").placeholder, Some(1..10));
+
+    // 多项之间用空格隔开，不选中占位文字。
+    let both = markdown_links(
+        Some(&docs),
+        Some(&dir),
+        &[dir.join("notes.txt"), dir.join("docs/img/a.png")],
+    );
+    assert_eq!(both.text, "[notes.txt](../notes.txt) ![a](img/a.png)");
+    assert_eq!(both.placeholder, None);
+
+    // 项目之外的文件，以及文档尚未保存时，写成绝对路径。
+    let outside = std::env::temp_dir().join(format!("dayleaf-outside-{}.pdf", std::process::id()));
+    fs::write(&outside, "").unwrap();
+    let text = markdown_links(Some(&docs), Some(&dir), std::slice::from_ref(&outside)).text;
+    // 绝对路径：Unix 上以 `/` 开头，Windows 上以盘符开头（`C:/…`）。
+    let absolute = ":/";
+    assert!(
+        text.starts_with("[dayleaf-outside-") && text.contains(absolute),
+        "{text}"
+    );
+    let unsaved = markdown_links(None, None, &[dir.join("notes.txt")]).text;
+    assert!(unsaved.contains(absolute), "{unsaved}");
+
+    let _ = fs::remove_file(&outside);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn cross_doc_markdown_rewrites_relative_links_and_preserves_code_and_urls() {
+    let dir = std::env::temp_dir().join(format!("dayleaf-cross-doc-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(dir.join("a/sub/assets")).unwrap();
+    fs::create_dir_all(dir.join("b")).unwrap();
+    fs::create_dir_all(dir.join("docs")).unwrap();
+    fs::write(dir.join("a/sub/assets/fig.png"), b"png").unwrap();
+    fs::write(dir.join("docs/ref note.md"), b"# ref").unwrap();
+
+    let src = dir.join("a/sub/src.md");
+    let dst = dir.join("b/dst.md");
+    let input = concat!(
+        "![图](assets/fig.png)\n",
+        "![带锚点](./assets/fig.png#zoom=50)\n",
+        "[参考](../../docs/ref%20note.md#sec)\n",
+        "[定义]: ../../docs/ref%20note.md\n",
+        "<img src=\"assets/fig.png\" width=\"100\">\n",
+        "<a href=\"../../docs/ref%20note.md\">html</a>\n",
+        "[外链](https://example.com/a/b.png) `![行内代码](assets/fig.png)`\n",
+        "```markdown\n",
+        "![围栏内](assets/fig.png)\n",
+        "```\n",
+    );
+    let (rewritten, created) = rewrite_cross_doc_markdown(input, &src, &dst, None, Some(&dir));
+    assert!(created.is_empty());
+    assert!(
+        rewritten.contains("![图](../a/sub/assets/fig.png)"),
+        "{rewritten}"
+    );
+    assert!(
+        rewritten.contains("![带锚点](../a/sub/assets/fig.png#zoom=50)"),
+        "{rewritten}"
+    );
+    assert!(
+        rewritten.contains("[参考](<../docs/ref note.md#sec>)"),
+        "{rewritten}"
+    );
+    assert!(
+        rewritten.contains("[定义]: <../docs/ref note.md>"),
+        "{rewritten}"
+    );
+    assert!(
+        rewritten.contains("<img src=\"../a/sub/assets/fig.png\" width=\"100\">"),
+        "{rewritten}"
+    );
+    assert!(
+        rewritten.contains("<a href=\"../docs/ref%20note.md\">html</a>"),
+        "{rewritten}"
+    );
+    assert!(rewritten.contains("[外链](https://example.com/a/b.png)"));
+    assert!(rewritten.contains("`![行内代码](assets/fig.png)`"));
+    assert!(rewritten.contains("```markdown\n![围栏内](assets/fig.png)\n```"));
+
+    // 同一文档内粘贴直接原样返回，不复制也不改写。
+    let (same_doc_out, same_doc_created) = rewrite_cross_doc_markdown(
+        "![图](assets/fig.png)",
+        &src,
+        &src,
+        Some(&dir.join("assets")),
+        Some(&dir),
+    );
+    assert_eq!(same_doc_out, "![图](assets/fig.png)");
+    assert!(same_doc_created.is_empty());
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn percent_encode_and_markdown_links_with_options_handle_special_chars() {
+    assert_eq!(
+        percent_encode_link_path("assets/fig (1) #v2 100%.png"),
+        "assets/fig%20%281%29%20%23v2%20100%25.png"
+    );
+    assert_eq!(
+        percent_encode_link_path("./assets/中文 截图.png"),
+        "./assets/中文%20截图.png"
+    );
+    assert_eq!(
+        percent_encode_link_path("C:/Users/demo/img 1.png"),
+        "C:/Users/demo/img%201.png"
+    );
+
+    let dir = std::env::temp_dir().join(format!("dayleaf-paste-escape-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    let assets = dir.join("assets");
+    fs::create_dir_all(&assets).unwrap();
+    let img = assets.join("shot (1) #a.png");
+    fs::write(&img, b"png").unwrap();
+
+    let unescaped =
+        markdown_links_with_options(Some(&dir), Some(&dir), std::slice::from_ref(&img), false);
+    assert_eq!(unescaped.text, "![shot (1) #a](<assets/shot (1) #a.png>)");
+
+    let escaped =
+        markdown_links_with_options(Some(&dir), Some(&dir), std::slice::from_ref(&img), true);
+    assert_eq!(
+        escaped.text,
+        "![shot (1) #a](assets/shot%20%281%29%20%23a.png)"
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}

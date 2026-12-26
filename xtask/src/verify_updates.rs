@@ -19,7 +19,7 @@ const PACKAGES: [(&str, &str, &str); 2] = [
 ///
 /// # Errors
 ///
-/// 参数有误、`PLINTH_UPDATE_PUBLIC_KEY` 缺失或无效、文件读取失败、XML 或签名不匹配时返回错误。
+/// 参数有误、`DAYLEAF_UPDATE_PUBLIC_KEY` 缺失或无效、文件读取失败、XML 或签名不匹配时返回错误。
 pub fn run(args: &[String]) -> Result<(), String> {
     let mut bundle = None;
     let mut iter = args.iter();
@@ -33,9 +33,9 @@ pub fn run(args: &[String]) -> Result<(), String> {
         }
     }
     let bundle = bundle.ok_or("verify-updates 需要 --bundle <目录>")?;
-    let encoded = std::env::var("PLINTH_UPDATE_PUBLIC_KEY")
-        .map_err(|_| "未设置环境变量 PLINTH_UPDATE_PUBLIC_KEY".to_owned())?;
-    verify_bundle(&bundle, &encoded, plinth_version::VERSION)
+    let encoded = std::env::var("DAYLEAF_UPDATE_PUBLIC_KEY")
+        .map_err(|_| "未设置环境变量 DAYLEAF_UPDATE_PUBLIC_KEY".to_owned())?;
+    verify_bundle(&bundle, &encoded, dayleaf_version::VERSION)
 }
 
 /// 核对 `bundle` 目录下的 appcast 与对应更新包，确认版本号、文件长度及 Ed25519 签名全部匹配。
@@ -49,7 +49,7 @@ pub fn verify_bundle(
     expected_version: &str,
 ) -> Result<(), String> {
     let key = parse_public_key(encoded_public_key)
-        .ok_or("PLINTH_UPDATE_PUBLIC_KEY 不是有效的 Ed25519 公钥")?;
+        .ok_or("DAYLEAF_UPDATE_PUBLIC_KEY 不是有效的 Ed25519 公钥")?;
     let feed_path = bundle.join("updates").join(FEED);
     let feed_bytes =
         std::fs::read(&feed_path).map_err(|e| format!("无法读取 {}：{e}", feed_path.display()))?;
@@ -73,7 +73,7 @@ pub fn verify_bundle(
                 item.version
             ));
         }
-        let name = format!("Plinth-{expected_version}-{suffix}");
+        let name = format!("Dayleaf-{expected_version}-{suffix}");
         let payload_path = bundle.join(directory).join(name);
         let payload = std::fs::read(&payload_path)
             .map_err(|e| format!("无法读取 {}：{e}", payload_path.display()))?;
@@ -161,7 +161,7 @@ fn newest_for_installer(doc: &roxmltree::Document<'_>, installer: &str) -> Optio
             signature: decode_base64(signature)?.try_into().ok()?,
         })
     });
-    parsed.max_by(|a, b| plinth_config::compare_versions(&a.version, &b.version))
+    parsed.max_by(|a, b| dayleaf_config::compare_versions(&a.version, &b.version))
 }
 
 fn verify_payload(item: &Item, bytes: &[u8], key: &VerifyingKey) -> Result<(), String> {
@@ -211,7 +211,7 @@ mod tests {
     #[test]
     fn verify_bundle_accepts_valid_appcasts_and_rejects_tampering() {
         let dir =
-            std::env::temp_dir().join(format!("plinth-verify-updates-{}", std::process::id()));
+            std::env::temp_dir().join(format!("dayleaf-verify-updates-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("updates")).unwrap();
         std::fs::create_dir_all(dir.join("nsis")).unwrap();
@@ -224,14 +224,14 @@ mod tests {
         let nsis = b"fake-nsis";
         let msi = b"fake-msi-bytes";
         std::fs::write(
-            dir.join(format!("nsis/Plinth-{ver}-windows-x64-setup.exe")),
+            dir.join(format!("nsis/Dayleaf-{ver}-windows-x64-setup.exe")),
             nsis,
         )
         .unwrap();
-        std::fs::write(dir.join(format!("msi/Plinth-{ver}-windows-x64.msi")), msi).unwrap();
+        std::fs::write(dir.join(format!("msi/Dayleaf-{ver}-windows-x64.msi")), msi).unwrap();
         let win_xml = format!(
             "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n\
-             <rss version=\"2.0\" xmlns:sparkle=\"{SPARKLE}\"><channel><title>plinth</title>\
+             <rss version=\"2.0\" xmlns:sparkle=\"{SPARKLE}\"><channel><title>dayleaf</title>\
              <item><title>{ver}</title><sparkle:version>{ver}</sparkle:version>\
              <sparkle:shortVersionString>{ver}</sparkle:shortVersionString>\
              <enclosure url=\"https://example.com/n\" length=\"{}\" \
@@ -256,7 +256,7 @@ mod tests {
 
         // 篡改载荷后校验必须失败。
         std::fs::write(
-            dir.join(format!("nsis/Plinth-{ver}-windows-x64-setup.exe")),
+            dir.join(format!("nsis/Dayleaf-{ver}-windows-x64-setup.exe")),
             b"tampered-bytes!!!!!",
         )
         .unwrap();

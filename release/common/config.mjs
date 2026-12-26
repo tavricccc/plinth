@@ -19,12 +19,12 @@ export function msiVersion(version) {
   return `${core}.${revision}`;
 }
 
-const releases = "https://github.com/DEEIX-AI/plinth/releases";
+const releases = "https://github.com/tavricccc/dayleaf/releases";
 
 // Stable clients read appcasts from GitHub's latest release; beta clients read the orphan `update-channels` branch.
 export const UPDATE_CHANNELS_BRANCH = "update-channels";
 export const STABLE_CHANNEL_BASE = `${releases}/latest/download`;
-export const BETA_CHANNEL_BASE = "https://raw.githubusercontent.com/DEEIX-AI/plinth/update-channels/beta";
+export const BETA_CHANNEL_BASE = "https://raw.githubusercontent.com/tavricccc/dayleaf/update-channels/beta";
 export const channelOf = (version) => version.includes("-") ? "beta" : "stable";
 export const channelBase = (version) => channelOf(version) === "beta" ? BETA_CHANNEL_BASE : STABLE_CHANNEL_BASE;
 export const updateChannels = (version) => (
@@ -37,7 +37,7 @@ export const releaseAssetUrl = (version, name) => `${releases}/download/${encode
 function releaseConfig({ version, thumbprint, key }) {
   if (thumbprint && !/^[0-9A-Fa-f]{40}$/.test(thumbprint)) throw new Error("--thumbprint must be a 40-digit SHA-1 certificate thumbprint");
   return {
-    version, channel: channelOf(version), productName: "plinth", identifier: "io.github.loosand.plinth",
+    version, channel: channelOf(version), productName: "dayleaf", identifier: "io.github.tavricccc.dayleaf",
     msiVersion: msiVersion(version), certificateThumbprint: thumbprint?.toUpperCase() ?? "",
     updateChannels: updateChannels(version), updatePublicKey: publicKey(key),
   };
@@ -51,7 +51,7 @@ function main() {
   else process.stdout.write(`${JSON.stringify(config)}\n`);
   if (process.env.GITHUB_ENV) {
     appendFileSync(process.env.GITHUB_ENV,
-      `PLINTH_UPDATE_CHANNELS=${config.updateChannels}\nPLINTH_UPDATE_PUBLIC_KEY=${config.updatePublicKey}\n`);
+      `DAYLEAF_UPDATE_CHANNELS=${config.updateChannels}\nDAYLEAF_UPDATE_PUBLIC_KEY=${config.updatePublicKey}\n`);
   }
 }
 

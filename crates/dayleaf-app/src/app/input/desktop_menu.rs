@@ -1,0 +1,295 @@
+//! Availability and dispatch for the application menu.
+
+pub(crate) mod spec;
+pub(crate) use spec::DesktopMenuState;
+
+use dayleaf_config::ThemeChoice;
+use dayleaf_editor::PreviewMode;
+use dayleaf_i18n::t;
+
+use crate::app::{App, Focus};
+use crate::keymap::Action;
+
+use super::context_menu::{MenuButton, MenuCommand, MenuEntry, MenuTarget, menu_below};
+use spec::DesktopEntry;
+
+impl App {
+    pub(crate) fn desktop_menu_state(&self, action: Action) -> DesktopMenuState {
+        use Action::*;
+
+        let doc = self.editor.active();
+        let field = self.focus.is_field();
+        let accepts_copy = field
+            || self.focus == Focus::Tree && self.editor.workspace.is_some()
+            || self.focus == Focus::Editor && doc.is_some();
+        let writable_text =
+            doc.is_some_and(|doc| doc.edits_text() && doc.text_editable() && !doc.is_locked());
+        let modal = self.settings.open || self.overlays.form_dialog.is_some();
+        let hidden = !action.available_in_build();
+        let enabled = !hidden
+            && self.overlays.alert.is_none()
+            && self.action_available(action)
+            && match action {
+                Undo | Redo | Cut | Copy | Paste | SelectAll if modal => field,
+                _ if modal => false,
+                MarkdownTableInsertRowAbove
+                | MarkdownTableInsertRowBelow
+                | MarkdownTableInsertColLeft
+                | MarkdownTableInsertColRight
+                | MarkdownTableDeleteRow
+                | MarkdownTableDeleteCol
+                | MarkdownTableDelete => {
+                    self.focus == Focus::Editor
+                        && self.markdown_live()
+                        && self.live_leaf().is_some_and(|l| l.table)
+                }
+                MarkdownOpenLink | MarkdownCopyLinkAddress => {
+                    self.focus == Focus::Editor
+                        && self.markdown_writing()
+                        && self.markdown_link_at_caret().is_some()
+                }
+                action if action.markdown_only() => {
+                    self.focus == Focus::Editor && (self.markdown_writing() || self.typst_keys())
+                }
+                CheckSpellingNow => self.focus == Focus::Editor && self.spell_checkable_document(),
+                NewNoteFromSelection => {
+                    self.focus == Focus::Editor && doc.is_some_and(|d| !d.selection.is_empty())
+                }
+                ConvertFullHalfWidth => self.focus == Focus::Editor && writable_text,
+                DuplicateFile => self.shortcut_target().is_some() || doc.is_some(),
+                MoveFile => {
+                    self.shortcut_target().is_some() || doc.is_some_and(|d| d.path.is_some())
+                }
+                ExportLastSettings => doc.is_some() && self.tasks.last_export_format.is_some(),
+                Copy | SelectAll => accepts_copy,
+                Paste => {
+                    field
+                        || self.focus == Focus::Tree && self.editor.workspace.is_some()
+                        || self.focus == Focus::Editor
+                            && (writable_text || self.editable_diff_active())
+                }
+                Undo | Redo => {
+                    field
+                        || self.focus == Focus::Editor
+                            && (writable_text || self.editable_diff_active())
+                }
+                Cut => {
+                    field
+                        || self.focus == Focus::Tree && self.editor.workspace.is_some()
+                        || self.focus == Focus::Editor
+                            && (writable_text || self.editable_diff_active())
+                }
+                ImportAuto | ImportNotion | ImportFeishu | ImportDocx | ImportMarkdownFolder => {
+                    true
+                }
+                CleanUnusedImages => {
+                    self.editor.root().is_some() || doc.is_some_and(|d| d.path.is_some())
+                }
+                Save | SaveAs | SaveAll | ExportPdf | ExportHtml | ExportImage | ExportSvg
+                | ExportMarkdown | ExportDocx | ExportEpub | ExportLatex | ExportRtf
+                | MarkdownCopyPlain | MarkdownCopyHtml | MarkdownCopyRich | CloseTab => {
+                    doc.is_some()
+                }
+                Print => doc.is_some(),
+                ClearRecent => !self.state.recent.is_empty() || !self.state.recent_files.is_empty(),
+                LocalHistory => doc.is_some_and(|d| d.path.is_some()),
+                SaveWithEncoding => doc.is_some_and(|d| d.encoding.writable()),
+                ReopenWithEncoding => doc.is_some_and(|d| d.path.is_some()),
+                ReloadAll => self.editor.documents.iter().any(|d| d.path.is_some()),
+                RenameFile | DeleteFile => self.shortcut_target().is_some(),
+                ReopenClosed => !self.history.closed.is_empty(),
+                CloseFolder => self.editor.root().is_some(),
+                RevealActiveFile | CopyActivePath | CopyRelativePath | CopyReference => {
+                    doc.is_some_and(|doc| doc.path.is_some())
+                }
+                SplitRight | SplitDown => doc.is_some(),
+                Unsplit => self.editor.panes.is_split(),
+                ToggleDiffLayout => doc.is_some_and(|doc| doc.diff.is_some()),
+                Find | FindNext | FindPrevious | GoToLine | GoToSymbol | GoBack | GoForward
+                | ToggleFold | FoldAll | UnfoldAll => doc.is_some(),
+                Replace => doc.is_some(),
+                FindInFiles | ReplaceInFiles => self.editor.root().is_some(),
+                ToggleReadOnly => doc.is_some(),
+                ChangeEndOfLine => writable_text,
+                ToggleComment
+                | IndentLines
+                | OutdentLines
+                | MoveLinesUp
+                | MoveLinesDown
+                | TransformToUppercase
+                | TransformToLowercase
+                | TransformToTitlecase
+                | SortLinesAscending
+                | SortLinesDescending
+                | TrimTrailingWhitespace => self.focus == Focus::Editor && writable_text,
+                _ => true,
+            };
+        let checked = match action {
+            ThemeAuto => self.theme_choice == ThemeChoice::Auto,
+            ThemeLight => self.theme_choice == ThemeChoice::Light,
+            ThemeDark => self.theme_choice == ThemeChoice::Dark,
+            ToggleSidebar => self.panels.sidebar.visible,
+            ShowOutline => {
+                self.panels.sidebar.visible
+                    && self.panels.sidebar.view == crate::layout::SidebarView::Outline
+            }
+            ToggleStatusBar => self.status_bar_shown(),
+            ToggleLineNumbers => self.config.line_numbers.unwrap_or(true),
+            ToggleWordWrap => self.config.word_wrap.unwrap_or(false),
+            ToggleStickyScroll => self.config.sticky_scroll.unwrap_or(true),
+            ToggleMinimap => self.config.minimap.unwrap_or(false),
+            ToggleDiffLayout => self.config.diff_inline.unwrap_or(false),
+            ToggleReadOnly => doc.is_some_and(|doc| doc.is_locked()),
+            MarkdownSourceMode => doc.is_some_and(|doc| doc.preview_mode() == PreviewMode::Source),
+            ToggleHideMarkdownSyntax => self.markdown_hide_syntax(),
+            MarkdownFocusMode => self.config.markdown_focus_mode().is_on(),
+            MarkdownFocusParagraph => {
+                self.config.markdown_focus_mode() == dayleaf_config::FocusMode::Paragraph
+            }
+            MarkdownFocusSentence => {
+                self.config.markdown_focus_mode() == dayleaf_config::FocusMode::Sentence
+            }
+            MarkdownTypewriterMode => self.config.markdown_typewriter.unwrap_or(false),
+            ToggleAutoPair => self.switch_on(crate::layout::Setting::MarkdownAutoPair),
+            ToggleAutoPairCjk => self.switch_on(crate::layout::Setting::AutoPairCjk),
+            ToggleAutoSpaceCjk => self.switch_on(crate::layout::Setting::AutoSpaceCjk),
+            ToggleCjkShortcuts => self.switch_on(crate::layout::Setting::CjkShortcuts),
+            ToggleSmartQuotes => self.smart_quotes(),
+            ToggleSmartDashes => self.smart_dashes(),
+            ToggleTextReplacements => self.text_replacements(),
+            ToggleInsertFinalNewline => self.switch_on(crate::layout::Setting::InsertFinalNewline),
+            ToggleSpellCheck => self.switch_on(crate::layout::Setting::SpellCheck),
+            ToggleAutoCorrectSpelling => self.spell_auto_correct(),
+            MarkdownPreserveLineBreaks => self.markdown_preserve_line_breaks(),
+            AlwaysOnTop => self.window.always_on_top,
+            _ => false,
+        };
+        DesktopMenuState {
+            enabled,
+            checked,
+            hidden,
+        }
+    }
+
+    pub(in crate::app) fn run_desktop_menu_action(&mut self, action: Action) {
+        if !self.desktop_menu_state(action).enabled {
+            return;
+        }
+        if self.focus.is_field() && self.run_field_edit_action(action) {
+            return;
+        }
+        self.run_action(action);
+    }
+
+    /// 打开或收起左上角主菜单（`☰` / 单按 `Alt`）。
+    pub(in crate::app) fn toggle_app_menu(&mut self) {
+        if self.overlays.menu_button == Some(MenuButton::AppMenu) {
+            self.dismiss_popup();
+            return;
+        }
+        self.dismiss_popup();
+        let button = self.layout.app_menu_button;
+        let at = if button.w > 0.0 && button.h > 0.0 {
+            menu_below(button)
+        } else {
+            (crate::theme::ISLAND_MARGIN + 8.0, crate::theme::TOP_BAR_END)
+        };
+        self.open_button_menu(MenuButton::AppMenu, MenuTarget::AppMenu, at);
+    }
+
+    /// 构造左上角主菜单的多级结构。
+    pub(in crate::app) fn app_menu_entries(&self) -> Vec<MenuEntry> {
+        let sections = [
+            (t!("menu-file"), spec::file_entries()),
+            (t!("menu-edit"), spec::edit_entries()),
+            (t!("menu-format"), spec::format_entries()),
+            (t!("menu-view"), spec::view_entries()),
+            (t!("menu-help"), spec::help_entries()),
+        ];
+        let mut entries: Vec<MenuEntry> = sections
+            .into_iter()
+            .filter_map(|(title, items)| {
+                let children = self.desktop_popup_section(&items);
+                (!children.is_empty()).then(|| MenuEntry::Submenu(title.to_owned(), None, children))
+            })
+            .collect();
+        entries.push(MenuEntry::Separator);
+        for action in [Action::QuickOpen, Action::Settings] {
+            entries.push(MenuEntry::Item(
+                MenuCommand::DesktopAction(action),
+                self.desktop_menu_state(action).enabled,
+            ));
+        }
+        if crate::SHOW_UPDATES {
+            let updates_enabled = self.overlays.alert.is_none()
+                && !self.settings.open
+                && self.overlays.form_dialog.is_none();
+            entries.push(MenuEntry::Item(
+                MenuCommand::CheckForUpdates,
+                updates_enabled,
+            ));
+        }
+        entries.push(MenuEntry::Separator);
+        entries.push(MenuEntry::Item(
+            MenuCommand::DesktopAction(Action::Quit),
+            self.desktop_menu_state(Action::Quit).enabled,
+        ));
+        entries
+    }
+
+    fn desktop_popup_section(&self, raw: &[DesktopEntry]) -> Vec<MenuEntry> {
+        let mut items = Vec::new();
+        for entry in raw {
+            match entry {
+                DesktopEntry::Command(action) => {
+                    let state = self.desktop_menu_state(*action);
+                    if !state.hidden {
+                        items.push(MenuEntry::Item(
+                            MenuCommand::DesktopAction(*action),
+                            state.enabled,
+                        ));
+                    }
+                }
+                DesktopEntry::Group(title, icon, actions) => {
+                    let children: Vec<MenuEntry> = actions
+                        .iter()
+                        .filter_map(|&action| {
+                            let state = self.desktop_menu_state(action);
+                            (!state.hidden).then_some(MenuEntry::Item(
+                                MenuCommand::DesktopAction(action),
+                                state.enabled,
+                            ))
+                        })
+                        .collect();
+                    if !children.is_empty() {
+                        items.push(MenuEntry::Submenu((*title).to_owned(), *icon, children));
+                    }
+                }
+                DesktopEntry::Submenu(title, icon, raw_children) => {
+                    let children = self.desktop_popup_section(raw_children);
+                    if !children.is_empty() {
+                        items.push(MenuEntry::Submenu((*title).to_owned(), *icon, children));
+                    }
+                }
+                DesktopEntry::Link(label, url) => {
+                    items.push(MenuEntry::Item(MenuCommand::OpenLink(label, url), true));
+                }
+                DesktopEntry::ToggleFullscreen => {
+                    let enabled = self.overlays.alert.is_none()
+                        && !self.settings.open
+                        && self.overlays.form_dialog.is_none();
+                    items.push(MenuEntry::Item(MenuCommand::ToggleFullscreen, enabled));
+                }
+                DesktopEntry::Divider => {
+                    if items.last().is_some_and(|e| *e != MenuEntry::Separator) {
+                        items.push(MenuEntry::Separator);
+                    }
+                }
+            }
+        }
+        if items.last() == Some(&MenuEntry::Separator) {
+            items.pop();
+        }
+        items
+    }
+}

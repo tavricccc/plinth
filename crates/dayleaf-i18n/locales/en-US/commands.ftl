@@ -1,0 +1,236 @@
+## Command names shown in the Keyboard Shortcuts page and menus.
+
+cmd-quick-open = Go to File…
+cmd-go-to-symbol = Go to Heading…
+cmd-go-to-line = Go to Line…
+cmd-go-back = Back
+cmd-go-forward = Forward
+cmd-settings = Settings
+cmd-release-notes = Release Notes
+cmd-keyboard-shortcuts = Keyboard Shortcuts
+cmd-record-keys = Record Keys
+cmd-new-file = New Note
+cmd-new-window = New Window
+cmd-open-file = Open…
+cmd-open-folder = Open Folder…
+cmd-add-folder = Add Folder to Window…
+cmd-open-recent = Open Recent…
+cmd-clear-recent = Clear Recent
+cmd-save = Save
+cmd-save-as = Save As…
+cmd-local-history = Local Version History…
+cmd-import-auto = Import from File or Archive…
+cmd-import-notion = Import Notion Export…
+cmd-import-feishu = Import Feishu Package…
+cmd-import-docx = Import Word Document (.docx)…
+cmd-import-markdown-folder = Import Markdown Folder…
+cmd-export-pdf = Export as PDF…
+cmd-export-html = Export as HTML…
+cmd-export-image = Export as PNG Image…
+cmd-export-svg = Export as SVG…
+cmd-export-markdown = Export as Standard Markdown…
+cmd-export-docx = Export as DOCX (Pandoc)…
+cmd-export-epub = Export as EPUB (Pandoc)…
+cmd-export-latex = Export as LaTeX (Pandoc)…
+cmd-export-rtf = Export as RTF (Pandoc)…
+cmd-clean-unused-images = Clean Up Unused Local Images…
+cmd-close-tab = Close Note
+cmd-reopen-closed = Reopen Closed Note
+cmd-switch-note = Switch Recent Notes
+cmd-switch-note-back = Switch Recent Notes Backward
+cmd-split-right = Split Right
+cmd-split-down = Split Down
+cmd-unsplit = Join All Splits
+cmd-next-pane = Next Split
+cmd-previous-pane = Previous Split
+cmd-close-folder = Close Folder
+cmd-close-window = Close Window
+cmd-copy-path = Copy Path
+cmd-copy-relative-path = Copy Relative Path
+cmd-copy-reference = Copy Code Reference
+cmd-copy-active-path = Copy Path of Current File
+cmd-reveal-active-file-in-folder = Show Current File in Folder
+cmd-quit = Quit
+cmd-undo = Undo
+cmd-redo = Redo
+cmd-cut = Cut
+cmd-copy = Copy
+cmd-paste = Paste
+cmd-select-all = Select All
+cmd-toggle-comment = Toggle Line Comment
+cmd-markdown-bold = Bold
+cmd-markdown-italic = Italic
+cmd-markdown-code = Inline Code
+cmd-markdown-strikethrough = Strikethrough
+cmd-markdown-highlight = Highlight
+cmd-markdown-heading-1 = Heading 1
+cmd-markdown-heading-2 = Heading 2
+cmd-markdown-heading-3 = Heading 3
+cmd-markdown-heading-4 = Heading 4
+cmd-markdown-heading-5 = Heading 5
+cmd-markdown-heading-6 = Heading 6
+cmd-markdown-paragraph = Paragraph
+cmd-markdown-quote = Quote
+cmd-markdown-ordered-list = Ordered List
+cmd-markdown-bullet-list = Bulleted List
+cmd-markdown-code-block = Code Block
+cmd-markdown-math-block = Math Block
+cmd-markdown-table = Insert Table
+cmd-markdown-link = Insert Link
+cmd-markdown-image = Insert Image
+cmd-markdown-focus-mode = Focus Mode
+cmd-markdown-typewriter-mode = Typewriter Mode
+cmd-markdown-paste-plain = Paste as Plain Text
+cmd-markdown-copy = Copy as Markdown
+cmd-markdown-copy-plain = Copy as Plain Text
+cmd-markdown-copy-html = Copy as HTML
+cmd-markdown-copy-rich = Copy as Rich Text
+cmd-format-cjk-spacing = Format CJK & Latin Spacing
+cmd-delete-line = Delete Line
+cmd-indent-lines = Indent Line
+cmd-outdent-lines = Outdent Line
+cmd-move-lines-up = Move Line Up
+cmd-move-lines-down = Move Line Down
+cmd-copy-lines-up = Copy Line Up
+cmd-copy-lines-down = Copy Line Down
+cmd-add-cursor-above = Add Cursor Above
+cmd-add-cursor-below = Add Cursor Below
+cmd-add-next-occurrence = Add Selection to Next Match
+cmd-skip-to-next-occurrence = Move Last Selection to Next Match
+cmd-select-all-occurrences = Select All Occurrences
+cmd-remove-secondary-cursors = Keep Only Primary Cursor
+cmd-add-cursors-to-line-ends = Add Cursors to Line Ends
+cmd-cursor-undo = Undo Cursor Change
+cmd-cursor-redo = Redo Cursor Change
+cmd-column-select-up = Column Select: Up
+cmd-column-select-down = Column Select: Down
+cmd-column-select-left = Column Select: Left
+cmd-column-select-right = Column Select: Right
+cmd-transform-to-uppercase = Transform to Uppercase
+cmd-transform-to-lowercase = Transform to Lowercase
+cmd-transform-to-titlecase = Transform to Title Case
+cmd-sort-lines-ascending = Sort Lines Ascending
+cmd-sort-lines-descending = Sort Lines Descending
+cmd-trim-trailing-whitespace = Trim Trailing Whitespace
+cmd-indent-using-spaces = Indent Using Spaces
+cmd-indent-using-tabs = Indent Using Tabs
+cmd-convert-indentation-to-spaces = Convert Indentation to Spaces
+cmd-convert-indentation-to-tabs = Convert Indentation to Tabs
+cmd-detect-indentation = Detect Indentation from Content
+cmd-change-end-of-line = Change End of Line Sequence
+cmd-change-language-mode = Change File Language…
+cmd-fold = Fold
+cmd-unfold = Unfold
+cmd-toggle-fold = Toggle Fold
+cmd-fold-all = Fold All
+cmd-unfold-all = Unfold All
+cmd-toggle-bookmark = Toggle Bookmark
+cmd-next-bookmark = Next Bookmark
+cmd-previous-bookmark = Previous Bookmark
+cmd-list-bookmarks = List Bookmarks
+cmd-clear-bookmarks = Clear All Bookmarks
+cmd-find = Find
+cmd-replace = Replace
+cmd-find-next = Find Next
+cmd-find-previous = Find Previous
+cmd-replace-one = Replace This Match
+cmd-replace-all = Replace All
+cmd-select-all-matches = Select All Find Results
+cmd-toggle-case = Match Case
+cmd-toggle-word = Match Whole Word
+cmd-toggle-regex = Use Regular Expression
+cmd-filter-lines = Show Only Matching Lines
+cmd-find-in-files = Find in Files
+cmd-replace-in-files = Replace in Files
+cmd-replace-all-in-files = Replace All in Files
+cmd-next-result = Next Search Result
+cmd-previous-result = Previous Search Result
+cmd-rename-file = Rename…
+cmd-delete-file = Delete
+cmd-delete-file-permanently = Delete Permanently
+cmd-open-selected = Open
+cmd-preview-selected = Open (Keep Focus in File Tree)
+cmd-find-in-folder = Find in Folder…
+cmd-toggle-sidebar = Show or Hide Sidebar
+cmd-show-files = Show Files
+cmd-show-outline = Show Outline
+cmd-increase-font-size = Increase Font Size
+cmd-decrease-font-size = Decrease Font Size
+cmd-reset-font-size = Reset Font Size
+cmd-zoom-in = Zoom In
+cmd-zoom-out = Zoom Out
+cmd-reset-zoom = Reset Zoom
+cmd-theme-auto = Theme: Match System
+cmd-theme-light = Theme: Light
+cmd-theme-dark = Theme: Dark
+cmd-toggle-sticky-scroll = Toggle Sticky Scroll
+cmd-toggle-word-wrap = Toggle Word Wrap
+cmd-toggle-minimap = Toggle Minimap
+cmd-toggle-line-numbers = Show or Hide Line Numbers
+cmd-toggle-status-bar = Show or Hide Status Bar
+cmd-toggle-whitespace = Toggle Render Whitespace
+cmd-next-difference = Next Change
+cmd-previous-difference = Previous Change
+cmd-toggle-diff-layout = Toggle Inline Diff
+cmd-toggle-read-only-all = Toggle Read-Only for All Files
+cmd-toggle-read-only = Toggle Read-Only
+cmd-toggle-preview = Toggle Preview
+cmd-markdown-source-mode = Toggle Source Mode
+
+## Command feedback
+
+cmd-no-selected-file = No file selected
+cmd-no-file-for-tab = This note has not been saved to a file yet
+cmd-chord-unassigned = { $keys } isn’t assigned to any command
+cmd-chord-pending = { $key } was pressed. Press the second key…
+cmd-one-off-no-new-window = Can’t open a new window from a temporary window
+
+## Command line: usage and error output
+
+cmd-cli-usage =
+    Usage: dayleaf [options] [files or folders ...]
+
+      dayleaf                  Restore the last opened folder
+      dayleaf .                Open the current folder
+      dayleaf file:line[:col]  Open a file and go to that line
+      dayleaf -                Read standard input (e.g. cargo build 2>&1 | dayleaf -)
+      -w, --wait            Exit after all of the files are closed (e.g. git config core.editor "dayleaf -w")
+      -n, --new-instance    Start a separate process instead of handing off to the running Dayleaf
+      -h, --help            Show this help
+      -v, --version         Show the version
+cmd-cli-unknown-option = Unrecognized option “{ $flag }”
+cmd-cli-bad-link = Can’t open the link “{ $link }”: expected dayleaf://file/ followed by an absolute path
+cmd-cli-wait-needs-file = --wait requires a file
+cmd-cli-wait-needs-openable-file = --wait requires at least one file that can be opened
+cmd-cli-wait-folder = “{ $path }” is a folder; --wait can only open files
+cmd-cli-open-failed = Couldn’t open “{ $path }”: { $error }
+cmd-cli-event-loop-failed = Couldn’t create the event loop: { $error }
+
+## Keyboard Shortcuts page: command scopes and groups
+
+cmd-when-editor = Editor
+cmd-when-markdown = Writing View
+cmd-when-editor-or-find = Editor, Find Bar
+cmd-when-panel = Search View
+cmd-when-tree = File Tree
+cmd-when-keys-page = Shortcut Search
+cmd-group-writing = Writing & Formatting
+cmd-group-edit = Edit
+cmd-group-search = Search & Navigation
+cmd-group-file = Files & Workspace
+cmd-group-view = View & Window
+
+cmd-save-all = Save All
+cmd-reload-all = Reload All Files from Disk
+cmd-always-on-top = Toggle Always on Top
+
+cmd-markdown-toggle-task = Task List
+cmd-markdown-preserve-line-breaks = Toggle Visible Line Breaks
+
+cmd-reopen-with-encoding = Reopen with Encoding
+cmd-save-with-encoding = Save with Encoding
+cmd-toggle-hide-markdown-syntax = Toggle Hide Markdown Syntax
+cmd-toggle-smart-quotes = Smart Punctuation: Smart Quotes
+cmd-toggle-smart-dashes = Smart Punctuation: Smart Dashes
+cmd-toggle-text-replacements = Smart Punctuation: Text Replacements
+cmd-toggle-auto-correct-spelling = Spell Check: Correct Spelling Automatically

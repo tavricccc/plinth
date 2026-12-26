@@ -1,4 +1,4 @@
-name: Plinth
+name: Dayleaf
 options:
   bundleIdPrefix: io.github.tavricccc
   deploymentTarget:
@@ -16,58 +16,58 @@ settings:
     CODE_SIGN_IDENTITY: "-"
 
 targets:
-  Plinth:
+  Dayleaf:
     type: application
     platform: iOS
     sources:
-      - Plinth
-      # Those of the desktop app for Typst documents, with their licenses. The Chinese one is in Plinth/Resources.
+      - Dayleaf
+      # Those of the desktop app for Typst documents, with their licenses. The Chinese one is in Dayleaf/Resources.
       - path: ../release/windows/fonts
         name: TypstFonts
         buildPhase: resources
         excludes: ["*ResourceHanRounded*"]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: io.github.tavricccc.plinth
-        INFOPLIST_FILE: Plinth/Resources/Info.plist
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.tavricccc.dayleaf
+        INFOPLIST_FILE: Dayleaf/Resources/Info.plist
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        SWIFT_OBJC_BRIDGING_HEADER: Plinth/Bridge/Plinth-Bridging-Header.h
-        HEADER_SEARCH_PATHS: $(PROJECT_DIR)/../crates/plinth-mobile-ffi/include
+        SWIFT_OBJC_BRIDGING_HEADER: Dayleaf/Bridge/Dayleaf-Bridging-Header.h
+        HEADER_SEARCH_PATHS: $(PROJECT_DIR)/../crates/dayleaf-mobile-ffi/include
         LIBRARY_SEARCH_PATHS[sdk=iphoneos*]: $(PROJECT_DIR)/../target/aarch64-apple-ios/release
         LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*][arch=arm64]: $(PROJECT_DIR)/../target/aarch64-apple-ios-sim/release
         LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*][arch=x86_64]: $(PROJECT_DIR)/../target/x86_64-apple-ios/release
-        OTHER_LDFLAGS: -lplinth_mobile_ffi
+        OTHER_LDFLAGS: -ldayleaf_mobile_ffi
 
-  PlinthTests:
+  DayleafTests:
     type: bundle.unit-test
     platform: iOS
-    sources: [PlinthTests]
+    sources: [DayleafTests]
     dependencies:
-      - target: Plinth
+      - target: Dayleaf
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: io.github.tavricccc.plinth.tests
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.tavricccc.dayleaf.tests
         GENERATE_INFOPLIST_FILE: YES
-        HEADER_SEARCH_PATHS: $(PROJECT_DIR)/../crates/plinth-mobile-ffi/include
+        HEADER_SEARCH_PATHS: $(PROJECT_DIR)/../crates/dayleaf-mobile-ffi/include
 
-  PlinthUITests:
+  DayleafUITests:
     type: bundle.ui-testing
     platform: iOS
-    sources: [PlinthUITests]
+    sources: [DayleafUITests]
     dependencies:
-      - target: Plinth
+      - target: Dayleaf
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: io.github.tavricccc.plinth.uitests
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.tavricccc.dayleaf.uitests
         GENERATE_INFOPLIST_FILE: YES
 
 schemes:
-  Plinth:
+  Dayleaf:
     build:
       targets:
-        Plinth: all
+        Dayleaf: all
     test:
       config: Debug
-      targets: [PlinthTests, PlinthUITests]
+      targets: [DayleafTests, DayleafUITests]
     archive:
       config: Release

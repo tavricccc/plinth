@@ -1,0 +1,295 @@
+//! 启动：建立应用状态，连接系统菜单与退出拦截。
+
+use super::*;
+
+impl App {
+    /// 创建应用状态：窗口、渲染器和字体度量在窗口创建后才会填入。
+    ///
+    /// `proxy` 为事件循环的代理，测试中传 `None`。
+    pub fn new(
+        mut editor: Editor,
+        proxy: Option<crate::dayleaf::WindowProxy>,
+        bench: Bench,
+        config: Config,
+    ) -> Self {
+        // 启动时打开的目录在界面创建之前读入，此处补充设置文件树的显示方式与新建文件行尾。
+        editor.default_line_ending = config
+            .default_line_ending
+            .map(dayleaf_config::DefaultEol::to_line_ending);
+        let compact = config.compact_folders != Some(false);
+        let supported_only =
+            config.files_visibility == Some(dayleaf_config::FileTreeVisibility::SupportedOnly);
+        let excludes: &[String] = match config.files_visibility {
+            Some(dayleaf_config::FileTreeVisibility::All) => &[],
+            _ => &config.files_exclude,
+        };
+        if let Some(ws) = &mut editor.workspace {
+            ws.set_compact(compact);
+            ws.set_supported_only(supported_only);
+            ws.set_excludes(excludes);
+        }
+        // 启动时恢复的标签同样计入最近打开的文件，当前标签排在最前。
+        let recent_files = {
+            let active = editor.active().and_then(|d| d.path.clone());
+            let mut files: Vec<PathBuf> = editor
+                .documents
+                .iter()
+                .rev()
+                .filter_map(|d| d.path.clone())
+                .collect();
+            if let Some(active) = active {
+                files.retain(|p| *p != active);
+                files.insert(0, active);
+            }
+            files
+        };
+        let fonts = ViewFonts::of(&config);
+        // 实际度量值（逻辑像素）要在创建窗口、加载字体之后才能得到，此前使用占位值。
+        let placeholder = Metrics {
+            ascent: 12.0,
+            descent: 3.0,
+            cell: 8.0,
+            x_height: 6.5,
+            cap_height: 9.0,
+        };
+        let panel_visible = editor.workspace.is_some();
+        // 主题以配置为准；配置中没有时参考环境变量 `DAYLEAF_THEME`（见 `forced_theme`）。
+        let theme_choice = config.theme.unwrap_or(ThemeChoice::Auto);
+
+        Self {
+            editor,
+            writing: Default::default(),
+            store: crate::app::settings::Store {
+                saved_config: config.clone(),
+                config_path: None,
+                state_path: None,
+                config_rev: 0,
+            },
+            config,
+            #[cfg(test)]
+            export_presets: dayleaf_config::ExportPresets::defaults(),
+            #[cfg(not(test))]
+            export_presets: dayleaf_config::ExportPresets::load(),
+            #[cfg(test)]
+            sync_profiles: dayleaf_config::sync::SyncProfiles::defaults(),
+            #[cfg(not(test))]
+            sync_profiles: dayleaf_config::sync::SyncProfiles::load(),
+            #[cfg(test)]
+            workspaces: dayleaf_config::WorkspaceRegistry::default(),
+            #[cfg(not(test))]
+            workspaces: dayleaf_config::WorkspaceRegistry::load(),
+            theme_choice,
+            state: State::default(),
+            backup: backup::BackupState::default(),
+            one_off: Default::default(),
+            palette: Palette(*dayleaf_theme::Palette::for_dark(true)),
+            theme_rev: 0,
+            fonts,
+            font_rev: 0,
+            metrics: crate::app::lifecycle::TextMetrics {
+                ui: placeholder,
+                mono: placeholder,
+                cell: placeholder.cell,
+            },
+            focus: Focus::Editor,
+            pointer: crate::app::input::Pointer {
+                hover: Hover::None,
+                modifiers: ModifiersState::empty(),
+                mouse: (0.0, 0.0),
+                drag: Drag::None,
+                last_click: None,
+                title_click: None,
+                control_pressed: None,
+                cursor_icon: CursorIcon::Default,
+                drag_scrolled_at: None,
+                cursor_inside: false,
+                modality: crate::ui::InputModality::Mouse,
+            },
+            touch: Default::default(),
+            window: Default::default(),
+            blink: Default::default(),
+            ime: Default::default(),
+            layout: Layout::default(),
+            panes: Default::default(),
+            library: Default::default(),
+            note_links: Default::default(),
+            diff: Default::default(),
+            status: Default::default(),
+            caches: crate::app::editor::EditorCaches {
+                sticky_cache: None,
+                wraps: Arc::default(),
+                line_tokens: Default::default(),
+                minimap_rows: Default::default(),
+                max_scroll_x: None,
+                line_widths: ((dayleaf_editor::DocumentId(0), 0, 0), Default::default()),
+                ruler_cache: None,
+                highlight_pending: false,
+                brace_cache: None,
+            },
+            preview: crate::app::preview::PreviewState {
+                picture_cache: None,
+                picture_view: Default::default(),
+                images: preview::images::ImageJobs::default(),
+                tables: preview::tables::TableJobs::default(),
+                table_layout: Default::default(),
+                split: preview::images::SplitPreview::default(),
+                json: Default::default(),
+                base: preview::base::BaseView::default(),
+                markdown: preview::markdown::MarkdownPreview::default(),
+                pdf: preview::pdf::PdfPreview::default(),
+                split_share: None,
+            },
+            motion: crate::app::animation::Motions {
+                tool_fold: ToolFold::default(),
+                bar_card: Default::default(),
+                dialog_card: Default::default(),
+                alert_card: Default::default(),
+                capture_card: Default::default(),
+                module_fx: Default::default(),
+                fold_motion: None,
+                diff_fold: None,
+                caret_glide: Default::default(),
+                picker_pill: Default::default(),
+                popup_pill: Default::default(),
+                sidebar_pill: Default::default(),
+            },
+            release_notes: Default::default(),
+            key_path: Default::default(),
+            panels: crate::app::workspace::Panels {
+                tree: Default::default(),
+                sidebar: workspace::Sidebar {
+                    visible: panel_visible,
+                    ..Default::default()
+                },
+                file_hover: None,
+                file_hover_directory: false,
+                file_hover_image: false,
+                project_markdown: Default::default(),
+                name_input: None,
+                global: GlobalSearch::default(),
+                outline: OutlineState::default(),
+            },
+            scroll: crate::app::scroll::ScrollState {
+                bars: Scrollbars::default(),
+                glide: None,
+                pane_glides: Vec::new(),
+                next_glide_id: 1,
+                in_scroll_frame: false,
+                mid_frame_glides: Vec::new(),
+                fling: None,
+                wheel: Default::default(),
+                carry_x: 0.0,
+                keyed: false,
+            },
+            jumps: crate::app::editor::Jumps {
+                navigation: Default::default(),
+                paths: Default::default(),
+            },
+            overlays: crate::app::input::Overlays {
+                form_dialog: None,
+                alert: None,
+                switcher: None,
+                picker: Default::default(),
+                context_menu: None,
+                menu_button: None,
+                tooltip: Default::default(),
+            },
+            text_content_w: 0.0,
+            clipboard: Default::default(),
+            bars: crate::app::editor::InputBars {
+                search: Search::default(),
+                find: Default::default(),
+                goto_input: None,
+                prompt_kind: PromptKind::GoTo,
+            },
+            source_spell: Default::default(),
+            #[cfg(test)]
+            last_print_pdf: None,
+            hits: Default::default(),
+            disk: crate::app::workspace::DiskState {
+                watcher: None,
+                extra_watchers: Vec::new(),
+                solo: false,
+                open_alone: None,
+                changes_due: None,
+                rereads: Default::default(),
+                saves: Default::default(),
+                loads: Default::default(),
+                save_all: None,
+                save_all_drafts: Default::default(),
+                versions: None,
+            },
+            history: crate::app::workspace::History {
+                files: recent_files,
+                closed: Vec::new(),
+                // 测试不写入用户自己的版本历史。
+                local_history_root: cfg!(test).then(|| {
+                    std::env::temp_dir().join(format!("dayleaf-history-{}", std::process::id()))
+                }),
+            },
+            pending_chord: None,
+            taps: Default::default(),
+            settings: SettingsState::default(),
+            trash: crate::system::move_to_trash,
+            closing: Default::default(),
+            deleted_told: HashSet::new(),
+            auto_save_watch: Default::default(),
+            notice: Default::default(),
+            frame: crate::app::lifecycle::FrameState {
+                renderer: None,
+                next_frame: None,
+                display_link: None,
+                frame_interval: Duration::from_micros(16_667),
+                bench,
+                frame_log: crate::frame_log::FrameLog::from_env(),
+                presented: 0,
+                dirty: true,
+                damage: crate::app::lifecycle::FrameDamage::Full,
+                scroll_snapshot: None,
+                backdrop: crate::ui::SurfaceCache::default(),
+            },
+            link: crate::app::lifecycle::AppLink {
+                proxy,
+                key: None,
+                shared: Default::default(),
+            },
+            opening: crate::app::lifecycle::Opening {
+                settings_owner: None,
+                cascade: None,
+                fullscreen: false,
+                glyphs_from: None,
+            },
+            tasks: Default::default(),
+        }
+    }
+
+    /// 启动应用内更新的定时检查，并按最近列表核对系统的跳转列表。
+    pub(super) fn install_system_hooks(&mut self) {
+        // 由安装包安装时由应用自行更新（`updates.rs`），结果交给应用层。
+        if crate::SHOW_UPDATES {
+            self.sync_update_channel();
+            if let Some(proxy) = self
+                .link
+                .proxy
+                .as_ref()
+                .map(crate::dayleaf::WindowProxy::active)
+            {
+                let (found, state, tick) = (proxy.clone(), proxy.clone(), proxy);
+                crate::updates::start(
+                    move |version| {
+                        let _ = found.send_event(UserEvent::UpdateFound(version));
+                    },
+                    move |update| {
+                        let _ = state.send_event(UserEvent::UpdateState(update));
+                    },
+                    move || {
+                        let _ = tick.send_event(UserEvent::UpdateTick);
+                    },
+                );
+            }
+        }
+        // 任务栏跳转列表中的最近目录由系统保存：启动时按当前的最近列表核对
+        // 一次，之后随列表变化重写。
+        self.sync_system_recents();
+    }
+}

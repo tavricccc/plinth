@@ -1,0 +1,794 @@
+//! Navigation for the current local workspace.
+
+use super::*;
+use std::path::{Path, PathBuf};
+
+const ROW: f32 = 30.0;
+pub(crate) const FOOTER: f32 = 44.0;
+pub(crate) const AREA_ROW_H: f32 = 32.0;
+pub(crate) const EXPLORER_BAR_H: f32 = 26.0;
+const RECENT_LIMIT: usize = 2;
+/// 写作侧栏分组标题行的高度（逻辑像素）。
+pub(crate) const SECTION_H: f32 = 26.0;
+/// 写作侧栏置顶分组中每一行的高度（逻辑像素）。
+pub(crate) const QUICK_ROW: f32 = 30.0;
+/// 置顶分组最多列出的条目数（目录或笔记）。
+const PINNED_LIMIT: usize = 8;
+
+/// 写作侧栏中可以折叠的分组。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SidebarSection {
+    Pinned,
+    Docs,
+}
+
+impl SidebarSection {
+    pub(crate) fn index(self) -> usize {
+        match self {
+            Self::Pinned => 0,
+            Self::Docs => 1,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SidebarTarget {
+    FilesTab,
+    Search,
+    OutlineToggle,
+    NewNote,
+    NewFolder,
+    CollapseAll,
+    TreeMenu,
+    FolderMenu,
+    ViewModeToggle,
+    Settings,
+    FooterBg,
+    FlatRow(usize),
+    OpenFolder,
+    Recent(usize),
+    MoreFolders,
+    PinnedItem(usize),
+    Section(SidebarSection),
+    Area(super::writing::WritingArea),
+    CloudServer,
+    CloudRetry,
+}
+
+#[derive(Default)]
+pub(crate) struct Navigation {
+    pub(crate) areas: [(Rect, super::writing::WritingArea); 3],
+    pub(crate) cloud_server: Rect,
+    pub(crate) cloud_status: Rect,
+    pub(crate) files_tab: Rect,
+    pub(crate) search: Rect,
+    pub(crate) outline: Rect,
+    pub(crate) explorer_bar: Rect,
+    pub(crate) new_note: Rect,
+    pub(crate) new_folder: Rect,
+    pub(crate) collapse_all: Rect,
+    pub(crate) tree_menu: Rect,
+    pub(crate) folder_menu: Rect,
+    pub(crate) view_mode: Rect,
+    pub(crate) settings: Rect,
+    pub(crate) footer: Rect,
+    pub(crate) open_folder: Rect,
+    pub(crate) recent: Vec<(Rect, usize)>,
+    pub(crate) more: Rect,
+    pub(crate) sections: Vec<(Rect, SidebarSection)>,
+    /// 置顶条目区域：`(行矩形, 归一化路径, 是否为目录)`。
+    pub(crate) pinned_items: Vec<(Rect, PathBuf, bool)>,
+}
+
+pub(crate) fn note_in(root: &Path, path: &Path) -> bool {
+    path.strip_prefix(root).is_ok_and(|relative| {
+        !relative.as_os_str().is_empty()
+            && relative
+                .components()
+                .all(|part| !part.as_os_str().to_string_lossy().starts_with('.'))
+            && super::library::is_note(path)
+    })
+}
+
+/// 把可能经 `canonicalize` 解析过的条目路径映射回工作区 `root` 下，便于匹配并保持树显示路径一致。
+fn normalize_library_entry(root: &Path, canon_root: Option<&Path>, path: &Path) -> Option<PathBuf> {
+    let valid_rel = |base: &Path| -> Option<PathBuf> {
+        let rel = path.strip_prefix(base).ok()?;
+        if rel.as_os_str().is_empty()
+            || rel
+                .components()
+                .any(|part| part.as_os_str().to_string_lossy().starts_with('.'))
+        {
+            return None;
+        }
+        Some(root.join(rel))
+    };
+    valid_rel(root).or_else(|| canon_root.and_then(valid_rel))
+}
+
+impl App {
+    /// Writing windows, as opposed to the plain editor chrome some tests keep.
+    pub(crate) fn writing_workspace(&self) -> bool {
+        #[cfg(test)]
+        if self.panels.sidebar.legacy_chrome {
+            return false;
+        }
+        true
+    }
+
+    pub(crate) fn notebook_sidebar(&self) -> bool {
+        self.writing_workspace() && !self.window.standalone_doc && self.library_root().is_some()
+    }
+
+    pub(crate) fn note_in_library(&self, path: &Path) -> bool {
+        self.library_root().is_some_and(|root| note_in(root, path))
+    }
+
+    pub(crate) fn tree_depth_offset(&self) -> usize {
+        0
+    }
+
+    pub(crate) fn place_notebook_sidebar(&mut self) {
+        let notebook = self.notebook_sidebar();
+        // The task inbox has its own 待辦 page, as on the Home grid (§4.3).
+        let hidden_root_files: &[&str] = if self.writing_workspace() {
+            &[dayleaf_markdown::todos::TODO_INBOX]
+        } else {
+            &[]
+        };
+        let (supported_only, excludes) = {
+            let (s, e) = self.effective_file_filters();
+            (s, e.to_vec())
+        };
+        if let Some(ws) = &mut self.editor.workspace {
+            ws.set_hide_dot_entries(notebook && !self.panels.sidebar.show_hidden_files);
+            ws.set_hidden_root_files(hidden_root_files);
+            ws.set_reverse_name_order(notebook && self.panels.sidebar.reverse_name_order);
+            ws.set_sort_by_modified(self.panels.sidebar.sort_by_modified);
+            ws.set_sort_by_created(self.panels.sidebar.sort_by_created);
+            ws.set_manual_sort(notebook && self.panels.sidebar.manual_sort);
+            ws.set_supported_only(supported_only);
+            ws.set_excludes(&excludes);
+        }
+        self.panels.sidebar.navigation = Navigation::default();
+        if !self.writing_workspace() {
+            if self.panels.sidebar.view == SidebarView::Files && self.library_root().is_some() {
+                let row = super::library::HOME_ROW;
+                self.layout.tree.y += row;
+                self.layout.tree.h = (self.layout.tree.h - row).max(0.0);
+            }
+            return;
+        }
+
+        let side = self.layout.sidebar;
+        let bar = self.layout.sidebar_header;
+        let header = Rect::new(bar.x + 8.0, bar.y, (bar.w - 20.0).max(0.0), 25.0);
+        let pinned_items = self.sidebar_pinned_items();
+        let collapsed = self.panels.sidebar.collapsed_sections;
+        let nav = &mut self.panels.sidebar.navigation;
+
+        match (notebook, self.panels.sidebar.view) {
+            (true, SidebarView::Files | SidebarView::Outline | SidebarView::Search) => {
+                // 写作工作区侧栏：顶行（0..40）只留侧栏开关；主栏首行（42..72）左放工作区切换、
+                // 右放方框写字新建按钮；第二行（78..108）放搜索胶囊；底栏左放设置按钮。
+                nav.files_tab = Rect::default();
+                nav.outline = Rect::default();
+                nav.new_note = Rect::default();
+                let header_x = side.x + 10.0;
+                let header_w = (side.w - 20.0).max(0.0);
+                let row1_y = if side.y > 0.5 {
+                    side.y + 10.0
+                } else {
+                    TOP_BAR_END + 2.0
+                };
+                nav.folder_menu = Rect::new(header_x, row1_y, header_w, 30.0).intersect(side);
+
+                let search_y = row1_y + 36.0;
+                nav.search = Rect::new(header_x, search_y, header_w, 30.0).intersect(side);
+
+                let footer = Rect::new(
+                    side.x,
+                    (side.bottom() - FOOTER).max(side.y),
+                    side.w,
+                    FOOTER.min(side.h),
+                )
+                .intersect(side);
+                nav.footer = footer;
+                let settings_w = (footer.w - 12.0).max(0.0);
+                let settings_h = 28.0_f32.min(footer.h);
+                nav.settings = Rect::new(
+                    footer.x + 6.0,
+                    (footer.bottom() - 6.0 - settings_h).max(footer.y),
+                    settings_w,
+                    settings_h,
+                )
+                .intersect(side);
+
+                let row = nav.settings;
+                nav.settings = Rect::new(row.right() - 30.0, row.y, 30.0, row.h);
+                nav.cloud_server = Rect::new(row.x, row.y, (row.w - 34.0).max(0.0), row.h);
+                nav.cloud_status =
+                    Rect::new(row.x, footer.bottom() - 20.0, nav.cloud_server.w, 19.0);
+                nav.sections.clear();
+                nav.pinned_items.clear();
+                if self.panels.sidebar.view == SidebarView::Files {
+                    let row_x = side.x + 8.0;
+                    let row_w = (side.w - 16.0).max(0.0);
+                    let mut y = nav.search.bottom() + 8.0;
+                    for (i, area) in super::writing::WritingArea::ALL.iter().copied().enumerate() {
+                        nav.areas[i] =
+                            (Rect::new(row_x, y, row_w, AREA_ROW_H).intersect(side), area);
+                        y += AREA_ROW_H + 2.0;
+                    }
+                    y += 12.0;
+                    if !pinned_items.is_empty() {
+                        let head = Rect::new(row_x, y, row_w, SECTION_H).intersect(side);
+                        nav.sections.push((head, SidebarSection::Pinned));
+                        y += SECTION_H;
+                        let pin_collapsed = collapsed[SidebarSection::Pinned.index()];
+                        if !pin_collapsed {
+                            for (path, is_dir) in pinned_items {
+                                let row = Rect::new(row_x, y, row_w, QUICK_ROW).intersect(side);
+                                nav.pinned_items.push((row, path, is_dir));
+                                y += QUICK_ROW;
+                            }
+                        }
+                        y += if pin_collapsed { 4.0 } else { 8.0 };
+                    }
+
+                    let exp = Rect::new(side.x, y, side.w, EXPLORER_BAR_H).intersect(side);
+                    nav.explorer_bar = exp;
+                    let flat = self.panels.sidebar.file_mode == super::SidebarFileMode::FlatList;
+                    let btn = 22.0_f32;
+                    let gap = 3.0_f32;
+                    let btn_y = exp.y + (exp.h - btn) * 0.5;
+                    let right_edge = (exp.right() - 10.0).max(exp.x);
+                    let mut slots = Vec::with_capacity(4);
+                    let count = if flat { 3usize } else { 4usize };
+                    for idx in 0..count {
+                        let x = right_edge
+                            - (count - idx) as f32 * btn
+                            - (count - 1 - idx) as f32 * gap;
+                        slots.push(Rect::new(x, btn_y, btn, btn).intersect(exp));
+                    }
+                    nav.new_folder = slots[0];
+                    nav.tree_menu = slots[1];
+                    nav.view_mode = slots[2];
+                    if !flat {
+                        nav.collapse_all = slots[3];
+                    }
+                    let tree_top = exp.bottom() + 2.0;
+                    let tree_h = if collapsed[SidebarSection::Docs.index()] {
+                        0.0
+                    } else {
+                        (footer.y - 4.0 - tree_top).max(0.0)
+                    };
+                    self.layout.tree = Rect::new(side.x, tree_top, side.w, tree_h);
+                }
+            }
+            (false, SidebarView::Files | SidebarView::Outline) => {
+                use crate::theme::BUTTON_GAP;
+                if self.window.standalone_doc {
+                    let toggle = self.layout.sidebar_button;
+                    let x = side.right() - 10.0 - toggle.w;
+                    nav.outline = Rect::new(x, toggle.y, toggle.w, toggle.h).intersect(side);
+                    nav.files_tab =
+                        Rect::new(x - BUTTON_GAP - toggle.w, toggle.y, toggle.w, toggle.h)
+                            .intersect(side);
+                    self.layout.tree = if self.panels.sidebar.view == SidebarView::Files {
+                        let top = TOP_BAR_END;
+                        Rect::new(side.x, top, side.w, (side.bottom() - top).max(0.0))
+                    } else {
+                        Rect::new(side.x, side.y, side.w, 0.0)
+                    };
+                    return;
+                }
+                let toggle = self.layout.sidebar_button;
+                let x = (side.right() - 10.0 - toggle.w).max(toggle.right() + BUTTON_GAP);
+                if self.config.outline != Some(false)
+                    && x >= toggle.right() + BUTTON_GAP
+                    && x + toggle.w + 8.0 <= side.right()
+                {
+                    nav.outline = Rect::new(x, toggle.y, toggle.w, toggle.h).intersect(side);
+                }
+                if self.panels.sidebar.view == SidebarView::Files {
+                    let width = (side.w - 44.0).clamp(0.0, 212.0);
+                    let x = side.x + (side.w - width) / 2.0;
+                    let recent = (0..self.state.recent.len())
+                        .take(RECENT_LIMIT)
+                        .collect::<Vec<_>>();
+                    let top = header.bottom();
+                    let height = 64.0 + ROW * (recent.len() + 2) as f32;
+                    let mut y = top + ((side.bottom() - top - height) * 0.46).max(0.0) + 56.0;
+                    let clipped = |y| Rect::new(x, y, width, ROW).intersect(side);
+                    let button_width = 133.0_f32.min(width);
+                    nav.open_folder =
+                        Rect::new(x + (width - button_width) / 2.0, y, button_width, ROW)
+                            .intersect(side);
+                    y += ROW + 14.0;
+                    for i in recent {
+                        nav.recent.push((clipped(y), i));
+                        y += ROW;
+                    }
+                    nav.more = clipped(y);
+                    self.layout.tree.h = 0.0;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    pub(crate) fn notebook_menu_open(&self, target: SidebarTarget) -> bool {
+        use crate::app::input::context_menu::MenuTarget;
+        let menu = self.overlays.context_menu.as_ref().map(|menu| &menu.target);
+        matches!(
+            (target, menu),
+            (
+                SidebarTarget::FolderMenu,
+                Some(MenuTarget::NotebookWorkspaces { .. })
+            ) | (SidebarTarget::TreeMenu, Some(MenuTarget::TreeTools))
+        )
+    }
+
+    /// 写作侧栏「置顶」分组要列出的条目（目录与文件，均在当前工作区内，路径归一化到根目录）。
+    pub(crate) fn sidebar_pinned_items(&self) -> Vec<(PathBuf, bool)> {
+        let Some(root) = self.library_root() else {
+            return Vec::new();
+        };
+        let canon_root = dayleaf_config::files::canonicalize(root).ok();
+        let mut pinned: Vec<(PathBuf, bool)> = Vec::new();
+        for path in self
+            .editor
+            .workspace
+            .as_ref()
+            .map(dayleaf_editor::Workspace::pinned_notes)
+            .unwrap_or_default()
+        {
+            if let Some(norm) = normalize_library_entry(root, canon_root.as_deref(), &path)
+                && !pinned.iter().any(|(existing, _)| existing == &norm)
+                && let Ok(meta) = dayleaf_backend::fs::metadata(&norm)
+            {
+                if meta.is_dir() {
+                    pinned.push((norm, true));
+                } else if meta.is_file() {
+                    pinned.push((norm, false));
+                }
+            }
+        }
+        pinned.sort_by(|(pa, da), (pb, db)| db.cmp(da).then_with(|| pa.cmp(pb)));
+        pinned.truncate(PINNED_LIMIT);
+        pinned
+    }
+
+    /// 返回侧栏「置顶」分组在 (`x`, `y`) 处的条目路径，供右键菜单使用。
+    pub(crate) fn sidebar_pinned_item_at(&self, x: f32, y: f32) -> Option<PathBuf> {
+        self.panels
+            .sidebar
+            .navigation
+            .pinned_items
+            .iter()
+            .find_map(|(r, p, _)| r.contains(x, y).then(|| p.clone()))
+    }
+
+    /// 打开侧栏快捷行（置顶 / 最近）对应的笔记；双击在独立窗口中打开。
+    fn open_sidebar_note(&mut self, path: PathBuf) {
+        if self.click_count(self.pointer.mouse.0, self.pointer.mouse.1) == 2 {
+            self.link
+                .shared
+                .request(crate::dayleaf::Request::OpenStandaloneFile(path));
+            return;
+        }
+        let already_active =
+            self.editor.active().and_then(|d| d.path.as_deref()) == Some(path.as_path());
+        if already_active {
+            self.focus = Focus::Tree;
+        } else {
+            self.open_path(&path);
+            self.focus = Focus::Editor;
+        }
+    }
+
+    pub(crate) fn notebook_folder_heading(&self) -> Option<Rect> {
+        if !self.sidebar_footer_present() {
+            return None;
+        }
+        let rect = self.panels.sidebar.navigation.folder_menu;
+        (rect.w > 0.0 && rect.h > 0.0).then_some(rect)
+    }
+
+    pub(in crate::app) fn open_notebook_workspaces(&mut self, at: (f32, f32)) {
+        use crate::app::input::context_menu::MenuTarget;
+        let Some(root) = self.library_root() else {
+            return;
+        };
+        let mut unique = Vec::new();
+        for path in std::iter::once(root)
+            .chain(self.workspaces.workspaces.iter().map(|w| w.path.as_path()))
+            .chain(self.state.notebook_workspaces.iter().map(PathBuf::as_path))
+        {
+            let buf = path.to_path_buf();
+            if !unique.contains(&buf) {
+                unique.push(buf);
+            }
+        }
+        let mut roots = Vec::with_capacity(unique.len());
+        for path in &self.state.pinned_folders {
+            if unique.contains(path) && !roots.contains(path) {
+                roots.push(path.clone());
+            }
+        }
+        for path in unique {
+            if !roots.contains(&path) {
+                roots.push(path);
+            }
+        }
+        if let Some(cloud) = self.configured_cloud()
+            && dayleaf_backend::fs::is_dir(&cloud)
+        {
+            roots.retain(|path| path != &cloud);
+            roots.insert(0, cloud);
+        }
+        self.open_context_menu(MenuTarget::NotebookWorkspaces { roots }, at);
+    }
+
+    pub(crate) fn sidebar_flat_list(&self) -> bool {
+        self.nearby_notes_shown()
+            || (self.notebook_sidebar()
+                && self.panels.sidebar.view == SidebarView::Files
+                && self.panels.sidebar.file_mode == super::SidebarFileMode::FlatList)
+    }
+
+    /// Whether the sidebar lists the notes beside the one this window was opened for.
+    pub(crate) fn nearby_notes_shown(&self) -> bool {
+        self.writing_workspace()
+            && self.window.standalone_doc
+            && self.panels.sidebar.view == SidebarView::Files
+    }
+
+    pub(crate) fn sidebar_footer_present(&self) -> bool {
+        self.notebook_sidebar()
+            && matches!(
+                self.panels.sidebar.view,
+                SidebarView::Files | SidebarView::Outline | SidebarView::Search
+            )
+            && (self.panels.sidebar.visible || self.panels.sidebar.peek)
+    }
+
+    pub(crate) fn sidebar_footer_opacity(&self) -> f32 {
+        if self.sidebar_footer_present() {
+            1.0
+        } else {
+            0.0
+        }
+    }
+
+    pub(crate) fn sync_flat_notes(&mut self) {
+        let nearby = self.nearby_notes_shown();
+        let root = if nearby {
+            let doc = self.editor.active().and_then(|doc| doc.path.as_deref());
+            doc.and_then(Path::parent)
+        } else {
+            self.library_root()
+        };
+        let Some(root) = root.map(Path::to_path_buf) else {
+            return;
+        };
+        self.panels.sidebar.flat_notes.set_nested(!nearby);
+        let show_hidden = self.panels.sidebar.show_hidden_files;
+        let reverse = self.panels.sidebar.reverse_name_order;
+        let pinned_notes = self
+            .editor
+            .workspace
+            .as_ref()
+            .map(dayleaf_editor::Workspace::pinned_notes)
+            .unwrap_or_default();
+        self.panels
+            .sidebar
+            .flat_notes
+            .sync(&root, show_hidden, reverse, &pinned_notes);
+    }
+
+    pub(in crate::app) fn invalidate_flat_notes(&mut self) {
+        self.panels.sidebar.flat_notes.invalidate();
+        self.disk.versions = None;
+    }
+
+    pub(crate) fn flat_notes_max_scroll(&self) -> f32 {
+        (self.panels.sidebar.flat_notes.content_height() - self.layout.tree.h).max(0.0)
+    }
+
+    pub(crate) fn flat_notes_has_scrollbar(&self) -> bool {
+        self.sidebar_flat_list() && self.flat_notes_max_scroll() > 0.0
+    }
+
+    pub(crate) fn flat_row_at(&self, y: f32) -> Option<usize> {
+        let tree = self.layout.tree;
+        if !tree.contains(tree.x, y) {
+            return None;
+        }
+        let y_in = y - tree.y + crate::layout::drawn_scroll(self.panels.sidebar.flat_notes.scroll)
+            - self.edge_offset(ScrollTarget::Tree);
+        if y_in < 0.0 {
+            return None;
+        }
+        let index = (y_in / super::flat_list::FLAT_ROW) as usize;
+        (index < self.panels.sidebar.flat_notes.items.len()).then_some(index)
+    }
+
+    pub(crate) fn clamp_flat_scroll(&mut self) {
+        let max = self.flat_notes_max_scroll();
+        self.panels.sidebar.flat_notes.scroll =
+            self.panels.sidebar.flat_notes.scroll.clamp(0.0, max);
+    }
+
+    pub(in crate::app) fn notebook_sidebar_at(&self, x: f32, y: f32) -> Option<SidebarTarget> {
+        let nav = &self.panels.sidebar.navigation;
+        if self.sidebar_footer_present() {
+            if nav.cloud_status.contains(x, y) && self.cloud_retry_available() {
+                return Some(SidebarTarget::CloudRetry);
+            }
+            if nav.cloud_server.contains(x, y) {
+                return Some(SidebarTarget::CloudServer);
+            }
+            if nav.settings.contains(x, y) {
+                return Some(SidebarTarget::Settings);
+            }
+            if nav.folder_menu.contains(x, y) {
+                return Some(SidebarTarget::FolderMenu);
+            }
+            if nav.footer.contains(x, y) {
+                return Some(SidebarTarget::FooterBg);
+            }
+        }
+        for &(rect, area) in &nav.areas {
+            if rect.contains(x, y) {
+                return Some(SidebarTarget::Area(area));
+            }
+        }
+        [
+            (nav.files_tab, SidebarTarget::FilesTab),
+            (nav.search, SidebarTarget::Search),
+            (nav.outline, SidebarTarget::OutlineToggle),
+            (nav.new_note, SidebarTarget::NewNote),
+            (nav.new_folder, SidebarTarget::NewFolder),
+            (nav.view_mode, SidebarTarget::ViewModeToggle),
+            (nav.tree_menu, SidebarTarget::TreeMenu),
+            (nav.collapse_all, SidebarTarget::CollapseAll),
+            (nav.open_folder, SidebarTarget::OpenFolder),
+            (nav.more, SidebarTarget::MoreFolders),
+        ]
+        .into_iter()
+        .chain(
+            nav.recent
+                .iter()
+                .map(|&(r, i)| (r, SidebarTarget::Recent(i))),
+        )
+        .chain(
+            nav.pinned_items
+                .iter()
+                .enumerate()
+                .map(|(i, (r, _, _))| (*r, SidebarTarget::PinnedItem(i))),
+        )
+        .chain(
+            nav.sections
+                .iter()
+                .map(|&(r, s)| (r, SidebarTarget::Section(s))),
+        )
+        .chain(std::iter::once((
+            nav.explorer_bar,
+            SidebarTarget::Section(SidebarSection::Docs),
+        )))
+        .find_map(|(rect, target)| rect.contains(x, y).then_some(target))
+        .or_else(|| {
+            if self.sidebar_flat_list() {
+                let tree = self.layout.tree;
+                if tree.contains(x, y)
+                    && !(self.flat_notes_has_scrollbar()
+                        && x >= tree.right() - crate::theme::SCROLLBAR_HIT)
+                {
+                    return self.flat_row_at(y).map(SidebarTarget::FlatRow);
+                }
+            }
+            None
+        })
+    }
+
+    pub(in crate::app) fn press_notebook_sidebar(&mut self, target: SidebarTarget) {
+        use crate::app::input::context_menu::{MenuTarget, menu_below};
+        match target {
+            SidebarTarget::FilesTab => {
+                if self.panels.sidebar.view != SidebarView::Files {
+                    self.show_files();
+                } else if self.editor.documents.is_empty() {
+                    self.browse_library();
+                }
+            }
+            SidebarTarget::Search => {
+                if self.notebook_sidebar() {
+                    self.open_picker();
+                } else if self.panels.sidebar.view == SidebarView::Search {
+                    if self.state.sidebar_outline && self.outline_view_available() {
+                        self.show_outline();
+                    } else {
+                        self.show_files();
+                    }
+                } else {
+                    self.focus_global_search(false, None);
+                }
+            }
+            SidebarTarget::OutlineToggle => {
+                if self.panels.sidebar.view == SidebarView::Outline {
+                    self.show_files();
+                } else {
+                    self.show_outline();
+                }
+            }
+            SidebarTarget::NewNote => self.new_file(),
+            SidebarTarget::NewFolder => self.start_new_entry(true),
+            SidebarTarget::CollapseAll => {
+                self.toggle_tree_expand_all();
+            }
+            SidebarTarget::FolderMenu => {
+                let menu = self.panels.sidebar.navigation.folder_menu;
+                self.open_notebook_workspaces((menu.x, menu.bottom() + 4.0));
+            }
+            SidebarTarget::ViewModeToggle => {
+                use super::SidebarFileMode::{FlatList, Tree};
+                self.panels.sidebar.file_mode = match self.panels.sidebar.file_mode {
+                    Tree => FlatList,
+                    FlatList => Tree,
+                };
+                if self.panels.sidebar.view != SidebarView::Files {
+                    self.set_sidebar_view(SidebarView::Files);
+                }
+                self.remember_sidebar_outline(false);
+                if self.panels.sidebar.file_mode == FlatList {
+                    self.sync_flat_notes();
+                    self.clamp_flat_scroll();
+                }
+                self.relayout();
+                self.request_redraw();
+            }
+            SidebarTarget::Settings => {
+                let _ = self.run_action(crate::keymap::Action::Settings);
+            }
+            SidebarTarget::Area(area) => {
+                self.go_writing_area(area);
+            }
+            SidebarTarget::CloudServer => self.open_cloud_library(),
+            SidebarTarget::CloudRetry => self.sync_active_workspace(),
+            SidebarTarget::FooterBg => {}
+            SidebarTarget::FlatRow(index) => {
+                let Some(path) = self
+                    .panels
+                    .sidebar
+                    .flat_notes
+                    .items
+                    .get(index)
+                    .map(|item| item.path.clone())
+                else {
+                    return;
+                };
+                if self.click_count(self.pointer.mouse.0, self.pointer.mouse.1) == 2 {
+                    self.link
+                        .shared
+                        .request(crate::dayleaf::Request::OpenStandaloneFile(path));
+                } else {
+                    let already_active = self.editor.active().and_then(|d| d.path.as_deref())
+                        == Some(path.as_path());
+                    if already_active {
+                        self.focus = Focus::Tree;
+                    } else {
+                        self.open_path(&path);
+                        self.focus = Focus::Editor;
+                    }
+                }
+            }
+            SidebarTarget::TreeMenu => {
+                let menu = self.panels.sidebar.navigation.tree_menu;
+                self.open_context_menu(MenuTarget::TreeTools, menu_below(menu));
+            }
+            SidebarTarget::OpenFolder => self.pick(Pick::OpenFolder),
+            SidebarTarget::Recent(i) => {
+                if self.pointer.modifiers.alt_key() {
+                    self.open_recent_in_new_window(i);
+                } else {
+                    self.run_start_action(StartAction::Recent(i));
+                }
+            }
+            SidebarTarget::MoreFolders => {
+                let button = self.panels.sidebar.navigation.more;
+                self.open_context_menu(MenuTarget::Project, menu_below(button));
+            }
+            SidebarTarget::PinnedItem(i) => {
+                let Some((path, is_dir)) = self
+                    .panels
+                    .sidebar
+                    .navigation
+                    .pinned_items
+                    .get(i)
+                    .map(|(_, p, d)| (p.clone(), *d))
+                else {
+                    return;
+                };
+                if !is_dir {
+                    self.open_sidebar_note(path);
+                    return;
+                }
+                if self.click_count(self.pointer.mouse.0, self.pointer.mouse.1) == 2 {
+                    self.open_in_new_window(&path);
+                    return;
+                }
+                self.panels.sidebar.collapsed_sections[SidebarSection::Docs.index()] = false;
+                if self.panels.sidebar.file_mode == super::SidebarFileMode::FlatList {
+                    self.panels.sidebar.file_mode = super::SidebarFileMode::Tree;
+                }
+                let was_selected = self
+                    .editor
+                    .workspace
+                    .as_ref()
+                    .and_then(|ws| ws.selected_entry())
+                    .is_some_and(|e| e.path == path);
+                if let Some(ws) = &mut self.editor.workspace {
+                    ws.reveal(&path);
+                }
+                if let Some(row) = self
+                    .editor
+                    .workspace
+                    .as_ref()
+                    .and_then(|ws| ws.row_of(&path))
+                {
+                    if was_selected {
+                        self.set_dir_expanded(row, None);
+                    } else if !self.editor.workspace.as_ref().unwrap().rows()[row].expanded {
+                        self.set_dir_expanded(row, Some(true));
+                    }
+                    self.relayout();
+                    self.scroll_tree_to(row, true);
+                } else {
+                    self.relayout();
+                }
+                self.focus = Focus::Tree;
+                self.request_redraw();
+            }
+            SidebarTarget::Section(section) => {
+                let slot = &mut self.panels.sidebar.collapsed_sections[section.index()];
+                *slot = !*slot;
+                self.relayout();
+                self.request_redraw();
+            }
+        }
+    }
+
+    pub(crate) fn apply_manual_reorder(&mut self, dir: &Path, names: Vec<String>) {
+        self.panels
+            .sidebar
+            .manual_orders
+            .insert(dir.to_path_buf(), names.clone());
+        self.panels.sidebar.manual_sort = true;
+        self.panels.sidebar.sort_by_modified = false;
+        self.panels.sidebar.sort_by_created = false;
+        let notebook = self.notebook_sidebar();
+        if let Some(ws) = &mut self.editor.workspace {
+            ws.set_dir_manual_order(dir.to_path_buf(), names.clone());
+            ws.set_manual_sort(notebook);
+        }
+        self.reorder_library_cards_in_place(dir, &names);
+        self.remember_session();
+        self.relayout();
+        self.request_redraw();
+    }
+
+    pub(super) fn note_edit_saved(&mut self, id: DocumentId, edited: bool) {
+        if !edited {
+            return;
+        }
+        if let Some(path) = self.editor.document(id).and_then(|doc| doc.path.clone()) {
+            self.invalidate_flat_notes();
+            if self.note_in_library(&path) {
+                self.note_links_changed(false, std::slice::from_ref(&path));
+                self.notebook_search_changed(false, std::slice::from_ref(&path));
+            }
+        }
+    }
+}

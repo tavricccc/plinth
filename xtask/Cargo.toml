@@ -10,10 +10,10 @@ homepage.workspace = true
 
 [dependencies]
 ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
-plinth-config.workspace = true
-plinth-version.workspace = true
+dayleaf-config.workspace = true
+dayleaf-version.workspace = true
 # 打包时把应用图标的 SVG 渲染成各个尺寸的 PNG，与应用内预览 SVG 用的是同一个渲染器。
-plinth-preview.workspace = true
+dayleaf-preview.workspace = true
 png.workspace = true
 roxmltree.workspace = true
 

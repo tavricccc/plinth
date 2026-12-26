@@ -86,11 +86,11 @@ test("channelOf, channelBase, and msiVersion resolve expected values", () => {
   assert.equal(channelOf("0.1.0-beta.3"), "beta");
   assert.equal(
     channelBase("0.1.0"),
-    "https://github.com/DEEIX-AI/plinth/releases/latest/download",
+    "https://github.com/tavricccc/dayleaf/releases/latest/download",
   );
   assert.equal(
     channelBase("0.1.0-beta.3"),
-    "https://raw.githubusercontent.com/DEEIX-AI/plinth/update-channels/beta",
+    "https://raw.githubusercontent.com/tavricccc/dayleaf/update-channels/beta",
   );
   assert.equal(msiVersion("0.1.0"), "0.1.0");
   assert.equal(msiVersion("0.1.0-beta.3"), "0.1.0.3");
@@ -105,7 +105,7 @@ test("channelOf, channelBase, and msiVersion resolve expected values", () => {
 });
 
 test("checkRelease validates version, prerelease format, and categorized changelogs", () => {
-  const dir = mkdtempSync(join(tmpdir(), "plinth-release-check-"));
+  const dir = mkdtempSync(join(tmpdir(), "dayleaf-release-check-"));
   try {
     writeFileSync(join(dir, "VERSION"), "0.1.0-beta.1\n");
     writeFileSync(
@@ -160,9 +160,9 @@ test("formatReleaseChangelog and releaseNotes compose GitHub release bodies clea
     "",
     "### ✨ Feature",
     "",
-    "- Add grouped release notes ([#148](https://github.com/DEEIX-AI/plinth/issues/148))",
+    "- Add grouped release notes ([#148](https://github.com/tavricccc/dayleaf/issues/148))",
     "",
-    "[Release downloads and installation notes](https://github.com/DEEIX-AI/plinth/releases/tag/v0.2.0)",
+    "[Release downloads and installation notes](https://github.com/tavricccc/dayleaf/releases/tag/v0.2.0)",
     "",
     "## 0.1.0 · 2026-12-01",
     "",
@@ -178,9 +178,9 @@ test("formatReleaseChangelog and releaseNotes compose GitHub release bodies clea
 
   const body = releaseNotes("0.2.0", { changelog: sample });
   assert.ok(body.indexOf("### ✨ Feature") < body.indexOf("### ⏬ Download"));
-  assert.match(body, /Plinth-0\.2\.0-windows-x64-setup\.exe/);
+  assert.match(body, /Dayleaf-0\.2\.0-windows-x64-setup\.exe/);
   assert.match(body, /SHA256SUMS/);
-  assert.match(body, /https:\/\/github\.com\/DEEIX-AI\/plinth\/blob\/v0\.2\.0\/CHANGELOG\.zh-CN\.md/);
+  assert.match(body, /https:\/\/github\.com\/DEEIX-AI\/dayleaf\/blob\/v0\.2\.0\/CHANGELOG\.zh-CN\.md/);
 });
 
 test("all historical versions in checked-in changelogs pass categorized validation", () => {
@@ -222,29 +222,29 @@ test("shouldMarkLatest and shouldSyncBetaChannel handle beta, graduation, and ho
 });
 
 test("checked-in Scoop manifest passes validation", () => {
-  const manifest = JSON.parse(readFileSync(join(root, "bucket", "plinth.json"), "utf8"));
+  const manifest = JSON.parse(readFileSync(join(root, "bucket", "dayleaf.json"), "utf8"));
   validateScoopManifest(manifest);
 });
 
 test("parsePortableChecksum and updateScoopManifest validate and update version and digest", () => {
   const digest = "a".repeat(64);
   const checksums = [
-    `${"b".repeat(64)}  Plinth-0.1.0-windows-x64.msi`,
-    `${digest}  Plinth-0.1.0-windows-x64-portable.zip`,
+    `${"b".repeat(64)}  Dayleaf-0.1.0-windows-x64.msi`,
+    `${digest}  Dayleaf-0.1.0-windows-x64-portable.zip`,
   ].join("\n");
   assert.equal(parsePortableChecksum(checksums, "0.1.0"), digest);
-  assert.throws(() => parsePortableChecksum(checksums, "0.2.0"), /missing Plinth-0\.2\.0-windows-x64-portable\.zip/);
+  assert.throws(() => parsePortableChecksum(checksums, "0.2.0"), /missing Dayleaf-0\.2\.0-windows-x64-portable\.zip/);
   assert.throws(() => parsePortableChecksum("not-a-hash  file.zip", "0.1.0"), /Invalid SHA256SUMS line/);
 
-  const dir = mkdtempSync(join(tmpdir(), "plinth-scoop-manifest-"));
+  const dir = mkdtempSync(join(tmpdir(), "dayleaf-scoop-manifest-"));
   try {
-    const manifestPath = join(dir, "plinth.json");
-    writeFileSync(manifestPath, readFileSync(join(root, "bucket", "plinth.json"), "utf8"));
+    const manifestPath = join(dir, "dayleaf.json");
+    writeFileSync(manifestPath, readFileSync(join(root, "bucket", "dayleaf.json"), "utf8"));
     const updated = updateScoopManifest({ version: "0.1.0", sha256: digest, manifestPath });
     assert.equal(updated.version, "0.1.0");
     assert.equal(
       updated.architecture["64bit"].url,
-      "https://github.com/DEEIX-AI/plinth/releases/download/v0.1.0/Plinth-0.1.0-windows-x64-portable.zip",
+      "https://github.com/tavricccc/dayleaf/releases/download/v0.1.0/Dayleaf-0.1.0-windows-x64-portable.zip",
     );
     assert.equal(updated.architecture["64bit"].hash, digest);
     validateScoopManifest(JSON.parse(readFileSync(manifestPath, "utf8")));

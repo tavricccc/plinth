@@ -83,10 +83,10 @@ struct FrameStats {
 }
 
 impl FrameStats {
-    /// 从 `plinth` 的标准输出解析帧耗时与分阶段 p95 字段。
+    /// 从 `dayleaf` 的标准输出解析帧耗时与分阶段 p95 字段。
     fn parse(output: &str) -> Result<Self, String> {
-        let p50 = field(output, "p50_ms").ok_or("plinth 没有输出滚动耗时")?;
-        let p95 = field(output, "p95_ms").ok_or("plinth 没有输出滚动耗时")?;
+        let p50 = field(output, "p50_ms").ok_or("dayleaf 没有输出滚动耗时")?;
+        let p95 = field(output, "p95_ms").ok_or("dayleaf 没有输出滚动耗时")?;
         Ok(Self {
             p50,
             p95,
@@ -122,7 +122,7 @@ pub fn bench(options: BenchOptions) -> Result<bool, String> {
 
     samples().map_err(|e| e.to_string())?;
 
-    let exe = root().join("target/release").join("plinth.exe");
+    let exe = root().join("target/release").join("dayleaf.exe");
     let dir = samples_dir();
     let large = dir.join("large.rs");
     let runs = options.runs.max(1);
@@ -410,7 +410,7 @@ fn epoch_ms() -> f64 {
         .map_or(0.0, |d| d.as_secs_f64() * 1000.0)
 }
 
-/// 返回从 plinth 的输出里取到的 `PLINTH <key>=<value>` 中的数值。
+/// 返回从 dayleaf 的输出里取到的 `DAYLEAF <key>=<value>` 中的数值。
 fn field(output: &str, key: &str) -> Option<f64> {
     output
         .split_whitespace()
@@ -426,12 +426,12 @@ fn startup_once(exe: &Path, file: &Path) -> Result<f64, String> {
     let started = epoch_ms();
     let output = Command::new(exe)
         .arg(file)
-        .env("PLINTH_BENCH", "startup")
+        .env("DAYLEAF_BENCH", "startup")
         .stderr(Stdio::null())
         .output()
         .map_err(|e| e.to_string())?;
     let stdout = String::from_utf8_lossy(&output.stdout);
-    let present = field(&stdout, "first_present_epoch_ms").ok_or("plinth 没有输出首帧时间戳")?;
+    let present = field(&stdout, "first_present_epoch_ms").ok_or("dayleaf 没有输出首帧时间戳")?;
     Ok(present - started)
 }
 
@@ -446,7 +446,7 @@ fn startup_once(exe: &Path, file: &Path) -> Result<f64, String> {
 fn scroll_once(exe: &Path, file: &Path, mode: &str) -> Result<FrameStats, String> {
     let output = Command::new(exe)
         .arg(file)
-        .env("PLINTH_BENCH", mode)
+        .env("DAYLEAF_BENCH", mode)
         .stderr(Stdio::null())
         .output()
         .map_err(|e| e.to_string())?;
@@ -454,7 +454,7 @@ fn scroll_once(exe: &Path, file: &Path, mode: &str) -> Result<FrameStats, String
     FrameStats::parse(&stdout)
 }
 
-/// 以滚轮测量模式打开 `file`，返回 plinth 的输出（含 `PLINTH wheel_frames=…` 一行）。
+/// 以滚轮测量模式打开 `file`，返回 dayleaf 的输出（含 `DAYLEAF wheel_frames=…` 一行）。
 ///
 /// # Errors
 ///
@@ -462,12 +462,12 @@ fn scroll_once(exe: &Path, file: &Path, mode: &str) -> Result<FrameStats, String
 fn wheel_once(exe: &Path, file: &Path) -> Result<String, String> {
     let output = Command::new(exe)
         .arg(file)
-        .env("PLINTH_BENCH", "wheel")
+        .env("DAYLEAF_BENCH", "wheel")
         .stderr(Stdio::null())
         .output()
         .map_err(|e| e.to_string())?;
     let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
-    field(&stdout, "wheel_frames").ok_or("plinth 没有输出滚轮测量结果")?;
+    field(&stdout, "wheel_frames").ok_or("dayleaf 没有输出滚轮测量结果")?;
     Ok(stdout)
 }
 
@@ -479,13 +479,13 @@ fn wheel_once(exe: &Path, file: &Path) -> Result<String, String> {
 fn progress_once(exe: &Path, file: &Path, mode: &str) -> Result<(f64, f64), String> {
     let output = Command::new(exe)
         .arg(file)
-        .env("PLINTH_BENCH", mode)
+        .env("DAYLEAF_BENCH", mode)
         .stderr(Stdio::null())
         .output()
         .map_err(|e| e.to_string())?;
     let stdout = String::from_utf8_lossy(&output.stdout);
-    let ms = field(&stdout, "progress_ms").ok_or("plinth 没有输出耗时")?;
-    let frames = field(&stdout, "progress_frames").ok_or("plinth 没有输出帧数")?;
+    let ms = field(&stdout, "progress_ms").ok_or("dayleaf 没有输出耗时")?;
+    let frames = field(&stdout, "progress_frames").ok_or("dayleaf 没有输出帧数")?;
     Ok((ms, frames))
 }
 

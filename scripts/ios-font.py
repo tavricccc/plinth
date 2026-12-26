@@ -17,8 +17,8 @@ from fontTools.ttLib import TTCollection, TTFont
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "release/windows/fonts"
-TARGET = ROOT / "ios/Plinth/Resources"
-FAMILY = "Plinth Han Rounded"
+TARGET = ROOT / "ios/Dayleaf/Resources"
+FAMILY = "Dayleaf Han Rounded"
 FIRST_CHINESE = 0x2E80
 ASCENT, DESCENT = 952, -241
 

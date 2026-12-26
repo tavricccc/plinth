@@ -1,0 +1,281 @@
+//! [`State`] 的测试：多进程读改写、容错读入、徽章颜色、现场与工具选择的记录。
+
+use super::*;
+
+#[test]
+fn several_windows_keep_each_others_changes() {
+    let dir = std::env::temp_dir().join(format!("dayleaf-state-merge-{}", std::process::id()));
+    let path = dir.join("state.json");
+    let (x, y) = (Path::new("/p/x"), Path::new("/p/y"));
+
+    // 模拟两个进程先后读改写同一个文件：第一个记下 X 的现场与书签，第二个打开 Y。
+    let (_, ok) = State::update(&path, |s| s.remember(x));
+    ok.unwrap();
+    let (_, ok) = State::update(&path, |s| {
+        s.set_session(Session {
+            folder: x.to_path_buf(),
+            bookmarks: vec![(x.join("a.rs"), vec![3])],
+            ..Session::default()
+        });
+    });
+    ok.unwrap();
+    let (_, ok) = State::update(&path, |s| {
+        s.remember(y);
+        s.last = Some(y.to_path_buf());
+    });
+    ok.unwrap();
+
+    // 每次写入前重新读取，因此两次修改都保留在文件中。
+    let state = State::load_from(&path);
+    assert_eq!(state.recent, [y, x]);
+    assert_eq!(state.session_for(x).unwrap().bookmarks.len(), 1);
+    assert_eq!(state.last.as_deref(), Some(y));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn sample() -> State {
+    let mut state = State {
+        recent: vec![PathBuf::from("/a/项目"), PathBuf::from("/b")],
+        recent_files: vec![
+            PathBuf::from("/a/项目/main.rs"),
+            PathBuf::from("/c/笔记.md"),
+        ],
+        recent_note_edits: vec![PathBuf::from("/b/摘录.md"), PathBuf::from("/c/笔记.md")],
+        note_favorites: vec![PathBuf::from("/c/笔记.md"), PathBuf::from("/b/摘录.md")],
+        home_tab_order: vec!["favorites".into(), "recent".into(), "documents".into()],
+        note_property_schema: BTreeMap::from([("/b".into(), Json::Object(BTreeMap::new()))]),
+        recent_templates: vec!["builtin:weekly".into(), "templates/週會.md".into()],
+        capture_draft: "未送出的隨手記".into(),
+        folder_icons: BTreeMap::from([(
+            "/b".into(),
+            BTreeMap::from([("工作".into(), "briefcase".into())]),
+        )]),
+        notebook_workspaces: Vec::new(),
+        pinned_folders: vec![std::env::temp_dir().join("项目")],
+        folderless_session: None,
+        sessions: vec![
+            Session {
+                folder: PathBuf::from("/a/项目"),
+                tabs: vec![
+                    Tab::File(PathBuf::from("/a/项目/main.rs")),
+                    Tab::Untitled("untitled-1f".into()),
+                    Tab::File(PathBuf::from("/a/项目/lib.rs")),
+                ],
+                active: Some(2),
+                bookmarks: vec![(PathBuf::from("/a/项目/main.rs"), vec![0, 41])],
+                outline: vec![(
+                    PathBuf::from("/a/项目/README.md"),
+                    vec!["安装".into(), "用法\u{1f}配置".into()],
+                )],
+                folds: vec![(PathBuf::from("/a/项目/README.md"), vec![(0, 12), (3, 7)])],
+                pdf_places: vec![(PathBuf::from("/a/项目/手册.pdf"), (12, 0.375))],
+                book_places: vec![(PathBuf::from("/a/项目/小说.epub"), (340, 0.5))],
+                folders: vec![PathBuf::from("/tmp/extra"), PathBuf::from("/tmp/另一个")],
+                name: Some("后端组".into()),
+                readonly: vec![PathBuf::from("/a/项目/main.rs")],
+                readonly_all: true,
+                encodings: vec![(PathBuf::from("/a/项目/main.rs"), "GB18030".into())],
+                text_scrolls: Vec::new(),
+                sidebar_hidden: true,
+                manual_sort: true,
+                manual_orders: vec![(
+                    PathBuf::from("/a/项目"),
+                    vec!["lib.rs".into(), "main.rs".into()],
+                )],
+                pinned_notes: vec![PathBuf::from("/a/项目/README.md")],
+                window: Some(WindowFrame {
+                    position: Some((0.0, 25.0)),
+                    width: 1440.0,
+                    height: 875.0,
+                    scale: 2.0,
+                    maximized: true,
+                }),
+                panes: Some(SessionPanes {
+                    tree: PaneNode::Split {
+                        column: false,
+                        share: 0.25,
+                        first: Box::new(PaneNode::Pane(0)),
+                        second: Box::new(PaneNode::Pane(1)),
+                    },
+                    panes: vec![
+                        SessionPane {
+                            tabs: vec![0],
+                            active: Some(0),
+                        },
+                        SessionPane {
+                            tabs: vec![1, 0],
+                            active: None,
+                        },
+                    ],
+                    focused: 1,
+                }),
+            },
+            Session {
+                folder: PathBuf::from("/b"),
+                tabs: vec![Tab::File(PathBuf::from("/b/x"))],
+                active: None,
+                bookmarks: Vec::new(),
+                outline: Vec::new(),
+                folds: Vec::new(),
+                pdf_places: Vec::new(),
+                book_places: Vec::new(),
+                folders: Vec::new(),
+                name: None,
+                readonly: Vec::new(),
+                encodings: Vec::new(),
+                text_scrolls: Vec::new(),
+                readonly_all: false,
+                sidebar_hidden: false,
+                manual_sort: false,
+                manual_orders: Vec::new(),
+                pinned_notes: Vec::new(),
+                window: None,
+                panes: None,
+            },
+        ],
+        last: Some(PathBuf::from("/a/项目")),
+        others: vec![PathBuf::from("/b")],
+        commit_tree: true,
+        commit_sort: "status".into(),
+        commit_all_repositories: Some(true),
+        log_branches: Some(false),
+        log_columns: Some(vec!["date".into(), "hash".into()]),
+        commit_messages: vec!["修复登录\n\n说明".into(), "first".into()],
+        commit_check_todo: true,
+        commit_reformat: true,
+        sign_off_repos: vec![PathBuf::from("/a/项目")],
+        pdf_thumbnails_hidden: true,
+        markdown_toc_pinned: true,
+        sidebar_outline: true,
+        draft_sidebar_open: Some(false),
+        nearby_notes_hidden: true,
+        panel_width: Some(360.0),
+        preview_modes: [
+            ("markdown".into(), "preview".into()),
+            ("svg".into(), "split".into()),
+            ("json".into(), "preview".into()),
+        ]
+        .into(),
+        version: Some("0.1.626".into()),
+        window: Some(WindowFrame {
+            position: Some((-1280.0, 40.0)),
+            width: 900.5,
+            height: 600.0,
+            scale: 2.0,
+            maximized: true,
+        }),
+        standalone_window: Some(WindowFrame {
+            position: Some((120.0, 58.0)),
+            width: 710.0,
+            height: 632.0,
+            scale: 1.25,
+            maximized: false,
+        }),
+        badges: Vec::new(),
+        tool_choices: vec![(PathBuf::from("/a/项目"), true)],
+        trusted_repos: vec![(PathBuf::from("/a/项目"), u64::MAX - 1)],
+    };
+    state.assign_badges();
+    state
+}
+
+#[test]
+fn round_trips_through_json() {
+    let state = sample();
+    assert_eq!(State::parse(&state.to_json()), state);
+    assert_eq!(State::parse(&State::default().to_json()), State::default());
+    let before = State::parse(r#"{"setupPending": true, "version": "0.1.626"}"#);
+    assert_eq!(before.version.as_deref(), Some("0.1.626"));
+    assert!(!before.to_json().contains("setupPending"));
+    let false_draft = State::parse(r#"{"draftSidebarOpen": false}"#);
+    assert_eq!(false_draft.draft_sidebar_open, Some(false));
+    assert!(false_draft.to_json().contains("draftSidebarOpen"));
+    let true_draft = State::parse(r#"{"draftSidebarOpen": true}"#);
+    assert_eq!(true_draft.draft_sidebar_open, Some(true));
+    assert_eq!(State::default().draft_sidebar_open, None);
+}
+
+#[test]
+fn bad_input_means_no_history() {
+    for text in [
+        "",
+        "{",
+        "[1, 2]",
+        "{\"recent\": 3}",
+        "{\"session\": {\"files\": []}}",
+        "{\"sessions\": [3, {\"files\": []}]}",
+    ] {
+        let state = State::parse(text);
+        assert!(
+            state.recent.is_empty() && state.sessions.is_empty(),
+            "{text}"
+        );
+        assert!(state.last_session().is_none(), "{text}");
+    }
+
+    // 无法解析的标签被跳过，其余仍然读取。
+    let text = r#"{"session": {"folder": "/a", "files": [3, {"untitled": ""}, {"x": 1}, "", {"untitled": "u"}, "/a/x"]}}"#;
+    assert_eq!(
+        State::parse(text).last_session().unwrap().tabs,
+        [Tab::Untitled("u".into()), Tab::File(PathBuf::from("/a/x"))]
+    );
+
+    // 活动标签的下标越界、是小数或负数时忽略，其余仍然读取。
+    for active in ["5", "0.5", "-1"] {
+        let text = format!(
+            "{{\"session\": {{\"folder\": \"/a\", \"files\": [\"/a/x\"], \"active\": {active}}}}}"
+        );
+        let state = State::parse(&text);
+        let session = state.last_session().unwrap();
+        assert_eq!(session.tabs.len(), 1);
+        assert_eq!(session.active, None, "{active}");
+    }
+}
+
+#[test]
+fn recorded_workspace_for_picks_deepest_existing_workspace() {
+    let dir = std::env::temp_dir().join(format!("dayleaf-recorded-ws-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let parent_ws = dir.join("Notes");
+    let nested_ws = parent_ws.join("SubVault");
+    let recent_ws = dir.join("RecentVault");
+    let outside = dir.join("Outside");
+    let missing_ws = dir.join("MissingVault");
+    for d in [&nested_ws, &recent_ws, &outside] {
+        std::fs::create_dir_all(d).unwrap();
+    }
+    let parent_note = parent_ws.join("top.md");
+    let nested_note = nested_ws.join("chapters/one.md");
+    let recent_note = recent_ws.join("diary.md");
+    let outside_note = outside.join("solo.md");
+    let missing_note = missing_ws.join("ghost.md");
+    std::fs::create_dir_all(nested_note.parent().unwrap()).unwrap();
+    for f in [&parent_note, &nested_note, &recent_note, &outside_note] {
+        std::fs::write(f, "# Note\n").unwrap();
+    }
+
+    let canon = |p: &Path| crate::files::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    let state = State {
+        notebook_workspaces: vec![parent_ws.clone(), nested_ws.clone(), missing_ws.clone()],
+        recent: vec![recent_ws.clone()],
+        ..State::default()
+    };
+
+    assert_eq!(
+        state.recorded_workspace_for(&parent_note),
+        Some(canon(&parent_ws))
+    );
+    assert_eq!(
+        state.recorded_workspace_for(&nested_note),
+        Some(canon(&nested_ws))
+    );
+    assert_eq!(
+        state.recorded_workspace_for(&recent_note),
+        Some(canon(&recent_ws))
+    );
+    assert_eq!(state.recorded_workspace_for(&outside_note), None);
+    assert_eq!(state.recorded_workspace_for(&missing_note), None);
+    assert_eq!(state.recorded_workspace_for(&parent_ws), None);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

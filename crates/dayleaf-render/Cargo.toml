@@ -1,0 +1,35 @@
+[package]
+name = "dayleaf-render"
+description = "渲染层：harfrust 整形 + skrifa 解析 + zeno 字形光栅化 + CPU 合成。呈现用 softbuffer。"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+dayleaf-theme.workspace = true
+dayleaf-config.workspace = true
+dayleaf-emoji.workspace = true
+winit.workspace = true
+harfrust.workspace = true
+skrifa.workspace = true
+zeno.workspace = true
+png.workspace = true
+unicode-bidi.workspace = true
+unicode-bidi-mirroring.workspace = true
+unicode-linebreak.workspace = true
+unicode-normalization.workspace = true
+unicode-properties.workspace = true
+unicode-segmentation.workspace = true
+softbuffer = "0.4"
+# 呈现后调用 `GdiFlush`，等窗口缓冲复制到窗口。
+windows-sys = { workspace = true, features = [
+  "Win32_Graphics_Gdi",
+  # 读取系统的文字平滑设置。
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+[lints]
+workspace = true

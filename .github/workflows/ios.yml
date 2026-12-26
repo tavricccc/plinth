@@ -11,7 +11,7 @@ on:
         type: boolean
         default: true
       only:
-        description: Run only these tests, e.g. PlinthTests PlinthUITests/BlockTests/testBlocks
+        description: Run only these tests, e.g. DayleafTests DayleafUITests/BlockTests/testBlocks
         type: string
         default: ""
       package:
@@ -44,13 +44,13 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             target/aarch64-apple-ios-sim
-          key: ios-sim-${{ hashFiles('Cargo.lock', 'crates/plinth-mobile-ffi/**', 'crates/plinth-config/**', 'crates/plinth-markdown/**') }}
+          key: ios-sim-${{ hashFiles('Cargo.lock', 'crates/dayleaf-mobile-ffi/**', 'crates/dayleaf-config/**', 'crates/dayleaf-markdown/**') }}
           restore-keys: ios-sim-
       - name: Build the Rust core and the Xcode project
         run: |
           brew install xcodegen &
           rustup target add aarch64-apple-ios-sim
-          cargo build --locked --release -p plinth-mobile-ffi --target aarch64-apple-ios-sim
+          cargo build --locked --release -p dayleaf-mobile-ffi --target aarch64-apple-ios-sim
           wait
           cd ios && xcodegen generate
       - name: Build the app and its tests
@@ -65,20 +65,20 @@ jobs:
           # An introduction to swipe typing would cover the keyboard and its buttons.
           xcrun simctl spawn "$DEVICE" defaults write com.apple.keyboard.preferences \
             DidShowContinuousPathIntroduction -bool true
-          xcodebuild build-for-testing -project Plinth.xcodeproj -scheme Plinth \
+          xcodebuild build-for-testing -project Dayleaf.xcodeproj -scheme Dayleaf \
             -destination "id=$DEVICE" -derivedDataPath build \
-            | tee build.log | grep -E "error:|warning: .*Plinth|\*\* |BUILD" || true
+            | tee build.log | grep -E "error:|warning: .*Dayleaf|\*\* |BUILD" || true
           if grep -q "error:" build.log; then exit 1; fi
       - name: Start the sync worker
-        working-directory: cloud/plinth-sync-worker
+        working-directory: cloud/dayleaf-sync-worker
         run: |
           npm ci --no-audit --no-fund
-          npx wrangler d1 migrations apply plinth-sync --local
+          npx wrangler d1 migrations apply dayleaf-sync --local
           USER="testuser"
           PASS="test-password-$(openssl rand -hex 6)"
-          echo "TEST_RUNNER_PLINTH_SYNC_USER=$USER" >> "$GITHUB_ENV"
-          echo "TEST_RUNNER_PLINTH_SYNC_PASS=$PASS" >> "$GITHUB_ENV"
-          echo "TEST_RUNNER_PLINTH_SYNC_URL=http://localhost:8787" >> "$GITHUB_ENV"
+          echo "TEST_RUNNER_DAYLEAF_SYNC_USER=$USER" >> "$GITHUB_ENV"
+          echo "TEST_RUNNER_DAYLEAF_SYNC_PASS=$PASS" >> "$GITHUB_ENV"
+          echo "TEST_RUNNER_DAYLEAF_SYNC_URL=http://localhost:8787" >> "$GITHUB_ENV"
           nohup npx wrangler dev --port 8787 > wrangler.log 2>&1 &
           curl --retry 30 --retry-connrefused --retry-delay 1 -fsS http://localhost:8787/setup > /dev/null
           curl -fsS -X POST http://localhost:8787/setup \
@@ -95,7 +95,7 @@ jobs:
           set -o pipefail
           FILTER=()
           for test in $ONLY; do FILTER+=("-only-testing:$test"); done
-          xcodebuild test-without-building ${FILTER[@]+"${FILTER[@]}"} -project Plinth.xcodeproj -scheme Plinth \
+          xcodebuild test-without-building ${FILTER[@]+"${FILTER[@]}"} -project Dayleaf.xcodeproj -scheme Dayleaf \
             -destination "id=$DEVICE" -derivedDataPath build -resultBundlePath Tests.xcresult \
             | tee test.log | grep -E "error:|Test Case|typing in|\*\* |Executed"
       - name: Collect screenshots
@@ -111,7 +111,7 @@ jobs:
           path: |
             ios/shots
             ios/*.log
-            cloud/plinth-sync-worker/wrangler.log
+            cloud/dayleaf-sync-worker/wrangler.log
           retention-days: 7
 
   package:
@@ -127,20 +127,20 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             target/aarch64-apple-ios
-          key: ios-device-${{ hashFiles('Cargo.lock', 'crates/plinth-mobile-ffi/**', 'crates/plinth-config/**', 'crates/plinth-markdown/**') }}
+          key: ios-device-${{ hashFiles('Cargo.lock', 'crates/dayleaf-mobile-ffi/**', 'crates/dayleaf-config/**', 'crates/dayleaf-markdown/**') }}
           restore-keys: ios-device-
       - name: Build the Rust core and the Xcode project
         run: |
           brew install xcodegen &
           rustup target add aarch64-apple-ios
-          cargo build --locked --release -p plinth-mobile-ffi --target aarch64-apple-ios
+          cargo build --locked --release -p dayleaf-mobile-ffi --target aarch64-apple-ios
           wait
           cd ios && xcodegen generate
       - name: Build the app
         working-directory: ios
         run: |
           set -o pipefail
-          xcodebuild build -project Plinth.xcodeproj -scheme Plinth -configuration Release \
+          xcodebuild build -project Dayleaf.xcodeproj -scheme Dayleaf -configuration Release \
             -destination "generic/platform=iOS" -derivedDataPath build \
             MARKETING_VERSION="$(tr -d '[:space:]' < ../VERSION)" \
             CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
@@ -148,15 +148,15 @@ jobs:
       - name: Package
         working-directory: ios
         run: |
-          APP=build/Build/Products/Release-iphoneos/Plinth.app
-          lipo -info "$APP/Plinth"
+          APP=build/Build/Products/Release-iphoneos/Dayleaf.app
+          lipo -info "$APP/Dayleaf"
           plutil -extract CFBundleShortVersionString raw "$APP/Info.plist"
           mkdir -p Payload && cp -R "$APP" Payload/
-          zip -qry "Plinth-$(tr -d '[:space:]' < ../VERSION)-$GITHUB_RUN_NUMBER.ipa" Payload
+          zip -qry "Dayleaf-$(tr -d '[:space:]' < ../VERSION)-$GITHUB_RUN_NUMBER.ipa" Payload
           ls -lh ./*.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: Plinth-ipa
+          name: Dayleaf-ipa
           path: ios/*.ipa
           if-no-files-found: error
           retention-days: 30

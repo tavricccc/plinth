@@ -1,0 +1,723 @@
+//! 每帧的绘制管线调度、提交与基准测量步进。
+
+use super::*;
+use crate::app::scroll::set_scroll_line;
+
+/// 全局兜底开关：设置非零环境变量 `DAYLEAF_FULL_REDRAW` 时强制每帧整窗重绘。
+fn full_redraw_forced() -> bool {
+    static FORCED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *FORCED.get_or_init(|| {
+        std::env::var_os("DAYLEAF_FULL_REDRAW").is_some_and(|v| !v.is_empty() && v != "0")
+    })
+}
+
+/// 预览滚动测量中每帧滚动的距离（逻辑像素）。
+///
+/// 取默认字号下约三行的高度：文本的滚动测量每帧滚动三行。
+const BENCH_PREVIEW_STEP: f32 = 60.0;
+
+impl App {
+    /// 向渲染器声明下一帧的底色矩形（`view::base`），使其随窗口背景色一趟绘制。
+    pub(in crate::app) fn declare_base(&mut self, renderer: &mut dayleaf_render::Renderer) {
+        if self.settings.standalone {
+            renderer.cover_next_frame(self.layout.window);
+            return;
+        }
+        let (window, scale) = (self.layout.window, renderer.scale_factor());
+        if self.settings_reuses_base(window, scale) {
+            // 滚动设置页时由保存的快照覆盖整个窗口，无需先填充背景。
+            renderer.cover_next_frame(window);
+        } else {
+            renderer.base_next_frame(&view::base(self));
+        }
+    }
+
+    /// 绘制一帧并提交。
+    ///
+    /// 窗口看不见时跳过绘制；当前标签还在后台读取时保留上一帧；绘制后重新判断悬停目标，
+    /// 并安排下一帧。
+    pub(in crate::app) fn redraw(&mut self) {
+        // 看不见时不画（`dirty` 留着），又看得见时再画。
+        if self.unseen() {
+            return;
+        }
+        // 切换标签的路径很多，个别没经过 `show_document` 的也在绘制之前开始读（见
+        // `Document::pending`）。
+        self.load_active_in_background();
+        // 当前标签已读好但尚未拿到首次预览结果时，立即同步解析（常规文档）或发起后台任务；
+        // 若进入后台加载，下方的 `holding_frame` 会继续保留上一帧，避免切页闪出一帧空白。
+        self.prepare_previews_after_switch(None);
+        // 当前标签在读或等待首次预览就绪：先不画，屏幕上留着上一帧，就绪或到时再画
+        // （见 `App::holding_frame`）。
+        if self.holding_frame(Instant::now()).is_some() {
+            self.disk.loads.held = true;
+            self.frame.dirty = false;
+            return;
+        }
+        self.disk.loads.held = false;
+        self.settle_animations();
+        self.advance_wheel_glide();
+        self.advance_fling(Instant::now());
+        self.continue_drag_scroll();
+        self.track_modules();
+        // A redraw may come before the wake event of the search threads. Take the first hits that
+        // already arrived instead of drawing an empty list; later ones are merged by the event
+        // and the poll timer, so a long list is not laid out again on every frame.
+        if self.panels.sidebar.view == SidebarView::Search
+            && self.panels.global.engine.is_running()
+            && self.panels.global.engine.results.is_empty()
+        {
+            self.poll_global();
+        }
+        self.track_search_rows();
+        self.track_words();
+        self.track_suggest();
+        let timed = self.frame.frame_log.enabled() || self.frame.bench.silent();
+        crate::frame_log::begin_frame(timed);
+        crate::frame_log::time_layout(|| self.relayout());
+        self.run_when_loaded();
+        self.advance_search();
+        self.advance_images();
+
+        self.caches.highlight_pending = false;
+        self.ime.cursor = None;
+        // 此前的重画请求由这一帧满足；绘制之后（例如 `refresh_hover`）再提出的请求留到下一帧。
+        self.frame.dirty = false;
+
+        let Some(mut renderer) = self.frame.renderer.take() else {
+            crate::frame_log::cancel_frame();
+            return;
+        };
+        let started = Instant::now();
+        self.declare_base(&mut renderer);
+        let scrolled = self.begin_scroll_frame();
+        let pending_damage = std::mem::replace(&mut self.frame.damage, FrameDamage::Idle);
+        let scale = renderer.scale_factor();
+        let cur_scroll = self
+            .clean_editor_scroll_snapshot(scale)
+            .map(ScrollSnapshot::Text)
+            .or_else(|| {
+                self.clean_markdown_scroll_snapshot(scale)
+                    .map(ScrollSnapshot::Markdown)
+            })
+            // Pulled content is drawn away from its scroll position, so the last frame cannot
+            // be shifted to match it.
+            .filter(|_| self.scroll.wheel.pull.is_none());
+        if !full_redraw_forced() && !renderer.is_invalidated() {
+            if let FrameDamage::Partial(rects) = pending_damage {
+                for rect in rects {
+                    renderer.damage_next_frame(rect);
+                }
+            } else if let (Some(ScrollSnapshot::Text(prev)), Some(ScrollSnapshot::Text(cur))) =
+                (&self.frame.scroll_snapshot, &cur_scroll)
+                && prev.doc_id == cur.doc_id
+                && prev.revision == cur.revision
+                && prev.selection == cur.selection
+                && prev.extra_selections_len == cur.extra_selections_len
+                && prev.scroll_x == cur.scroll_x
+                && prev.text_area == cur.text_area
+                && prev.gutter_area == cur.gutter_area
+                && prev.editor_area == cur.editor_area
+                && prev.window_area == cur.window_area
+                && prev.scale == cur.scale
+                && prev.blink_visible == cur.blink_visible
+                && prev.editor_focused == cur.editor_focused
+                && prev.dark == cur.dark
+                && prev.hover == cur.hover
+            {
+                let dy = prev.scroll_y - cur.scroll_y;
+                let corner_r = if self.layout.card.w > 0.0 && self.layout.card_radius > 0.25 {
+                    self.layout.card_radius.ceil()
+                } else {
+                    0.0
+                };
+                let mut safe_top = cur.text_area.y;
+                if corner_r > 0.0 {
+                    safe_top = safe_top.max(self.layout.card.y + corner_r);
+                }
+                if self.in_document_outline() && self.layout.doc_outline_toggle.w > 0.0 {
+                    safe_top = safe_top.max(self.layout.doc_outline_toggle.bottom() + 1.0);
+                }
+                let mut safe_bottom = cur.text_area.bottom();
+                if corner_r > 0.0 {
+                    safe_bottom = safe_bottom.min(self.layout.card.bottom() - corner_r);
+                }
+                let top_trim = (safe_top - cur.text_area.y).clamp(0.0, cur.text_area.h);
+                let bottom_trim = (cur.text_area.bottom() - safe_bottom)
+                    .clamp(0.0, (cur.text_area.h - top_trim).max(0.0));
+                let scroll_y = cur.text_area.y + top_trim;
+                let scroll_h = (cur.text_area.h - top_trim - bottom_trim).max(0.0);
+                if dy.abs() > 0.0 && dy.abs() < scroll_h {
+                    let right_pad = crate::theme::SCROLLBAR_HIT + 4.0;
+                    let scroll_w = (cur.text_area.right() - right_pad - cur.gutter_area.x).max(0.0);
+                    if scroll_w > 0.0 {
+                        renderer.scroll_next_frame(
+                            Rect::new(cur.gutter_area.x, scroll_y, scroll_w, scroll_h),
+                            0.0,
+                            dy,
+                        );
+                        if top_trim > 0.0 {
+                            renderer.damage_next_frame(Rect::new(
+                                cur.gutter_area.x,
+                                cur.text_area.y,
+                                scroll_w,
+                                top_trim,
+                            ));
+                        }
+                        if bottom_trim > 0.0 {
+                            renderer.damage_next_frame(Rect::new(
+                                cur.gutter_area.x,
+                                scroll_y + scroll_h,
+                                scroll_w,
+                                bottom_trim,
+                            ));
+                        }
+                        renderer.damage_next_frame(Rect::new(
+                            cur.editor_area.right() - right_pad,
+                            cur.editor_area.y,
+                            right_pad,
+                            cur.editor_area.h,
+                        ));
+                        if self.layout.minimap.w > 0.0 {
+                            renderer.damage_next_frame(self.layout.minimap);
+                        }
+                    }
+                }
+            } else if let (
+                Some(ScrollSnapshot::Markdown(prev)),
+                Some(ScrollSnapshot::Markdown(cur)),
+            ) = (&self.frame.scroll_snapshot, &cur_scroll)
+                && prev.doc_id == cur.doc_id
+                && prev.revision == cur.revision
+                && prev.parse_serial == cur.parse_serial
+                && prev.theme_rev == cur.theme_rev
+                && prev.font_rev == cur.font_rev
+                && prev.images_paint_rev == cur.images_paint_rev
+                && prev.table_widths_rev == cur.table_widths_rev
+                && prev.decorations_rev == cur.decorations_rev
+                && prev.layout_flags_hash == cur.layout_flags_hash
+                && prev.hscroll_hash == cur.hscroll_hash
+                && prev.last_table == cur.last_table
+                && prev.live_editing == cur.live_editing
+                && prev.live_caret == cur.live_caret
+                && prev.selection == cur.selection
+                && prev.content_height == cur.content_height
+                && prev.area == cur.area
+                && prev.window_area == cur.window_area
+                && prev.scale == cur.scale
+                && prev.status_mode == cur.status_mode
+                && prev.blink_visible == cur.blink_visible
+                && prev.editor_focused == cur.editor_focused
+                && prev.dark == cur.dark
+                && prev.hover == cur.hover
+            {
+                let dy = prev.scroll_y - cur.scroll_y;
+                let floating_h = if cur.status_mode == dayleaf_config::StatusBarMode::Floating {
+                    48.0
+                } else {
+                    0.0
+                };
+                // The plus button floats over the note with its shadow, so its column is
+                // painted again instead of being moved.
+                let plus = self.writing.area_bar_hits.plus;
+                let plus_pad = if plus.w > 0.0 {
+                    cur.area.right() - plus.x + 28.0
+                } else {
+                    0.0
+                };
+                let right_pad = (crate::theme::SCROLLBAR_HIT + 4.0).max(plus_pad);
+                let split_x = (((cur.area.right() - right_pad) * cur.scale).floor() / cur.scale)
+                    .clamp(cur.area.x, cur.area.right());
+                let scroll_w = (split_x - cur.area.x).max(0.0);
+                let bar_w = (cur.area.right() - split_x).max(0.0);
+                let split_y = if floating_h > 0.0 {
+                    (((cur.area.bottom() - floating_h) * cur.scale).floor() / cur.scale)
+                        .clamp(cur.area.y, cur.area.bottom())
+                } else {
+                    cur.area.bottom()
+                };
+                let corner_r = if self.layout.card.w > 0.0 && self.layout.card_radius > 0.25 {
+                    self.layout.card_radius.ceil()
+                } else {
+                    0.0
+                };
+                let mut safe_top_raw = cur.area.y;
+                if corner_r > 0.0 {
+                    safe_top_raw = safe_top_raw.max(self.layout.card.y + corner_r);
+                }
+                if self.in_document_outline() && self.layout.doc_outline_toggle.w > 0.0 {
+                    safe_top_raw = safe_top_raw.max(self.layout.doc_outline_toggle.bottom() + 1.0);
+                }
+                let safe_top = ((safe_top_raw * cur.scale).ceil() / cur.scale)
+                    .clamp(cur.area.y, cur.area.bottom());
+                let safe_bottom_raw = if corner_r > 0.0 {
+                    (self.layout.card.bottom() - corner_r).min(split_y)
+                } else {
+                    split_y
+                };
+                let safe_bottom = ((safe_bottom_raw * cur.scale).floor() / cur.scale)
+                    .clamp(safe_top, cur.area.bottom());
+                let scroll_h = (safe_bottom - safe_top).max(0.0);
+                let top_damage_h = (safe_top - cur.area.y).max(0.0);
+                let bottom_damage_h = (cur.area.bottom() - safe_bottom).max(0.0);
+                if dy.abs() > 0.0
+                    && dy.abs() < scroll_h
+                    && scroll_w > 0.0
+                    && self.markdown_hover_clear_for_scroll(cur.area, dy)
+                {
+                    renderer.scroll_next_frame(
+                        Rect::new(cur.area.x, safe_top, scroll_w, scroll_h),
+                        0.0,
+                        dy,
+                    );
+                    if bar_w > 0.0 {
+                        renderer
+                            .damage_next_frame(Rect::new(split_x, cur.area.y, bar_w, cur.area.h));
+                    }
+                    if top_damage_h > 0.0 {
+                        renderer.damage_next_frame(Rect::new(
+                            cur.area.x,
+                            cur.area.y,
+                            scroll_w,
+                            top_damage_h,
+                        ));
+                    }
+                    if bottom_damage_h > 0.0 {
+                        renderer.damage_next_frame(Rect::new(
+                            cur.area.x,
+                            safe_bottom,
+                            scroll_w,
+                            bottom_damage_h,
+                        ));
+                    }
+                }
+            }
+        }
+        let present = if timed {
+            crate::frame_log::in_draw_phase(|| {
+                renderer.draw_timed(|frame| {
+                    view::draw(self, frame);
+                })
+            })
+        } else {
+            renderer
+                .draw(|frame| {
+                    view::draw(self, frame);
+                })
+                .then_some(Duration::ZERO)
+        };
+        self.end_scroll_frame(scrolled);
+        let elapsed = started.elapsed();
+        self.frame.renderer = Some(renderer);
+        let Some(present) = present else {
+            crate::frame_log::cancel_frame();
+            self.frame.frame_log.frame_skipped();
+            self.frame.scroll_snapshot = None;
+            self.frame.damage = FrameDamage::Full;
+            self.retry_frame(started);
+            return;
+        };
+        self.frame.scroll_snapshot = cur_scroll;
+        let phases = crate::frame_log::finish_frame(elapsed, present);
+        if self.frame.frame_log.enabled()
+            && let Some(window) = &self.window.handle
+        {
+            let size = window.inner_size();
+            let refresh = super::window::frame_interval(window);
+            let reclaimed = (self.frame.renderer.as_mut()).map_or(0, Renderer::take_reclaimed);
+            let size = (size.width, size.height);
+            (self.frame.frame_log).record(phases, refresh, size, reclaimed);
+        }
+        self.refresh_hover();
+        // 命中测试区域随本帧的布局更新；两帧之间的落指与抬手由 `on_touch` 另行同步。
+        self.sync_window_input();
+
+        // 高亮状态尚未推算完、大文件尚未搜完时，马上绘制下一帧，不按刷新率等：每帧本身有预算
+        // （高亮 `HIGHLIGHT_BUDGET` 行、查找一个 8 ms 的时间片），已经不比刷新间隔短，按刷新率
+        // 等反而常常错过一次刷新。
+        let searching = self.bars.find.open || self.bars.find.pending_jump.is_some();
+        self.frame.dirty |=
+            self.caches.highlight_pending || (searching && !self.bars.search.is_complete());
+        // 动画帧按显示器的刷新率安排。不能直接置 `dirty`，否则绘制
+        // 频率会远高于刷新率。
+        self.schedule_frame(started);
+        self.update_ime_area();
+        self.frame.presented += 1;
+
+        self.step_bench_after_present(phases);
+    }
+
+    fn step_bench_after_present(&mut self, phases: crate::frame_log::FramePhases) {
+        match self.frame.bench.on_present(self.frame.presented, phases) {
+            Next::Continue => {}
+            // 应用层看到以后结束事件循环（测量时只有一个窗口）。
+            Next::Exit => self.closing.quit_requested = true,
+            // 当前显示 Markdown 预览时滚动预览，到达末尾后回到开头。
+            Next::Scroll if self.preview.markdown.area.h > 0.0 => {
+                let before = self.preview.markdown.scroll();
+                self.scroll_markdown(-BENCH_PREVIEW_STEP);
+                if self.preview.markdown.scroll() == before {
+                    self.scroll_markdown_to(0.0);
+                }
+                self.request_redraw();
+            }
+            Next::Scroll => {
+                let max = self.max_scroll_line();
+
+                if let Some(doc) = self.editor.active_mut() {
+                    let row = if doc.scroll_line + 3.0 > max {
+                        0.0
+                    } else {
+                        doc.scroll_line + 3.0
+                    };
+                    set_scroll_line(doc, row);
+                }
+
+                self.request_redraw();
+            }
+            Next::Key { step, list_item } => {
+                if list_item
+                    && step == 0
+                    && let Some(doc) = self.editor.active_mut()
+                    && let Some(rope) = doc.text().rope()
+                {
+                    let middle = rope.len_lines() / 2;
+                    let at = dayleaf_richtext::line_end(rope, middle);
+                    doc.selection = dayleaf_core::Selection::point(at);
+                }
+                let started = Instant::now();
+                if self.markdown_live() {
+                    self.start_live_editing();
+                }
+                if !list_item && step % 40 == 39 {
+                    self.run(Command::Newline);
+                } else {
+                    self.run(Command::Insert("x".into()));
+                }
+                self.frame.bench.key_handled(started.elapsed());
+                self.request_redraw();
+            }
+            Next::Move { step } => {
+                // 每 10 帧按一次方向键：先向下 8 次，再向上 8 次。
+                let started = Instant::now();
+                if step % 10 == 0 {
+                    self.start_live_editing();
+                    let down = (step / 10 / 8) % 2 == 0;
+                    let key = match down {
+                        true => winit::keyboard::NamedKey::ArrowDown,
+                        false => winit::keyboard::NamedKey::ArrowUp,
+                    };
+                    self.markdown_key(&winit::keyboard::Key::Named(key), false);
+                }
+                self.frame.bench.key_handled(started.elapsed());
+                self.request_redraw();
+            }
+            Next::Preview => {
+                self.set_preview_mode(dayleaf_editor::PreviewMode::Preview);
+                self.request_redraw();
+            }
+            Next::Search(query) => {
+                self.open_global_search(false);
+                self.panels.global.query.set_text(&query);
+                self.global_changed(true);
+            }
+            Next::QuickOpen => self.open_picker(),
+            Next::Find(query) => {
+                self.open_search(false);
+                self.bars.find.input.set_text(&query);
+                self.bars.search.set_query(query);
+                self.search_changed();
+            }
+            Next::Highlight => {
+                let max = self.max_scroll_line();
+                if let Some(doc) = self.editor.active_mut() {
+                    set_scroll_line(doc, max);
+                }
+                self.request_redraw();
+            }
+        }
+        let searching = self.bars.find.open || self.bars.find.pending_jump.is_some();
+        let done = !self.caches.highlight_pending && (!searching || self.bars.search.is_complete());
+        if self.frame.bench.on_progress(done) {
+            self.closing.quit_requested = true;
+        }
+        let scroll = self.editor.active().map_or(0.0, |doc| doc.scroll_line);
+        if self.frame.bench.on_wheel_frame(scroll) {
+            self.closing.quit_requested = true;
+        }
+    }
+
+    /// 判断当前全局界面是否存在浮层、面板或过渡动画等会妨碍编辑区像素搬运的状态。
+    fn clean_scroll_chrome(&self) -> bool {
+        !self.settings.standalone
+            && !self.settings.open
+            && self.settings.motion.is_none()
+            && !self.library_shown()
+            && self.overlays.form_dialog.is_none()
+            && self.overlays.alert.is_none()
+            && self.popup().is_none()
+            && !self.overlays.picker.open
+            && self.overlays.picker.property.is_none()
+            && self.overlays.picker.places_out.is_none()
+            && self.overlays.context_menu.is_none()
+            && !self.overlays.tooltip.shown
+            && self.overlays.tooltip.leaving.is_none()
+            && self.overlays.tooltip.link.borrow().is_none()
+            && self.bars.goto_input.is_none()
+            && self.layout.search.h == 0.0
+            && self.notice.text.is_none()
+            && self.notice.leaving.is_none()
+            && self.panes.card.is_none()
+            && self.panes.dividers.is_empty()
+            && self.motion.fold_motion.is_none()
+            && self.panels.sidebar.motion.is_none()
+            && self.panels.tree.motion.is_none()
+            && !self.status.motion.moving()
+            && self.status.floating_fade_at.is_none()
+            && self.active_conflict().is_none()
+            && self.file_hover().is_none()
+            && self.tree_dragging().is_none()
+            && self.panels.tree.overflow.is_none()
+            && self.panels.global.overflow.is_none()
+            && self.ime.preedit.is_empty()
+            && !(self.layout.outline_overlay && self.layout.outline.w > 0.0)
+            && self.panels.outline.motion.is_none()
+    }
+
+    /// 采集当前处于干净纯文本编辑态时的滚动快照；若存在浮层、分栏、折行动画、粘滞行或水平滚动条
+    /// 等不满足像素搬运条件的界面元素则返回 `None`。
+    fn clean_editor_scroll_snapshot(&mut self, scale: f32) -> Option<TextScrollSnapshot> {
+        let clean_ui = self.clean_scroll_chrome()
+            && !self.markdown_focus()
+            && self.pointer.hover != Hover::Gutter
+            && self.text_content_w == 0.0
+            && self.sticky_rows().is_empty();
+        if !clean_ui {
+            return None;
+        }
+        let doc = self.editor.active()?;
+        if !matches!(doc.tab_surface(), dayleaf_editor::TabSurface::Text) {
+            return None;
+        }
+        let lh = self.fonts.line_height;
+        let scroll_y =
+            (crate::layout::drawn_scroll_line(doc.scroll_line, lh) * f64::from(lh)) as f32;
+        Some(TextScrollSnapshot {
+            doc_id: doc.id,
+            revision: doc.revision,
+            selection: doc.selection,
+            extra_selections_len: doc.extra_selections().len(),
+            scroll_y,
+            scroll_x: doc.scroll_x,
+            text_area: self.layout.text,
+            gutter_area: self.layout.gutter,
+            editor_area: self.layout.editor,
+            window_area: self.layout.window,
+            scale,
+            blink_visible: self.blink.visible,
+            editor_focused: self.window.focused && self.focus == Focus::Editor,
+            dark: self.palette.dark,
+            hover: self.pointer.hover,
+        })
+    }
+
+    /// 滚动前后光标均未落在 Markdown 交互命中区（代码块、链接、图片、表格或控件）上时返回 `true`。
+    fn markdown_hover_clear_for_scroll(&self, area: Rect, dy: f32) -> bool {
+        let (mx, my) = self.mouse();
+        if !area.contains(mx, my) {
+            return true;
+        }
+        let image_passive = self.pointer.hover == Hover::MarkdownImage
+            && self.preview.markdown.image_hover.is_none();
+        if self.pointer.hover != Hover::None && !image_passive {
+            return false;
+        }
+        let touches = |px: f32, py: f32| {
+            self.hits.markdown_codes.iter().any(|r| r.contains(px, py))
+                || self
+                    .hits
+                    .markdown_links
+                    .iter()
+                    .any(|(r, _)| r.contains(px, py))
+                || (self.preview.markdown.image_hover.is_some()
+                    && self
+                        .hits
+                        .markdown_images
+                        .iter()
+                        .any(|img| img.rect.contains(px, py)))
+                || self
+                    .hits
+                    .markdown_tables
+                    .iter()
+                    .any(|tbl| tbl.visible.contains(px, py))
+                || self
+                    .hits
+                    .markdown_widget_actions
+                    .iter()
+                    .any(|(r, _)| r.contains(px, py))
+                || self
+                    .hits
+                    .markdown_property_rows
+                    .iter()
+                    .any(|r| r.contains(px, py))
+        };
+        !touches(mx, my) && !touches(mx, my - dy)
+    }
+
+    /// 采集当前处于干净全文 Markdown 预览态时的滚动快照；若存在浮层、块动画、交互挂件或即将触发
+    /// 窗口范围重排则退回全量重绘（返回 `None`）。
+    fn clean_markdown_scroll_snapshot(&mut self, scale: f32) -> Option<MarkdownScrollSnapshot> {
+        if !self.clean_scroll_chrome() || self.dragging() || self.has_seamless_popover() {
+            return None;
+        }
+        let area = self.markdown_shown_area()?;
+        if area != self.layout.editor || area.w <= 0.0 || area.h <= 0.0 {
+            return None;
+        }
+        let live_caret = (self.markdown_live() && self.live_caret_shown())
+            .then(|| self.live_caret_source())
+            .flatten();
+        let live_editing = self.live_editing();
+        let status_mode = self.status_bar_mode();
+        let theme_rev = self.theme_rev;
+        let font_rev = self.font_rev;
+        let dark = self.palette.dark;
+        let window_area = self.layout.window;
+        let blink_visible = self.blink.visible;
+        let editor_focused = self.window.focused && self.focus == Focus::Editor;
+        let hover = if self.pointer.hover == Hover::MarkdownImage
+            && self.preview.markdown.image_hover.is_none()
+        {
+            Hover::None
+        } else {
+            self.pointer.hover
+        };
+        let doc = self.editor.active()?;
+        let doc_id = doc.id;
+        let revision = doc.revision;
+        let selection = doc.selection;
+
+        let md = &self.preview.markdown;
+        if md.area != area
+            || md.doc != Some(doc_id)
+            || !md.is_checked(revision)
+            || md.pending.is_some()
+            || md.animating()
+            || md.motion.is_some()
+            || md.toggled_now.is_some()
+            || md.property_layout_dirty
+            || md.images.has_pending_loaded()
+            || md.diagram.is_some()
+            || md.toolbar.is_some()
+            || md.link_hover.is_some()
+            || md.link_popover.is_some()
+            || md.math_popover.is_some()
+            || md.resizing.is_some()
+            || md.table_col_resize.is_some()
+            || md.table_drag.is_some()
+            || md.table_selection.is_some()
+            || md.selection.is_some()
+            || md.live_drag.is_some()
+            || md.suggest.at.is_some()
+            || md.blocks.selection.is_some()
+            || md.blocks.drag.is_some()
+            || md.blocks.marquee.is_some()
+            || md.blocks.fx.animating()
+            || md.blocks.hover_unit.is_some()
+            || md.code_hover.is_some()
+            || md.image_hover.is_some()
+            || md.table_hover.is_some()
+        {
+            return None;
+        }
+
+        let scroll_y = crate::layout::drawn_scroll(md.scroll().min(md.max_scroll()));
+        let pad = if area.w >= 600.0 {
+            crate::app::preview::markdown::laid::PAD
+        } else {
+            crate::app::preview::markdown::laid::PAD_NARROW
+        };
+        let near = crate::app::preview::markdown::laid::Near {
+            rows: (scroll_y - pad - area.h, scroll_y - pad + area.h * 2.0),
+            blocks: Vec::new(),
+        };
+        if md.session.layout.as_ref().is_none_or(|laid| {
+            laid.pending() || laid.near().is_some_and(|kept| !kept.covers(&near, area.h))
+        }) {
+            return None;
+        }
+
+        self.sync_markdown_decorations();
+        let layout_flags_hash = {
+            use std::hash::{Hash, Hasher};
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            self.markdown_content_width().to_bits().hash(&mut h);
+            self.markdown_base_size().to_bits().hash(&mut h);
+            self.markdown_line_height().to_bits().hash(&mut h);
+            self.markdown_paragraph_gap().to_bits().hash(&mut h);
+            self.markdown_first_line_indent().hash(&mut h);
+            self.markdown_letter_spacing().to_bits().hash(&mut h);
+            std::mem::discriminant(&self.markdown_text_direction()).hash(&mut h);
+            self.markdown_code_line_numbers_on().hash(&mut h);
+            self.markdown_line_numbers_on().hash(&mut h);
+            self.markdown_diagram_collapse_tall_on().hash(&mut h);
+            self.markdown_code_word_wrap_on().hash(&mut h);
+            self.markdown_table_horizontal_scroll_on().hash(&mut h);
+            self.markdown_task_strikethrough_on().hash(&mut h);
+            self.markdown_mermaid_enabled_on().hash(&mut h);
+            (self.markdown_math_align() == dayleaf_config::MathAlign::Left).hash(&mut h);
+            std::mem::discriminant(&self.markdown_front_matter_view()).hash(&mut h);
+            self.markdown_hide_empty_front_matter_on().hash(&mut h);
+            self.markdown_hide_syntax().hash(&mut h);
+            self.markdown_focus().hash(&mut h);
+            (self.markdown_focus_mode() == dayleaf_config::FocusMode::Sentence).hash(&mut h);
+            self.preview.base.embed_rev.hash(&mut h);
+            h.finish()
+        };
+
+        let md = &self.preview.markdown;
+        let laid = md.session.layout.as_ref()?;
+        Some(MarkdownScrollSnapshot {
+            doc_id,
+            revision,
+            parse_serial: md.parse_serial,
+            theme_rev,
+            font_rev,
+            images_paint_rev: md.images.paint_rev(),
+            table_widths_rev: md.table_widths_rev,
+            decorations_rev: md.session.decorations.revision(),
+            layout_flags_hash,
+            hscroll_hash: laid.hscroll_fingerprint(),
+            last_table: md.last_table,
+            live_editing,
+            live_caret,
+            selection,
+            scroll_y,
+            content_height: md.height,
+            area,
+            window_area,
+            scale,
+            status_mode,
+            blink_visible,
+            editor_focused,
+            dark,
+            hover,
+        })
+    }
+
+    /// 滚轮测量：到达送出时刻时，在编辑区上送出一格向下的鼠标滚轮滚动；返回之后需要唤醒的时刻。
+    ///
+    /// 文件尚未读完时不送出：总行数未定，滚动会停在已读到的末尾。
+    pub(in crate::app) fn bench_wheel_tick(&mut self, now: Instant) -> Option<Instant> {
+        let (send, next) = self.frame.bench.wheel_due(now);
+        let loading = self.editor.active().is_some_and(|doc| doc.is_pending());
+        if send && !loading {
+            let text = self.layout.text;
+            self.pointer.mouse = (text.x + text.w / 2.0, text.y + text.h / 2.0);
+            let lines = self.wheel_step().1 / self.fonts.line_height;
+            self.frame.bench.wheel_sent(lines);
+            self.on_wheel(winit::event::MouseScrollDelta::LineDelta(0.0, -1.0));
+        }
+        next
+    }
+}

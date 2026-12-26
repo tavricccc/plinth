@@ -1,0 +1,445 @@
+//! dayleaf 桌面程序的实现：读取配置和状态，按命令行参数或上次的现场打开文件，创建窗口和事件循环。
+//!
+//! 入口是 [`run`]，由可执行文件 `dayleaf` 调用。`app` 模块放 `App` 的状态与各项功能，`view` 绘制并把
+//! 几何交给 `layout`，`keymap`、`theme`、`icons` 给出快捷键、配色和尺寸，`field` 是单行输入框，
+//! `windows` 放直接调用系统接口的能力。Windows 上是图形界面程序：从命令行启动时接上该命令行的
+//! 控制台，`--help` 和错误信息输出到该控制台（`windows::attach_console`）。
+
+// 测试直接在本机的临时目录中准备和检查文件。
+#![cfg_attr(test, allow(clippy::disallowed_methods))]
+
+mod app;
+mod bench;
+mod cli;
+mod crash;
+mod dayleaf;
+mod field;
+mod frame_log;
+mod icons;
+mod instance;
+mod keymap;
+mod layout;
+mod recents;
+mod release_notes;
+mod shell_command;
+mod system;
+mod theme;
+mod ui;
+mod updates;
+mod view;
+mod web;
+mod windows;
+
+use std::path::Path;
+
+use dayleaf_core::Lines;
+
+use dayleaf_config::{Config, Session, State};
+use dayleaf_editor::Editor;
+use winit::event_loop::EventLoop;
+
+use app::App;
+use bench::Bench;
+use dayleaf::{Dayleaf, Envelope};
+
+/// 运行 dayleaf：按命令行参数或上次的现场打开文件，创建窗口并运行事件循环，直到全部窗口关闭。
+///
+/// 无需窗口的情形（输出用法或版本、把目标交给已在运行的 dayleaf、参数有误）直接返回或退出进程。
+pub fn run() {
+    crash::install();
+    windows::attach_console();
+    // `--help` 和无法识别的选项不需要窗口，先处理参数；用法与错误信息按系统语言输出。
+    dayleaf_i18n::set_locale(dayleaf_i18n::Locale::system());
+    let args = match cli::parse(std::env::args_os().skip(1)) {
+        Ok(args) if args.help => {
+            println!("{}", cli::usage());
+            return;
+        }
+        Ok(args) if args.version => {
+            println!("dayleaf {}", dayleaf_version::VERSION);
+            return;
+        }
+        Ok(args) => args,
+        Err(message) => {
+            eprintln!("{message}");
+            std::process::exit(2);
+        }
+    };
+
+    let bench = Bench::from_env();
+    bench.on_start();
+
+    // 便携版首次运行时导入用户目录中的配置和状态，须在读取配置之前；测量时不读写状态，不导入。
+    if !bench.silent() {
+        dayleaf_config::files::import_into_portable();
+    }
+
+    // 配置必须在加载字体之前读出，第一帧即使用用户指定的字体和字号。读入配置时的问题按系统语言
+    // 描述（语言已在处理参数之前设定），界面语言随后按配置设定。
+    let (config, mut problems) = Config::load();
+    set_locale(config.language.unwrap_or_default().resolve());
+    problems.extend(keymap::install_from(&config));
+    for problem in &problems {
+        eprintln!("dayleaf: {problem}");
+    }
+
+    // 在创建窗口之前读入文件，使第一帧即可显示内容。
+    let mut editor = Editor::default();
+    editor.tab_width = config.tab_width.unwrap_or(editor.tab_width);
+
+    // 最近打开的目录和上次的现场。测量时不读也不写：测量对象只能是命令行给出的样本文件，
+    // 且样本目录不能进入用户的最近列表。
+    let state_path = (!bench.silent()).then(dayleaf_config::state_path).flatten();
+    let mut state = state_path
+        .as_deref()
+        .map(State::load_from)
+        .unwrap_or_default();
+
+    // 未保存内容的备份目录位于状态文件所在目录下；测量时不读也不写。
+    let backup_root = state_path
+        .as_deref()
+        .and_then(Path::parent)
+        .map(|dir| dir.join("backups"));
+
+    // 已经有 dayleaf 在运行：交给它打开并切到前台，本进程不再启动。
+    // 临时打开（`--wait`、`-`）要等标签关闭或读标准输入，总是自己打开；测量时、指定了
+    // `--new-instance` 时也不交出去。
+    // 读不了的目标现在就报告：之后可能交给其他进程，错误不再回到这个终端。
+    let mut args = args;
+    let failed = shell_command::report_unreadable(&mut args);
+    if failed && args.targets.is_empty() {
+        std::process::exit(1);
+    }
+    if !args.one_off() && !args.new_instance && !bench.silent() && hand_over(&args) {
+        std::process::exit(i32::from(failed));
+    }
+    // 从终端启动时窗口进程转到后台，命令立即返回。
+    if !bench.silent() && shell_command::detach(&args) {
+        std::process::exit(i32::from(failed));
+    }
+
+    if args.targets.is_empty()
+        && !args.one_off()
+        && !bench.silent()
+        && config.effective_startup_behavior() != dayleaf_config::StartupBehavior::NewFile
+    {
+        select_startup_workspace(&mut state, || {
+            let root = cloud_root()?;
+            (dayleaf_backend::fs::is_dir(&root)
+                && dayleaf_config::sync::SyncProfiles::load()
+                    .for_folder(&root)
+                    .is_some_and(is_cloud_profile))
+            .then_some(root)
+        });
+    }
+    App::apply_preview_state(&mut editor, &state);
+    let (problems, restored) =
+        open_launch_targets(&mut editor, &args, &config, &state, backup_root.as_deref());
+    for problem in problems {
+        eprintln!("dayleaf: {problem}");
+    }
+    // `--wait` 给的全是打不开的目标（例如目录）时没有标签可等，窗口在命令行目标处理完之后
+    // 不会自行退出，调用 dayleaf 的程序（如 `git`）会一直等待。此时直接以失败状态退出。
+    if args.wait && !args.stdin && editor.documents.is_empty() {
+        eprintln!(
+            "dayleaf: {}",
+            dayleaf_i18n::t!("cmd-cli-wait-needs-openable-file")
+        );
+        std::process::exit(1);
+    }
+    let silent = bench.silent();
+    // 上次退出时其他窗口开着的目录：仅在启动行为为恢复文件夹（或文件和文件夹）且无命令行目标时恢复，各占一个窗口。
+    let others = if args.targets.is_empty()
+        && !args.one_off()
+        && config.effective_startup_behavior() != dayleaf_config::StartupBehavior::NewFile
+    {
+        state.others.clone()
+    } else {
+        Vec::new()
+    };
+
+    let mut builder = EventLoop::<Envelope>::with_user_event();
+
+    let event_loop = match builder.build() {
+        Ok(event_loop) => event_loop,
+        Err(e) => {
+            eprintln!(
+                "dayleaf: {}",
+                dayleaf_i18n::t!("cmd-cli-event-loop-failed", error = e.to_string())
+            );
+            std::process::exit(1);
+        }
+    };
+
+    // 设置页的改动写回该路径；无法计算路径（没有 HOME）时只修改内存中的配置。
+    let config_path = dayleaf_config::config_path();
+    // 临时打开（`--wait`、`-`）和测量时只有这一个窗口：不记现场、不备份，新窗口没有可记录的状态。
+    let template = (!args.one_off() && !silent).then(|| dayleaf::Template {
+        config_path: config_path.clone(),
+        state_path: state_path.clone(),
+        backup_root: backup_root.clone(),
+    });
+    let mut dayleaf = Dayleaf::new(Some(event_loop.create_proxy()), template);
+    let (key, proxy) = dayleaf.reserve();
+    let mut app = App::new(editor, proxy, bench, config);
+    dayleaf_editor::proxy::set_proxy_mode(dayleaf_editor::proxy::mode_from_config(
+        app.config.system_proxy,
+        app.config.network_proxy.as_deref(),
+    ));
+    app.sync_update_channel();
+    app.store.config_path = config_path;
+    app.editor.diff_unified = app.config.diff_inline == Some(true);
+    app.state = state;
+    app.restore_panel_width();
+    // 临时打开（`--wait`、`-`）时不记录现场、不加入最近列表、不备份，下次启动的状态不受影响。
+    if args.one_off() {
+        app.start_one_off(&args);
+    } else {
+        app.store.state_path = state_path;
+        app.backup.root = backup_root;
+        app.adopt_restored(restored);
+        // 测量时没有状态文件，不记录版本。
+        if app.store.state_path.is_some() {
+            app.note_version();
+        }
+        // Bootstrap the default library only on an untargeted launch.
+        if args.targets.is_empty() {
+            app.maybe_bootstrap_personal_workspace();
+        }
+        // 从命令行打开的目录同样记入「最近打开」。
+        app.remember_workspace();
+        if let Some(quick) = args.quick {
+            app.handle_quick_launch(quick);
+        }
+    }
+    let standalone_cold_launch = !args.one_off()
+        && args.targets.len() == 1
+        && !dayleaf_backend::fs::is_dir(&args.targets[0].path)
+        && app.editor.root().is_none()
+        && app.config.external_file_open.unwrap_or_default()
+            == dayleaf_config::ExternalFileOpen::Standalone;
+    if standalone_cold_launch {
+        app.init_standalone_doc();
+        app.browse_nearby_notes();
+    } else if !args.targets.is_empty()
+        && args
+            .targets
+            .iter()
+            .any(|t| !dayleaf_backend::fs::is_dir(&t.path))
+    {
+        app.enable_quick_open_outline();
+    }
+
+    dayleaf.add(key, app);
+    if !standalone_cold_launch {
+        dayleaf.restore_windows(&others);
+    }
+    // 指定了 `--new-instance` 的进程不接收之后启动的 dayleaf 交来的目录和文件，这些仍交给原来
+    // 运行着的 dayleaf。
+    if !args.new_instance {
+        dayleaf.listen_for_launches();
+    }
+    if let Err(e) = event_loop.run_app(&mut dayleaf) {
+        eprintln!("dayleaf: {e}");
+        std::process::exit(1);
+    }
+    updates::after_exit();
+}
+
+/// Restore the last folder even when its tab history has expired.
+fn select_startup_workspace(state: &mut State, cloud: impl FnOnce() -> Option<std::path::PathBuf>) {
+    let Some(folder) = state
+        .last
+        .clone()
+        .filter(|p| dayleaf_backend::fs::is_dir(p))
+        .or_else(cloud)
+    else {
+        return;
+    };
+    state.others.retain(|p| p != &folder);
+    if state.session_for(&folder).is_none() {
+        state.sessions.push(Session {
+            folder: folder.clone(),
+            ..Default::default()
+        });
+    }
+    state.last = Some(folder);
+}
+
+/// Keep upstream release checks dormant until personal builds have their own feed.
+pub(crate) const SHOW_UPDATES: bool = false;
+
+pub(crate) fn is_cloud_profile(p: &dayleaf_config::sync::FolderSyncProfile) -> bool {
+    p.enabled
+        && p.channel == dayleaf_config::sync::SyncChannelKind::WebDav
+        && p.prefix_or_branch.is_empty()
+        && p.bucket_or_repo.is_empty()
+        && !p.e2ee_enabled
+        && p.remote_url.starts_with("https://")
+}
+
+pub(crate) fn cloud_root() -> Option<std::path::PathBuf> {
+    static ROOT: std::sync::OnceLock<Option<std::path::PathBuf>> = std::sync::OnceLock::new();
+    ROOT.get_or_init(|| dayleaf_config::files::state_dir().map(|dir| dir.join("Cloud")))
+        .clone()
+}
+
+pub(crate) fn open_launch_targets(
+    editor: &mut Editor,
+    args: &cli::Args,
+    config: &Config,
+    state: &State,
+    backup_root: Option<&Path>,
+) -> (Vec<String>, app::Restored) {
+    if args.one_off() {
+        return (open_targets(editor, args), Default::default());
+    }
+    let has_dir = args
+        .targets
+        .iter()
+        .any(|t| dayleaf_backend::fs::is_dir(&t.path));
+    if !args.targets.is_empty()
+        && !has_dir
+        && let Some(ws_root) = args
+            .targets
+            .iter()
+            .find_map(|t| state.recorded_workspace_for(&t.path))
+    {
+        let session = state.session_for(&ws_root);
+        let opened_ws = if let Some(session) = session {
+            open_session_folder(editor, session)
+        } else {
+            editor.open_folder(&ws_root).is_ok()
+        };
+        if opened_ws {
+            // 点击文件启动时只打开这个文件：不重新打开上次已保存的标签，只恢复未保存的内容。
+            let restored = app::restore_at_launch_with(editor, session, backup_root, false);
+            let problems = open_targets(editor, args);
+            if let (Some(file), Some(ws)) = (
+                editor.active().and_then(|d| d.path.clone()),
+                &mut editor.workspace,
+            ) {
+                ws.reveal(&file);
+            }
+            return (problems, restored);
+        }
+    }
+    let problems = open_targets(editor, args);
+    if args.targets.is_empty() {
+        let restored = match config.effective_startup_behavior() {
+            dayleaf_config::StartupBehavior::RestoreFilesAndFolders => {
+                let session = state
+                    .last_session()
+                    .filter(|session| open_session_folder(editor, session))
+                    .or(state.folderless_session.as_ref());
+                app::restore_at_launch(editor, session, backup_root)
+            }
+            dayleaf_config::StartupBehavior::RestoreFolders => {
+                let session = state
+                    .last_session()
+                    .filter(|session| open_session_folder(editor, session))
+                    .or(state.folderless_session.as_ref());
+                app::restore_at_launch_with(editor, session, backup_root, false)
+            }
+            dayleaf_config::StartupBehavior::NewFile => {
+                if let Some(dir) = config.default_file_location.as_deref()
+                    && dayleaf_backend::fs::is_dir(Path::new(dir))
+                {
+                    let _ = editor.open_folder(Path::new(dir));
+                }
+                let restored = app::restore_at_launch_with(editor, None, backup_root, false);
+                if editor.documents.is_empty() {
+                    editor.new_untitled_note();
+                }
+                restored
+            }
+        };
+        return (problems, restored);
+    }
+    let restored = app::restore_at_launch(editor, None, backup_root);
+    (problems, restored)
+}
+
+/// 按命令行参数打开目录和文件，返回需要提示用户的 `Vec<String>`。
+///
+/// 只给出文件时不打开其所在的目录；`文件:行` 形式的目标会跳到对应行（行号和列号从 0 起）。
+/// 临时打开（`--wait`、`-`）时不接受目录。
+pub(crate) fn open_targets(editor: &mut Editor, args: &cli::Args) -> Vec<String> {
+    let mut problems = Vec::new();
+    let mut first_file = None;
+    for target in &args.targets {
+        if dayleaf_backend::fs::is_dir(&target.path) {
+            if args.one_off() {
+                let path = target.path.display().to_string();
+                problems.push(dayleaf_i18n::t!("cmd-cli-wait-folder", path = path));
+                continue;
+            }
+            if let Err(e) = editor.open_folder(&target.path) {
+                let (path, error) = (target.path.display().to_string(), e.to_string());
+                problems.push(dayleaf_i18n::t!(
+                    "cmd-cli-open-failed",
+                    path = path,
+                    error = error
+                ));
+            }
+            continue;
+        }
+        let index = editor.open(&target.path);
+        if let Some(line) = target.line {
+            let doc = &mut editor.documents[index];
+            let text = doc.text();
+            let line = line.min(text.line_count().saturating_sub(1));
+            let pos = text.line_col_to_pos(line, target.col.unwrap_or(0));
+            doc.selection = dayleaf_core::Selection::point(pos);
+        }
+        first_file.get_or_insert(index);
+    }
+
+    if let Some(index) = first_file {
+        editor.active = Some(index);
+    }
+    problems
+}
+
+/// 是否已将要打开的目录和文件交给正在运行的 dayleaf，由该进程切到打开该目录的窗口、新建窗口或
+/// 切到前台。
+fn hand_over(args: &cli::Args) -> bool {
+    let mut targets: Vec<cli::Target> = args
+        .targets
+        .iter()
+        .map(|t| cli::Target {
+            path: instance::absolute(&t.path),
+            ..t.clone()
+        })
+        .collect();
+    if let Some(quick) = args.quick {
+        targets.push(cli::Target {
+            path: quick.sentinel_path(),
+            line: None,
+            col: None,
+        });
+    }
+    instance::forward_to_app(&targets)
+}
+
+/// 设置界面语言。
+pub(crate) fn set_locale(locale: dayleaf_i18n::Locale) {
+    dayleaf_i18n::set_locale(locale);
+}
+
+/// 打开上次退出时的项目目录，返回是否打开成功。
+///
+/// 目录已不存在时不做任何事，开始页的最近列表仍保留该条目。标签由 `app::restore_tabs_with`
+/// 按现场恢复。
+pub(crate) fn open_session_folder(editor: &mut Editor, session: &Session) -> bool {
+    if !dayleaf_backend::fs::is_dir(&session.folder) || editor.open_folder(&session.folder).is_err()
+    {
+        return false;
+    }
+    if !session.pinned_notes.is_empty()
+        && let Some(ws) = &mut editor.workspace
+    {
+        ws.set_pinned_notes(session.pinned_notes.iter().cloned());
+    }
+    true
+}

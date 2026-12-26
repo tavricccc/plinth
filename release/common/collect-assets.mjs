@@ -19,7 +19,7 @@ export function releaseAssets(platform, version) {
   if (!specifications[platform]) throw new Error(`unsupported release platform: ${platform}`);
   return specifications[platform].map(([directory, suffix, role]) => ({
     directory, extension: suffix, update: role === "update", feed: role === "feed",
-    name: role === "feed" ? suffix : `Plinth-${version}-${platform}${suffix}`,
+    name: role === "feed" ? suffix : `Dayleaf-${version}-${platform}${suffix}`,
   }));
 }
 

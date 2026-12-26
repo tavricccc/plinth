@@ -1,8 +1,8 @@
-# Plinth 富文本编辑行为契约与回归矩阵
+# Dayleaf 富文本编辑行为契约与回归矩阵
 
 > 类型：现行规范与回归矩阵（长期维护）
 
-本文档定义 Plinth 富文本编辑器的行为契约、修改安全分层以及可量化自动回归矩阵（**M-1 ~ M-7**）。代码修改或新增编辑器交互时，必须同步满足本文档契约并更新矩阵状态。
+本文档定义 Dayleaf 富文本编辑器的行为契约、修改安全分层以及可量化自动回归矩阵（**M-1 ~ M-7**）。代码修改或新增编辑器交互时，必须同步满足本文档契约并更新矩阵状态。
 
 ---
 
@@ -21,16 +21,16 @@
 
 | 编号 | 交互场景 | 现行契约与实现 | 状态 |
 | :---: | :--- | :--- | :---: |
-| **B-01** | 空列表项按 `Enter` | 逐级退出一层缩进。若下方还有原父项的子项，退层后的空项放在这些子项之后。顶层空项退回普通段落，引用内保留当前引用层级（[`enter.rs`](../../crates/plinth-preview/src/markdown/enter.rs)） | 已锁定 |
+| **B-01** | 空列表项按 `Enter` | 逐级退出一层缩进。若下方还有原父项的子项，退层后的空项放在这些子项之后。顶层空项退回普通段落，引用内保留当前引用层级（[`enter.rs`](../../crates/dayleaf-preview/src/markdown/enter.rs)） | 已锁定 |
 | **B-02** | 空引用行 `> ` 按 `Enter` | 逐级退出一层引用，顶层退回普通段落（嵌套退回保留外层分隔行 `>\n> `） | 已锁定 |
-| **B-03** | 表格内换行与跳出 | `Tab` / `Enter` 扩展单元格，**`Shift+Enter` 插入 `<br>`**，保留 `⌘Enter` 末行加行，**`⌘⇧Enter`**（`LeaveTable`）从表格下方跳出空段（[`commands.rs`](../../crates/plinth-richtext/src/commands.rs)） | 已锁定 |
-| **B-04** | 光标进入行内标记 `**bold**` 展开时机 | 光标接触（进入或贴边）元素即原地显露该元素标记（[`reveal.rs`](../../crates/plinth-preview/src/markdown/reveal.rs)） | 已锁定 |
-| **B-05** | 行内成对符号（`*`、`` ` ``、`~`、`$`）自动闭合 | 在 [`input_rules.rs`](../../crates/plinth-richtext/src/input_rules.rs) 提供显式开关控制的 `plan_inline_pair_rule` 与 `plan_inline_pair_skip`；默认关闭以免干扰常规键入，开启时支持两段式单步 Undo 与右定界符跳过 | 已锁定 |
-| **B-06** | 块前缀输入规则（`# `、`- `、`1. `、`> `、`---`） | [`input_rules.rs`](../../crates/plinth-richtext/src/input_rules.rs) 统一支持标准与中文全角块前缀（`＃`、`＞`、`1、` / `1．` + 空格）、独立分隔线（`---` / `***` / `___` + `Enter`）与 `\| 列1 \| 列2 \|` 回车建表；两段式原子事务支持第 1 次 Undo 还原输入、第 2 次 Undo 撤回触发键，IME 组字期间不触发 | 已锁定 |
-| **B-07** | 单击文末下方空白区 | 创建一个可收回空段（[`LiveState::matching_empty_paragraph`](../../crates/plinth-richtext/src/session.rs)），由 `EditTransient` 互斥枚举收口状态残留 | 已锁定 |
-| **B-08** | 正文段首按 `Backspace` 遇到上方代码块/表格 | [`commands.rs`](../../crates/plinth-richtext/src/commands.rs) 中 `plan_backspace` 仅把光标移入代码块末尾或表格末格，不拆毁结构 | 已锁定 |
-| **B-09** | 有序列表中间插入/删除项 | `plan_enter` 自动顺延重排；退格剥离空有序项标记时调用 [`renumber_after_removal`](../../crates/plinth-preview/src/markdown/enter.rs) 原子重编后续同层序号并支持单步 Undo | 已锁定 |
-| **B-10** | 在非实时块（代码块/公式）首行按 `Backspace` | [`plan_fenced_backspace`](../../crates/plinth-richtext/src/commands.rs) 仅允许空围栏整块删除或裸开行剥离围栏，同时屏蔽实时编辑态单/双 `-`、`=` 及列表项内 `---`/`===` 触发 Setext H1/H2 畸变 | 已锁定 |
+| **B-03** | 表格内换行与跳出 | `Tab` / `Enter` 扩展单元格，**`Shift+Enter` 插入 `<br>`**，保留 `⌘Enter` 末行加行，**`⌘⇧Enter`**（`LeaveTable`）从表格下方跳出空段（[`commands.rs`](../../crates/dayleaf-richtext/src/commands.rs)） | 已锁定 |
+| **B-04** | 光标进入行内标记 `**bold**` 展开时机 | 光标接触（进入或贴边）元素即原地显露该元素标记（[`reveal.rs`](../../crates/dayleaf-preview/src/markdown/reveal.rs)） | 已锁定 |
+| **B-05** | 行内成对符号（`*`、`` ` ``、`~`、`$`）自动闭合 | 在 [`input_rules.rs`](../../crates/dayleaf-richtext/src/input_rules.rs) 提供显式开关控制的 `plan_inline_pair_rule` 与 `plan_inline_pair_skip`；默认关闭以免干扰常规键入，开启时支持两段式单步 Undo 与右定界符跳过 | 已锁定 |
+| **B-06** | 块前缀输入规则（`# `、`- `、`1. `、`> `、`---`） | [`input_rules.rs`](../../crates/dayleaf-richtext/src/input_rules.rs) 统一支持标准与中文全角块前缀（`＃`、`＞`、`1、` / `1．` + 空格）、独立分隔线（`---` / `***` / `___` + `Enter`）与 `\| 列1 \| 列2 \|` 回车建表；两段式原子事务支持第 1 次 Undo 还原输入、第 2 次 Undo 撤回触发键，IME 组字期间不触发 | 已锁定 |
+| **B-07** | 单击文末下方空白区 | 创建一个可收回空段（[`LiveState::matching_empty_paragraph`](../../crates/dayleaf-richtext/src/session.rs)），由 `EditTransient` 互斥枚举收口状态残留 | 已锁定 |
+| **B-08** | 正文段首按 `Backspace` 遇到上方代码块/表格 | [`commands.rs`](../../crates/dayleaf-richtext/src/commands.rs) 中 `plan_backspace` 仅把光标移入代码块末尾或表格末格，不拆毁结构 | 已锁定 |
+| **B-09** | 有序列表中间插入/删除项 | `plan_enter` 自动顺延重排；退格剥离空有序项标记时调用 [`renumber_after_removal`](../../crates/dayleaf-preview/src/markdown/enter.rs) 原子重编后续同层序号并支持单步 Undo | 已锁定 |
+| **B-10** | 在非实时块（代码块/公式）首行按 `Backspace` | [`plan_fenced_backspace`](../../crates/dayleaf-richtext/src/commands.rs) 仅允许空围栏整块删除或裸开行剥离围栏，同时屏蔽实时编辑态单/双 `-`、`=` 及列表项内 `---`/`===` 触发 Setext H1/H2 畸变 | 已锁定 |
 | **B-11** | 非空列表/任务项后方有缩进子块或表格时按 `Enter` | 在当前项紧邻下方（子块/表格之前）直接插入同级新项，不跳过缩进表格或子列表跳到块尾 | 已锁定 |
 | **B-12** | H1/H2 标题分割线与已勾选任务项样式 | H1/H2 没有底部分割线；`- [x]` 已勾选任务项仅将自身首段文字渲染为柔和灰色加删除线，嵌套子块保持正常显示 | 已锁定 |
 | **B-13** | 实时编辑态两段式全选（`⌘A`）与链接拖拽判定 | 第 1 次 `⌘A` 选中当前所在块、表格单元格或代码块正文，第 2 次 `⌘A` 全选文档正文（保留隐藏 YAML 属性头）；可导航链接在 `mouse_up` 且位移 `≤ 4px` 时触发跳转，拖动超过 `4px` 自动转为文本拖选 | 已锁定 |
@@ -96,7 +96,7 @@
 | :--- | :--- | :--- | :---: | :---: | :---: |
 | **M-4.1** | `[] ` / `-[] ` / `- [ ` + 空格转任务列表 | 自动转为 `- [ ] `；第 1 次 Undo 退回 `[] `，第 2 次 Undo 撤回空格；IME 组字期间严禁触发 | 已测 | 中 | A |
 | **M-4.2** | 行首输入第 3 个 `` ` `` 或 `~` + 开围栏回车闭合 | 自动补齐闭围栏；第 1 次 Undo 移除自动补齐的闭围栏，第 2 次 Undo 撤回第 3 个符号或换行 | 已测 | 中 | A |
-| **M-4.3** | 常用 Markdown 块前缀与快捷建表规则（`# ` / `- ` / `1. ` / `> ` / `---` / `\| A \| B \|` + `Enter`） | 全部纳入 [`input_rules.rs`](../../crates/plinth-richtext/src/input_rules.rs) 两段式事务，支持单步独立 Undo | 已测 | 中 | B-06 |
+| **M-4.3** | 常用 Markdown 块前缀与快捷建表规则（`# ` / `- ` / `1. ` / `> ` / `---` / `\| A \| B \|` + `Enter`） | 全部纳入 [`input_rules.rs`](../../crates/dayleaf-richtext/src/input_rules.rs) 两段式事务，支持单步独立 Undo | 已测 | 中 | B-06 |
 | **M-4.4** | 行内成对符号补全与右符号跳出 | 受显式开关控制；开启时支持 IME 不误触及单步 Undo 撤销右半边闭合符 | 已测 | 低 | B-05 |
 
 ### M-5 表格与剪贴板矩阵
@@ -104,7 +104,7 @@
 | 编号 | 场景与输入 | 期望结果（标准契约） | 当前覆盖状态 | 风险等级 | 是否可盲改 |
 | :--- | :--- | :--- | :---: | :---: | :---: |
 | **M-5.1** | 表格单元格内 `Tab` / `⇧Tab` / `Enter` / `Shift+Enter` / `⌘⇧Enter` | 准确按列序步进、跨表头分隔行；非空末行 `Enter`/`Tab` 新增整行空单元格，末行全空按 `Enter` 自动删空尾行并退出表格；`Shift+Enter` 插入 `<br>`；`⌘⇧Enter` 跳出表格；不在分隔行上崩溃或错位；格内按 `⌘A` 先选本单元格 | 已测 | 高 | B-03 / B-13 / A |
-| **M-5.2** | 行内代码 `` `a \| b` ``、转义 `\|`、无首尾 `|`、不齐列数、边界删除保护与 CRLF 表格 | [`cells.rs`](../../crates/plinth-preview/src/markdown/cells.rs) 正确切分单元格；`Backspace`/`Delete` 不删穿 `|` 或分隔行；CRLF 下行偏移与新增行严格保持 `\r\n`。单元格聚焦前后都保留行首 `#`、`- [ ]` 等块级标记的字面显示，继续渲染行内格式 | 已测 | 高 | A |
+| **M-5.2** | 行内代码 `` `a \| b` ``、转义 `\|`、无首尾 `|`、不齐列数、边界删除保护与 CRLF 表格 | [`cells.rs`](../../crates/dayleaf-preview/src/markdown/cells.rs) 正确切分单元格；`Backspace`/`Delete` 不删穿 `|` 或分隔行；CRLF 下行偏移与新增行严格保持 `\r\n`。单元格聚焦前后都保留行首 `#`、`- [ ]` 等块级标记的字面显示，继续渲染行内格式 | 已测 | 高 | A |
 | **M-5.3** | 空单元格点击、宽表横向滚动、手柄拖拽重排与菜单增删剪切 | 单击即入格；行/列手柄拖拽重排（`>4px` 阈值+落点线，短击退回菜单）；行/列剪切、复制、排序、增删与对齐后光标落在合法位置 | 已测 | 中 | A |
 | **M-5.4** | 选中含隐藏标记文本及表格选区的复制/剪切/粘贴（HTML + TSV + Markdown） | 复制选区按设置返回原始 Markdown 或渲染文本；粘贴 URL 自动套选中文字为链接；多格表格选区直接粘贴 TSV（按需扩充行列）或平铺单值；文本域粘贴 TSV 自动转 Markdown 表格；HTML 粘贴转干净 Markdown | 已测 | 中 | A |
 

@@ -1,0 +1,718 @@
+//! 设置页的布尔开关、文件树过滤策略与行尾配置更新。
+
+use super::*;
+
+impl App {
+    /// 返回当前工作区应启用的（仅显示受支持文件，自定义排除列表）。
+    pub(crate) fn effective_file_filters(&self) -> (bool, &[String]) {
+        match self.config.files_visibility {
+            Some(dayleaf_config::FileTreeVisibility::All) => (false, &[]),
+            Some(dayleaf_config::FileTreeVisibility::SupportedOnly) => {
+                (true, &self.config.files_exclude)
+            }
+            None | Some(dayleaf_config::FileTreeVisibility::Custom) => {
+                (false, &self.config.files_exclude)
+            }
+        }
+    }
+
+    /// 把当前的 `files.visibility` 与 `files.exclude` 应用到工作区文件树、Ctrl+P 索引与全局搜索。
+    pub(in crate::app) fn apply_file_filters(&mut self) {
+        let supported_only =
+            self.config.files_visibility == Some(dayleaf_config::FileTreeVisibility::SupportedOnly);
+        let excludes: Vec<String> = match self.config.files_visibility {
+            Some(dayleaf_config::FileTreeVisibility::All) => Vec::new(),
+            _ => self.config.files_exclude.clone(),
+        };
+        if let Some(ws) = &mut self.editor.workspace {
+            ws.set_supported_only(supported_only);
+            ws.set_excludes(&excludes);
+        }
+        self.overlays.picker.index.set_excludes(&excludes);
+        if self.overlays.picker.open {
+            self.picker_refresh();
+        }
+        if !self.panels.global.query.text().is_empty() {
+            self.run_global_search();
+        }
+    }
+
+    /// 设置新建文档的默认行尾风格（LF / CRLF）。
+    pub(in crate::app) fn set_default_line_ending(&mut self, eol: dayleaf_config::DefaultEol) {
+        self.config.default_line_ending = Some(eol);
+        self.editor.default_line_ending = Some(eol.to_line_ending());
+        self.save_config();
+        self.request_redraw();
+    }
+
+    /// 切换滚动粘滞标题栏（命令面板与快捷键用）。
+    pub(in crate::app) fn toggle_sticky_scroll(&mut self) {
+        let next = self.config.sticky_scroll == Some(false);
+        self.config.sticky_scroll = Some(next);
+        self.caches.sticky_cache = None;
+        self.save_config();
+        self.request_redraw();
+    }
+
+    /// 切换编辑区右侧缩略图（命令面板与快捷键用）。
+    pub(in crate::app) fn toggle_minimap(&mut self) {
+        let next = self.config.minimap != Some(true);
+        self.config.minimap = Some(next);
+        self.relayout();
+        self.save_config();
+        self.request_redraw();
+    }
+
+    /// 设定写作专注模式（关闭 / 当前句 / 当前段），并同步切换侧栏专注态。
+    pub(in crate::app) fn set_markdown_focus_mode(&mut self, mode: dayleaf_config::FocusMode) {
+        let was_on = self.config.markdown_focus_mode().is_on();
+        self.config.markdown_focus = Some(mode);
+        let is_on = mode.is_on();
+        if was_on != is_on {
+            self.apply_markdown_focus(is_on);
+        }
+        if self.config.markdown_typewriter_sync_focus == Some(true) {
+            self.config.markdown_typewriter = Some(is_on);
+        }
+        self.save_config();
+        self.request_redraw();
+    }
+
+    /// 按命令快捷键在「关闭 ↔ 当前段」（或已开启当前句时切回关闭）间切换专注模式。
+    pub(in crate::app) fn toggle_markdown_focus_mode(&mut self) {
+        let next = if self.config.markdown_focus_mode().is_on() {
+            dayleaf_config::FocusMode::Off
+        } else {
+            dayleaf_config::FocusMode::Paragraph
+        };
+        self.set_markdown_focus_mode(next);
+    }
+
+    /// 设定实时排版视图单击链接时的行为（编辑 vs 打开）。
+    pub(in crate::app) fn set_markdown_link_click(
+        &mut self,
+        behavior: dayleaf_config::LinkClickBehavior,
+    ) {
+        self.config.markdown_link_click = Some(behavior);
+        self.save_config();
+        self.request_redraw();
+    }
+
+    /// 设置文件树的可见范围预设。
+    pub(in crate::app) fn set_files_visibility(
+        &mut self,
+        visibility: dayleaf_config::FileTreeVisibility,
+    ) {
+        self.config.files_visibility = Some(visibility);
+        self.apply_file_filters();
+        self.save_config();
+        self.request_redraw();
+    }
+
+    /// 返回当前是否开启「删除文件前先确认」。
+    pub(crate) fn confirm_delete_on(&self) -> bool {
+        self.config.confirm_delete != Some(false)
+    }
+
+    /// 返回删除文件后的默认去向（系统回收站 / 工作区 `.trash/` / 彻底删除）。
+    pub(crate) fn trash_destination(&self) -> dayleaf_config::TrashDestination {
+        self.config.trash_destination.unwrap_or_default()
+    }
+
+    /// 返回新建笔记与「另存为」的默认扩展名。
+    pub(crate) fn default_file_extension(&self) -> dayleaf_config::DefaultNoteExt {
+        self.config.default_file_extension.unwrap_or_default()
+    }
+
+    /// 返回未命名 Markdown 笔记首次保存时的默认文件名策略。
+    pub(crate) fn default_file_name(&self) -> dayleaf_config::DefaultFileName {
+        self.config.default_file_name.unwrap_or_default()
+    }
+
+    /// 设定未命名笔记首次保存时的默认文件名策略。
+    pub(in crate::app) fn set_default_file_name(
+        &mut self,
+        policy: dayleaf_config::DefaultFileName,
+    ) {
+        self.config.default_file_name = Some(policy);
+        self.save_config();
+        self.request_redraw();
+    }
+
+    /// 返回工作区文件树排序规则。
+    pub(crate) fn file_tree_sort_order(&self) -> dayleaf_config::FileTreeSortOrder {
+        self.config.file_tree_sort_order.unwrap_or_default()
+    }
+
+    /// 返回重命名或移动笔记时的内部链接更新策略。
+    pub(crate) fn auto_update_links_policy(&self) -> dayleaf_config::LinkUpdatePolicy {
+        self.config.auto_update_links_on_rename.unwrap_or_default()
+    }
+
+    /// 把 `files.sortOrder` 应用到当前文件树排序。
+    pub(in crate::app) fn apply_file_tree_sort_order(&mut self) {
+        let (reverse, by_modified, by_created) = match self.file_tree_sort_order() {
+            dayleaf_config::FileTreeSortOrder::NameAsc => (false, false, false),
+            dayleaf_config::FileTreeSortOrder::NameDesc => (true, false, false),
+            dayleaf_config::FileTreeSortOrder::ModifiedDesc => (false, true, false),
+            dayleaf_config::FileTreeSortOrder::CreatedDesc => (false, false, true),
+        };
+        self.panels.sidebar.reverse_name_order = reverse;
+        self.panels.sidebar.sort_by_modified = by_modified;
+        self.panels.sidebar.sort_by_created = by_created;
+        if let Some(ws) = &mut self.editor.workspace {
+            ws.set_manual_sort(false);
+            ws.set_reverse_name_order(reverse);
+            ws.set_sort_by_modified(by_modified);
+            ws.set_sort_by_created(by_created);
+        }
+    }
+
+    /// 设定自动保存策略（关闭 / 延迟后自动保存 / 失焦时保存）。
+    pub(in crate::app) fn set_auto_save_mode(&mut self, mode: dayleaf_config::AutoSave) {
+        self.config.auto_save = Some(mode);
+        self.save_config();
+        self.request_redraw();
+    }
+
+    /// 设定删除后移入位置。
+    pub(in crate::app) fn set_trash_destination(&mut self, dest: dayleaf_config::TrashDestination) {
+        self.config.trash_destination = Some(dest);
+        self.save_config();
+        self.request_redraw();
+    }
+
+    /// 设定新建笔记默认扩展名。
+    pub(in crate::app) fn set_default_file_extension(
+        &mut self,
+        ext: dayleaf_config::DefaultNoteExt,
+    ) {
+        self.config.default_file_extension = Some(ext);
+        self.save_config();
+        self.request_redraw();
+    }
+
+    /// 设定工作区文件树排序规则并刷新文件树与设置页演示。
+    pub(in crate::app) fn set_file_tree_sort_order(
+        &mut self,
+        order: dayleaf_config::FileTreeSortOrder,
+    ) {
+        self.config.file_tree_sort_order = Some(order);
+        self.panels.sidebar.manual_sort = false;
+        self.apply_file_tree_sort_order();
+        self.save_config();
+        self.request_redraw();
+    }
+
+    /// 设定重命名或移动笔记时是否自动更新内部链接。
+    pub(in crate::app) fn set_auto_update_links_policy(
+        &mut self,
+        policy: dayleaf_config::LinkUpdatePolicy,
+    ) {
+        self.config.auto_update_links_on_rename = Some(policy);
+        self.save_config();
+        self.request_redraw();
+    }
+
+    /// 返回粘贴含网络图片的 Markdown/HTML 时是否自动下载并本地化。
+    pub(crate) fn image_localize_remote_on(&self) -> bool {
+        self.config.markdown_image_localize_remote == Some(true)
+    }
+
+    /// 返回当前生效的粘贴图片命名规则（工作区 `.dayleaf/config.json` 优先于全局配置）。
+    pub(crate) fn effective_image_name(&self) -> Option<&str> {
+        self.panels
+            .project_markdown
+            .image_name
+            .as_deref()
+            .or(self.config.markdown_image_name.as_deref())
+    }
+
+    /// Quality to compress pictures with that are put into a library; `None` keeps them as they are.
+    pub(crate) fn image_quality(&self) -> Option<u8> {
+        (self.config.markdown_compress_images != Some(false)).then(|| self.chosen_image_quality())
+    }
+
+    /// The quality in the settings, whether or not pictures are compressed.
+    pub(in crate::app) fn chosen_image_quality(&self) -> u8 {
+        (self.config.markdown_image_quality).unwrap_or(dayleaf_preview::shrink::DEFAULT_QUALITY)
+    }
+
+    /// 返回当前生效的网络图片本地化开关（工作区 `.dayleaf/config.json` 优先于全局配置）。
+    pub(crate) fn effective_image_localize_remote(&self) -> bool {
+        self.panels
+            .project_markdown
+            .localize_remote_images
+            .or(self.config.markdown_image_localize_remote)
+            == Some(true)
+    }
+
+    /// 返回当前生效的图片链接百分号编码开关（工作区 `.dayleaf/config.json` 优先于全局配置）。
+    pub(crate) fn effective_image_escape_url(&self) -> bool {
+        self.panels
+            .project_markdown
+            .escape_image_url
+            .or(self.config.markdown_escape_image_url)
+            == Some(true)
+    }
+
+    /// 返回用户配置中的「图片链接百分号编码」开关。
+    pub(crate) fn image_escape_url(&self) -> bool {
+        self.config.markdown_escape_image_url == Some(true)
+    }
+
+    /// 返回当前生效的拖入普通文件动作（工作区 `.dayleaf/config.json` 优先于全局配置）。
+    pub(crate) fn effective_drop_file_action(&self) -> dayleaf_config::DropFileAction {
+        self.panels
+            .project_markdown
+            .drop_file_action
+            .or(self.config.markdown_drop_file_action)
+            .unwrap_or_default()
+    }
+
+    /// 返回当前生效的「导出 PDF 书签目录大纲」开关状态。
+    pub(crate) fn export_pdf_outline_on(&self) -> bool {
+        self.config
+            .export_pdf_include_outline
+            .unwrap_or(self.active_export_preset().pdf_include_outline)
+    }
+
+    /// 返回当前生效的「导出 PDF 页眉页脚与页码」开关状态。
+    pub(crate) fn export_pdf_header_footer_on(&self) -> bool {
+        self.config
+            .export_pdf_header_footer
+            .unwrap_or(self.active_export_preset().pdf_header_footer)
+    }
+
+    /// 返回当前生效的 PNG 长图导出像素倍率（1x / 2x / 3x）。
+    pub(crate) fn export_image_scale(&self) -> dayleaf_config::ExportImageScale {
+        self.config.export_image_scale.unwrap_or_else(|| {
+            dayleaf_config::ExportImageScale::from_f32(self.active_export_preset().image_scale)
+        })
+    }
+
+    /// 返回导出标准 Markdown 时是否将 `[[双链]]` 转为相对链接。
+    pub(crate) fn export_markdown_wikilinks_on(&self) -> bool {
+        self.config
+            .export_markdown_wikilinks_to_relative
+            .unwrap_or(self.active_export_preset().markdown_wikilinks_to_relative)
+    }
+
+    /// 返回文档导出成功后的默认动作。
+    pub(crate) fn export_after_action(&self) -> dayleaf_config::ExportAfterAction {
+        self.config.export_after_action.unwrap_or_default()
+    }
+
+    /// 设定 PNG 长图导出像素倍率。
+    pub(in crate::app) fn set_export_image_scale(
+        &mut self,
+        scale: dayleaf_config::ExportImageScale,
+    ) {
+        self.config.export_image_scale = Some(scale);
+        self.save_config();
+        self.request_redraw();
+    }
+
+    /// 设定文档导出成功后的默认动作。
+    pub(in crate::app) fn set_export_after_action(
+        &mut self,
+        action: dayleaf_config::ExportAfterAction,
+    ) {
+        self.config.export_after_action = Some(action);
+        self.save_config();
+        self.request_redraw();
+    }
+
+    /// 设定笔记 YAML 属性头默认展示方式（属性面板 / YAML 源码 / 隐藏）。
+    pub(in crate::app) fn set_markdown_front_matter_view(
+        &mut self,
+        view: dayleaf_config::FrontMatterView,
+    ) {
+        self.config.markdown_front_matter_view = Some(view);
+        self.preview.markdown.property_source.clear();
+        self.preview.markdown.property_layout_dirty = true;
+        self.save_config();
+        self.request_redraw();
+    }
+
+    /// 设定无序列表自动切换与格式化时使用的项目符号（`-` / `*` / `+`）。
+    pub(in crate::app) fn set_markdown_bullet_marker(
+        &mut self,
+        marker: dayleaf_config::BulletMarker,
+    ) {
+        self.config.markdown_bullet_marker = Some(marker);
+        self.save_config();
+        self.request_redraw();
+    }
+
+    /// 设定块级数学公式的对齐方式（居中 / 左对齐）。
+    pub(in crate::app) fn set_markdown_math_align(&mut self, align: dayleaf_config::MathAlign) {
+        self.config.markdown_math_align = Some(align);
+        self.save_config();
+        self.request_redraw();
+    }
+
+    /// 当主依赖开关处于冲突状态（如严格模式开启、数学公式或 Mermaid 总开关关闭）时弱化显示从属项。
+    pub(crate) fn setting_dimmed(&self, setting: Setting) -> bool {
+        match setting {
+            Setting::MarkdownExtHighlight
+            | Setting::MarkdownExtSuperSub
+            | Setting::MarkdownExtWikiLinks
+            | Setting::MarkdownExtCallouts
+            | Setting::MarkdownExtComments
+            | Setting::MarkdownExtEmoji
+            | Setting::MarkdownExtToc => self.markdown_strict_mode_on(),
+            Setting::MarkdownMathSingleDollar
+            | Setting::MarkdownMathLatexDelimiters
+            | Setting::MarkdownMathAlign => !self.markdown_math_enabled_on(),
+            Setting::MarkdownDiagramCollapseTall => !self.markdown_mermaid_enabled_on(),
+            Setting::WordCountUnit | Setting::StatusBarShowSelection => {
+                self.status_bar_mode() == dayleaf_config::StatusBarMode::Hidden
+            }
+            Setting::StatusBarDateFormat => {
+                self.status_bar_mode() == dayleaf_config::StatusBarMode::Hidden
+                    || (!self.status_bar_show_modified() && !self.status_bar_show_created())
+            }
+            setting if setting.is_sync_form_input() => !self.sync_form_can_edit(),
+            _ => false,
+        }
+    }
+    /// 开关 `setting` 当前是否开启。
+    pub(crate) fn switch_on(&self, setting: Setting) -> bool {
+        match setting {
+            Setting::RestoreWindow => self.config.restore_window != Some(false),
+            Setting::RemoteImages => self.config.markdown_remote_images != Some(false),
+            Setting::ImageLocalizeRemote => self.image_localize_remote_on(),
+            Setting::StatusBarShowSelection => self.status_bar_show_selection(),
+            Setting::StatusBarAutoFade => self.status_bar_auto_fade(),
+            Setting::HideMarkdownExt => self.config.ui_hide_markdown_extension != Some(false),
+            Setting::UiAnimations => self.animations_on(),
+            Setting::AppMenuButton => self.app_menu_button_shown(),
+            Setting::MarkdownHideSyntax => self.markdown_hide_syntax(),
+            Setting::SelectionToolbar => self.config.markdown_selection_toolbar != Some(false),
+            Setting::MarkdownAutoPair => self.markdown_auto_pair(),
+            Setting::MarkdownShortcuts => self.config.markdown_shortcuts != Some(false),
+            Setting::MarkdownTabEscape => self.config.markdown_tab_escape != Some(false),
+            Setting::AutoSpaceCjk => self.config.markdown_auto_space_cjk == Some(true),
+            Setting::AutoPairCjk => self.config.markdown_auto_pair_cjk != Some(false),
+            Setting::CornerQuotes => self.config.markdown_corner_quotes == Some(true),
+            Setting::CjkShortcuts => self.config.markdown_cjk_shortcuts != Some(false),
+            Setting::MarkdownSmartQuotes => self.smart_quotes(),
+            Setting::MarkdownSmartDashes => self.smart_dashes(),
+            Setting::MarkdownTextReplacements => self.text_replacements(),
+            Setting::MarkdownTypewriter => self.config.markdown_typewriter == Some(true),
+            Setting::MarkdownTypewriterSyncFocus => {
+                self.config.markdown_typewriter_sync_focus == Some(true)
+            }
+            Setting::MarkdownCopyAsMarkdown => self.config.markdown_copy_as_markdown != Some(false),
+            Setting::MarkdownPasteHtmlAsMarkdown => {
+                self.config.markdown_paste_html_as_markdown != Some(false)
+            }
+            Setting::SpellCheck => self.config.markdown_spell_check == Some(true),
+            Setting::SpellAutoCorrect => self.spell_auto_correct(),
+            Setting::HotExit => self.config.hot_exit != Some(false),
+            Setting::ConfirmClose => self.config.confirm_close == Some(true),
+            Setting::ConfirmDelete => self.confirm_delete_on(),
+            Setting::RememberRecentFiles => self.config.remember_recent_files != Some(false),
+            Setting::InsertFinalNewline => self.config.insert_final_newline == Some(true),
+            Setting::WordWrap => self.config.word_wrap == Some(true),
+            Setting::Outline => self.config.outline != Some(false),
+            Setting::LineNumbers => self.config.line_numbers != Some(false),
+            Setting::DiffInline => self.config.diff_inline == Some(true),
+            Setting::CompactFolders => self.config.compact_folders != Some(false),
+            Setting::NewDocDefaultH1 => self.config.markdown_new_doc_default_h1 == Some(true),
+            Setting::CollapseTallBlocks => self.config.markdown_collapse_tall_blocks == Some(true),
+            Setting::HeadingShortcutsTypora => {
+                self.config.markdown_heading_shortcuts_typora == Some(true)
+            }
+            Setting::MarkdownLineNumbers => self.markdown_line_numbers_on(),
+            Setting::MarkdownCodeLineNumbers => self.markdown_code_line_numbers_on(),
+            Setting::MarkdownPreserveLineBreaks => self.markdown_preserve_line_breaks(),
+            Setting::MarkdownStrictMode => self.markdown_strict_mode_on(),
+            Setting::MarkdownHideEmptyFrontMatter => self.markdown_hide_empty_front_matter_on(),
+            Setting::MarkdownExtHighlight => self.markdown_ext_highlight_on(),
+            Setting::MarkdownExtSuperSub => self.markdown_ext_super_sub_on(),
+            Setting::MarkdownExtWikiLinks => self.markdown_ext_wiki_links_on(),
+            Setting::MarkdownExtFootnotes => self.markdown_ext_footnotes_on(),
+            Setting::MarkdownExtCallouts => self.markdown_ext_callouts_on(),
+            Setting::MarkdownExtComments => self.markdown_ext_comments_on(),
+            Setting::MarkdownCodeWordWrap => self.markdown_code_word_wrap_on(),
+            Setting::MarkdownMathEnabled => self.markdown_math_enabled_on(),
+            Setting::MarkdownMathSingleDollar => self.markdown_math_single_dollar_on(),
+            Setting::MarkdownMathLatexDelimiters => self.markdown_math_latex_delimiters_on(),
+            Setting::MarkdownTaskStrikethrough => self.markdown_task_strikethrough_on(),
+            Setting::MarkdownExtEmoji => self.markdown_ext_emoji_on(),
+            Setting::MarkdownExtAutolink => self.markdown_ext_autolink_on(),
+            Setting::MarkdownExtToc => self.markdown_ext_toc_on(),
+            Setting::MarkdownTableHorizontalScroll => self.markdown_table_horizontal_scroll_on(),
+            Setting::MarkdownMermaidEnabled => self.markdown_mermaid_enabled_on(),
+            Setting::MarkdownDiagramCollapseTall => self.markdown_diagram_collapse_tall_on(),
+            Setting::CheckUpdates => self.config.update_auto_check != Some(false),
+            Setting::ImportLocalizeImages => self.config.import_localize_images != Some(false),
+            Setting::ImageCompress => self.image_quality().is_some(),
+            Setting::ImageEscapeUrl => self.image_escape_url(),
+            Setting::ImportOpenAfter => self.config.import_open_after != Some(false),
+            Setting::ExportHtmlInlineAssets => self.config.export_html_inline_assets != Some(false),
+            Setting::ExportPdfOutline => self.export_pdf_outline_on(),
+            Setting::ExportPdfHeaderFooter => self.export_pdf_header_footer_on(),
+            Setting::ExportMarkdownWikilinks => self.export_markdown_wikilinks_on(),
+            Setting::ExportSubpagePdfOutline => self.export_subpage_preset().pdf_include_outline,
+            Setting::ExportSubpagePdfHeaderFooter => self.export_subpage_preset().pdf_header_footer,
+            Setting::ExportSubpageHtmlInlineAssets => {
+                self.export_subpage_preset().html_inline_assets
+            }
+            Setting::ExportSubpageMarkdownWikilinks => {
+                self.export_subpage_preset().markdown_wikilinks_to_relative
+            }
+            _ => false,
+        }
+    }
+
+    /// 切换开关 `setting` 的状态。
+    pub(in crate::app) fn settings_toggle(&mut self, setting: Setting) {
+        self.settings_set_switch(setting, !self.switch_on(setting));
+    }
+
+    pub(super) fn settings_set_switch(&mut self, setting: Setting, on: bool) {
+        if self.switch_on(setting) == on {
+            return;
+        }
+        match setting {
+            Setting::ExportSubpagePdfOutline => {
+                self.set_export_subpage_pdf_outline(on);
+                return;
+            }
+            Setting::ExportSubpagePdfHeaderFooter => {
+                self.set_export_subpage_pdf_header_footer(on);
+                return;
+            }
+            Setting::ExportSubpageHtmlInlineAssets => {
+                self.set_export_subpage_html_inline_assets(on);
+                return;
+            }
+            Setting::ExportSubpageMarkdownWikilinks => {
+                self.set_export_subpage_markdown_wikilinks(on);
+                return;
+            }
+            Setting::RestoreWindow => self.config.restore_window = Some(on),
+            Setting::RemoteImages => {
+                self.config.markdown_remote_images = Some(on);
+                self.preview.markdown.forget_images();
+            }
+            Setting::ImageLocalizeRemote => {
+                self.config.markdown_image_localize_remote = Some(on);
+            }
+            Setting::StatusBarShowSelection => self.config.status_bar_show_selection = Some(on),
+            Setting::StatusBarAutoFade => self.config.status_bar_auto_fade = Some(on),
+            Setting::HideMarkdownExt => {
+                self.config.ui_hide_markdown_extension = Some(on);
+            }
+            Setting::UiAnimations => self.config.ui_animations = Some(on),
+            Setting::AppMenuButton => self.config.ui_menu_button = Some(on),
+            Setting::SelectionToolbar => self.config.markdown_selection_toolbar = Some(on),
+            Setting::MarkdownHideSyntax => {
+                self.config.markdown_hide_syntax = Some(on);
+                self.on_markdown_hide_syntax_changed();
+            }
+            Setting::MarkdownAutoPair => self.config.markdown_auto_pair = Some(on),
+            Setting::MarkdownShortcuts => self.config.markdown_shortcuts = Some(on),
+            Setting::MarkdownTabEscape => self.config.markdown_tab_escape = Some(on),
+            Setting::AutoSpaceCjk => self.config.markdown_auto_space_cjk = Some(on),
+            Setting::AutoPairCjk => self.config.markdown_auto_pair_cjk = Some(on),
+            Setting::CornerQuotes => self.config.markdown_corner_quotes = Some(on),
+            Setting::CjkShortcuts => self.config.markdown_cjk_shortcuts = Some(on),
+            Setting::HotExit => self.config.hot_exit = Some(on),
+            Setting::ConfirmClose => self.config.confirm_close = Some(on),
+            Setting::ConfirmDelete => self.config.confirm_delete = Some(on),
+            Setting::RememberRecentFiles => self.config.remember_recent_files = Some(on),
+            Setting::InsertFinalNewline => self.config.insert_final_newline = Some(on),
+            Setting::WordWrap => self.config.word_wrap = Some(on),
+            Setting::Outline => self.config.outline = Some(on),
+            Setting::LineNumbers => self.config.line_numbers = Some(on),
+            Setting::DiffInline => self.config.diff_inline = Some(on),
+            Setting::CompactFolders => self.config.compact_folders = Some(on),
+            Setting::MarkdownLineNumbers => self.config.markdown_line_numbers = Some(on),
+            Setting::MarkdownCodeLineNumbers => self.config.markdown_code_line_numbers = Some(on),
+            Setting::MarkdownPreserveLineBreaks => {
+                self.config.markdown_preserve_line_breaks = Some(on);
+                self.advance_markdown();
+            }
+            Setting::MarkdownStrictMode => {
+                self.config.markdown_strict_mode = Some(on);
+                self.advance_markdown();
+            }
+            Setting::MarkdownHideEmptyFrontMatter => {
+                self.config.markdown_hide_empty_front_matter = Some(on);
+                self.preview.markdown.property_layout_dirty = true;
+            }
+            Setting::MarkdownExtHighlight => {
+                self.config.markdown_ext_highlight = Some(on);
+                self.advance_markdown();
+            }
+            Setting::MarkdownExtSuperSub => {
+                self.config.markdown_ext_super_sub = Some(on);
+                self.advance_markdown();
+            }
+            Setting::MarkdownExtWikiLinks => {
+                self.config.markdown_ext_wiki_links = Some(on);
+                self.advance_markdown();
+            }
+            Setting::MarkdownExtFootnotes => {
+                self.config.markdown_ext_footnotes = Some(on);
+                self.advance_markdown();
+            }
+            Setting::MarkdownExtCallouts => {
+                self.config.markdown_ext_callouts = Some(on);
+                self.advance_markdown();
+            }
+            Setting::MarkdownExtComments => {
+                self.config.markdown_ext_comments = Some(on);
+                self.advance_markdown();
+            }
+            Setting::MarkdownCodeWordWrap => {
+                self.config.markdown_code_word_wrap = Some(on);
+            }
+            Setting::MarkdownMathEnabled => {
+                self.config.markdown_math_enabled = Some(on);
+                self.advance_markdown();
+            }
+            Setting::MarkdownMathSingleDollar => {
+                self.config.markdown_math_single_dollar = Some(on);
+                self.advance_markdown();
+            }
+            Setting::MarkdownMathLatexDelimiters => {
+                self.config.markdown_math_latex_delimiters = Some(on);
+                self.advance_markdown();
+            }
+            Setting::MarkdownTaskStrikethrough => {
+                self.config.markdown_task_strikethrough = Some(on);
+            }
+            Setting::MarkdownExtEmoji => {
+                self.config.markdown_ext_emoji = Some(on);
+                self.advance_markdown();
+            }
+            Setting::MarkdownExtAutolink => {
+                self.config.markdown_ext_autolink = Some(on);
+                self.advance_markdown();
+            }
+            Setting::MarkdownExtToc => {
+                self.config.markdown_ext_toc = Some(on);
+                self.advance_markdown();
+            }
+            Setting::MarkdownTableHorizontalScroll => {
+                self.config.markdown_table_horizontal_scroll = Some(on);
+            }
+            Setting::MarkdownMermaidEnabled => {
+                self.config.markdown_mermaid_enabled = Some(on);
+            }
+            Setting::MarkdownDiagramCollapseTall => {
+                self.config.markdown_diagram_collapse_tall = Some(on);
+            }
+            Setting::NewDocDefaultH1 => {
+                self.config.markdown_new_doc_default_h1 = Some(on);
+            }
+            Setting::CollapseTallBlocks => {
+                self.config.markdown_collapse_tall_blocks = Some(on);
+                self.advance_markdown();
+            }
+            Setting::HeadingShortcutsTypora => {
+                self.config.markdown_heading_shortcuts_typora = Some(on);
+            }
+            Setting::MarkdownTypewriter => {
+                self.config.markdown_typewriter = Some(on);
+                if self.config.markdown_typewriter_sync_focus == Some(true) {
+                    let target = if on {
+                        if self.config.markdown_focus_mode().is_on() {
+                            self.config.markdown_focus_mode()
+                        } else {
+                            dayleaf_config::FocusMode::Paragraph
+                        }
+                    } else {
+                        dayleaf_config::FocusMode::Off
+                    };
+                    let was_on = self.config.markdown_focus_mode().is_on();
+                    self.config.markdown_focus = Some(target);
+                    if was_on != target.is_on() {
+                        self.apply_markdown_focus(target.is_on());
+                    }
+                }
+            }
+            Setting::MarkdownTypewriterSyncFocus => {
+                self.config.markdown_typewriter_sync_focus = Some(on);
+                if on
+                    && self.config.markdown_typewriter == Some(true)
+                    && !self.config.markdown_focus_mode().is_on()
+                {
+                    self.config.markdown_focus = Some(dayleaf_config::FocusMode::Paragraph);
+                    self.apply_markdown_focus(true);
+                }
+            }
+            Setting::MarkdownCopyAsMarkdown => {
+                self.config.markdown_copy_as_markdown = Some(on);
+            }
+            Setting::MarkdownPasteHtmlAsMarkdown => {
+                self.config.markdown_paste_html_as_markdown = Some(on);
+            }
+            Setting::SpellCheck => {
+                self.config.markdown_spell_check = Some(on);
+                self.preview.markdown.spell_deco_key = None;
+            }
+            Setting::SpellAutoCorrect => {
+                self.config.markdown_spell_auto_correct = Some(on);
+            }
+            Setting::MarkdownSmartQuotes => {
+                self.config.markdown_smart_quotes = Some(on);
+            }
+            Setting::MarkdownSmartDashes => {
+                self.config.markdown_smart_dashes = Some(on);
+            }
+            Setting::MarkdownTextReplacements => {
+                self.config.markdown_text_replacements = Some(on);
+            }
+            Setting::CheckUpdates => self.config.update_auto_check = Some(on),
+            Setting::ImportLocalizeImages => self.config.import_localize_images = Some(on),
+            Setting::ImageCompress => self.config.markdown_compress_images = Some(on),
+            Setting::ImageEscapeUrl => self.config.markdown_escape_image_url = Some(on),
+            Setting::ImportOpenAfter => self.config.import_open_after = Some(on),
+            Setting::ExportHtmlInlineAssets => self.config.export_html_inline_assets = Some(on),
+            Setting::ExportPdfOutline => self.config.export_pdf_include_outline = Some(on),
+            Setting::ExportPdfHeaderFooter => self.config.export_pdf_header_footer = Some(on),
+            Setting::ExportMarkdownWikilinks => {
+                self.config.export_markdown_wikilinks_to_relative = Some(on);
+            }
+            _ => return,
+        }
+        if matches!(
+            setting,
+            Setting::MarkdownAutoPair | Setting::MarkdownTabEscape
+        ) {
+            self.reset_settings_demos();
+        }
+        // 由命令切换（如 Alt+Z 自动换行）时只在设置可见时播放开关动画。
+        let visible = self.settings.open && setting.page().is_some();
+        self.settings.switch_slide = self
+            .clock(super::animation::SWITCH_SLIDE)
+            .filter(|_| visible)
+            .map(|clock| (setting, clock));
+        if setting == Setting::WordWrap {
+            self.word_wrap_changed();
+        }
+        if matches!(
+            setting,
+            Setting::LineNumbers | Setting::Outline | Setting::AppMenuButton
+        ) {
+            self.relayout();
+        }
+        if setting == Setting::Outline && !on {
+            self.outline_disabled();
+        }
+        if setting == Setting::DiffInline {
+            self.apply_diff_layout();
+        }
+        if setting == Setting::CompactFolders {
+            self.apply_compact_folders();
+        }
+        self.save_config();
+        self.request_redraw();
+    }
+}

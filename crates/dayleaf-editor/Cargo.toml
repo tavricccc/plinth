@@ -1,0 +1,33 @@
+[package]
+name = "dayleaf-editor"
+description = "无界面编辑器：文档、标签、工作区文件树、编辑命令、读写文件。不依赖任何 GUI。"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+dayleaf-backend.workspace = true
+dayleaf-core.workspace = true
+dayleaf-syntax.workspace = true
+dayleaf-config.workspace = true
+dayleaf-preview.workspace = true
+dayleaf-i18n.workspace = true
+ropey.workspace = true
+memchr.workspace = true
+regex.workspace = true
+fancy-regex.workspace = true
+encoding_rs.workspace = true
+chardetng.workspace = true
+png.workspace = true
+ignore.workspace = true
+notify.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+dayleaf-backend = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true

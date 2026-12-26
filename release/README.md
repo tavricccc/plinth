@@ -1,4 +1,4 @@
-# Releasing plinth
+# Releasing dayleaf
 
 Dispatch **Release** on `main` after merging the release PR. Give the workflow the approved
 version and the merge commit SHA. CI and the package build run in parallel. Once CI passes
@@ -18,8 +18,8 @@ For maintenance or `release/*` branches, run **Release Tag** (or dispatch **Rele
 2. Set `VERSION` to an unused version and add matching categorized entries at the top of `CHANGELOG.md` and
    `CHANGELOG.zh-CN.md`. Group changes under `### ✨ Feature` / `### ⚡ Optimization` / `### 🐛 Fixed`
    (`### ✨ 新功能` / `### ⚡ 优化与性能` / `### 🐛 问题修复` in Chinese, omitting empty sections), with one concise
-   user-facing item per bullet ending in the resolved Issue link `([#N](https://github.com/DEEIX-AI/plinth/issues/N))`
-   (or PR link `([#N](https://github.com/DEEIX-AI/plinth/pull/N))` when no separate Issue exists).
+   user-facing item per bullet ending in the resolved Issue link `([#N](https://github.com/tavricccc/dayleaf/issues/N))`
+   (or PR link `([#N](https://github.com/tavricccc/dayleaf/pull/N))` when no separate Issue exists).
    `release/common/publish.mjs` extracts the `CHANGELOG.md` section automatically when publishing the GitHub Release.
 3. Run the fast checks on the candidate before pushing it. Use the actual PR title and run the
    subject check against the branch that the PR targets.
@@ -88,7 +88,7 @@ logs.
 
 ## Versioning and channels
 
-Plinth follows [Semantic Versioning 2.0.0](https://semver.org/) with a single `VERSION` file at the
+Dayleaf follows [Semantic Versioning 2.0.0](https://semver.org/) with a single `VERSION` file at the
 repository root:
 
 - **Core versions**:
@@ -109,11 +109,11 @@ repository root:
     branch. Bring the fix back to `main` and `dev` as needed.
 - **Update channels**:
   - **Stable builds** (`X.Y.Z`) read a signed appcast from
-    `https://github.com/DEEIX-AI/plinth/releases/latest/download/appcast-windows.xml`. Publishing a newer
+    `https://github.com/tavricccc/dayleaf/releases/latest/download/appcast-windows.xml`. Publishing a newer
     stable release marks it as GitHub `latest` (older hotfixes do not steal `latest` from a newer
     minor/major release).
   - **Beta builds** (`X.Y.Z-beta.N`, `alpha`, `rc`) read a signed appcast from
-    `https://raw.githubusercontent.com/DEEIX-AI/plinth/update-channels/beta/appcast-windows.xml`. When a
+    `https://raw.githubusercontent.com/tavricccc/dayleaf/update-channels/beta/appcast-windows.xml`. When a
     beta release publishes, `publish.mjs` syncs its signed appcasts onto the orphan
     `update-channels` branch (`beta/`), keeping GitHub Releases clean of metadata-only placeholder
     releases (if a legacy `beta` GitHub Release still exists for older `v0.0.8` clients, `publish.mjs`
@@ -136,7 +136,7 @@ repository root:
 
 The release version is the single line of the `VERSION` file at the repository root. Update it
 on `dev` when preparing a version, then promote that change to `main` with the release PR.
-The program reads the same file at compile time through the `plinth-version` crate.
+The program reads the same file at compile time through the `dayleaf-version` crate.
 
 The crates themselves carry no version: Cargo hashes a package's version into its build
 artifacts, so a version in `Cargo.toml` would rebuild every crate from scratch on each release and
@@ -156,48 +156,48 @@ Store signing credentials as repository or organization **Actions secrets**.
 
 | Secrets | Purpose |
 | --- | --- |
-| `PLINTH_UPDATE_PRIVATE_KEY` | Required: contents of a current Sparkle exported key file, base64 encoding a 32-byte Ed25519 seed |
+| `DAYLEAF_UPDATE_PRIVATE_KEY` | Required: contents of a current Sparkle exported key file, base64 encoding a 32-byte Ed25519 seed |
 | `WINDOWS_CERTIFICATE`, `WINDOWS_CERTIFICATE_PASSWORD` | Optional Windows Authenticode provider; certificate is a base64-encoded PFX |
 
 Without a Windows certificate, installers are unsigned. Updater signatures remain mandatory.
 
-`PLINTH_UPDATE_PRIVATE_KEY` is a **Sparkle seed** that signs every update package and appcast. Store
+`DAYLEAF_UPDATE_PRIVATE_KEY` is a **Sparkle seed** that signs every update package and appcast. Store
 it in this repository's Secrets; it is never shared with other projects. With the pinned Sparkle
-tools, generate a dedicated Plinth key and export it using
-`generate_keys --account io.github.loosand.plinth`, followed by
-`generate_keys --account io.github.loosand.plinth -x <private-key-file>`. Use the exported file's contents as
+tools, generate a dedicated Dayleaf key and export it using
+`generate_keys --account io.github.tavricccc.dayleaf`, followed by
+`generate_keys --account io.github.tavricccc.dayleaf -x <private-key-file>`. Use the exported file's contents as
 the Secret; do not commit it. Older 96-byte Sparkle exports are rejected.
 Keep this key across releases: an installed application trusts the public key embedded in its build.
 
-The build derives `PLINTH_UPDATE_PUBLIC_KEY` from that seed and `PLINTH_UPDATE_CHANNELS` from the
+The build derives `DAYLEAF_UPDATE_PUBLIC_KEY` from that seed and `DAYLEAF_UPDATE_CHANNELS` from the
 version (see below). Neither needs a repository Variable.
 
 ## Artifacts and updates
 
-| Platform | Release filenames, prefixed with `Plinth-<version>-` |
+| Platform | Release filenames, prefixed with `Dayleaf-<version>-` |
 | --- | --- |
 | Windows x86_64 | `windows-x64-setup.exe`, `windows-x64.msi`, `windows-x64-portable.zip` |
 
 Each release also has a signed appcast for the in-app updater, `appcast-windows.xml`. It lists the
 NSIS and MSI installers, each with its EdDSA signature; the portable zip is a download only. The
 portable zip still reads the appcast and only notifies: the update button opens the downloads page,
-or suggests `scoop update plinth` for Scoop. `SHA256SUMS` covers the assets assembled before
+or suggests `scoop update dayleaf` for Scoop. `SHA256SUMS` covers the assets assembled before
 publication.
 
 ### Windows package managers
 
-- **Scoop** (`plinth`): the bucket manifest lives at `bucket/plinth.json` so users can install via `scoop bucket add plinth https://github.com/DEEIX-AI/plinth` and `scoop install plinth/plinth` (and the same manifest format is ready for `ScoopInstaller/Extras` once eligible). It depends on these release names staying unchanged: the tag `v<version>`, `Plinth-<version>-windows-x64-portable.zip`, `SHA256SUMS`, and `plinth.exe`, `bin\plinth.cmd`, and the `data` folder inside the zip. Scoop persists `data` across versions. After publishing a stable release, update `bucket/plinth.json` with `node release/windows/scoop.mjs --version <version> --checksums <path/to/SHA256SUMS>`. A Scoop install detects Scoop's install record (`scoop-install.json`, or legacy `install.json` + `manifest.json`) beside `plinth.exe` via `Delivery::Scoop` and tells the user to run `scoop update plinth` instead of self-updating.
+- **Scoop** (`dayleaf`): the bucket manifest lives at `bucket/dayleaf.json` so users can install via `scoop bucket add dayleaf https://github.com/tavricccc/dayleaf` and `scoop install dayleaf/dayleaf` (and the same manifest format is ready for `ScoopInstaller/Extras` once eligible). It depends on these release names staying unchanged: the tag `v<version>`, `Dayleaf-<version>-windows-x64-portable.zip`, `SHA256SUMS`, and `dayleaf.exe`, `bin\dayleaf.cmd`, and the `data` folder inside the zip. Scoop persists `data` across versions. After publishing a stable release, update `bucket/dayleaf.json` with `node release/windows/scoop.mjs --version <version> --checksums <path/to/SHA256SUMS>`. A Scoop install detects Scoop's install record (`scoop-install.json`, or legacy `install.json` + `manifest.json`) beside `dayleaf.exe` via `Delivery::Scoop` and tells the user to run `scoop update dayleaf` instead of self-updating.
 
 ### Stable & Beta update channels
 
-Release builds embed both the stable (`https://github.com/DEEIX-AI/plinth/releases/latest/download`)
-and rolling beta (`https://raw.githubusercontent.com/DEEIX-AI/plinth/update-channels/beta`) feed bases in
-`PLINTH_UPDATE_CHANNELS`. Users can switch
+Release builds embed both the stable (`https://github.com/tavricccc/dayleaf/releases/latest/download`)
+and rolling beta (`https://raw.githubusercontent.com/tavricccc/dayleaf/update-channels/beta`) feed bases in
+`DAYLEAF_UPDATE_CHANNELS`. Users can switch
 between **Stable** and **Beta** inside **Settings › General › Updates** (`update.channel`).
 When publishing a stable release, set it as the latest release to make its appcasts available to
 installed clients, and `release/common/publish.mjs` also syncs newer stable feeds to the orphan
 `update-channels` branch (`beta/`) so beta users graduate smoothly. Each appcast points to the installer under
-`https://github.com/DEEIX-AI/plinth/releases/download/v<version>/<file name>`.
+`https://github.com/tavricccc/dayleaf/releases/download/v<version>/<file name>`.
 
 The app bundles [English](../CHANGELOG.md) and [Simplified Chinese](../CHANGELOG.zh-CN.md)
 release notes. Add a `## <version> · <date>` heading and categorized entries (`### ✨ Feature` /
@@ -208,7 +208,7 @@ each GitHub Release body by combining the `CHANGELOG.md` section with `### ⏬ D
 
 Windows NSIS installations are per-user; MSI installations are per-machine and use the fixed
 UpgradeCode `00FDC6A5-D527-59AE-B4A5-E051B25222F3`. Do not change it between releases. Each installer
-writes `plinth-installation` beside the executable. The updater selects the matching NSIS/MSI
+writes `dayleaf-installation` beside the executable. The updater selects the matching NSIS/MSI
 enclosure, verifies its signature, waits for the app to exit, installs silently, and restarts only
 when requested. MSI updates request elevation when required. Portable installations
 continue to use manual or Scoop updates.

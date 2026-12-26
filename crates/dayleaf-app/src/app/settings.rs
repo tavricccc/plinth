@@ -1,0 +1,652 @@
+//! 设置浮层的状态和操作，改动立刻生效并写回配置文件。
+//!
+//! [`SettingsState`] 保存选中的分类、页内滚动位置和正在编辑的控件；改动先更新运行时状态，
+//! 再写回 [`dayleaf_config::Config`]。关闭浮层时先离开输入框。
+
+mod actions;
+mod adopt;
+pub(crate) mod agent_probe;
+mod card;
+pub(crate) mod export_subpage;
+mod fields;
+pub(crate) use fields::ZOOM_STEPS;
+pub(crate) mod font_subpage;
+mod menus;
+mod navigation;
+pub(crate) mod note_font;
+mod own_fonts;
+mod segmented;
+pub(super) mod shortcuts;
+mod store;
+mod subpages;
+mod sync_folders;
+pub(crate) mod sync_subpage;
+pub(crate) mod themes;
+mod toggles;
+mod typography;
+
+pub use font_subpage::{FontFilter, FontSubpageState};
+pub(crate) use store::Store;
+pub use subpages::ActiveSubpage;
+
+use dayleaf_i18n::t;
+
+use super::input::context_menu::{MenuTarget, menu_below};
+use super::*;
+use crate::keymap::{self, Stroke};
+use crate::layout::{KeyRows, KeysLayout, SettingsMeasure, SettingsView};
+
+/// 设置浮层的状态。
+#[derive(Debug, Default)]
+pub struct SettingsState {
+    /// This App hosts the separate settings window rather than an editor.
+    pub(crate) standalone: bool,
+    /// Workspace context synced from the active window; the settings window owns no documents.
+    pub(crate) project: (Option<PathBuf>, Option<PathBuf>),
+    /// 浮层是否打开。
+    ///
+    /// 打开时覆盖整个窗口，键盘和鼠标都先交给浮层。
+    pub open: bool,
+    /// 当前选中的设置项，由键盘上下键或鼠标点击选中；右侧显示的是该设置项所在的那一页。
+    pub selected: Setting,
+    /// 是否用键盘移动过选中项。
+    ///
+    /// 只有此时才给选中的那一行铺底色，使用鼠标时不显示。
+    pub keyboard: bool,
+    /// 正在编辑字体名、数字或命令时，对应的设置项和输入框的当前内容。
+    pub editing: Option<(Setting, TextField)>,
+    /// 开始编辑前的字体设置；按 `Esc` 或关闭浮层时退回该值。
+    pub editing_original: Option<String>,
+    /// 字体名无法识别等错误：出错的设置项和原因，原因用错误色写在该行输入框的左侧。
+    ///
+    /// 离开输入框后，输入退回原值，原因仍留在该行，换页、再次编辑或关闭浮层时清除。
+    pub error: Option<(Setting, String)>,
+    /// 当前页内容的纵向滚动位置（逻辑像素），换页时回到顶部。
+    pub scroll: f32,
+    /// 鼠标悬停的部件。
+    pub hover: Option<SettingsPart>,
+    /// 分类栏顶部的搜索框：按设置项的分类、分组、名称和说明搜索，不为空白时正文换成搜索结果。
+    pub search: TextField,
+    /// 快捷键页的搜索框：按命令名或按键搜索。
+    pub keys_query: TextField,
+    /// 是否正在录制按键：按下的键写入搜索框，不执行。
+    pub recording: bool,
+    /// 搜索框中的内容是否为录制的按键（按键搜索，而不是按名称搜索）。
+    pub keys_recorded: bool,
+    /// 「快捷键」页中正在修改的一行。
+    pub(crate) key_edit: Option<shortcuts::KeyEdit>,
+    /// 「快捷键」页中一行展开、收起的过渡：同时收起的另一行和时钟；展开的是 `key_edit` 的一行。
+    pub key_slide: Option<(Option<keymap::Action>, super::animation::Clock)>,
+    /// 最近一次在「连接 Agent」页点复制的设置项及反馈对勾的截止时刻。
+    pub copied: Option<(Setting, Instant)>,
+    /// 本机 CLI Agent 与 Skill 环境只读探测缓存。
+    pub(crate) agent_probe: agent_probe::AgentProbe,
+    /// 设置卡片顶部交互演示动画的循环起点时刻。
+    pub demo_epoch: Option<Instant>,
+    /// 交互演示动画下次需要唤醒重绘的时刻。
+    pub demo_next_wake: Option<Instant>,
+    /// 测试中注入的演示固定时间偏移（毫秒）。
+    #[cfg(test)]
+    pub demo_elapsed_ms: Option<u64>,
+    /// 浮层正在出现（`true`）或消失（`false`）的动画：出现时遮罩淡入，卡片整张淡入、从 95%
+    /// 放大到原大；消失时整张淡出、略微缩小。
+    ///
+    /// 消失期间 `open` 已经是 `false`，键盘和鼠标已经交回主界面，此时仍需绘制最后一帧。
+    pub motion: Option<(bool, super::animation::Clock)>,
+    /// 分段控件切换以后，凸起的那一段从上一个段下标（`usize`）滑过去。
+    pub segment_slide: Option<(Setting, usize, super::animation::Clock)>,
+    /// 刚切换的开关（`Setting`）：圆钮滑到另一侧，底色渐变到新状态的颜色。
+    pub switch_slide: Option<(Setting, super::animation::Clock)>,
+    /// 出现、消失动画用的快照，动画开头画一次存下来，动画结束就释放。
+    pub cache: Option<DialogCache>,
+    /// 设置页滚动或拖动期间保存的窗口画面（含遮罩），用于代替逐帧重绘浮层下方的界面。
+    pub scroll_base: Option<dayleaf_render::Snapshot>,
+    /// 最近一次滚动或拖动的时刻；两者都未进行时为 `None`。
+    pub scrolled_at: Option<Instant>,
+    /// 卡片相对窗口中央的偏移（逻辑像素），拖动标题行时改变；窗口存在期间保留，再次打开时
+    /// 卡片仍在原处。
+    pub offset: (f32, f32),
+    /// 当前活跃的设置二级详情页（字体、导出预设或同步配置，互斥）。
+    pub subpage: Option<ActiveSubpage>,
+}
+
+/// 设置浮层出现、消失的动画用的两张快照：动画开头画一次，途中每帧直接拿来用。
+#[derive(Debug)]
+pub struct DialogCache {
+    /// 浮层底下的整个窗口（主界面，不含浮层）。
+    pub base: dayleaf_render::Snapshot,
+    /// 画好的卡片：原大、不透明，不含阴影。
+    pub card: dayleaf_render::Snapshot,
+}
+
+impl App {
+    /// 打开设置浮层；已经打开时不处理。
+    ///
+    /// 每次打开都从第一页的顶部开始。
+    pub(crate) fn open_settings(&mut self) {
+        self.open_settings_page(None);
+    }
+
+    /// Open or raise the single native window; offscreen Apps can still exercise the settings view.
+    pub(crate) fn open_settings_page(&mut self, page: Option<SettingsPage>) {
+        if let Some(key) = self.link.key
+            && self.link.proxy.is_some()
+            && !self.settings.standalone
+        {
+            self.link
+                .shared
+                .request(crate::dayleaf::Request::OpenSettings(key, page));
+            return;
+        }
+        self.show_settings();
+        if let Some(page) = page {
+            self.settings_show_page(page);
+        }
+    }
+
+    fn show_settings(&mut self) {
+        if self.settings.open {
+            return;
+        }
+
+        // 先关闭其他浮层和菜单：设置浮层位于最上层，不与它们同时显示。
+        if self.overlays.picker.open {
+            self.close_picker();
+        }
+        self.close_form_dialog();
+        self.finish_name_input();
+
+        self.settings.open = true;
+        self.settings.motion = (!self.settings.standalone)
+            .then(|| self.clock(super::animation::DIALOG_IN))
+            .flatten()
+            .map(|clock| (true, clock));
+        self.settings.cache = None;
+        self.settings.scroll = 0.0;
+        self.settings.selected = Setting::default();
+        self.settings.search.set_text("");
+        self.settings.error = self.broken_font(SettingsPage::default());
+        self.clear_settings_subpages();
+        self.settings.keyboard = false;
+        self.settings.hover = None;
+        self.reset_settings_demos();
+        // 列出字体要读取字体文件，先在后台读好，打开字体菜单时不必等待；「默认 Shell」菜单中的
+        // shell 同样在后台检测。
+        std::thread::spawn(|| {
+            let _ = dayleaf_render::installed_fonts();
+        });
+        self.focus = Focus::Settings;
+        self.set_hover(Hover::None);
+        self.request_redraw();
+    }
+
+    /// 刷新「连接 Agent」页缓存的本机 CLI Agent 与 Skill 安装状态。
+    pub(crate) fn refresh_agent_probe(&mut self) {
+        self.settings.agent_probe = agent_probe::probe_host();
+        self.request_redraw();
+    }
+
+    /// 关闭设置浮层。
+    ///
+    /// 正在编辑的字体名按 `Esc` 处理：没有按回车确认就不生效。
+    pub(crate) fn close_settings(&mut self) {
+        if !self.settings.open {
+            return;
+        }
+
+        self.settings_cancel_field();
+        self.cancel_key_edit();
+        if self.settings_dragging() {
+            self.pointer.drag = Drag::None;
+        }
+        self.settings.open = false;
+        self.settings.motion = (!self.settings.standalone)
+            .then(|| self.clock(super::animation::DIALOG_OUT))
+            .flatten()
+            .map(|clock| (false, clock));
+        self.settings.cache = None;
+        self.settings.scroll_base = None;
+        self.settings.scrolled_at = None;
+        self.settings.segment_slide = None;
+        self.settings.switch_slide = None;
+        self.settings.error = None;
+        self.clear_settings_subpages();
+        if let Some(renderer) = &mut self.frame.renderer {
+            renderer.clear_preview_fonts();
+        }
+        self.settings.hover = None;
+        self.settings.copied = None;
+        self.settings.demo_epoch = None;
+        self.settings.demo_next_wake = None;
+        self.ime.field_preedit.clear();
+
+        self.set_recording(false);
+        if matches!(
+            self.focus,
+            Focus::Settings
+                | Focus::Setting
+                | Focus::KeySearch
+                | Focus::SettingsSearch
+                | Focus::FontSearch
+        ) {
+            self.focus = Focus::Editor;
+        }
+
+        if self.settings.standalone {
+            self.hide_window();
+        } else {
+            self.request_redraw();
+        }
+    }
+
+    /// 返回设置浮层中窗口坐标 (`x`, `y`) 处的部件。
+    ///
+    /// 先判断上一帧绘制出的「安装方法…」链接，再判断布局中的部件。滚动到标题之下而不可见的
+    /// 链接不可点击。
+    pub(super) fn settings_part_at(&self, x: f32, y: f32) -> Option<SettingsPart> {
+        let layout = self.settings_layout();
+        if layout.page == SettingsPage::Keys
+            && !layout.searching
+            && let Some(part) = self.keys_part_at(&layout, x, y)
+        {
+            return Some(part);
+        }
+        if layout.page == SettingsPage::Agent && !layout.searching && layout.body.contains(x, y) {
+            return self.agent_layout(layout.body).part_at(x, y);
+        }
+        match layout.part_at(x, y)? {
+            // 版本号和链接只有文字那一块可点，与悬停底色一致。
+            part @ (SettingsPart::Copy(setting) | SettingsPart::Link(setting)) => {
+                let area = self.settings_value_area(&layout, setting)?;
+                area.contains(x, y).then_some(part)
+            }
+            SettingsPart::Action(Setting::WorkspaceConfig)
+                if self.settings_workspace_config().is_none() =>
+            {
+                None
+            }
+            SettingsPart::Field(s) | SettingsPart::Switch(s) | SettingsPart::Segment(s, _)
+                if s.is_sync_form_input() && !self.sync_form_can_edit() =>
+            {
+                None
+            }
+            // 不支持应用内更新时不显示「检查更新」按钮。
+            SettingsPart::Action(Setting::Updates) if !self.updates_supported() => None,
+            SettingsPart::Action(setting) if setting.control() == SettingControl::Button => self
+                .settings_button_spec(setting)
+                .filter(|spec| spec.enabled)
+                .map(|_| SettingsPart::Action(setting)),
+            SettingsPart::Decrease(setting) if self.setting_value(setting).1 => None,
+            SettingsPart::Increase(setting) if self.setting_value(setting).2 => None,
+            SettingsPart::StatusBarChip(_)
+                if self.status_bar_mode() == dayleaf_config::StatusBarMode::Hidden =>
+            {
+                None
+            }
+            SettingsPart::StatusBarReset if self.status_bar_is_default() => None,
+            part => Some(part),
+        }
+    }
+
+    /// 返回「关于」页中版本号或链接 `setting` 实际占的区域（悬停底色和点击范围）；不在布局
+    /// `layout` 中时返回 `None`。
+    pub(in crate::app) fn settings_value_area(
+        &self,
+        layout: &SettingsLayout,
+        setting: Setting,
+    ) -> Option<Rect> {
+        let row = layout.row(setting)?;
+        let measure = |text: &str| {
+            (self.frame.renderer.as_ref())
+                .map_or(0.0, |r| r.measure(FontKind::Ui, self.fonts.ui, text))
+        };
+        let text = self.settings_copy_text(setting)?;
+        let content = measure(&text) + crate::layout::LINK_ICON_W;
+        Some(crate::layout::value_area(row.control, content))
+    }
+
+    /// 返回 `SettingControl::CopyValue` 行右侧展示的动态摘要文本。
+    pub(crate) fn settings_copy_text(&self, setting: Setting) -> Option<String> {
+        if setting == Setting::ImageStorage {
+            return Some(self.image_storage_preview().0);
+        }
+        crate::layout::about_value(setting)
+    }
+
+    /// 是否支持应用内更新：不支持时「通用」页只写明原因，不显示「检查更新」按钮。
+    pub(crate) fn updates_supported(&self) -> bool {
+        use crate::dayleaf::UpdateState;
+        !matches!(*self.link.shared.update_state.borrow(), UpdateState::Off)
+    }
+
+    /// 打开「关于」页的链接 `setting`：更新日志在阅读标签中打开，其余的在浏览器中打开，打不开
+    /// 时在状态栏说明原因。
+    pub(in crate::app) fn settings_open_link(&mut self, setting: Setting) {
+        self.settings.selected = setting;
+        if setting == Setting::ReleaseNotes {
+            return self.settings_open_release_notes();
+        }
+        let Some(url) = crate::layout::about_link(setting) else {
+            return;
+        };
+        if let Err(e) = crate::system::open_url(&url) {
+            self.flash(t!("settings-link-open-failed", error = e.to_string()));
+        }
+    }
+
+    /// 返回设置浮层当前帧的几何布局，绘制、悬停和点击共用同一份。
+    ///
+    /// 说明文字和下拉触发器用渲染器量宽度；绘制期间渲染器不在 `App` 中，绘制时改用
+    /// [`Self::settings_layout_with`]，以同一份字形缓存量出相同的结果。
+    pub(crate) fn settings_layout(&self) -> SettingsLayout {
+        let renderer = self.frame.renderer.as_ref();
+        self.settings_layout_with(&mut |size, text| {
+            renderer.map_or(0.0, |r| r.measure(FontKind::Ui, size, text))
+        })
+    }
+
+    /// 同 [`Self::settings_layout`]，文字的宽度由 `measure` 给出。
+    pub(crate) fn settings_layout_with(
+        &self,
+        measure: &mut dyn FnMut(f32, &str) -> f32,
+    ) -> SettingsLayout {
+        let sync_folders = self.sync_folder_items();
+        let font_subpage = self.settings.font_subpage();
+        let font_catalog = self.filtered_catalog_indices();
+        let font_chain_len = font_subpage.map_or(0, |_| self.active_font_chain().len());
+        let view = SettingsView {
+            page: self.settings.selected.page().unwrap_or_default(),
+            query: self.settings.search.text(),
+            keys_query_non_empty: !self.settings.keys_query.text().is_empty(),
+            has_custom_shortcuts: !self.config.shortcuts.is_empty(),
+            editing: self.settings.editing.as_ref().map(|(s, _)| *s),
+            scroll: self.settings.scroll,
+            offset: self.settings.offset,
+            sync_folders: &sync_folders,
+            font_subpage: font_subpage.map(|sub| sub.setting),
+            detail_subpage: self.detail_subpage_setting(),
+            font_chain_len,
+            font_catalog_indices: &font_catalog,
+            font_search_non_empty: font_subpage.is_some_and(|sub| !sub.search.text().is_empty()),
+            font_custom_has_error: font_subpage.is_some_and(|sub| sub.custom_error.is_some()),
+            status_bar_mode: self.status_bar_mode(),
+        };
+        let mut measure = |item: SettingsMeasure<'_>| match item {
+            SettingsMeasure::SmallText(text) => measure(self.fonts.ui_small, text),
+            SettingsMeasure::UiText(text) => measure(self.fonts.ui, text),
+            SettingsMeasure::Popup(setting) => {
+                measure(self.fonts.ui, &self.settings_popup_label(setting))
+            }
+            SettingsMeasure::Button(setting) => self
+                .settings_button_spec(setting)
+                .map_or(0.0, |spec| measure(self.fonts.ui, spec.label)),
+        };
+        if self.settings.standalone {
+            SettingsLayout::compute_window(self.layout.window, &view, &mut measure)
+        } else {
+            SettingsLayout::compute(self.layout.window, &view, &mut measure)
+        }
+    }
+
+    /// 是否在显示搜索结果：分类栏顶部的搜索框不为空白。
+    pub(crate) fn settings_searching(&self) -> bool {
+        !self.settings.search.text().trim().is_empty()
+    }
+
+    /// 返回交互演示横幅从当前循环起点起经过的毫秒数。
+    pub(crate) fn settings_demo_elapsed_ms(&self) -> u64 {
+        #[cfg(test)]
+        if let Some(ms) = self.settings.demo_elapsed_ms {
+            return ms;
+        }
+        self.settings
+            .demo_epoch
+            .map_or(0, |epoch| epoch.elapsed().as_millis() as u64)
+    }
+
+    /// 重置交互演示循环计时器（打开设置、切换分页或拨动联动开关时从第一拍重新播放）。
+    pub(in crate::app) fn reset_settings_demos(&mut self) {
+        self.settings.demo_epoch = Some(Instant::now());
+        self.settings.demo_next_wake = None;
+    }
+
+    /// 返回「默认文件位置」设置菜单中列出的候选目录（常用文件夹 + 当前配置但未在列表中的目录）。
+    pub(crate) fn default_file_location_options(&self) -> Vec<(String, PathBuf)> {
+        let mut options = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        let push_unique = |options: &mut Vec<(String, PathBuf)>,
+                           seen: &mut std::collections::HashSet<PathBuf>,
+                           name: String,
+                           path: PathBuf| {
+            let key = dayleaf_config::files::canonicalize(&path).unwrap_or_else(|_| path.clone());
+            if seen.insert(key) {
+                options.push((name, path));
+            }
+        };
+        for item in self.sync_folder_items() {
+            push_unique(&mut options, &mut seen, item.name, item.path);
+        }
+        if let Some(raw) = self
+            .config
+            .default_file_location
+            .as_deref()
+            .filter(|p| !p.trim().is_empty())
+        {
+            let path = PathBuf::from(raw);
+            let name = dayleaf_editor::display_name(&path).into_owned();
+            push_unique(&mut options, &mut seen, name, path);
+        }
+        options
+    }
+
+    pub(in crate::app) fn set_startup_behavior(&mut self, choice: dayleaf_config::StartupBehavior) {
+        self.config.startup_behavior = Some(choice);
+        self.config.restore_folder = None;
+        self.save_config();
+        self.request_redraw();
+    }
+
+    pub(in crate::app) fn set_default_file_location(&mut self, path: Option<PathBuf>) {
+        self.config.default_file_location = path.map(|path| {
+            let path = dayleaf_config::files::canonicalize(&path).unwrap_or(path);
+            path.to_string_lossy().into_owned()
+        });
+        self.save_config();
+        self.request_redraw();
+    }
+
+    /// 返回快捷键页当前帧的几何布局，内容按搜索框中的文字筛选。
+    pub(crate) fn keys_layout(&self) -> KeysLayout {
+        self.keys_layout_for(&self.settings_layout())
+    }
+
+    /// 使用已计算的设置布局，绘制和命中沿用同一套几何。
+    pub(crate) fn keys_layout_for(&self, layout: &SettingsLayout) -> KeysLayout {
+        let open = self
+            .settings
+            .key_edit
+            .as_ref()
+            .filter(|edit| edit.pending.is_some())
+            .map(|edit| edit.action);
+        let (closing, t) = match self.settings.key_slide {
+            Some((closing, clock)) => (closing, clock.progress()),
+            None => (None, 1.0),
+        };
+        self.keys_layout_with(layout, KeyRows { open, closing, t })
+    }
+
+    /// 返回快捷键页各行高度按 `rows` 计算时的几何布局。
+    fn keys_layout_with(&self, layout: &SettingsLayout, rows: KeyRows) -> KeysLayout {
+        let query = self.settings.keys_query.text();
+        let recorded = self.settings.keys_recorded;
+        let keep = |row: &keymap::Row| {
+            row.action.available_in_build() && keymap::row_matches(row, query, recorded)
+        };
+        let body = layout.body;
+        let header = layout.keys_header;
+        let scroll = self.settings.scroll;
+        let layout = KeysLayout::compute(body, header, keymap::current_rows(), keep, rows, scroll);
+        // 收起一行后列表变短，滚动量超出范围时内容贴住底部。
+        let max = layout.max_scroll();
+        if scroll <= max {
+            return layout;
+        }
+        KeysLayout::compute(body, header, keymap::current_rows(), keep, rows, max)
+    }
+
+    /// 录制按键时处理一次按键 `stroke`：写入搜索框。
+    ///
+    /// 最多记录两个按键（两步组合键），第三个按键重新开始记录。
+    pub(super) fn record_stroke(&mut self, stroke: Stroke) {
+        let label = stroke.label();
+        let field = &mut self.settings.keys_query;
+        let text = if self.settings.keys_recorded && field.text().split(' ').count() == 1 {
+            format!("{} {label}", field.text())
+        } else {
+            label
+        };
+        field.set_text(&text);
+        field.set_caret(text.len(), false);
+        self.settings.keys_recorded = true;
+        self.settings.scroll = 0.0;
+        self.request_redraw();
+    }
+
+    /// 开始（`on` 为 `true`）或停止录制按键。
+    pub(in crate::app) fn set_recording(&mut self, on: bool) {
+        if self.settings.recording == on {
+            return;
+        }
+        self.settings.recording = on;
+    }
+
+    /// 开始或停止录制按键；开始时清空搜索框。
+    pub(super) fn toggle_recording(&mut self) {
+        self.set_recording(!self.settings.recording);
+        if self.settings.recording {
+            self.settings.keys_query.set_text("");
+            self.settings.keys_recorded = false;
+            self.settings.scroll = 0.0;
+        }
+        self.focus = Focus::KeySearch;
+        self.reset_blink();
+        self.request_redraw();
+    }
+
+    /// 返回「连接 Agent」卡片页的几何布局，供命中检测与滚动计算共用。
+    pub(crate) fn agent_layout(&self, body: Rect) -> crate::layout::settings::agent::AgentLayout {
+        let renderer = self.frame.renderer.as_ref();
+        crate::layout::settings::agent::compute(self, body, &mut |font, size, text| {
+            renderer.map_or(0.0, |r| r.measure(font, size, text))
+        })
+    }
+
+    /// 处理「通用」页「检查更新」项的点击：在后台
+    /// 检查更新，结果显示在该页和状态栏上。
+    ///
+    /// 当前版本不检查更新，或正在检查、下载时忽略本次点击。
+    pub(in crate::app) fn settings_check_updates(&mut self) {
+        self.settings.selected = Setting::Updates;
+        if self.settings_update_action().is_some() {
+            self.click_update();
+            return;
+        }
+        if self.can_check_updates() {
+            crate::updates::check();
+        }
+    }
+
+    pub(crate) fn settings_update_action(&self) -> Option<&'static str> {
+        use crate::dayleaf::UpdateState;
+        match &*self.link.shared.update_state.borrow() {
+            UpdateState::Found(_) => Some(t!("workspace-status-update")),
+            UpdateState::Ready(_) => Some(t!("workspace-status-update-restart")),
+            UpdateState::InstallFailed(_) => Some(t!("workspace-status-update-retry")),
+            _ => None,
+        }
+    }
+
+    /// 是否可以检查更新：当前版本启用了更新检查，且没有正在检查、下载或已下载完成的更新。
+    pub(crate) fn can_check_updates(&self) -> bool {
+        use crate::dayleaf::UpdateState;
+        !matches!(
+            *self.link.shared.update_state.borrow(),
+            UpdateState::Off
+                | UpdateState::Checking
+                | UpdateState::Downloading(..)
+                | UpdateState::Ready(_)
+        )
+    }
+
+    /// 返回当前生效的更新通道：优先使用 `config.update_channel`，未配置时按构建版本推断。
+    pub(crate) fn effective_update_channel(&self) -> dayleaf_config::UpdateChannel {
+        self.config
+            .effective_update_channel(dayleaf_version::VERSION)
+    }
+
+    /// 将当前更新通道同步到后台更新器。
+    pub(crate) fn sync_update_channel(&self) {
+        let channel = self.effective_update_channel();
+        crate::updates::set_channel(channel);
+    }
+
+    /// 切换应用内更新通道（稳定版 / 测试版）并写回配置。
+    pub(crate) fn set_update_channel(&mut self, choice: dayleaf_config::UpdateChannel) {
+        if self.config.update_channel == Some(choice) {
+            return;
+        }
+        self.config.update_channel = Some(choice);
+        if !matches!(
+            *self.link.shared.update_state.borrow(),
+            crate::dayleaf::UpdateState::Ready(_)
+        ) {
+            *self.link.shared.update.borrow_mut() = None;
+        }
+        self.sync_update_channel();
+        self.save_config();
+        self.request_redraw();
+    }
+
+    /// 将值 `setting`（版本号或致谢）复制到剪贴板，并在状态栏提示。
+    pub(in crate::app) fn settings_copy_value(&mut self, setting: Setting) {
+        self.settings.selected = setting;
+        if setting == Setting::Tribute {
+            self.set_clipboard(t!("settings-tribute-value").to_owned(), false);
+            self.flash_done(t!("settings-copied"));
+            return;
+        }
+        if setting == Setting::ImageStorage {
+            self.set_clipboard(self.image_storage_preview().0, false);
+            self.flash_done(t!("settings-copied"));
+            return;
+        }
+        let version = crate::layout::version_label();
+        self.set_clipboard(version.clone(), false);
+        self.flash(t!("settings-version-copied", version = version));
+    }
+
+    pub(super) fn apply_markdown_focus(&mut self, on: bool) {
+        if self.settings.standalone {
+            return;
+        }
+        if on {
+            if self.panels.sidebar.visible {
+                self.set_sidebar(false);
+                self.panels.sidebar.focus_hidden = true;
+            }
+            if matches!(
+                self.focus,
+                Focus::Tree | Focus::Outline | Focus::GlobalQuery
+            ) {
+                self.focus = Focus::Editor;
+            }
+        } else if self.panels.sidebar.focus_hidden {
+            self.panels.sidebar.focus_hidden = false;
+            if self.layout.window.w == 0.0 || self.layout.window.w >= SIDEBAR_AUTO_HIDE_WIDTH {
+                self.set_sidebar(true);
+            } else {
+                self.panels.sidebar.auto_hidden = true;
+            }
+        }
+    }
+}

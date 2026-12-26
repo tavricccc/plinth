@@ -1,0 +1,149 @@
+//! 可编辑的预览中用鼠标选中文字后显示的格式工具栏（`markdown.selectionToolbar`）：选区不变时
+//! 显示，按钮执行对应的写作命令。
+
+use super::*;
+
+/// 工具栏中的按钮。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Tool {
+    Bold,
+    Italic,
+    Strike,
+    Code,
+    Highlight,
+    Link,
+}
+
+impl Tool {
+    /// 工具栏中的按钮，按显示顺序排列。
+    pub(crate) const ALL: [Tool; 6] = [
+        Tool::Bold,
+        Tool::Italic,
+        Tool::Strike,
+        Tool::Highlight,
+        Tool::Code,
+        Tool::Link,
+    ];
+
+    /// 返回按钮的图标。
+    pub(crate) fn glyph(self) -> crate::icons::WritingGlyph {
+        use crate::icons::WritingGlyph as G;
+        match self {
+            Tool::Bold => G::Bold,
+            Tool::Italic => G::Italic,
+            Tool::Strike => G::Strike,
+            Tool::Code => G::Code,
+            Tool::Highlight => G::Highlight,
+            Tool::Link => G::Link,
+        }
+    }
+
+    /// 按钮之前是否有分隔线：粗体、斜体、删除线、高亮一组，行内代码一组，链接一组。
+    pub(crate) fn starts_group(self) -> bool {
+        matches!(self, Tool::Code | Tool::Link)
+    }
+
+    /// 返回按钮切换的标记；链接没有标记，为 `None`。
+    fn mark(self) -> Option<&'static str> {
+        Some(match self {
+            Tool::Bold => "**",
+            Tool::Italic => "*",
+            Tool::Strike => "~~",
+            Tool::Code => "`",
+            Tool::Highlight => "==",
+            Tool::Link => return None,
+        })
+    }
+
+    /// 返回悬停提示中的名字。
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Tool::Bold => t!("preview-tool-bold"),
+            Tool::Italic => t!("preview-tool-italic"),
+            Tool::Strike => t!("preview-tool-strike"),
+            Tool::Code => t!("preview-tool-code"),
+            Tool::Highlight => t!("preview-tool-highlight"),
+            Tool::Link => t!("preview-tool-link"),
+        }
+    }
+}
+
+impl App {
+    /// 鼠标选中文字后记录选区，之后选区不变且能应用格式时显示工具栏。
+    pub(in crate::app) fn offer_selection_toolbar(&mut self) {
+        let picked = self
+            .editor
+            .active()
+            .filter(|d| !d.selection.is_empty())
+            .map(|d| (d.id, d.selection));
+        self.preview.markdown.toolbar = picked.filter(|_| self.toolbar_supported());
+        self.preview.markdown.toolbar_left = None;
+        self.request_redraw();
+    }
+
+    /// 返回显示工具栏的选区；选区已改变时为 `None`。
+    pub(crate) fn selection_toolbar(&self) -> Option<dayleaf_core::Selection> {
+        let (id, selection) = self.preview.markdown.toolbar?;
+        let doc = self.editor.active().filter(|d| d.id == id)?;
+        (doc.selection == selection && self.toolbar_supported()).then_some(selection)
+    }
+
+    fn toolbar_supported(&self) -> bool {
+        self.config.markdown_selection_toolbar != Some(false)
+            && self.markdown_live()
+            && self.preview.markdown.session.overlays.is_none()
+            && self.live_leaf().is_none_or(|leaf| leaf.prose)
+            && self.inline_format_available()
+    }
+
+    /// 返回选区已有的格式：选区两侧或内部两端已有标记，或选区是链接文字。
+    pub(crate) fn active_tools(&self) -> Vec<Tool> {
+        let Some(selection) = self.selection_toolbar() else {
+            return Vec::new();
+        };
+        let Some(doc) = self.editor.active() else {
+            return Vec::new();
+        };
+        let Some(rope) = doc.text().rope() else {
+            return Vec::new();
+        };
+        let leaf = self.markdown_live().then(|| self.live_leaf()).flatten();
+        let parsed = self
+            .preview
+            .markdown
+            .doc
+            .filter(|&id| id == doc.id)
+            .and(self.preview.markdown.session.parsed.as_deref());
+        let Some(segments) = dayleaf_richtext::commands::inline_format_segments(
+            rope,
+            selection,
+            parsed,
+            leaf.as_ref(),
+        ) else {
+            return Vec::new();
+        };
+        let link = dayleaf_richtext::inline_link_active(&segments);
+        (Tool::ALL.into_iter())
+            .filter(|tool| match tool.mark() {
+                Some(mark) => dayleaf_richtext::inline_mark_active(&segments, mark),
+                None => link,
+            })
+            .collect()
+    }
+
+    /// 执行工具栏中的按钮 `tool`；之后的选区上仍显示工具栏。
+    pub(in crate::app) fn run_selection_tool(&mut self, tool: Tool) {
+        match tool.mark() {
+            Some(mark) => {
+                let left = self.hits.selection_card.map(|card| card.x);
+                self.live_format(mark);
+                self.offer_selection_toolbar();
+                self.preview.markdown.toolbar_left = left;
+            }
+            None => {
+                self.markdown_link(false);
+                self.preview.markdown.toolbar = None;
+            }
+        }
+    }
+}

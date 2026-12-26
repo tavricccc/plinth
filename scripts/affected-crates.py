@@ -15,7 +15,7 @@ CODE_MD_PREFIXES = (
 CODE_MD_FILES = {
     "CHANGELOG.md",
     "CHANGELOG.zh-CN.md",
-    "skills/plinth/SKILL.md",
+    "skills/dayleaf/SKILL.md",
 }
 IGNORED_FILES = {
     "LICENSE",
@@ -49,7 +49,7 @@ def load_members(root: Path) -> list[tuple[str, str, set[str], bool]]:
                 name = line.split("=", 1)[1].strip().strip('"')
                 continue
             key = line.replace(".", " ").replace("=", " ").split()[0]
-            if key.startswith("plinth-") and key != name:
+            if key.startswith("dayleaf-") and key != name:
                 deps.add(key)
         if not name:
             raise RuntimeError(f"Missing package name in {rel_dir}/Cargo.toml")
@@ -118,32 +118,32 @@ def git_changed_files(root: Path, base: str, head: str) -> list[str]:
 def run_self_test() -> None:
     members = load_members(ROOT)
 
-    assert compute_test_args(members, ["crates/plinth-cli/src/main.rs"]) == "-p plinth-cli"
+    assert compute_test_args(members, ["crates/dayleaf-cli/src/main.rs"]) == "-p dayleaf-cli"
 
-    render_args = compute_test_args(members, ["crates/plinth-render/src/lib.rs"]).split()
+    render_args = compute_test_args(members, ["crates/dayleaf-render/src/lib.rs"]).split()
     render_crates = {render_args[i + 1] for i in range(0, len(render_args), 2)}
     expected_render = {
-        "plinth-render",
-        "plinth-app",
-        "plinth",
-        "plinth-cpui",
-        "plinth-richtext",
-        "plinth-typeset",
+        "dayleaf-render",
+        "dayleaf-app",
+        "dayleaf",
+        "dayleaf-cpui",
+        "dayleaf-richtext",
+        "dayleaf-typeset",
         "xtask",
     }
     assert expected_render.issubset(render_crates), f"Missing expected crates: {expected_render - render_crates}"
-    assert "plinth-cli" not in render_crates
-    assert "plinth-core" not in render_crates
+    assert "dayleaf-cli" not in render_crates
+    assert "dayleaf-core" not in render_crates
 
     assert compute_test_args(members, ["Cargo.toml"]) == "--workspace"
     assert compute_test_args(members, [".github/workflows/ci.yml"]) == "--workspace"
-    assert compute_test_args(members, ["crates/plinth-cli/src/main.rs", "README.md"]) == "-p plinth-cli"
+    assert compute_test_args(members, ["crates/dayleaf-cli/src/main.rs", "README.md"]) == "-p dayleaf-cli"
     assert compute_test_args(members, ["README.md"]) == "--workspace"
     assert compute_test_args(members, ["xtask/src/main.rs"], doc_only=True) == ""
-    assert compute_test_args(members, ["crates/plinth-cli/src/main.rs"], doc_only=True) == ""
-    render_doc = compute_test_args(members, ["crates/plinth-render/src/lib.rs"], doc_only=True).split()
-    assert "plinth-render" in render_doc and "plinth-app" in render_doc
-    assert "xtask" not in render_doc and "plinth" not in render_doc
+    assert compute_test_args(members, ["crates/dayleaf-cli/src/main.rs"], doc_only=True) == ""
+    render_doc = compute_test_args(members, ["crates/dayleaf-render/src/lib.rs"], doc_only=True).split()
+    assert "dayleaf-render" in render_doc and "dayleaf-app" in render_doc
+    assert "xtask" not in render_doc and "dayleaf" not in render_doc
     print("Self-test passed.")
 
 

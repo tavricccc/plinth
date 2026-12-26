@@ -1,0 +1,584 @@
+//! Markdown 预览后台解析、格式转换、增量重解析与图片加载调度管线。
+
+use super::*;
+
+/// docx、EPUB 包中的图片：Markdown 中引用的地址和图片文件的内容。
+type Media = Vec<(String, Arc<[u8]>)>;
+
+/// 转换 docx、EPUB 的结果：解析好的 Markdown、包中的图片和书的目录（docx 没有目录）。
+type Converted = (Markdown, Media, Option<Arc<[TocEntry]>>);
+
+/// 后台任务的结果。
+pub(super) enum Done {
+    /// 文档、所依据的文档版本、解析选项、解析结果、解析所用的时间。
+    Parsed(
+        DocumentId,
+        u64,
+        markdown::ParseOptions,
+        Markdown,
+        std::time::Duration,
+    ),
+    /// docx、EPUB 文档、所依据的文档版本、转换并解析的结果或失败的原因。
+    Converted(DocumentId, u64, Result<Converted, String>),
+    /// 图片（解析后的本地路径）、探测或读取结果。
+    Loaded(PathBuf, Result<images::LoadedImage, String>),
+    /// 图片、按显示大小（物理像素）绘制的像素。
+    Drawn(PathBuf, Arc<Pixels>),
+    /// 图片、未能绘制的大小（物理像素）以及是否因读取或解码文件体失败而中止。
+    Undrawn(PathBuf, (u32, u32), bool),
+    /// 全屏查看器读取原图完成。
+    ViewerLoaded(PathBuf, Result<Arc<Picture>, String>),
+    /// 全屏查看器生成缩略图完成。
+    ViewerThumbLoaded(PathBuf, u32, Result<Arc<Pixels>, String>),
+}
+
+/// 可编辑的预览在界面线程上解析的时间预算：60 Hz 下一帧（约 16.7 ms）的四分之一。
+///
+/// 上一次解析不超过该预算时，输入后在绘制之前直接解析，同一帧即按最新的结构排版；超过时
+/// 在后台解析，解析完成之前按上一版的结构显示。
+const INLINE_PARSE: std::time::Duration = std::time::Duration::from_millis(4);
+// 常见列表的局部重解析在此体积内通常低于时间预算。
+const INLINE_PARSE_BYTES: usize = 128 * 1024;
+
+/// HTML is laid out as a read-only document using the existing Markdown blocks.
+/// Only relative image files contained in the document's directory are loaded.
+fn parse_html_preview(text: &str, path: Option<&Path>) -> Markdown {
+    use std::path::Component;
+
+    let directory = path
+        .and_then(Path::parent)
+        .and_then(|dir| dayleaf_config::files::canonicalize(dir).ok());
+    markdown::from_html::parse_page(text, |url| {
+        let Some(directory) = &directory else {
+            return false;
+        };
+        let decoded = super::links::percent_decode(url.split(['?', '#']).next().unwrap_or(""));
+        if decoded.contains([':', '\\'])
+            || !Path::new(&decoded)
+                .components()
+                .all(|c| matches!(c, Component::Normal(_) | Component::CurDir))
+        {
+            return false;
+        }
+        super::links::local_target(path, url)
+            .and_then(|target| dayleaf_config::files::canonicalize(target).ok())
+            .is_some_and(|target| {
+                target.starts_with(directory)
+                    && dayleaf_backend::fs::metadata(&target).is_ok_and(|meta| meta.is_file())
+            })
+    })
+    .1
+}
+
+/// 首次切换到 Markdown 文档时，在界面线程上直接同步解析的体积上限（字节）。
+///
+/// 64 KB 以内的常见笔记通常在 1 ms 内解析完成（远低于 [`INLINE_PARSE`] 预算），
+/// 直接同步解析即可在当帧一次性绘制新文档，避免切页时先闪出一帧空白；更大的文档仍在后台解析，
+/// 并由 [`App::holding_frame`] 在首次解析完成前保留上一帧。
+pub(crate) const INLINE_FIRST_PARSE_BYTES: usize = 64 * 1024;
+
+impl App {
+    /// 当前标签已读好且需要显示 Markdown 预览、但还没有第一份解析结果时，立即同步解析（常规文档）
+    /// 或启动后台解析并记录起始时刻（供 [`App::holding_frame`] 在首次解析完成前保留上一帧）。
+    pub(in crate::app) fn prepare_markdown_after_switch(
+        &mut self,
+        hold_since: Option<std::time::Instant>,
+    ) {
+        if self.settings.standalone || self.settings.open {
+            return;
+        }
+        if self.library_shown() {
+            self.preview.markdown.auto_focus_seen = None;
+            return;
+        }
+        if self.editor.active().is_none_or(|d| d.is_pending()) {
+            return;
+        }
+        self.poll_markdown();
+        let Some(id) = self.editor.active().map(|d| d.id) else {
+            return;
+        };
+        if self.markdown_shown_area().is_none() {
+            self.preview.markdown.auto_focus_seen = None;
+            return;
+        }
+        let md = &self.preview.markdown;
+        let needs_first =
+            md.doc != Some(id) || (md.session.parsed.is_none() && md.failed.is_none());
+        if needs_first {
+            self.advance_markdown_with_since(hold_since);
+        }
+        self.auto_focus_empty_markdown();
+    }
+
+    /// 当前文档正在等待首次 Markdown 解析完成时，返回开始等待的时刻（供 [`App::holding_frame`] 使用）。
+    pub(in crate::app) fn markdown_holding_first_parse(
+        &self,
+        id: DocumentId,
+    ) -> Option<std::time::Instant> {
+        if self.settings.standalone || self.settings.open || self.library_shown() {
+            return None;
+        }
+        self.markdown_shown_area()?;
+        let md = &self.preview.markdown;
+        let (doc, since) = md.first_parse_since?;
+        (doc == id
+            && md.doc == Some(id)
+            && md.session.parsed.is_none()
+            && md.failed.is_none()
+            && md.pending.is_some())
+        .then_some(since)
+    }
+
+    /// Whether single newlines render as visible breaks in Markdown views and exports.
+    pub(in crate::app) fn markdown_preserve_line_breaks(&self) -> bool {
+        self.config.markdown_preserve_line_breaks != Some(false)
+    }
+
+    pub(crate) fn markdown_strict_mode_on(&self) -> bool {
+        self.config.markdown_strict_mode == Some(true)
+    }
+
+    pub(crate) fn markdown_front_matter_view(&self) -> dayleaf_config::FrontMatterView {
+        self.config.markdown_front_matter_view.unwrap_or_default()
+    }
+
+    pub(crate) fn markdown_hide_empty_front_matter_on(&self) -> bool {
+        self.config.markdown_hide_empty_front_matter == Some(true)
+    }
+
+    pub(crate) fn markdown_bullet_marker(&self) -> dayleaf_config::BulletMarker {
+        self.config.markdown_bullet_marker.unwrap_or_default()
+    }
+
+    pub(crate) fn markdown_ext_highlight_on(&self) -> bool {
+        self.config.markdown_ext_highlight != Some(false)
+    }
+
+    pub(crate) fn markdown_ext_super_sub_on(&self) -> bool {
+        self.config.markdown_ext_super_sub != Some(false)
+    }
+
+    pub(crate) fn markdown_ext_wiki_links_on(&self) -> bool {
+        self.config.markdown_ext_wiki_links != Some(false)
+    }
+
+    pub(crate) fn markdown_ext_footnotes_on(&self) -> bool {
+        self.config.markdown_ext_footnotes != Some(false)
+    }
+
+    pub(crate) fn markdown_ext_callouts_on(&self) -> bool {
+        self.config.markdown_ext_callouts != Some(false)
+    }
+
+    pub(crate) fn markdown_ext_comments_on(&self) -> bool {
+        self.config.markdown_ext_comments != Some(false)
+    }
+
+    pub(crate) fn markdown_code_word_wrap_on(&self) -> bool {
+        self.config.markdown_code_word_wrap != Some(false)
+    }
+
+    pub(crate) fn markdown_math_enabled_on(&self) -> bool {
+        self.config.markdown_math_enabled != Some(false)
+    }
+
+    pub(crate) fn markdown_math_single_dollar_on(&self) -> bool {
+        self.config.markdown_math_single_dollar != Some(false)
+    }
+
+    pub(crate) fn markdown_math_latex_delimiters_on(&self) -> bool {
+        self.config.markdown_math_latex_delimiters != Some(false)
+    }
+
+    pub(crate) fn markdown_task_strikethrough_on(&self) -> bool {
+        self.config.markdown_task_strikethrough != Some(false)
+    }
+
+    pub(crate) fn markdown_ext_emoji_on(&self) -> bool {
+        self.config.markdown_ext_emoji != Some(false)
+    }
+
+    pub(crate) fn markdown_ext_autolink_on(&self) -> bool {
+        self.config.markdown_ext_autolink != Some(false)
+    }
+
+    pub(crate) fn markdown_ext_toc_on(&self) -> bool {
+        self.config.markdown_ext_toc != Some(false)
+    }
+
+    pub(crate) fn markdown_table_horizontal_scroll_on(&self) -> bool {
+        self.config.markdown_table_horizontal_scroll != Some(false)
+    }
+
+    pub(crate) fn markdown_math_align(&self) -> dayleaf_config::MathAlign {
+        self.config.markdown_math_align.unwrap_or_default()
+    }
+
+    pub(crate) fn markdown_mermaid_enabled_on(&self) -> bool {
+        self.config.markdown_mermaid_enabled != Some(false)
+    }
+
+    pub(crate) fn markdown_diagram_collapse_tall_on(&self) -> bool {
+        self.config.markdown_diagram_collapse_tall != Some(false) || self.collapse_tall_blocks_on()
+    }
+
+    pub(crate) fn collapse_tall_blocks_on(&self) -> bool {
+        self.config.markdown_collapse_tall_blocks == Some(true)
+    }
+
+    pub(crate) fn markdown_parse_options(&self) -> markdown::ParseOptions {
+        markdown::ParseOptions {
+            preserve_line_breaks: self.markdown_preserve_line_breaks(),
+            strict_mode: self.markdown_strict_mode_on(),
+            highlight: self.markdown_ext_highlight_on(),
+            super_sub: self.markdown_ext_super_sub_on(),
+            wiki_links: self.markdown_ext_wiki_links_on(),
+            footnotes: self.markdown_ext_footnotes_on(),
+            callouts: self.markdown_ext_callouts_on(),
+            comments: self.markdown_ext_comments_on(),
+            math_enabled: self.markdown_math_enabled_on(),
+            math_single_dollar: self.markdown_math_single_dollar_on(),
+            math_latex_delimiters: self.markdown_math_latex_delimiters_on(),
+            emoji: self.markdown_ext_emoji_on(),
+            autolink: self.markdown_ext_autolink_on(),
+            toc: self.markdown_ext_toc_on(),
+        }
+    }
+
+    /// 实时 Markdown 编辑时是否自动配对行内成对定界符（`markdown.autoPair`，默认开启）。
+    pub(in crate::app) fn markdown_auto_pair(&self) -> bool {
+        self.config.markdown_auto_pair != Some(false)
+    }
+
+    /// 是否将英文直引号自动转为弯引号（`markdown.smartQuotes`，默认关闭）。
+    pub(in crate::app) fn smart_quotes(&self) -> bool {
+        self.config.markdown_smart_quotes == Some(true)
+    }
+
+    /// 是否将 `--` / `---` 自动转为破折号（`markdown.smartDashes`，默认关闭）。
+    pub(in crate::app) fn smart_dashes(&self) -> bool {
+        self.config.markdown_smart_dashes == Some(true)
+    }
+
+    /// 是否将 `(c)`、`->` 等短序列自动替换为对应排版符号（`markdown.textReplacements`，默认关闭）。
+    pub(in crate::app) fn text_replacements(&self) -> bool {
+        self.config.markdown_text_replacements == Some(true)
+    }
+
+    /// 输入英文时是否自动更正常见拼写错误（`markdown.spellAutoCorrect`，默认关闭）。
+    pub(in crate::app) fn spell_auto_correct(&self) -> bool {
+        self.config.markdown_spell_auto_correct == Some(true)
+    }
+
+    /// 当前标签显示 Markdown 预览且解析结果落后于文字时，在后台解析最新的文字。
+    ///
+    /// 不再显示预览时释放预览占用的内存，见 [`MarkdownPreview::reset`]。
+    ///
+    /// 编辑器核心 · 解析调度：每次绘制前检查版本。后台解析读取原文快照，不写回文档；
+    /// 输入赶在结果之前时，光标所在块仍可参考当前原文即时排版。
+    pub(crate) fn advance_markdown(&mut self) {
+        self.advance_markdown_with_since(None);
+    }
+
+    fn advance_markdown_with_since(&mut self, hold_since: Option<std::time::Instant>) {
+        let shown = self.markdown_shown_area().is_some();
+        let Some(doc) = self.editor.active().filter(|_| shown) else {
+            if self.preview.markdown.doc.is_some() {
+                self.preview.markdown.reset(None, None);
+                self.hits.suggest_card = None;
+                self.hits.suggest_token = None;
+            }
+            return;
+        };
+        let (id, revision, path) = (doc.id, doc.revision, doc.path.clone());
+        let html = doc.preview_kind() == Some(PreviewKind::Html);
+        let opts = self.markdown_parse_options();
+        let md = &mut self.preview.markdown;
+        if md.doc != Some(id) {
+            md.reset(Some(id), path);
+            md.parse_options = opts;
+            md.session.set_parse_options(opts);
+            self.hits.suggest_card = None;
+            self.hits.suggest_token = None;
+        } else {
+            if md.doc_path != path {
+                md.doc_path = path;
+            }
+            if md.parse_options != opts {
+                md.parse_options = opts;
+                md.session.set_parse_options(opts);
+                md.session.parsed = None;
+                md.session.invalidate_parsed();
+                md.session.unmount_view();
+                md.checked = None;
+                md.pending = None;
+                md.first_parse_since = None;
+                md.cost = None;
+                md.parse_serial = md.session.parse_serial;
+                md.preprobed_key = None;
+                md.base_embeds_cache = None;
+                md.find_doc = None;
+                md.motion = None;
+                md.diag_deco_key = None;
+            }
+        }
+        let md = &mut self.preview.markdown;
+        if md.checked == Some(revision) {
+            return;
+        }
+        if self.parse_markdown_inline() || self.preview.markdown.pending.is_some() {
+            return;
+        }
+        let Some(doc) = self.editor.active() else {
+            return;
+        };
+        let md = &mut self.preview.markdown;
+        if let Some(kind) = doc.unsupported.clone().filter(|u| u.reads_as_markdown()) {
+            let Some(path) = doc.path.clone() else {
+                return;
+            };
+            md.pending = Some(revision);
+            if md.session.parsed.is_none() && md.first_parse_since.is_none_or(|(s, _)| s != id) {
+                md.first_parse_since =
+                    Some((id, hold_since.unwrap_or_else(std::time::Instant::now)));
+            }
+            let (sender, proxy) = (md.sender.clone(), self.link.proxy.clone());
+            dayleaf_editor::background::spawn(move || {
+                let result = match kind {
+                    dayleaf_editor::Unsupported::Epub => {
+                        dayleaf_preview::epub::load(&path).map(|b| {
+                            let contents = Some(Arc::from(b.contents));
+                            (
+                                markdown::parse_with_options(&b.markdown, opts),
+                                b.media,
+                                contents,
+                            )
+                        })
+                    }
+                    dayleaf_editor::Unsupported::DocxXml => dayleaf_preview::docxml::load(&path)
+                        .map(|c| {
+                            (
+                                markdown::parse_with_options(&c.markdown, opts),
+                                c.media,
+                                None,
+                            )
+                        }),
+                    _ => dayleaf_preview::docx::load(&path).map(|c| {
+                        (
+                            markdown::parse_with_options(&c.markdown, opts),
+                            c.media,
+                            None,
+                        )
+                    }),
+                };
+                if sender.send(Done::Converted(id, revision, result)).is_ok()
+                    && let Some(proxy) = proxy
+                {
+                    let _ = proxy.send_event(UserEvent::ImageReady);
+                }
+            });
+            return;
+        }
+        // 克隆 rope 只增加一个引用；拼接整段文字（16 MB 的文件需要数毫秒）在后台进行。
+        let Some(rope) = doc.text().rope().cloned() else {
+            return;
+        };
+        // 阅读标签的原文不在文档的文本中。
+        let reading = match &doc.reading {
+            Some(dayleaf_editor::Reading::Ready(text)) => Some(Arc::clone(text)),
+            _ => None,
+        };
+        // 非可编辑预览（只读、分栏、阅读标签）在首次切换且体积较小时同样同步解析，
+        // 保证当帧即可直接绘制完整内容，不闪出空白帧。
+        let bytes = reading
+            .as_ref()
+            .map_or_else(|| rope.len_bytes(), |text| text.len());
+        if !html
+            && md.session.parsed.is_none()
+            && md.cost.is_none()
+            && bytes <= INLINE_FIRST_PARSE_BYTES
+        {
+            let started = std::time::Instant::now();
+            let text = reading.map_or_else(|| rope.to_string(), |text| text.to_string());
+            let parsed = crate::frame_log::time_parse(|| markdown::parse_with_options(&text, opts));
+            md.commit_parsed(revision, Some(parsed), Some(started.elapsed()));
+            return;
+        }
+        md.pending = Some(revision);
+        if md.session.parsed.is_none() && md.first_parse_since.is_none_or(|(s, _)| s != id) {
+            md.first_parse_since = Some((id, hold_since.unwrap_or_else(std::time::Instant::now)));
+        }
+        let (sender, proxy) = (md.sender.clone(), self.link.proxy.clone());
+        let html_path = md.doc_path.as_ref().filter(|_| html).cloned();
+        dayleaf_editor::background::spawn(move || {
+            let started = std::time::Instant::now();
+            let text = reading.map_or_else(|| rope.to_string(), |text| text.to_string());
+            let parsed = if html {
+                parse_html_preview(&text, html_path.as_deref())
+            } else {
+                markdown::parse_with_options(&text, opts)
+            };
+            let done = Done::Parsed(id, revision, opts, parsed, started.elapsed());
+            if sender.send(done).is_ok()
+                && let Some(proxy) = proxy
+            {
+                let _ = proxy.send_event(UserEvent::ImageReady);
+            }
+        });
+    }
+
+    /// 可编辑的预览中解析结果落后于文字时，在界面线程上解析最新的文字，返回是否已解析。
+    ///
+    /// 优先同步重解析受影响的小窗口。全文解析也受体积限制，超限交给 `advance_markdown` 调度。
+    /// 同步提交新结构时，正在后台解析的旧版本作废。
+    pub(crate) fn parse_markdown_inline(&mut self) -> bool {
+        if !self.markdown_live() {
+            return false;
+        }
+        let Some(doc) = self.editor.active() else {
+            return false;
+        };
+        let (id, revision) = (doc.id, doc.revision);
+        let md = &mut self.preview.markdown;
+        if md.doc != Some(id) {
+            return false;
+        }
+        if md.checked == Some(revision) {
+            return true;
+        }
+        let Some(rope) = doc.text().rope() else {
+            return false;
+        };
+        let bytes = rope.len_bytes();
+        let incremental_ok = crate::frame_log::time_parse(|| {
+            if let Some(prev_rev) = md.checked
+                && let Some((old_edit, new_edit)) = doc.byte_edit_since(prev_rev)
+            {
+                let allow_clone = md
+                    .session
+                    .parsed
+                    .as_ref()
+                    .is_some_and(|parsed| parsed.len <= INLINE_PARSE_BYTES);
+                md.session
+                    .reparse(rope, old_edit, new_edit, INLINE_PARSE_BYTES, allow_clone)
+            } else {
+                false
+            }
+        });
+        if incremental_ok {
+            md.commit_reparse(revision);
+            return true;
+        }
+        let first_small =
+            md.session.parsed.is_none() && md.cost.is_none() && bytes <= INLINE_FIRST_PARSE_BYTES;
+        if bytes > INLINE_PARSE_BYTES || (!first_small && md.cost.is_none_or(|c| c > INLINE_PARSE))
+        {
+            return false;
+        }
+        let started = std::time::Instant::now();
+        let parsed = crate::frame_log::time_parse(|| {
+            markdown::parse_with_options(&rope.to_string(), md.parse_options)
+        });
+        md.commit_parsed(revision, Some(parsed), Some(started.elapsed()));
+        true
+    }
+
+    /// 接收后台完成的解析结果和图片。
+    pub(crate) fn poll_markdown(&mut self) {
+        let mut changed = false;
+        let mut converted = false;
+        let mut book = None;
+        let now = std::time::Instant::now();
+        while let Ok(done) = self.preview.markdown.receiver.try_recv() {
+            let md = &mut self.preview.markdown;
+            match done {
+                Done::Parsed(id, revision, opts, parsed, cost) if opts == md.parse_options => {
+                    if md.doc != Some(id) || md.pending != Some(revision) {
+                        continue;
+                    }
+                    md.commit_parsed(revision, Some(parsed), Some(cost));
+                }
+                Done::Parsed(..) => {}
+                Done::Converted(id, revision, result) => {
+                    if md.doc != Some(id) || md.pending != Some(revision) {
+                        continue;
+                    }
+                    converted = true;
+                    md.forget_images();
+                    md.images.clear_embedded();
+                    match result {
+                        Ok((parsed, media, contents)) => {
+                            // 本次打开后尚未滚动过的书，排版后回到记下的阅读位置。
+                            let path = self.editor.active().and_then(|d| d.path.clone());
+                            if contents.is_some() {
+                                book = path.map(|p| (p, !md.scrolls.contains_key(&id)));
+                            }
+                            md.contents = contents;
+                            let doc = self.editor.active().and_then(|d| d.path.as_deref());
+                            let embedded = media
+                                .into_iter()
+                                .filter_map(|(url, bytes)| {
+                                    Some((image_path(doc, &url, false)?, bytes))
+                                })
+                                .collect();
+                            md.images.replace_embedded(embedded);
+                            md.failed = None;
+                            md.commit_parsed(revision, Some(parsed), None);
+                        }
+                        Err(reason) => {
+                            md.failed = Some(reason);
+                            md.commit_parsed(revision, None, None);
+                        }
+                    }
+                }
+                Done::Loaded(path, result) => {
+                    // 读取期间图片已作废（切换了文档或联网设置变化），丢弃结果。
+                    if !md.images.finish_load(path, result, now) {
+                        continue;
+                    }
+                    if !md.images.ready_to_relayout(now) {
+                        continue;
+                    }
+                }
+                Done::Drawn(path, drawn) => {
+                    if !md.images.finish_draw(&path, drawn) {
+                        continue;
+                    }
+                }
+                Done::Undrawn(path, size, read_failed) => {
+                    md.images.cancel_draw(&path, size, read_failed);
+                }
+                Done::ViewerLoaded(path, result) => self.finish_viewer_image_load(&path, result),
+                Done::ViewerThumbLoaded(path, edge, result) => {
+                    self.finish_viewer_thumb_load(&path, edge, result)
+                }
+            }
+            changed = true;
+        }
+        // EPUB 的目录随转换结果送到，大纲重新列出。
+        if converted {
+            self.outline_source_changed();
+        }
+        if let Some((path, fresh)) = book {
+            self.begin_book(path, fresh);
+        }
+        if changed {
+            self.request_redraw();
+        }
+    }
+
+    /// 检查被合批或打字延后的图片加载队列是否到达触发重排的时刻。
+    pub(in crate::app) fn markdown_image_tick(
+        &mut self,
+        now: std::time::Instant,
+    ) -> Option<std::time::Instant> {
+        let due = self.preview.markdown.images.relayout_due()?;
+        if now >= due {
+            self.request_redraw();
+            None
+        } else {
+            Some(due)
+        }
+    }
+}

@@ -1,0 +1,1000 @@
+//! 命令：显示名、英文名、分组及能否在差异里执行。
+
+use dayleaf_i18n::t;
+
+use super::*;
+
+mod english;
+mod groups;
+
+/// 可以用快捷键执行的命令。
+///
+/// 变体按所属分组（[`Group`]）依次排列；各命令的显示名见 [`Action::title`] 和 [`Action::english`]。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Action {
+    QuickOpen,
+    GoToSymbol,
+    GoToLine,
+    GoBack,
+    GoForward,
+    Settings,
+    ReleaseNotes,
+    KeyboardShortcuts,
+    RecordKeys,
+
+    NewFile,
+    NewFromTemplate,
+    QuickCapture,
+    OpenHome,
+    OpenCalendar,
+    OpenTasks,
+    OpenTodayDiary,
+    PrevDay,
+    NextDay,
+    ToggleDayPart,
+    NewWindow,
+    OpenFile,
+    OpenFolder,
+    /// 把一个目录加为窗口的附加目录。
+    AddFolder,
+    OpenRecent,
+    ClearRecent,
+    Save,
+    DuplicateFile,
+    SaveAs,
+    LocalHistory,
+    SaveAll,
+    MoveFile,
+    NewNoteFromSelection,
+    ReopenWithEncoding,
+    SaveWithEncoding,
+    ReloadAll,
+    AlwaysOnTop,
+    OpenExportSettings,
+    OpenImageSettings,
+    ExportLastSettings,
+    MarkdownReference,
+    /// Import notes from a file, archive, or folder with automatic source detection.
+    ImportAuto,
+    /// Import a Notion Markdown & CSV export folder or archive.
+    ImportNotion,
+    /// Import a Feishu / Lark Markdown or DOCX export package.
+    ImportFeishu,
+    /// Import a Word / Feishu / WPS `.docx` document with images.
+    ImportDocx,
+    /// Import a Markdown or Obsidian folder non-destructively.
+    ImportMarkdownFolder,
+    /// Export the active document as PDF.
+    ExportPdf,
+    /// Export the active document as HTML.
+    ExportHtml,
+    /// Export the active document as a PNG image.
+    ExportImage,
+    /// 导出为 SVG（仅 Typst）。
+    ExportSvg,
+    /// Export the active document as standard Markdown bundle.
+    ExportMarkdown,
+    /// Export the active document as DOCX via Pandoc.
+    ExportDocx,
+    /// Export the active document as EPUB via Pandoc.
+    ExportEpub,
+    /// Export the active document as LaTeX via Pandoc.
+    ExportLatex,
+    /// Export the active document as RTF via Pandoc.
+    ExportRtf,
+    /// Open PDF/page size setup for printing and export.
+    PageSetup,
+    /// Render the active document to PDF and open it in the system print/viewer flow.
+    Print,
+    /// Clean up local images unreferenced by any Markdown note in the workspace.
+    CleanUnusedImages,
+    CloseTab,
+    ReopenClosed,
+    SwitchNote,
+    SwitchNoteBack,
+    SplitRight,
+    SplitDown,
+    Unsplit,
+    NextPane,
+    PreviousPane,
+    CloseFolder,
+    CloseWindow,
+    CopyPath,
+    CopyRelativePath,
+    CopyReference,
+    RevealInFinder,
+    CopyActivePath,
+    RevealActiveFile,
+    Quit,
+
+    Undo,
+    Redo,
+    Cut,
+    Copy,
+    Paste,
+    SelectAll,
+    ToggleComment,
+    /// Markdown 中切换粗体（`**`）。
+    MarkdownBold,
+    /// Markdown 中切换斜体（`*`）。
+    MarkdownItalic,
+    /// Markdown 中切换下划线（`<u>...</u>`）。
+    MarkdownUnderline,
+    /// Markdown 中切换行内代码（`` ` ``）。
+    MarkdownCode,
+    /// Markdown 中切换行内公式（`$`）。
+    MarkdownInlineMath,
+    /// Markdown 中切换删除线（`~~`）。
+    MarkdownStrikethrough,
+    /// Markdown 中切换高亮（`==`）。
+    MarkdownHighlight,
+    /// Markdown 中设或插入 YAML Front Matter 属性头。
+    MarkdownFrontMatter,
+    /// Markdown 中设为一级标题；已经是时改回正文。
+    MarkdownHeading1,
+    /// Markdown 中设为二级标题。
+    MarkdownHeading2,
+    /// Markdown 中设为三级标题。
+    MarkdownHeading3,
+    /// Markdown 中设为四级标题。
+    MarkdownHeading4,
+    /// Markdown 中设为五级标题。
+    MarkdownHeading5,
+    /// Markdown 中设为六级标题。
+    MarkdownHeading6,
+    /// Markdown 中提升一级标题。
+    MarkdownPromoteHeading,
+    /// Markdown 中降低一级标题。
+    MarkdownDemoteHeading,
+    /// Markdown 中标题改回正文。
+    MarkdownParagraph,
+    /// Markdown 中选中的各行加上或去掉一层引用。
+    MarkdownQuote,
+    /// Markdown 中插入或切换说明 Callout。
+    MarkdownCalloutNote,
+    /// Markdown 中插入或切换提示 Callout。
+    MarkdownCalloutTip,
+    /// Markdown 中插入或切换重点 Callout。
+    MarkdownCalloutImportant,
+    /// Markdown 中插入或切换警告 Callout。
+    MarkdownCalloutWarning,
+    /// Markdown 中插入或切换注意 Callout。
+    MarkdownCalloutCaution,
+    /// Markdown 中选中的各行改为有序列表，或去掉列表记号。
+    MarkdownOrderedList,
+    /// Markdown 中选中的各行改为无序列表，或去掉列表记号。
+    MarkdownBulletList,
+    /// Markdown 中选中的各行改为任务列表，或去掉任务框。
+    MarkdownTaskList,
+    MarkdownToggleTask,
+    MarkdownPreserveLineBreaks,
+    /// Markdown 中把选中的各行放进代码块，或插入一个空的代码块。
+    MarkdownCodeBlock,
+    /// Markdown 中把选中的各行放进公式块，或插入一个空的公式块。
+    MarkdownMathBlock,
+    /// Markdown 中插入两列的表格。
+    MarkdownTable,
+    MarkdownTableInsertRowAbove,
+    MarkdownTableInsertRowBelow,
+    MarkdownTableInsertColLeft,
+    MarkdownTableInsertColRight,
+    MarkdownTableDeleteRow,
+    MarkdownTableDeleteCol,
+    MarkdownTableDelete,
+    /// Markdown 中把选中的文字做成链接；剪贴板里是网址时作为地址。
+    MarkdownLink,
+    MarkdownOpenLink,
+    MarkdownCopyLinkAddress,
+    /// Markdown 中插入图片；选中的文字作为替代文字。
+    MarkdownImage,
+    MarkdownInsertParagraphAbove,
+    MarkdownInsertParagraphBelow,
+    MarkdownHorizontalRule,
+    MarkdownFootnote,
+    MarkdownToc,
+    MarkdownInsertDate,
+    MarkdownClearFormatting,
+    /// Markdown 中切换专注模式。
+    MarkdownFocusMode,
+    MarkdownFocusParagraph,
+    MarkdownFocusSentence,
+    /// Markdown 中切换打字机模式。
+    MarkdownTypewriterMode,
+    ToggleAutoPair,
+    ToggleAutoPairCjk,
+    ToggleAutoSpaceCjk,
+    ToggleCjkShortcuts,
+    ToggleSmartQuotes,
+    ToggleSmartDashes,
+    ToggleTextReplacements,
+    ToggleInsertFinalNewline,
+    CheckSpellingNow,
+    ToggleSpellCheck,
+    ToggleAutoCorrectSpelling,
+    /// Markdown 中粘贴为纯文本。
+    MarkdownPastePlain,
+    /// 把选区复制为 Markdown。
+    MarkdownCopy,
+    /// 将选区或笔记复制为纯文本（去除 Markdown 语法标记）。
+    MarkdownCopyPlain,
+    /// 将选区或笔记渲染并复制为 HTML 源码。
+    MarkdownCopyHtml,
+    /// Copy selection or note as formatted rich text (HTML).
+    MarkdownCopyRich,
+    /// 整理全文中英文与数字间空格（跳过代码块、链接与公式）。
+    FormatCjkSpacing,
+    DeleteLine,
+    IndentLines,
+    OutdentLines,
+    MoveLinesUp,
+    MoveLinesDown,
+    CopyLinesUp,
+    CopyLinesDown,
+    AddCursorAbove,
+    AddCursorBelow,
+    AddNextOccurrence,
+    SkipToNextOccurrence,
+    SelectAllOccurrences,
+    RemoveSecondaryCursors,
+    AddCursorsToLineEnds,
+    CursorUndo,
+    CursorRedo,
+    ColumnSelectUp,
+    ColumnSelectDown,
+    ColumnSelectLeft,
+    ColumnSelectRight,
+    TransformToUppercase,
+    TransformToLowercase,
+    TransformToTitlecase,
+    ConvertFullHalfWidth,
+    SortLinesAscending,
+    SortLinesDescending,
+    TrimTrailingWhitespace,
+    IndentUsingSpaces,
+    IndentUsingTabs,
+    ConvertIndentationToSpaces,
+    ConvertIndentationToTabs,
+    DetectIndentation,
+    ChangeEndOfLine,
+    ChangeLanguageMode,
+    Fold,
+    Unfold,
+    ToggleFold,
+    FoldAll,
+    UnfoldAll,
+    ToggleBookmark,
+    NextBookmark,
+    PreviousBookmark,
+    ListBookmarks,
+    ClearBookmarks,
+
+    Find,
+    Replace,
+    FindNext,
+    FindPrevious,
+    ReplaceOne,
+    ReplaceAll,
+    SelectAllMatches,
+    ToggleCase,
+    ToggleWord,
+    ToggleRegex,
+    FilterLines,
+    FindInFiles,
+    ReplaceInFiles,
+    ReplaceAllInFiles,
+    NextResult,
+    PreviousResult,
+
+    RenameFile,
+    DeleteFile,
+    DeleteFilePermanently,
+    OpenSelected,
+    PreviewSelected,
+    FindInFolder,
+
+    ToggleSidebar,
+    ShowFiles,
+    ShowOutline,
+    IncreaseFontSize,
+    DecreaseFontSize,
+    ResetFontSize,
+    ZoomIn,
+    ZoomOut,
+    ResetZoom,
+    ThemeAuto,
+    ThemeLight,
+    ThemeDark,
+    ToggleStickyScroll,
+    ToggleWordWrap,
+    /// 显示或隐藏编辑区右侧的缩略图。
+    ToggleMinimap,
+    /// 显示或隐藏行号。
+    ToggleLineNumbers,
+    /// 显示或隐藏状态栏。
+    ToggleStatusBar,
+    /// 全部显示或不显示空白符。
+    ToggleWhitespace,
+    TogglePreview,
+    /// 在 Markdown 的排版视图与源码模式之间切换。
+    MarkdownSourceMode,
+    /// 在 Markdown 富文本视图中切换是否隐藏语法标记。
+    ToggleHideMarkdownSyntax,
+    /// 把当前标签设为只读或恢复为可以编辑。
+    ToggleReadOnly,
+    /// 把窗口里的全部标签设为只读或恢复。
+    ToggleReadOnlyAll,
+    NextDifference,
+    PreviousDifference,
+    /// 切换差异的单栏显示和并排显示。
+    ToggleDiffLayout,
+}
+
+impl Action {
+    /// 返回命令在当前界面语言中的名称，「快捷键」页和菜单都使用它。
+    pub fn title(self) -> &'static str {
+        use Action::*;
+        match self {
+            QuickOpen => t!("cmd-quick-open"),
+            GoToSymbol => t!("cmd-go-to-symbol"),
+            GoToLine => t!("cmd-go-to-line"),
+            GoBack => t!("cmd-go-back"),
+            GoForward => t!("cmd-go-forward"),
+            Settings => t!("cmd-settings"),
+            ReleaseNotes => t!("cmd-release-notes"),
+            KeyboardShortcuts => t!("cmd-keyboard-shortcuts"),
+            RecordKeys => t!("cmd-record-keys"),
+            NewFile => t!("cmd-new-file"),
+            NewFromTemplate => t!("menu-new-from-template"),
+            QuickCapture => "快速記錄",
+            OpenHome => "主頁",
+            OpenCalendar => "日曆",
+            OpenTasks => "待辦",
+            OpenTodayDiary => "寫今天的日記",
+            PrevDay => "前一天",
+            NextDay => "後一天",
+            ToggleDayPart => "切換日記／隨手記",
+            NewWindow => t!("cmd-new-window"),
+            OpenFile => t!("cmd-open-file"),
+            OpenFolder => t!("cmd-open-folder"),
+            AddFolder => t!("cmd-add-folder"),
+            OpenRecent => t!("cmd-open-recent"),
+            ClearRecent => t!("cmd-clear-recent"),
+            Save => t!("cmd-save"),
+            DuplicateFile => t!("menu-duplicate"),
+            SaveAs => t!("cmd-save-as"),
+            LocalHistory => t!("cmd-local-history"),
+            SaveAll => t!("cmd-save-all"),
+            MoveFile => t!("menu-move-to"),
+            NewNoteFromSelection => t!("menu-new-note-from-selection"),
+            ReopenWithEncoding => t!("cmd-reopen-with-encoding"),
+            SaveWithEncoding => t!("cmd-save-with-encoding"),
+            ReloadAll => t!("cmd-reload-all"),
+            AlwaysOnTop => t!("cmd-always-on-top"),
+            OpenExportSettings => t!("menu-export-settings"),
+            OpenImageSettings => t!("menu-image-global-settings"),
+            ExportLastSettings => t!("menu-export-last"),
+            MarkdownReference => t!("menu-markdown-reference"),
+            ImportAuto => t!("cmd-import-auto"),
+            ImportNotion => t!("cmd-import-notion"),
+            ImportFeishu => t!("cmd-import-feishu"),
+            ImportDocx => t!("cmd-import-docx"),
+            ImportMarkdownFolder => t!("cmd-import-markdown-folder"),
+            ExportPdf => t!("cmd-export-pdf"),
+            ExportHtml => t!("cmd-export-html"),
+            ExportImage => t!("cmd-export-image"),
+            ExportSvg => t!("cmd-export-svg"),
+            ExportMarkdown => t!("cmd-export-markdown"),
+            ExportDocx => t!("cmd-export-docx"),
+            ExportEpub => t!("cmd-export-epub"),
+            ExportLatex => t!("cmd-export-latex"),
+            ExportRtf => t!("cmd-export-rtf"),
+            PageSetup => t!("menu-page-setup"),
+            Print => t!("menu-print"),
+            CleanUnusedImages => t!("cmd-clean-unused-images"),
+            CloseTab => t!("cmd-close-tab"),
+            ReopenClosed => t!("cmd-reopen-closed"),
+            SwitchNote => t!("cmd-switch-note"),
+            SwitchNoteBack => t!("cmd-switch-note-back"),
+            SplitRight => t!("cmd-split-right"),
+            SplitDown => t!("cmd-split-down"),
+            Unsplit => t!("cmd-unsplit"),
+            NextPane => t!("cmd-next-pane"),
+            PreviousPane => t!("cmd-previous-pane"),
+            CloseFolder => t!("cmd-close-folder"),
+            CloseWindow => t!("cmd-close-window"),
+            CopyPath => t!("cmd-copy-path"),
+            CopyRelativePath => t!("cmd-copy-relative-path"),
+            CopyReference => t!("cmd-copy-reference"),
+            RevealInFinder => crate::system::reveal_label(),
+            CopyActivePath => t!("cmd-copy-active-path"),
+            RevealActiveFile => {
+                t!("cmd-reveal-active-file-in-folder")
+            }
+            Quit => t!("cmd-quit"),
+            Undo => t!("cmd-undo"),
+            Redo => t!("cmd-redo"),
+            Cut => t!("cmd-cut"),
+            Copy => t!("cmd-copy"),
+            Paste => t!("cmd-paste"),
+            SelectAll => t!("cmd-select-all"),
+            ToggleComment => t!("cmd-toggle-comment"),
+            MarkdownBold => t!("cmd-markdown-bold"),
+            MarkdownItalic => t!("cmd-markdown-italic"),
+            MarkdownUnderline => t!("menu-underline"),
+            MarkdownCode => t!("cmd-markdown-code"),
+            MarkdownInlineMath => t!("menu-inline-math"),
+            MarkdownStrikethrough => t!("cmd-markdown-strikethrough"),
+            MarkdownHighlight => t!("cmd-markdown-highlight"),
+            MarkdownFrontMatter => t!("menu-yaml-front-matter"),
+            MarkdownHeading1 => t!("cmd-markdown-heading-1"),
+            MarkdownHeading2 => t!("cmd-markdown-heading-2"),
+            MarkdownHeading3 => t!("cmd-markdown-heading-3"),
+            MarkdownHeading4 => t!("cmd-markdown-heading-4"),
+            MarkdownHeading5 => t!("cmd-markdown-heading-5"),
+            MarkdownHeading6 => t!("cmd-markdown-heading-6"),
+            MarkdownPromoteHeading => t!("menu-promote-heading"),
+            MarkdownDemoteHeading => t!("menu-demote-heading"),
+            MarkdownParagraph => t!("cmd-markdown-paragraph"),
+            MarkdownQuote => t!("cmd-markdown-quote"),
+            MarkdownCalloutNote => t!("menu-callout-note"),
+            MarkdownCalloutTip => t!("menu-callout-tip"),
+            MarkdownCalloutImportant => t!("menu-callout-important"),
+            MarkdownCalloutWarning => t!("menu-callout-warning"),
+            MarkdownCalloutCaution => t!("menu-callout-caution"),
+            MarkdownOrderedList => t!("cmd-markdown-ordered-list"),
+            MarkdownBulletList => t!("cmd-markdown-bullet-list"),
+            MarkdownTaskList => t!("menu-task-list"),
+            MarkdownToggleTask => t!("cmd-markdown-toggle-task"),
+            MarkdownPreserveLineBreaks => t!("cmd-markdown-preserve-line-breaks"),
+            MarkdownCodeBlock => t!("cmd-markdown-code-block"),
+            MarkdownMathBlock => t!("cmd-markdown-math-block"),
+            MarkdownTable => t!("cmd-markdown-table"),
+            MarkdownTableInsertRowAbove => t!("menu-table-insert-row-above"),
+            MarkdownTableInsertRowBelow => t!("menu-table-insert-row-below"),
+            MarkdownTableInsertColLeft => t!("menu-table-insert-column-left"),
+            MarkdownTableInsertColRight => t!("menu-table-insert-column-right"),
+            MarkdownTableDeleteRow => t!("preview-table-delete-row"),
+            MarkdownTableDeleteCol => t!("preview-table-delete-column"),
+            MarkdownTableDelete => t!("preview-table-delete"),
+            MarkdownLink => t!("cmd-markdown-link"),
+            MarkdownOpenLink => t!("menu-open-link"),
+            MarkdownCopyLinkAddress => t!("menu-copy-link-address"),
+            MarkdownImage => t!("cmd-markdown-image"),
+            MarkdownInsertParagraphAbove => t!("menu-insert-paragraph-above"),
+            MarkdownInsertParagraphBelow => t!("menu-insert-paragraph-below"),
+            MarkdownHorizontalRule => t!("menu-horizontal-rule"),
+            MarkdownFootnote => t!("menu-footnote"),
+            MarkdownToc => t!("menu-toc"),
+            MarkdownInsertDate => t!("menu-current-date"),
+            MarkdownClearFormatting => t!("menu-clear-formatting"),
+            MarkdownFocusMode => t!("cmd-markdown-focus-mode"),
+            MarkdownFocusParagraph => t!("menu-focus-paragraph"),
+            MarkdownFocusSentence => t!("menu-focus-sentence"),
+            MarkdownTypewriterMode => t!("cmd-markdown-typewriter-mode"),
+            ToggleAutoPair => t!("menu-auto-pair-brackets"),
+            ToggleAutoPairCjk => t!("menu-auto-pair-cjk-quotes"),
+            ToggleAutoSpaceCjk => t!("menu-auto-space-cjk-typing"),
+            ToggleCjkShortcuts => t!("menu-cjk-markdown-shortcuts"),
+            ToggleSmartQuotes => t!("cmd-toggle-smart-quotes"),
+            ToggleSmartDashes => t!("cmd-toggle-smart-dashes"),
+            ToggleTextReplacements => t!("cmd-toggle-text-replacements"),
+            ToggleInsertFinalNewline => t!("menu-ensure-final-newline"),
+            CheckSpellingNow => t!("menu-check-spelling-now"),
+            ToggleSpellCheck => t!("menu-check-spelling-while-typing"),
+            ToggleAutoCorrectSpelling => t!("cmd-toggle-auto-correct-spelling"),
+            MarkdownPastePlain => t!("cmd-markdown-paste-plain"),
+            MarkdownCopy => t!("cmd-markdown-copy"),
+            MarkdownCopyPlain => t!("cmd-markdown-copy-plain"),
+            MarkdownCopyHtml => t!("cmd-markdown-copy-html"),
+            MarkdownCopyRich => t!("cmd-markdown-copy-rich"),
+            FormatCjkSpacing => t!("cmd-format-cjk-spacing"),
+            DeleteLine => t!("cmd-delete-line"),
+            IndentLines => t!("cmd-indent-lines"),
+            OutdentLines => t!("cmd-outdent-lines"),
+            MoveLinesUp => t!("cmd-move-lines-up"),
+            MoveLinesDown => t!("cmd-move-lines-down"),
+            CopyLinesUp => t!("cmd-copy-lines-up"),
+            CopyLinesDown => t!("cmd-copy-lines-down"),
+            AddCursorAbove => t!("cmd-add-cursor-above"),
+            AddCursorBelow => t!("cmd-add-cursor-below"),
+            AddNextOccurrence => t!("cmd-add-next-occurrence"),
+            SkipToNextOccurrence => t!("cmd-skip-to-next-occurrence"),
+            SelectAllOccurrences => t!("cmd-select-all-occurrences"),
+            RemoveSecondaryCursors => t!("cmd-remove-secondary-cursors"),
+            AddCursorsToLineEnds => t!("cmd-add-cursors-to-line-ends"),
+            CursorUndo => t!("cmd-cursor-undo"),
+            CursorRedo => t!("cmd-cursor-redo"),
+            ColumnSelectUp => t!("cmd-column-select-up"),
+            ColumnSelectDown => t!("cmd-column-select-down"),
+            ColumnSelectLeft => t!("cmd-column-select-left"),
+            ColumnSelectRight => t!("cmd-column-select-right"),
+            TransformToUppercase => t!("cmd-transform-to-uppercase"),
+            TransformToLowercase => t!("cmd-transform-to-lowercase"),
+            TransformToTitlecase => t!("cmd-transform-to-titlecase"),
+            ConvertFullHalfWidth => t!("menu-width-convert"),
+            SortLinesAscending => t!("cmd-sort-lines-ascending"),
+            SortLinesDescending => t!("cmd-sort-lines-descending"),
+            TrimTrailingWhitespace => t!("cmd-trim-trailing-whitespace"),
+            IndentUsingSpaces => t!("cmd-indent-using-spaces"),
+            IndentUsingTabs => t!("cmd-indent-using-tabs"),
+            ConvertIndentationToSpaces => t!("cmd-convert-indentation-to-spaces"),
+            ConvertIndentationToTabs => t!("cmd-convert-indentation-to-tabs"),
+            DetectIndentation => t!("cmd-detect-indentation"),
+            ChangeEndOfLine => t!("cmd-change-end-of-line"),
+            ChangeLanguageMode => t!("cmd-change-language-mode"),
+            Fold => t!("cmd-fold"),
+            Unfold => t!("cmd-unfold"),
+            ToggleFold => t!("cmd-toggle-fold"),
+            FoldAll => t!("cmd-fold-all"),
+            UnfoldAll => t!("cmd-unfold-all"),
+            ToggleBookmark => t!("cmd-toggle-bookmark"),
+            NextBookmark => t!("cmd-next-bookmark"),
+            PreviousBookmark => t!("cmd-previous-bookmark"),
+            ListBookmarks => t!("cmd-list-bookmarks"),
+            ClearBookmarks => t!("cmd-clear-bookmarks"),
+            Find => t!("cmd-find"),
+            Replace => t!("cmd-replace"),
+            FindNext => t!("cmd-find-next"),
+            FindPrevious => t!("cmd-find-previous"),
+            ReplaceOne => t!("cmd-replace-one"),
+            ReplaceAll => t!("cmd-replace-all"),
+            SelectAllMatches => t!("cmd-select-all-matches"),
+            ToggleCase => t!("cmd-toggle-case"),
+            ToggleWord => t!("cmd-toggle-word"),
+            ToggleRegex => t!("cmd-toggle-regex"),
+            FilterLines => t!("cmd-filter-lines"),
+            FindInFiles => t!("cmd-find-in-files"),
+            ReplaceInFiles => t!("cmd-replace-in-files"),
+            ReplaceAllInFiles => t!("cmd-replace-all-in-files"),
+            NextResult => t!("cmd-next-result"),
+            PreviousResult => t!("cmd-previous-result"),
+            RenameFile => t!("cmd-rename-file"),
+            DeleteFile => t!("cmd-delete-file"),
+            DeleteFilePermanently => t!("cmd-delete-file-permanently"),
+            OpenSelected => t!("cmd-open-selected"),
+            PreviewSelected => t!("cmd-preview-selected"),
+            FindInFolder => t!("cmd-find-in-folder"),
+            ToggleSidebar => t!("cmd-toggle-sidebar"),
+            ShowFiles => t!("cmd-show-files"),
+            ShowOutline => t!("cmd-show-outline"),
+            IncreaseFontSize => t!("cmd-increase-font-size"),
+            DecreaseFontSize => t!("cmd-decrease-font-size"),
+            ResetFontSize => t!("cmd-reset-font-size"),
+            ZoomIn => t!("cmd-zoom-in"),
+            ZoomOut => t!("cmd-zoom-out"),
+            ResetZoom => t!("cmd-reset-zoom"),
+            ThemeAuto => t!("cmd-theme-auto"),
+            ThemeLight => t!("cmd-theme-light"),
+            ThemeDark => t!("cmd-theme-dark"),
+            ToggleStickyScroll => t!("cmd-toggle-sticky-scroll"),
+            ToggleWordWrap => t!("cmd-toggle-word-wrap"),
+            ToggleMinimap => t!("cmd-toggle-minimap"),
+            ToggleLineNumbers => t!("cmd-toggle-line-numbers"),
+            ToggleStatusBar => t!("cmd-toggle-status-bar"),
+            ToggleWhitespace => t!("cmd-toggle-whitespace"),
+            NextDifference => t!("cmd-next-difference"),
+            PreviousDifference => t!("cmd-previous-difference"),
+            ToggleDiffLayout => t!("cmd-toggle-diff-layout"),
+            TogglePreview => t!("cmd-toggle-preview"),
+            MarkdownSourceMode => t!("cmd-markdown-source-mode"),
+            ToggleHideMarkdownSyntax => t!("cmd-toggle-hide-markdown-syntax"),
+            ToggleReadOnly => t!("cmd-toggle-read-only"),
+            ToggleReadOnlyAll => t!("cmd-toggle-read-only-all"),
+        }
+    }
+
+    /// 返回命令在配置文件中的名字：变体名，首字母小写（如 `quickOpen`）。
+    pub fn id(self) -> String {
+        let name = format!("{self:?}");
+        let mut chars = name.chars();
+        chars.next().map_or_else(String::new, |first| {
+            first.to_ascii_lowercase().to_string() + chars.as_str()
+        })
+    }
+
+    /// 按配置文件中的名字 `id` 返回命令；不认识时返回 `None`。
+    pub fn from_id(id: &str) -> Option<Action> {
+        ACTIONS.iter().copied().find(|action| action.id() == id)
+    }
+
+    /// 是否为只在编辑 Markdown 时可用的命令：行内格式、段落类型、插入块和链接，以及专注、
+    /// 打字机模式。
+    pub fn markdown_only(self) -> bool {
+        use Action::*;
+        matches!(
+            self,
+            MarkdownBold
+                | MarkdownItalic
+                | MarkdownUnderline
+                | MarkdownCode
+                | MarkdownInlineMath
+                | MarkdownStrikethrough
+                | MarkdownHighlight
+                | MarkdownFrontMatter
+                | MarkdownHeading1
+                | MarkdownHeading2
+                | MarkdownHeading3
+                | MarkdownHeading4
+                | MarkdownHeading5
+                | MarkdownHeading6
+                | MarkdownPromoteHeading
+                | MarkdownDemoteHeading
+                | MarkdownParagraph
+                | MarkdownQuote
+                | MarkdownCalloutNote
+                | MarkdownCalloutTip
+                | MarkdownCalloutImportant
+                | MarkdownCalloutWarning
+                | MarkdownCalloutCaution
+                | MarkdownOrderedList
+                | MarkdownBulletList
+                | MarkdownTaskList
+                | MarkdownToggleTask
+                | MarkdownPreserveLineBreaks
+                | MarkdownCodeBlock
+                | MarkdownMathBlock
+                | MarkdownTable
+                | MarkdownTableInsertRowAbove
+                | MarkdownTableInsertRowBelow
+                | MarkdownTableInsertColLeft
+                | MarkdownTableInsertColRight
+                | MarkdownTableDeleteRow
+                | MarkdownTableDeleteCol
+                | MarkdownTableDelete
+                | MarkdownLink
+                | MarkdownOpenLink
+                | MarkdownCopyLinkAddress
+                | MarkdownImage
+                | MarkdownInsertParagraphAbove
+                | MarkdownInsertParagraphBelow
+                | MarkdownHorizontalRule
+                | MarkdownFootnote
+                | MarkdownToc
+                | MarkdownInsertDate
+                | MarkdownClearFormatting
+                | MarkdownFocusMode
+                | MarkdownTypewriterMode
+                | ToggleHideMarkdownSyntax
+                | MarkdownPastePlain
+                | MarkdownCopy
+        )
+    }
+
+    /// 光标在差异标签右侧时，是否把命令交给右侧对应的源文档执行。
+    ///
+    /// 「编辑」分组的命令默认都交给右侧，新加的编辑命令在差异里也能直接用；另外加上保存和
+    /// 「选中全部匹配」。排除的是不改动文字、只作用于编辑器视图或文件设置的命令：折叠与书签
+    /// 只对普通编辑器的视图有意义；缩进方式、缩进转换、检测缩进、换行符和语言模式改的是整份
+    /// 文件的设置，不在差异里执行。
+    pub fn edits_in_diff(self) -> bool {
+        use Action::*;
+        match self {
+            Save | SelectAllMatches => true,
+            Fold
+            | Unfold
+            | ToggleFold
+            | FoldAll
+            | UnfoldAll
+            | ToggleBookmark
+            | NextBookmark
+            | PreviousBookmark
+            | ListBookmarks
+            | ClearBookmarks
+            | IndentUsingSpaces
+            | IndentUsingTabs
+            | ConvertIndentationToSpaces
+            | ConvertIndentationToTabs
+            | DetectIndentation
+            | ChangeEndOfLine
+            | ChangeLanguageMode
+            | MarkdownBold
+            | MarkdownItalic
+            | MarkdownCode
+            | MarkdownStrikethrough
+            | MarkdownHighlight
+            | MarkdownHeading1
+            | MarkdownHeading2
+            | MarkdownHeading3
+            | MarkdownHeading4
+            | MarkdownHeading5
+            | MarkdownHeading6
+            | MarkdownParagraph
+            | MarkdownQuote
+            | MarkdownOrderedList
+            | MarkdownBulletList
+            | MarkdownToggleTask
+            | MarkdownPreserveLineBreaks
+            | MarkdownCodeBlock
+            | MarkdownMathBlock
+            | MarkdownTable
+            | MarkdownLink
+            | MarkdownImage
+            | MarkdownFocusMode
+            | MarkdownTypewriterMode
+            | ToggleHideMarkdownSyntax
+            | MarkdownPastePlain
+            | MarkdownCopy
+            | MarkdownCopyPlain
+            | MarkdownCopyHtml
+            | MarkdownCopyRich => false,
+            _ => self.group() == Group::Edit,
+        }
+    }
+
+    /// 该命令在当前构建配置下是否对外展示（未开启 `experimental-modules` 时仅屏蔽延期的数据通道与导入导出入口）。
+    pub fn available_in_build(self) -> bool {
+        if cfg!(feature = "experimental-modules") {
+            return true;
+        }
+        !matches!(
+            self,
+            Action::ImportAuto
+                | Action::ImportNotion
+                | Action::ImportFeishu
+                | Action::ImportDocx
+                | Action::ImportMarkdownFolder
+                | Action::ExportDocx
+                | Action::ExportEpub
+                | Action::ExportLatex
+                | Action::ExportRtf
+        )
+    }
+}
+
+/// 全部命令。
+///
+/// 「快捷键」页先分组、再按此顺序排列。
+pub const ACTIONS: &[Action] = {
+    use Action::*;
+    &[
+        // 写作与格式
+        MarkdownHeading1,
+        MarkdownHeading2,
+        MarkdownHeading3,
+        MarkdownHeading4,
+        MarkdownHeading5,
+        MarkdownHeading6,
+        MarkdownPromoteHeading,
+        MarkdownDemoteHeading,
+        MarkdownParagraph,
+        MarkdownBold,
+        MarkdownItalic,
+        MarkdownUnderline,
+        MarkdownCode,
+        MarkdownInlineMath,
+        MarkdownStrikethrough,
+        MarkdownHighlight,
+        MarkdownFrontMatter,
+        MarkdownQuote,
+        MarkdownCalloutNote,
+        MarkdownCalloutTip,
+        MarkdownCalloutImportant,
+        MarkdownCalloutWarning,
+        MarkdownCalloutCaution,
+        MarkdownOrderedList,
+        MarkdownBulletList,
+        MarkdownTaskList,
+        MarkdownToggleTask,
+        MarkdownCodeBlock,
+        MarkdownMathBlock,
+        MarkdownTable,
+        MarkdownTableInsertRowAbove,
+        MarkdownTableInsertRowBelow,
+        MarkdownTableInsertColLeft,
+        MarkdownTableInsertColRight,
+        MarkdownTableDeleteRow,
+        MarkdownTableDeleteCol,
+        MarkdownTableDelete,
+        MarkdownLink,
+        MarkdownOpenLink,
+        MarkdownCopyLinkAddress,
+        MarkdownImage,
+        MarkdownInsertParagraphAbove,
+        MarkdownInsertParagraphBelow,
+        MarkdownHorizontalRule,
+        MarkdownFootnote,
+        MarkdownToc,
+        MarkdownInsertDate,
+        MarkdownClearFormatting,
+        MarkdownSourceMode,
+        ToggleHideMarkdownSyntax,
+        MarkdownFocusMode,
+        MarkdownFocusParagraph,
+        MarkdownFocusSentence,
+        MarkdownTypewriterMode,
+        MarkdownPastePlain,
+        MarkdownCopy,
+        MarkdownCopyPlain,
+        MarkdownCopyRich,
+        MarkdownCopyHtml,
+        MarkdownPreserveLineBreaks,
+        FormatCjkSpacing,
+        ToggleAutoPair,
+        ToggleAutoPairCjk,
+        ToggleAutoSpaceCjk,
+        ToggleCjkShortcuts,
+        ToggleSmartQuotes,
+        ToggleSmartDashes,
+        ToggleTextReplacements,
+        ToggleInsertFinalNewline,
+        CheckSpellingNow,
+        ToggleSpellCheck,
+        ToggleAutoCorrectSpelling,
+        // 编辑
+        Undo,
+        Redo,
+        Cut,
+        Copy,
+        Paste,
+        SelectAll,
+        DeleteLine,
+        IndentLines,
+        OutdentLines,
+        MoveLinesUp,
+        MoveLinesDown,
+        CopyLinesUp,
+        CopyLinesDown,
+        ToggleComment,
+        AddCursorAbove,
+        AddCursorBelow,
+        AddNextOccurrence,
+        SkipToNextOccurrence,
+        SelectAllOccurrences,
+        RemoveSecondaryCursors,
+        AddCursorsToLineEnds,
+        CursorUndo,
+        CursorRedo,
+        ColumnSelectUp,
+        ColumnSelectDown,
+        ColumnSelectLeft,
+        ColumnSelectRight,
+        TransformToUppercase,
+        TransformToLowercase,
+        TransformToTitlecase,
+        ConvertFullHalfWidth,
+        SortLinesAscending,
+        SortLinesDescending,
+        TrimTrailingWhitespace,
+        IndentUsingSpaces,
+        IndentUsingTabs,
+        ConvertIndentationToSpaces,
+        ConvertIndentationToTabs,
+        DetectIndentation,
+        ChangeEndOfLine,
+        ChangeLanguageMode,
+        Fold,
+        Unfold,
+        ToggleFold,
+        FoldAll,
+        UnfoldAll,
+        ToggleBookmark,
+        NextBookmark,
+        PreviousBookmark,
+        ListBookmarks,
+        ClearBookmarks,
+        // 查找与导航
+        QuickOpen,
+        GoToSymbol,
+        GoToLine,
+        GoBack,
+        GoForward,
+        Find,
+        Replace,
+        FindNext,
+        FindPrevious,
+        ReplaceOne,
+        ReplaceAll,
+        ToggleCase,
+        ToggleWord,
+        ToggleRegex,
+        FindInFiles,
+        ReplaceInFiles,
+        ReplaceAllInFiles,
+        NextResult,
+        PreviousResult,
+        SelectAllMatches,
+        FilterLines,
+        // 文件与工作区
+        NewFile,
+        NewFromTemplate,
+        QuickCapture,
+        OpenHome,
+        OpenCalendar,
+        OpenTasks,
+        OpenTodayDiary,
+        PrevDay,
+        NextDay,
+        ToggleDayPart,
+        NewWindow,
+        OpenFile,
+        OpenFolder,
+        AddFolder,
+        OpenRecent,
+        ClearRecent,
+        Save,
+        DuplicateFile,
+        SaveAs,
+        SaveAll,
+        MoveFile,
+        NewNoteFromSelection,
+        LocalHistory,
+        CloseTab,
+        ReopenClosed,
+        SwitchNote,
+        SwitchNoteBack,
+        CloseWindow,
+        CloseFolder,
+        ReopenWithEncoding,
+        SaveWithEncoding,
+        ReloadAll,
+        ImportAuto,
+        ImportNotion,
+        ImportFeishu,
+        ImportDocx,
+        ImportMarkdownFolder,
+        ExportPdf,
+        ExportHtml,
+        ExportImage,
+        ExportSvg,
+        ExportMarkdown,
+        ExportDocx,
+        ExportEpub,
+        ExportLatex,
+        ExportRtf,
+        ExportLastSettings,
+        OpenExportSettings,
+        OpenImageSettings,
+        PageSetup,
+        Print,
+        CleanUnusedImages,
+        RenameFile,
+        DeleteFile,
+        DeleteFilePermanently,
+        OpenSelected,
+        PreviewSelected,
+        FindInFolder,
+        CopyPath,
+        CopyRelativePath,
+        RevealInFinder,
+        CopyReference,
+        CopyActivePath,
+        RevealActiveFile,
+        Quit,
+        // 视图与窗口
+        Settings,
+        ToggleSidebar,
+        ShowFiles,
+        ShowOutline,
+        IncreaseFontSize,
+        DecreaseFontSize,
+        ResetFontSize,
+        ZoomIn,
+        ZoomOut,
+        ResetZoom,
+        SplitRight,
+        SplitDown,
+        Unsplit,
+        NextPane,
+        PreviousPane,
+        ThemeAuto,
+        ThemeLight,
+        ThemeDark,
+        ToggleWordWrap,
+        ToggleStatusBar,
+        ToggleReadOnly,
+        ToggleReadOnlyAll,
+        AlwaysOnTop,
+        KeyboardShortcuts,
+        ReleaseNotes,
+        MarkdownReference,
+        RecordKeys,
+        ToggleStickyScroll,
+        ToggleMinimap,
+        ToggleLineNumbers,
+        ToggleWhitespace,
+        TogglePreview,
+        NextDifference,
+        PreviousDifference,
+        ToggleDiffLayout,
+    ]
+};

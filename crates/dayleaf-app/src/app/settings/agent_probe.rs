@@ -1,0 +1,148 @@
+//! 本机 CLI Agent 与 Dayleaf Skill 环境只读探测：识别已安装工具。
+
+#![allow(
+    clippy::disallowed_methods,
+    reason = "只读探测本机已安装的 CLI Agent 与 Skill 目录"
+)]
+
+use std::ffi::OsStr;
+use std::path::Path;
+
+/// 本机单个 Agent 工具 / Skill 的探测状态。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum AgentToolState {
+    #[default]
+    NotFound,
+    Detected,
+    Ready,
+}
+
+/// 「连接 Agent」页缓存的本机 CLI Agent 与 Skill 探测快照。
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct AgentProbe {
+    pub probed: bool,
+    pub dayleaf_cli: AgentToolState,
+    pub dayleaf_skill: AgentToolState,
+    pub claude_code: AgentToolState,
+    pub codex: AgentToolState,
+    pub cursor: AgentToolState,
+}
+
+/// 基于显式目录与环境变量执行纯探测逻辑，便于在测试中隔离验证。
+pub(crate) fn probe_in(
+    home: Option<&Path>,
+    path_var: Option<&OsStr>,
+    cli_linked: bool,
+) -> AgentProbe {
+    let mut probe = AgentProbe {
+        probed: true,
+        ..AgentProbe::default()
+    };
+
+    if cli_linked || has_binary(path_var, &["dayleaf-cli", "dayleaf-cli.exe"]) {
+        probe.dayleaf_cli = AgentToolState::Ready;
+    }
+
+    if let Some(home) = home {
+        let skill_paths = [
+            home.join(".agents/skills/dayleaf/SKILL.md"),
+            home.join(".claude/skills/dayleaf/SKILL.md"),
+            home.join(".codex/skills/dayleaf/SKILL.md"),
+            home.join(".cursor/skills/dayleaf/SKILL.md"),
+            home.join(".gemini/config/skills/dayleaf/SKILL.md"),
+        ];
+        if skill_paths.iter().any(|path| path.is_file()) {
+            probe.dayleaf_skill = AgentToolState::Ready;
+        }
+    }
+
+    probe.claude_code = probe_agent(
+        home.map(|h| h.join(".claude")),
+        path_var,
+        &["claude", "claude.exe"],
+    );
+    probe.codex = probe_agent(
+        home.map(|h| h.join(".codex")),
+        path_var,
+        &["codex", "codex.exe"],
+    );
+    probe.cursor = probe_agent(
+        home.map(|h| h.join(".cursor")),
+        path_var,
+        &["cursor", "cursor.exe"],
+    );
+
+    probe
+}
+
+/// 扫描本机的 CLI Agent 与 Skill 安装状态。
+pub(crate) fn probe_host() -> AgentProbe {
+    let home = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(std::path::PathBuf::from);
+    let path_var = std::env::var_os("PATH");
+    let cli_linked = crate::shell_command::agent_cli_installed();
+    probe_in(home.as_deref(), path_var.as_deref(), cli_linked)
+}
+
+fn probe_agent(
+    config_dir: Option<std::path::PathBuf>,
+    path_var: Option<&OsStr>,
+    binaries: &[&str],
+) -> AgentToolState {
+    let dir_present = config_dir.as_ref().is_some_and(|dir| dir.is_dir());
+    let bin_present = has_binary(path_var, binaries);
+    if !dir_present && !bin_present {
+        return AgentToolState::NotFound;
+    }
+    AgentToolState::Detected
+}
+
+fn has_binary(path_var: Option<&OsStr>, names: &[&str]) -> bool {
+    let Some(path_var) = path_var else {
+        return false;
+    };
+    for dir in std::env::split_paths(path_var) {
+        if names.iter().any(|name| dir.join(name).is_file()) {
+            return true;
+        }
+    }
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_home(tag: &str) -> std::path::PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("dayleaf-agent-probe-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn detects_skill_dirs_path_binaries() {
+        let home = temp_home("full");
+        let bin = home.join("bin");
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::write(bin.join("dayleaf-cli"), "").unwrap();
+        std::fs::write(bin.join("codex"), "").unwrap();
+
+        std::fs::create_dir_all(home.join(".agents/skills/dayleaf")).unwrap();
+        std::fs::write(home.join(".agents/skills/dayleaf/SKILL.md"), "# Dayleaf").unwrap();
+
+        std::fs::create_dir_all(home.join(".claude")).unwrap();
+        std::fs::create_dir_all(home.join(".cursor")).unwrap();
+
+        let probe = probe_in(Some(&home), Some(bin.as_os_str()), false);
+        assert_eq!(probe.dayleaf_cli, AgentToolState::Ready);
+        assert_eq!(probe.dayleaf_skill, AgentToolState::Ready);
+        assert_eq!(probe.claude_code, AgentToolState::Detected);
+        assert_eq!(probe.codex, AgentToolState::Detected);
+        assert_eq!(probe.cursor, AgentToolState::Detected);
+
+        let _ = std::fs::remove_dir_all(&home);
+    }
+}

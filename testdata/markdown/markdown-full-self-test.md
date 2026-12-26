@@ -10,7 +10,7 @@ tags:
   - editor-feel
   - QA
 author:
-  name: Plinth QA
+  name: Dayleaf QA
   role: 编辑体验测试
 aliases:
   - Markdown 自测清单
@@ -57,7 +57,7 @@ Setext 二级标题（下方 `---`）
 
 ### 1.2 段落与换行
 
-这是一个普通的中英文混排段落：在 CommonMark 与 GFM 规范中，连续文本构成一个段落；测试中文标点（“引号”、【方括号】、《书名号》、——破折号）与英文单词 `Plinth`、数字 `2026` 之间的字间距（CJK spacing）与折行视觉节奏。
+这是一个普通的中英文混排段落：在 CommonMark 与 GFM 规范中，连续文本构成一个段落；测试中文标点（“引号”、【方括号】、《书名号》、——破折号）与英文单词 `Dayleaf`、数字 `2026` 之间的字间距（CJK spacing）与折行视觉节奏。
 
 这是**软换行**测试：下面这两行之间只有一次回车，按标准应合并为同一段（或视编辑器偏好折行）：
 第一行软换行文本
@@ -214,7 +214,7 @@ def fibonacci(n: int) -> list[int]:
 
 ```json
 {
-  "editor": "Plinth",
+  "editor": "Dayleaf",
   "perfHud": true,
   "features": ["GFM", "Callouts", "LaTeX", "Mermaid"]
 }
@@ -280,8 +280,8 @@ sequenceDiagram
 
 | 列 1（编号） | 列 2（名称） | 列 3（状态） | 列 4（优先级） | 列 5（负责人） | 列 6（耗时 ms） | 列 7（路径示例） | 列 8（详细备注说明） |
 | :--- | :--- | :---: | :---: | :--- | ---: | :--- | :--- |
-| `#001` | 解析器 | 正常 | P0 | Core Team | 1.42 | `crates/plinth-editor/src/lib.rs` | 测试宽表格在窄窗口下的横向滚动条与表头对齐 |
-| `#002` | 渲染器 | 正常 | P1 | UI Team | 2.85 | `crates/plinth-app/src/view.rs` | 测试单元格内文本自动截断或换行与鼠标点击定位 |
+| `#001` | 解析器 | 正常 | P0 | Core Team | 1.42 | `crates/dayleaf-editor/src/lib.rs` | 测试宽表格在窄窗口下的横向滚动条与表头对齐 |
+| `#002` | 渲染器 | 正常 | P1 | UI Team | 2.85 | `crates/dayleaf-app/src/view.rs` | 测试单元格内文本自动截断或换行与鼠标点击定位 |
 
 ---
 
@@ -393,7 +393,7 @@ Markdown
 ### 2.3 链接与笔记引用
 
 - 行内链接（含 title 提示）：[CommonMark 规范官网](https://commonmark.org "CommonMark Specification")
-- 引用式链接：[Plinth 仓库地址][plinth-repo]
+- 引用式链接：[Dayleaf 仓库地址][dayleaf-repo]
 - 自动链接：尖括号 `<https://example.com>`、裸 URL https://example.com/search?q=markdown&sort=relevance 、邮箱 <qa@example.com>
 - 页内锚点跳转：[回到文档顶部标题](#markdown-全标签渲染与编辑手感自测总档) ｜ [跳转到表格测试](#16-表格gfm-tables)
 - 笔记扩展语法：
@@ -528,5 +528,5 @@ Obsidian 风格嵌入语法（若支持双链资源解析）：
     footnote_code_sample = true
     ```
 
-[plinth-repo]: https://github.com/Loosand/plinth "Plinth GitHub Repository"
+[dayleaf-repo]: https://github.com/tavricccc/dayleaf "Dayleaf GitHub Repository"
 [ref-img]: ./epidemic-modeling/images/attack-rate-heatmap.png "引用式图片定义的本地热力图"

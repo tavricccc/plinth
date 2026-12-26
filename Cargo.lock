@@ -680,6 +680,266 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
 
 [[package]]
+name = "dayleaf"
+version = "0.0.0"
+dependencies = [
+ "dayleaf-app",
+]
+
+[[package]]
+name = "dayleaf-app"
+version = "0.0.0"
+dependencies = [
+ "arboard",
+ "dayleaf-backend",
+ "dayleaf-config",
+ "dayleaf-core",
+ "dayleaf-cpui",
+ "dayleaf-editor",
+ "dayleaf-emoji",
+ "dayleaf-i18n",
+ "dayleaf-markdown",
+ "dayleaf-preview",
+ "dayleaf-render",
+ "dayleaf-richtext",
+ "dayleaf-syntax",
+ "dayleaf-theme",
+ "dayleaf-typeset",
+ "dayleaf-typst",
+ "dayleaf-version",
+ "ed25519-dalek",
+ "notify",
+ "rfd",
+ "ropey",
+ "roxmltree 0.20.0",
+ "serde_json",
+ "unicode-segmentation",
+ "windows",
+ "windows-core",
+ "windows-sys 0.59.0",
+ "winit",
+]
+
+[[package]]
+name = "dayleaf-backend"
+version = "0.0.0"
+dependencies = [
+ "libc",
+ "windows-sys 0.59.0",
+]
+
+[[package]]
+name = "dayleaf-cli"
+version = "0.0.0"
+dependencies = [
+ "dayleaf-config",
+ "dayleaf-core",
+ "dayleaf-preview",
+ "ignore",
+ "regex",
+ "serde_json",
+]
+
+[[package]]
+name = "dayleaf-config"
+version = "0.0.0"
+dependencies = [
+ "dayleaf-backend",
+ "dayleaf-core",
+ "dayleaf-i18n",
+ "dayleaf-markdown",
+ "dayleaf-syntax",
+ "getrandom 0.2.17",
+ "sha2",
+ "unicode-normalization",
+]
+
+[[package]]
+name = "dayleaf-core"
+version = "0.0.0"
+dependencies = [
+ "dayleaf-emoji",
+ "ropey",
+ "unicode-segmentation",
+ "unicode-width",
+]
+
+[[package]]
+name = "dayleaf-cpui"
+version = "0.0.0"
+dependencies = [
+ "dayleaf-render",
+ "taffy",
+ "unicode-segmentation",
+]
+
+[[package]]
+name = "dayleaf-editor"
+version = "0.0.0"
+dependencies = [
+ "chardetng",
+ "dayleaf-backend",
+ "dayleaf-config",
+ "dayleaf-core",
+ "dayleaf-i18n",
+ "dayleaf-preview",
+ "dayleaf-syntax",
+ "encoding_rs",
+ "fancy-regex 0.19.2",
+ "ignore",
+ "memchr",
+ "notify",
+ "png",
+ "regex",
+ "ropey",
+ "sha2",
+]
+
+[[package]]
+name = "dayleaf-emoji"
+version = "0.0.0"
+
+[[package]]
+name = "dayleaf-i18n"
+version = "0.0.0"
+dependencies = [
+ "fluent-bundle",
+ "fluent-syntax",
+ "sys-locale",
+ "unic-langid",
+]
+
+[[package]]
+name = "dayleaf-markdown"
+version = "0.0.0"
+dependencies = [
+ "memchr",
+ "pulldown-cmark",
+ "serde_yaml",
+]
+
+[[package]]
+name = "dayleaf-mobile-ffi"
+version = "0.0.0"
+dependencies = [
+ "dayleaf-config",
+ "dayleaf-core",
+ "dayleaf-i18n",
+ "dayleaf-markdown",
+ "dayleaf-preview",
+ "dayleaf-syntax",
+ "dayleaf-theme",
+ "dayleaf-typst",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "dayleaf-preview"
+version = "0.0.0"
+dependencies = [
+ "dayleaf-backend",
+ "dayleaf-core",
+ "dayleaf-i18n",
+ "dayleaf-markdown",
+ "gif",
+ "image-webp",
+ "memchr",
+ "miniz_oxide 0.8.9",
+ "png",
+ "pulldown-cmark",
+ "roxmltree 0.20.0",
+ "serde",
+ "serde_json",
+ "webp-lossy",
+ "windows",
+ "zeno",
+ "zune-jpeg",
+]
+
+[[package]]
+name = "dayleaf-render"
+version = "0.0.0"
+dependencies = [
+ "dayleaf-config",
+ "dayleaf-emoji",
+ "dayleaf-theme",
+ "harfrust",
+ "png",
+ "skrifa 0.50.0",
+ "softbuffer",
+ "unicode-bidi",
+ "unicode-bidi-mirroring",
+ "unicode-linebreak",
+ "unicode-normalization",
+ "unicode-properties",
+ "unicode-segmentation",
+ "windows-sys 0.59.0",
+ "winit",
+ "zeno",
+]
+
+[[package]]
+name = "dayleaf-richtext"
+version = "0.0.0"
+dependencies = [
+ "dayleaf-core",
+ "dayleaf-markdown",
+ "dayleaf-render",
+ "dayleaf-syntax",
+ "dayleaf-theme",
+ "dayleaf-typeset",
+ "ropey",
+]
+
+[[package]]
+name = "dayleaf-syntax"
+version = "0.0.0"
+dependencies = [
+ "dayleaf-core",
+ "ropey",
+]
+
+[[package]]
+name = "dayleaf-theme"
+version = "0.0.0"
+
+[[package]]
+name = "dayleaf-typeset"
+version = "0.0.0"
+dependencies = [
+ "dayleaf-emoji",
+ "dayleaf-i18n",
+ "dayleaf-markdown",
+ "dayleaf-render",
+ "dayleaf-syntax",
+ "dayleaf-theme",
+ "unicode-bidi",
+ "unicode-segmentation",
+]
+
+[[package]]
+name = "dayleaf-typst"
+version = "0.0.0"
+dependencies = [
+ "comemo",
+ "fontdb",
+ "memmap2",
+ "rayon",
+ "tiny-skia 0.12.0",
+ "typst",
+ "typst-ide",
+ "typst-layout",
+ "typst-pdf",
+ "typst-render",
+ "typst-svg",
+]
+
+[[package]]
+name = "dayleaf-version"
+version = "0.0.0"
+
+[[package]]
 name = "der"
 version = "0.7.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2748,266 +3008,6 @@ name = "plain"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6"
-
-[[package]]
-name = "plinth"
-version = "0.0.0"
-dependencies = [
- "plinth-app",
-]
-
-[[package]]
-name = "plinth-app"
-version = "0.0.0"
-dependencies = [
- "arboard",
- "ed25519-dalek",
- "notify",
- "plinth-backend",
- "plinth-config",
- "plinth-core",
- "plinth-cpui",
- "plinth-editor",
- "plinth-emoji",
- "plinth-i18n",
- "plinth-markdown",
- "plinth-preview",
- "plinth-render",
- "plinth-richtext",
- "plinth-syntax",
- "plinth-theme",
- "plinth-typeset",
- "plinth-typst",
- "plinth-version",
- "rfd",
- "ropey",
- "roxmltree 0.20.0",
- "serde_json",
- "unicode-segmentation",
- "windows",
- "windows-core",
- "windows-sys 0.59.0",
- "winit",
-]
-
-[[package]]
-name = "plinth-backend"
-version = "0.0.0"
-dependencies = [
- "libc",
- "windows-sys 0.59.0",
-]
-
-[[package]]
-name = "plinth-cli"
-version = "0.0.0"
-dependencies = [
- "ignore",
- "plinth-config",
- "plinth-core",
- "plinth-preview",
- "regex",
- "serde_json",
-]
-
-[[package]]
-name = "plinth-config"
-version = "0.0.0"
-dependencies = [
- "getrandom 0.2.17",
- "plinth-backend",
- "plinth-core",
- "plinth-i18n",
- "plinth-markdown",
- "plinth-syntax",
- "sha2",
- "unicode-normalization",
-]
-
-[[package]]
-name = "plinth-core"
-version = "0.0.0"
-dependencies = [
- "plinth-emoji",
- "ropey",
- "unicode-segmentation",
- "unicode-width",
-]
-
-[[package]]
-name = "plinth-cpui"
-version = "0.0.0"
-dependencies = [
- "plinth-render",
- "taffy",
- "unicode-segmentation",
-]
-
-[[package]]
-name = "plinth-editor"
-version = "0.0.0"
-dependencies = [
- "chardetng",
- "encoding_rs",
- "fancy-regex 0.19.2",
- "ignore",
- "memchr",
- "notify",
- "plinth-backend",
- "plinth-config",
- "plinth-core",
- "plinth-i18n",
- "plinth-preview",
- "plinth-syntax",
- "png",
- "regex",
- "ropey",
- "sha2",
-]
-
-[[package]]
-name = "plinth-emoji"
-version = "0.0.0"
-
-[[package]]
-name = "plinth-i18n"
-version = "0.0.0"
-dependencies = [
- "fluent-bundle",
- "fluent-syntax",
- "sys-locale",
- "unic-langid",
-]
-
-[[package]]
-name = "plinth-markdown"
-version = "0.0.0"
-dependencies = [
- "memchr",
- "pulldown-cmark",
- "serde_yaml",
-]
-
-[[package]]
-name = "plinth-mobile-ffi"
-version = "0.0.0"
-dependencies = [
- "plinth-config",
- "plinth-core",
- "plinth-i18n",
- "plinth-markdown",
- "plinth-preview",
- "plinth-syntax",
- "plinth-theme",
- "plinth-typst",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "plinth-preview"
-version = "0.0.0"
-dependencies = [
- "gif",
- "image-webp",
- "memchr",
- "miniz_oxide 0.8.9",
- "plinth-backend",
- "plinth-core",
- "plinth-i18n",
- "plinth-markdown",
- "png",
- "pulldown-cmark",
- "roxmltree 0.20.0",
- "serde",
- "serde_json",
- "webp-lossy",
- "windows",
- "zeno",
- "zune-jpeg",
-]
-
-[[package]]
-name = "plinth-render"
-version = "0.0.0"
-dependencies = [
- "harfrust",
- "plinth-config",
- "plinth-emoji",
- "plinth-theme",
- "png",
- "skrifa 0.50.0",
- "softbuffer",
- "unicode-bidi",
- "unicode-bidi-mirroring",
- "unicode-linebreak",
- "unicode-normalization",
- "unicode-properties",
- "unicode-segmentation",
- "windows-sys 0.59.0",
- "winit",
- "zeno",
-]
-
-[[package]]
-name = "plinth-richtext"
-version = "0.0.0"
-dependencies = [
- "plinth-core",
- "plinth-markdown",
- "plinth-render",
- "plinth-syntax",
- "plinth-theme",
- "plinth-typeset",
- "ropey",
-]
-
-[[package]]
-name = "plinth-syntax"
-version = "0.0.0"
-dependencies = [
- "plinth-core",
- "ropey",
-]
-
-[[package]]
-name = "plinth-theme"
-version = "0.0.0"
-
-[[package]]
-name = "plinth-typeset"
-version = "0.0.0"
-dependencies = [
- "plinth-emoji",
- "plinth-i18n",
- "plinth-markdown",
- "plinth-render",
- "plinth-syntax",
- "plinth-theme",
- "unicode-bidi",
- "unicode-segmentation",
-]
-
-[[package]]
-name = "plinth-typst"
-version = "0.0.0"
-dependencies = [
- "comemo",
- "fontdb",
- "memmap2",
- "rayon",
- "tiny-skia 0.12.0",
- "typst",
- "typst-ide",
- "typst-layout",
- "typst-pdf",
- "typst-render",
- "typst-svg",
-]
-
-[[package]]
-name = "plinth-version"
-version = "0.0.0"
 
 [[package]]
 name = "plist"
@@ -5625,10 +5625,10 @@ checksum = "5a9ad9395d31fa8d98f36d24dd4385da5ddf54e17dfa2a1a95e3cc5036e9b9a2"
 name = "xtask"
 version = "0.0.0"
 dependencies = [
+ "dayleaf-config",
+ "dayleaf-preview",
+ "dayleaf-version",
  "ed25519-dalek",
- "plinth-config",
- "plinth-preview",
- "plinth-version",
  "png",
  "roxmltree 0.20.0",
 ]

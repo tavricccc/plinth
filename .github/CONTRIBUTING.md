@@ -1,6 +1,6 @@
-# Contributing to Plinth
+# Contributing to Dayleaf
 
-Thank you for helping improve Plinth. This guide explains how to propose a change and what a pull
+Thank you for helping improve Dayleaf. This guide explains how to propose a change and what a pull
 request needs before it can be merged.
 
 ## Before You Start
@@ -42,7 +42,7 @@ promoting `dev` to `main`.
 
 ## Versioning and Releases
 
-Plinth follows [Semantic Versioning 2.0.0](https://semver.org/):
+Dayleaf follows [Semantic Versioning 2.0.0](https://semver.org/):
 
 - **`0.0.x` (early incubation)**: rapid iteration before the first milestone (`0.1.0`).
 - **`0.x.y` (pre-1.0)**: increment `MINOR` for new features or larger changes, and `PATCH` for bug
@@ -60,12 +60,12 @@ links), and running **Release** from the verified merge commit.
 
 ## Setting Up
 
-Plinth builds with the Rust toolchain pinned in `rust-toolchain.toml`, which selects the toolchain
+Dayleaf builds with the Rust toolchain pinned in `rust-toolchain.toml`, which selects the toolchain
 and installs rustfmt and clippy.
 
 ```bash
 cargo run --release                 # build and run
-cargo test -p plinth-editor         # test one crate
+cargo test -p dayleaf-editor         # test one crate
 ```
 
 ## Before Opening a Pull Request
@@ -88,12 +88,12 @@ include the results in the pull request.
 - Keep each pull request focused on one change. Do not mix in unrelated refactoring or formatting.
 - Run `cargo fmt` before committing. `rustfmt.toml` holds the settings, and CI rejects code that
   is not formatted.
-- Add tests for fixed bugs and new behavior. Visual changes use the snapshot tests in `plinth-app`.
+- Add tests for fixed bugs and new behavior. Visual changes use the snapshot tests in `dayleaf-app`.
 - Follow the structure of the surrounding code: put logic in the crate that owns it (see the crate
   table in the [README](../README.md)).
-- Avoid new dependencies unless they are clearly needed. Plinth keeps its binary small and its startup
+- Avoid new dependencies unless they are clearly needed. Dayleaf keeps its binary small and its startup
   fast, so every dependency is weighed against that.
-- Interface strings live in the Fluent bundles of `plinth-i18n`. Add new strings in both English
+- Interface strings live in the Fluent bundles of `dayleaf-i18n`. Add new strings in both English
   (`en-US`) and Simplified Chinese (`zh-CN`).
 - Write comments in a formal, neutral style, wrapped at 100 columns. Describe what the code does and
   why, not how it changed over time.

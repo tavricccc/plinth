@@ -162,7 +162,7 @@ function existingDraft(releases, tag) {
 }
 
 const RELEASE_TAG_LINK_RE =
-  /^\[[^\]]+\]\(https:\/\/github\.com\/DEEIX-AI\/plinth\/releases\/tag\/v[^)]+\)$/;
+  /^\[[^\]]+\]\(https:\/\/github\.com\/DEEIX-AI\/dayleaf\/releases\/tag\/v[^)]+\)$/;
 
 export function formatReleaseChangelog(changelogContent, version) {
   const section = extractChangelogSection(changelogContent, version);
@@ -187,7 +187,7 @@ export function releaseNotes(version, { directory = process.cwd(), changelog, zh
     .filter((asset) => !asset.feed)
     .map(({ directory: dir, name }) => [dir, `[${name}](${releaseAssetUrl(version, name)})`]));
   const windows = links("windows-x64");
-  const zhLink = zhChangelogUrl ?? `https://github.com/DEEIX-AI/plinth/blob/v${version}/CHANGELOG.zh-CN.md`;
+  const zhLink = zhChangelogUrl ?? `https://github.com/tavricccc/dayleaf/blob/v${version}/CHANGELOG.zh-CN.md`;
   return `${notes}
 
 ### ⏬ Download

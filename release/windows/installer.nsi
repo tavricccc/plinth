@@ -6,17 +6,17 @@ SetCompressor /SOLID lzma
 !include "Sections.nsh"
 !include "FileFunc.nsh"
 
-Name "Plinth"
+Name "Dayleaf"
 OutFile "${OUT_FILE}"
-InstallDir "$LOCALAPPDATA\Programs\plinth"
-InstallDirRegKey HKCU "Software\Plinth\plinth" "InstallDir"
-Icon "${SOURCE}\plinth.ico"
-UninstallIcon "${SOURCE}\plinth.ico"
+InstallDir "$LOCALAPPDATA\Programs\dayleaf"
+InstallDirRegKey HKCU "Software\Dayleaf\dayleaf" "InstallDir"
+Icon "${SOURCE}\dayleaf.ico"
+UninstallIcon "${SOURCE}\dayleaf.ico"
 VIProductVersion "${VIVERSION}"
-VIAddVersionKey /LANG=1033 "ProductName" "Plinth"
-VIAddVersionKey /LANG=1033 "FileDescription" "Plinth installer"
+VIAddVersionKey /LANG=1033 "ProductName" "Dayleaf"
+VIAddVersionKey /LANG=1033 "FileDescription" "Dayleaf installer"
 VIAddVersionKey /LANG=1033 "FileVersion" "${VERSION}"
-VIAddVersionKey /LANG=1033 "LegalCopyright" "Plinth Contributors"
+VIAddVersionKey /LANG=1033 "LegalCopyright" "Dayleaf Contributors"
 !ifdef SIGN_SCRIPT
   !uninstfinalize 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "${SIGN_SCRIPT}" -FilePath "%1"' = 0
 !endif
@@ -26,7 +26,7 @@ VIAddVersionKey /LANG=1033 "LegalCopyright" "Plinth Contributors"
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
-!define MUI_FINISHPAGE_RUN "$INSTDIR\plinth.exe"
+!define MUI_FINISHPAGE_RUN "$INSTDIR\dayleaf.exe"
 !define MUI_FINISHPAGE_RUN_NOTCHECKED
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -34,24 +34,24 @@ VIAddVersionKey /LANG=1033 "LegalCopyright" "Plinth Contributors"
 !insertmacro MUI_LANGUAGE "English"
 !insertmacro MUI_LANGUAGE "SimpChinese"
 
-; The optional section that associates .md and .markdown with Plinth, and the optional section
-; that lists Plinth under the remaining supported file types.
+; The optional section that associates .md and .markdown with Dayleaf, and the optional section
+; that lists Dayleaf under the remaining supported file types.
 LangString MarkdownSection ${LANG_ENGLISH} "Associate Markdown files (.md, .markdown)"
 LangString MarkdownSection ${LANG_SIMPCHINESE} "关联 Markdown 文件 (.md, .markdown)"
-LangString MarkdownText ${LANG_ENGLISH} "Sets Plinth as the default program for .md and .markdown files and shows the Markdown document icon."
-LangString MarkdownText ${LANG_SIMPCHINESE} "将 Plinth 设为 .md 和 .markdown 文件的默认打开程序并显示 Markdown 文档图标。"
+LangString MarkdownText ${LANG_ENGLISH} "Sets Dayleaf as the default program for .md and .markdown files and shows the Markdown document icon."
+LangString MarkdownText ${LANG_SIMPCHINESE} "将 Dayleaf 设为 .md 和 .markdown 文件的默认打开程序并显示 Markdown 文档图标。"
 LangString FileTypesSection ${LANG_ENGLISH} "Associate other file types"
 LangString FileTypesSection ${LANG_SIMPCHINESE} "关联其他文件类型"
-LangString FileTypesText ${LANG_ENGLISH} "Lists Plinth among the programs for other source and text files. A type opened with Plinth by default then shows its own document icon. Windows may ask once which program to use for these files."
-LangString FileTypesText ${LANG_SIMPCHINESE} "把 Plinth 列为其他源代码和文本文件的可选程序。设为默认程序的类型会显示各自的文档图标。Windows 可能会询问一次用哪个程序打开这些文件。"
+LangString FileTypesText ${LANG_ENGLISH} "Lists Dayleaf among the programs for other source and text files. A type opened with Dayleaf by default then shows its own document icon. Windows may ask once which program to use for these files."
+LangString FileTypesText ${LANG_SIMPCHINESE} "把 Dayleaf 列为其他源代码和文本文件的可选程序。设为默认程序的类型会显示各自的文档图标。Windows 可能会询问一次用哪个程序打开这些文件。"
 
 ; Explorer context menu labels, in the installer's language.
-LangString OpenFileVerb ${LANG_ENGLISH} "Open with Plinth"
-LangString OpenFileVerb ${LANG_SIMPCHINESE} "通过 Plinth 打开"
-LangString OpenFolderVerb ${LANG_ENGLISH} "Open in Plinth"
-LangString OpenFolderVerb ${LANG_SIMPCHINESE} "在 Plinth 中打开"
+LangString OpenFileVerb ${LANG_ENGLISH} "Open with Dayleaf"
+LangString OpenFileVerb ${LANG_SIMPCHINESE} "通过 Dayleaf 打开"
+LangString OpenFolderVerb ${LANG_ENGLISH} "Open in Dayleaf"
+LangString OpenFolderVerb ${LANG_SIMPCHINESE} "在 Dayleaf 中打开"
 
-; Types plinth can open, listed under Applications\plinth.exe\SupportedTypes: plinth appears in
+; Types dayleaf can open, listed under Applications\dayleaf.exe\SupportedTypes: dayleaf appears in
 ; "Open with" > "Choose another app" for them. Nothing is written under the types themselves unless
 ; the optional file types section is selected, so Windows keeps their default program and icon and
 ; does not ask which program to use; scripts still run on double-click. Keep this list the same as
@@ -150,35 +150,35 @@ LangString OpenFolderVerb ${LANG_SIMPCHINESE} "在 Plinth 中打开"
   !insertmacro ${Action} MD markdown
 !macroend
 
-; The plinth.<type> ProgID is not listed under any non-Markdown type by default. Earlier versions
-; listed it in the type's OpenWithProgids, and a user who then chose plinth as the default program
+; The dayleaf.<type> ProgID is not listed under any non-Markdown type by default. Earlier versions
+; listed it in the type's OpenWithProgids, and a user who then chose dayleaf as the default program
 ; has a choice that names this ProgID; keeping it keeps that choice working.
-; The verb under SystemFileAssociations adds "Open with Plinth" to the type's context menu without
+; The verb under SystemFileAssociations adds "Open with Dayleaf" to the type's context menu without
 ; changing its default program. Windows 11 shows it under "Show more options".
 ; The ProgID carries the type's own document icon. Explorer shows it for a type whose chosen program
-; is this ProgID; a choice made through "Open with" names plinth.exe instead and shows its icon.
+; is this ProgID; a choice made through "Open with" names dayleaf.exe instead and shows its icon.
 !macro RegisterFileType Type Icon
-  WriteRegStr HKCU "Software\Classes\Applications\plinth.exe\SupportedTypes" ".${Type}" ""
-  WriteRegStr HKCU "Software\Classes\plinth.${Type}" "" "${Type} File"
-  WriteRegStr HKCU "Software\Classes\plinth.${Type}\DefaultIcon" "" "$INSTDIR\icons\${Icon}.ico,0"
-  WriteRegStr HKCU "Software\Classes\plinth.${Type}\shell\open\command" "" '"$INSTDIR\plinth.exe" "%1"'
-  WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.${Type}\shell\plinth" "" "$(OpenFileVerb)"
-  WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.${Type}\shell\plinth" "Icon" "$INSTDIR\plinth.exe,0"
-  WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.${Type}\shell\plinth\command" "" '"$INSTDIR\plinth.exe" "%1"'
+  WriteRegStr HKCU "Software\Classes\Applications\dayleaf.exe\SupportedTypes" ".${Type}" ""
+  WriteRegStr HKCU "Software\Classes\dayleaf.${Type}" "" "${Type} File"
+  WriteRegStr HKCU "Software\Classes\dayleaf.${Type}\DefaultIcon" "" "$INSTDIR\icons\${Icon}.ico,0"
+  WriteRegStr HKCU "Software\Classes\dayleaf.${Type}\shell\open\command" "" '"$INSTDIR\dayleaf.exe" "%1"'
+  WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.${Type}\shell\dayleaf" "" "$(OpenFileVerb)"
+  WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.${Type}\shell\dayleaf" "Icon" "$INSTDIR\dayleaf.exe,0"
+  WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.${Type}\shell\dayleaf\command" "" '"$INSTDIR\dayleaf.exe" "%1"'
 !macroend
 
 ; Removes the entry earlier versions added to the type's OpenWithProgids. A new handler listed there
 ; makes Windows ask which program to use the next time such a file is opened.
 !macro UnlistFileType Type Icon
-  DeleteRegValue HKCU "Software\Classes\.${Type}\OpenWithProgids" "plinth.${Type}"
+  DeleteRegValue HKCU "Software\Classes\.${Type}\OpenWithProgids" "dayleaf.${Type}"
   DeleteRegKey /ifempty HKCU "Software\Classes\.${Type}\OpenWithProgids"
   DeleteRegKey /ifempty HKCU "Software\Classes\.${Type}"
 !macroend
 
 ; Lists the ProgID under the type, on the user's request (the optional "file types" section). The
-; type's default program is not changed; choosing plinth for it then shows the type's document icon.
+; type's default program is not changed; choosing dayleaf for it then shows the type's document icon.
 !macro ListFileType Type Icon
-  WriteRegStr HKCU "Software\Classes\.${Type}\OpenWithProgids" "plinth.${Type}" ""
+  WriteRegStr HKCU "Software\Classes\.${Type}\OpenWithProgids" "dayleaf.${Type}" ""
 !macroend
 
 ; Lists only non-Markdown types under SEC_FILE_TYPES so SEC_MARKDOWN controls .md and .markdown.
@@ -190,60 +190,60 @@ LangString OpenFolderVerb ${LANG_SIMPCHINESE} "在 Plinth 中打开"
   !endif
 !macroend
 
-; Sets Plinth's ProgID as the default handler and lists it under OpenWithProgids for Markdown files.
+; Sets Dayleaf's ProgID as the default handler and lists it under OpenWithProgids for Markdown files.
 !macro AssociateMarkdownType Type Icon
-  WriteRegStr HKCU "Software\Classes\.${Type}" "" "plinth.${Type}"
-  WriteRegStr HKCU "Software\Classes\.${Type}\OpenWithProgids" "plinth.${Type}" ""
+  WriteRegStr HKCU "Software\Classes\.${Type}" "" "dayleaf.${Type}"
+  WriteRegStr HKCU "Software\Classes\.${Type}\OpenWithProgids" "dayleaf.${Type}" ""
 !macroend
 
-; Removes Plinth's default handler (only if it still points to plinth.<Type>) and cleans up
+; Removes Dayleaf's default handler (only if it still points to dayleaf.<Type>) and cleans up
 ; OpenWithProgids and Explorer's FileExts candidate cache.
 !macro UnassociateMarkdownType Type Icon
   !define /redef UNASSOC ${__COUNTER__}
   ClearErrors
   ReadRegStr $0 HKCU "Software\Classes\.${Type}" ""
   IfErrors unassoc_default_done_${UNASSOC}
-  StrCmp $0 "plinth.${Type}" 0 unassoc_default_done_${UNASSOC}
+  StrCmp $0 "dayleaf.${Type}" 0 unassoc_default_done_${UNASSOC}
   DeleteRegValue HKCU "Software\Classes\.${Type}" ""
   unassoc_default_done_${UNASSOC}:
   ClearErrors
   !insertmacro UnlistFileType ${Type} ${Icon}
-  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.${Type}\OpenWithProgids" "plinth.${Type}"
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.${Type}\OpenWithProgids" "dayleaf.${Type}"
   ClearErrors
 !macroend
 
-; Registers App Paths so `plinth` can be launched from Win+R.
+; Registers App Paths so `dayleaf` can be launched from Win+R.
 !macro RegisterAppPath
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\App Paths\plinth.exe" "" "$INSTDIR\plinth.exe"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\App Paths\plinth.exe" "Path" "$INSTDIR"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\App Paths\dayleaf.exe" "" "$INSTDIR\dayleaf.exe"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\App Paths\dayleaf.exe" "Path" "$INSTDIR"
 !macroend
 
 !macro UnregisterFileType Type Icon
   !insertmacro UnlistFileType ${Type} ${Icon}
-  DeleteRegKey HKCU "Software\Classes\plinth.${Type}"
-  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.${Type}\shell\plinth"
+  DeleteRegKey HKCU "Software\Classes\dayleaf.${Type}"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.${Type}\shell\dayleaf"
   DeleteRegKey /ifempty HKCU "Software\Classes\SystemFileAssociations\.${Type}\shell"
   DeleteRegKey /ifempty HKCU "Software\Classes\SystemFileAssociations\.${Type}"
 !macroend
 
-; "Open in Plinth" on a folder and on the empty space inside one (also the desktop); %V is that folder.
+; "Open in Dayleaf" on a folder and on the empty space inside one (also the desktop); %V is that folder.
 !macro RegisterFolderVerb Key
-  WriteRegStr HKCU "Software\Classes\${Key}\shell\plinth" "" "$(OpenFolderVerb)"
-  WriteRegStr HKCU "Software\Classes\${Key}\shell\plinth" "Icon" "$INSTDIR\plinth.exe,0"
-  WriteRegStr HKCU "Software\Classes\${Key}\shell\plinth\command" "" '"$INSTDIR\plinth.exe" "%V"'
+  WriteRegStr HKCU "Software\Classes\${Key}\shell\dayleaf" "" "$(OpenFolderVerb)"
+  WriteRegStr HKCU "Software\Classes\${Key}\shell\dayleaf" "Icon" "$INSTDIR\dayleaf.exe,0"
+  WriteRegStr HKCU "Software\Classes\${Key}\shell\dayleaf\command" "" '"$INSTDIR\dayleaf.exe" "%V"'
 !macroend
 
 !macro UnregisterFolderVerb Key
-  DeleteRegKey HKCU "Software\Classes\${Key}\shell\plinth"
+  DeleteRegKey HKCU "Software\Classes\${Key}\shell\dayleaf"
 !macroend
 
-; The plinth: URL scheme: plinth://file/<absolute path>[:line[:column]] opens a file or folder in plinth,
+; The dayleaf: URL scheme: dayleaf://file/<absolute path>[:line[:column]] opens a file or folder in dayleaf,
 ; which receives the whole link as its argument.
 !macro RegisterUrlScheme
-  WriteRegStr HKCU "Software\Classes\plinth" "" "URL:Plinth"
-  WriteRegStr HKCU "Software\Classes\plinth" "URL Protocol" ""
-  WriteRegStr HKCU "Software\Classes\plinth\DefaultIcon" "" "$INSTDIR\plinth.exe,0"
-  WriteRegStr HKCU "Software\Classes\plinth\shell\open\command" "" '"$INSTDIR\plinth.exe" "%1"'
+  WriteRegStr HKCU "Software\Classes\dayleaf" "" "URL:Dayleaf"
+  WriteRegStr HKCU "Software\Classes\dayleaf" "URL Protocol" ""
+  WriteRegStr HKCU "Software\Classes\dayleaf\DefaultIcon" "" "$INSTDIR\dayleaf.exe,0"
+  WriteRegStr HKCU "Software\Classes\dayleaf\shell\open\command" "" '"$INSTDIR\dayleaf.exe" "%1"'
 !macroend
 
 ; SHCNE_ASSOCCHANGED: the shell refreshes its icons and "Open with" lists.
@@ -251,7 +251,7 @@ LangString OpenFolderVerb ${LANG_SIMPCHINESE} "在 Plinth 中打开"
   System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 !macroend
 
-; Adds the command-line launchers to the user's Path or removes them. A failure leaves plinth usable.
+; Adds the command-line launchers to the user's Path or removes them. A failure leaves dayleaf usable.
 !macro UpdateUserPath ACTION
   InitPluginsDir
   File "/oname=$PLUGINSDIR\path.ps1" "${SOURCE}\path.ps1"
@@ -272,18 +272,18 @@ LangString OpenFolderVerb ${LANG_SIMPCHINESE} "在 Plinth 中打开"
   retry_deleted_${RETRY}:
 !macroend
 
-Section "Plinth" SEC_MAIN
+Section "Dayleaf" SEC_MAIN
   SectionIn RO
   SetShellVarContext current
   SetOutPath "$INSTDIR"
-  File "${SOURCE}\plinth.exe"
-  File "${SOURCE}\plinth.ico"
+  File "${SOURCE}\dayleaf.exe"
+  File "${SOURCE}\dayleaf.ico"
   File "${SOURCE}\LICENSE"
   File "${SOURCE}\NOTICE"
-  File "${SOURCE}\nsis\plinth-installation"
+  File "${SOURCE}\nsis\dayleaf-installation"
   SetOutPath "$INSTDIR\bin"
-  File "${SOURCE}\bin\plinth"
-  File "${SOURCE}\bin\plinth.cmd"
+  File "${SOURCE}\bin\dayleaf"
+  File "${SOURCE}\bin\dayleaf.cmd"
   SetOutPath "$INSTDIR\icons"
   File "${SOURCE}\icons\*.ico"
   SetOutPath "$INSTDIR\fonts"
@@ -311,22 +311,22 @@ Section "Plinth" SEC_MAIN
   SetOutPath "$INSTDIR"
   !insertmacro UpdateUserPath "Add"
   WriteUninstaller "$INSTDIR\uninstall.exe"
-  WriteRegStr HKCU "Software\Plinth\plinth" "InstallDir" "$INSTDIR"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\plinth" "DisplayName" "Plinth"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\plinth" "DisplayVersion" "${VERSION}"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\plinth" "Publisher" "Plinth"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\plinth" "DisplayIcon" "$INSTDIR\plinth.ico"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\plinth" "UninstallString" '$\"$INSTDIR\uninstall.exe$\"'
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\plinth" "QuietUninstallString" '$\"$INSTDIR\uninstall.exe$\" /S'
-  WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\plinth" "NoModify" 1
-  WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\plinth" "NoRepair" 1
-  ; The Start menu shows a shortcut's file name, and creating Plinth.lnk over an existing plinth.lnk
+  WriteRegStr HKCU "Software\Dayleaf\dayleaf" "InstallDir" "$INSTDIR"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\dayleaf" "DisplayName" "Dayleaf"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\dayleaf" "DisplayVersion" "${VERSION}"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\dayleaf" "Publisher" "Dayleaf"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\dayleaf" "DisplayIcon" "$INSTDIR\dayleaf.ico"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\dayleaf" "UninstallString" '$\"$INSTDIR\uninstall.exe$\"'
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\dayleaf" "QuietUninstallString" '$\"$INSTDIR\uninstall.exe$\" /S'
+  WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\dayleaf" "NoModify" 1
+  WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\dayleaf" "NoRepair" 1
+  ; The Start menu shows a shortcut's file name, and creating Dayleaf.lnk over an existing dayleaf.lnk
   ; keeps the existing file name, so any shortcut of that name is removed first.
-  Delete "$SMPROGRAMS\plinth.lnk"
-  CreateShortcut "$SMPROGRAMS\Plinth.lnk" "$INSTDIR\plinth.exe" "" "$INSTDIR\plinth.ico"
-  WriteRegStr HKCU "Software\Classes\Applications\plinth.exe" "FriendlyAppName" "Plinth"
-  WriteRegStr HKCU "Software\Classes\Applications\plinth.exe\DefaultIcon" "" "$INSTDIR\plinth.exe,0"
-  WriteRegStr HKCU "Software\Classes\Applications\plinth.exe\shell\open\command" "" '"$INSTDIR\plinth.exe" "%1"'
+  Delete "$SMPROGRAMS\dayleaf.lnk"
+  CreateShortcut "$SMPROGRAMS\Dayleaf.lnk" "$INSTDIR\dayleaf.exe" "" "$INSTDIR\dayleaf.ico"
+  WriteRegStr HKCU "Software\Classes\Applications\dayleaf.exe" "FriendlyAppName" "Dayleaf"
+  WriteRegStr HKCU "Software\Classes\Applications\dayleaf.exe\DefaultIcon" "" "$INSTDIR\dayleaf.exe,0"
+  WriteRegStr HKCU "Software\Classes\Applications\dayleaf.exe\shell\open\command" "" '"$INSTDIR\dayleaf.exe" "%1"'
   !insertmacro ForEachRetiredFileType UnregisterFileType
   !insertmacro ForEachMarkdownType UnassociateMarkdownType
   !insertmacro ForEachFileType UnlistFileType
@@ -336,23 +336,23 @@ Section "Plinth" SEC_MAIN
   !insertmacro RegisterUrlScheme
   !insertmacro RegisterAppPath
   ; The optional sections below record the choices again when selected.
-  WriteRegDWORD HKCU "Software\Plinth\plinth" "Markdown" 0
-  DeleteRegValue HKCU "Software\Plinth\plinth" "FileTypes"
+  WriteRegDWORD HKCU "Software\Dayleaf\dayleaf" "Markdown" 0
+  DeleteRegValue HKCU "Software\Dayleaf\dayleaf" "FileTypes"
   !insertmacro NotifyAssociationsChanged
 SectionEnd
 
 ; Off by default, so a new installation keeps the user's program for .md and .markdown. Selected, it
-; associates them with Plinth and shows the Markdown document icon.
+; associates them with Dayleaf and shows the Markdown document icon.
 Section /o "$(MarkdownSection)" SEC_MARKDOWN
   !insertmacro ForEachMarkdownType AssociateMarkdownType
-  WriteRegDWORD HKCU "Software\Plinth\plinth" "Markdown" 1
+  WriteRegDWORD HKCU "Software\Dayleaf\dayleaf" "Markdown" 1
   !insertmacro NotifyAssociationsChanged
 SectionEnd
 
 ; Off by default: a handler listed under a type makes Windows ask which program to use.
 Section /o "$(FileTypesSection)" SEC_FILE_TYPES
   !insertmacro ForEachFileType ListOtherFileType
-  WriteRegDWORD HKCU "Software\Plinth\plinth" "FileTypes" 1
+  WriteRegDWORD HKCU "Software\Dayleaf\dayleaf" "FileTypes" 1
   !insertmacro NotifyAssociationsChanged
 SectionEnd
 
@@ -366,7 +366,7 @@ SectionEnd
 Function .onInit
   ${GetParameters} $1
   ClearErrors
-  ReadRegDWORD $0 HKCU "Software\Plinth\plinth" "Markdown"
+  ReadRegDWORD $0 HKCU "Software\Dayleaf\dayleaf" "Markdown"
   IfErrors 0 markdown_from_reg
   StrCpy $0 "0"
   markdown_from_reg:
@@ -380,7 +380,7 @@ Function .onInit
   markdown_done:
   ClearErrors
   StrCpy $0 ""
-  ReadRegDWORD $0 HKCU "Software\Plinth\plinth" "FileTypes"
+  ReadRegDWORD $0 HKCU "Software\Dayleaf\dayleaf" "FileTypes"
   ClearErrors
   ${GetOptions} $1 "/FILETYPES=" $2
   IfErrors file_types_decided
@@ -393,19 +393,19 @@ FunctionEnd
 
 Section "Uninstall"
   SetShellVarContext current
-  Delete "$SMPROGRAMS\Plinth.lnk"
-  Delete "$INSTDIR\plinth.exe"
-  Delete "$INSTDIR\plinth-pty.exe"
+  Delete "$SMPROGRAMS\Dayleaf.lnk"
+  Delete "$INSTDIR\dayleaf.exe"
+  Delete "$INSTDIR\dayleaf-pty.exe"
   !insertmacro DeleteRetrying "OpenConsole.exe"
   !insertmacro DeleteRetrying "conpty.dll"
-  Delete "$INSTDIR\plinth.ico"
-  Delete "$INSTDIR\plinth-installation"
+  Delete "$INSTDIR\dayleaf.ico"
+  Delete "$INSTDIR\dayleaf-installation"
   Delete "$INSTDIR\LICENSE"
   Delete "$INSTDIR\NOTICE"
   Delete "$INSTDIR\uninstall.exe"
   !insertmacro UpdateUserPath "Remove"
-  Delete "$INSTDIR\bin\plinth"
-  Delete "$INSTDIR\bin\plinth.cmd"
+  Delete "$INSTDIR\bin\dayleaf"
+  Delete "$INSTDIR\bin\dayleaf.cmd"
   RMDir "$INSTDIR\bin"
   Delete "$INSTDIR\icons\*.ico"
   RMDir "$INSTDIR\icons"
@@ -432,15 +432,15 @@ Section "Uninstall"
   Delete "$INSTDIR\fonts\OFL-LibertinusSerif.txt"
   RMDir "$INSTDIR\fonts"
   RMDir "$INSTDIR"
-  DeleteRegKey HKCU "Software\Plinth\plinth"
-  DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\plinth"
+  DeleteRegKey HKCU "Software\Dayleaf\dayleaf"
+  DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\dayleaf"
   !insertmacro ForEachMarkdownType UnassociateMarkdownType
   !insertmacro ForEachFileType UnregisterFileType
   !insertmacro ForEachRetiredFileType UnregisterFileType
   !insertmacro UnregisterFolderVerb "Directory"
   !insertmacro UnregisterFolderVerb "Directory\Background"
-  DeleteRegKey HKCU "Software\Classes\Applications\plinth.exe"
-  DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\App Paths\plinth.exe"
-  DeleteRegKey HKCU "Software\Classes\plinth"
+  DeleteRegKey HKCU "Software\Classes\Applications\dayleaf.exe"
+  DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\App Paths\dayleaf.exe"
+  DeleteRegKey HKCU "Software\Classes\dayleaf"
   !insertmacro NotifyAssociationsChanged
 SectionEnd

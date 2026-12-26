@@ -1,0 +1,21 @@
+[package]
+name = "dayleaf-richtext"
+description = "Dayleaf 富文本编辑器内核：文本坐标与位置映射、排版几何与双向定位、实时编辑会话与结构化编辑命令。不依赖窗口系统与应用层。"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+dayleaf-theme.workspace = true
+ropey.workspace = true
+dayleaf-core.workspace = true
+dayleaf-markdown.workspace = true
+dayleaf-render.workspace = true
+dayleaf-syntax.workspace = true
+dayleaf-typeset.workspace = true
+
+[lints]
+workspace = true
