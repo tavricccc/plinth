@@ -180,6 +180,23 @@ final class PadTests: FlowTestCase {
         capture("334-folder-menu")
     }
 
+    /// Any folder can be reached without dragging, also from the menu of the open note.
+    func testMovingTheOpenNote() {
+        start()
+        main("會議記錄").tap()
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        settle()
+        app.navigationBars.buttons["更多"].firstMatch.tap()
+        app.buttons["移到⋯"].tap()
+        settle()
+        capture("335-where-to-from-the-note")
+        app.collectionViews.buttons["小說"].firstMatch.tap()
+        settle()
+        go(to: "筆記")
+        main("小說").tap()
+        XCTAssertTrue(main("會議記錄").waitForExistence(timeout: 5))
+    }
+
     func testShortcuts() {
         start()
         connectKeyboard()
