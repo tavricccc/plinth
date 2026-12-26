@@ -340,7 +340,7 @@ impl Config {
         Field {
             key: "accentHue",
             read: |config, value, name, problems| match value.as_number() {
-                Some(n) if n.fract() == 0.0 && (0.0..=9.0).contains(&n) => {
+                Some(n) if n.fract() == 0.0 && (0.0..=10.0).contains(&n) => {
                     config.ui_accent_hue = Some(n as u8);
                 }
                 _ => {

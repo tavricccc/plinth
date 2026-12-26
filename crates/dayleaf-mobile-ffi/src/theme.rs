@@ -1,7 +1,7 @@
 //! Colors of the mobile app.
 //!
 //! Derived directly from [`dayleaf_theme::PaperTokens`] so iOS and desktop
-//! always share the exact same cool-gray surfaces and semantic colors.
+//! always share the exact same surfaces and semantic colors.
 
 use dayleaf_theme::{Palette, PaperTokens, Rgba};
 use serde::Serialize;
@@ -150,7 +150,10 @@ mod tests {
                 let channels = [channel(1), channel(3), channel(5)];
                 let spread = channels.iter().max().zip(channels.iter().min());
                 assert!(spread.is_some_and(|(a, b)| a - b <= 15), "{color}");
-                assert!(channels[0] <= channels[2], "not cool or neutral: {color}");
+                assert!(
+                    channels[1] >= channels[0].max(channels[2]),
+                    "leans to green: {color}"
+                );
                 assert!(color.ends_with("FF"), "opaque: {color}");
             }
         }

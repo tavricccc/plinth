@@ -1,4 +1,5 @@
-//! Shared cool-gray "Dayleaf Sheet" ("Dayleaf 紙") tokens and desktop palettes.
+//! Shared "Dayleaf 紙" tokens and desktop palettes: a misty green ground with paper on it.
+//! `docs/design/README.md` describes them.
 //!
 //! Both the iOS app (`crates/dayleaf-mobile-ffi/src/theme.rs`) and the desktop
 //! writing workspace derive their colors from [`PaperTokens`] so surfaces,
@@ -11,7 +12,7 @@ const fn hex(rgb: u32) -> Rgba {
 }
 
 /// Complete surface, text, border, and semantic color tokens for one appearance
-/// of the cool-gray "Dayleaf 紙" design language.
+/// of the "Dayleaf 紙" design language.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PaperTokens {
     /// Stable mobile identifier (`"day"` or `"night"`).
@@ -20,15 +21,15 @@ pub struct PaperTokens {
     pub name_zh_tw: &'static str,
     /// Whether this appearance is dark.
     pub dark: bool,
-    /// Window / sidebar / card backdrop (`#F6F7F9` light, `#171717` dark).
+    /// The ground around the sheet (`#E9EEE8` light, `#171B18` dark).
     pub frame_bg: Rgba,
-    /// Note sheet / card paper surface (`#FFFFFF` light, `#242424` dark).
+    /// The sheet of paper (`#FCFDFB` light, `#1F2521` dark).
     pub editor_bg: Rgba,
-    /// Menus, floating bars, unselected chips (`#FFFFFF` light, `#2B2B2B` dark).
+    /// Raised above the paper: menus, dialogs, the entry line (`#FFFFFF` light, `#29302B` dark).
     pub popup_bg: Rgba,
-    /// Quiet fills and thumbnail placeholders (`#EDEEF1` light, `#333333` dark).
+    /// Panels, cards and empty days: 46% of the ground over the paper.
     pub card_bg: Rgba,
-    /// Primary text and monochrome ink button background.
+    /// Primary text.
     pub text: Rgba,
     /// Secondary text, dates, and tag labels.
     pub text_muted: Rgba,
@@ -60,9 +61,9 @@ pub struct PaperTokens {
     pub highlight: Rgba,
     /// Callout colors: Note, Tip, Important, Warning, Caution.
     pub alerts: [Rgba; 5],
-    /// Subtle ink wash for small `+` buttons, tag pills, and subtle hovers.
+    /// Hover, fields and quiet chips: ink at 5% light, 6% dark.
     pub ink_wash: Rgba,
-    /// Stronger ink tile fill for floating action bar tiles and search inputs.
+    /// Pressed or stronger than `ink_wash`.
     pub ink_tile: Rgba,
     /// Modal backdrop scrim behind floating capture overlays.
     pub scrim: Rgba,
@@ -81,12 +82,11 @@ impl PaperTokens {
         frame: u32,
         page: u32,
         popup: u32,
-        quiet: u32,
         text: u32,
         muted: u32,
         dim: u32,
         late: u32,
-        highlight: Rgba,
+        highlight: u32,
         alerts: [u32; 5],
     ) -> Self {
         let ink = hex(text);
@@ -97,22 +97,22 @@ impl PaperTokens {
             frame_bg: hex(frame),
             editor_bg: hex(page),
             popup_bg: hex(popup),
-            card_bg: hex(quiet),
+            card_bg: mix(hex(frame), hex(page), 0.46),
             text: ink,
             text_muted: hex(muted),
             text_dim: hex(dim),
             on_text: hex(page),
-            border: ink_alpha(ink, dark, 0.12, 0.08),
+            border: ink_alpha(ink, dark, 0.10, 0.09),
             error: hex(alerts[4]),
             late: hex(late),
-            code_inline: ink_alpha(ink, dark, 0.14, 0.07),
-            code_block: ink_alpha(ink, dark, 0.07, 0.04),
-            table_head: ink_alpha(ink, dark, 0.08, 0.04),
-            table_frame: ink_alpha(ink, dark, 0.18, 0.14),
-            table_line: ink_alpha(ink, dark, 0.12, 0.08),
-            quote_bar: ink,
-            rule: ink_alpha(ink, dark, 0.20, 0.13),
-            highlight,
+            code_inline: ink_alpha(ink, dark, 0.06, 0.05),
+            code_block: ink_alpha(ink, dark, 0.06, 0.05),
+            table_head: ink_alpha(ink, dark, 0.06, 0.05),
+            table_frame: ink_alpha(ink, dark, 0.10, 0.09),
+            table_line: ink_alpha(ink, dark, 0.10, 0.09),
+            quote_bar: ink_alpha(ink, dark, 0.20, 0.16),
+            rule: ink_alpha(ink, dark, 0.10, 0.09),
+            highlight: hex(highlight),
             alerts: [
                 hex(alerts[0]),
                 hex(alerts[1]),
@@ -120,9 +120,9 @@ impl PaperTokens {
                 hex(alerts[3]),
                 hex(alerts[4]),
             ],
-            ink_wash: ink_alpha(ink, dark, 0.10, 0.055),
-            ink_tile: ink_alpha(ink, dark, 0.11, 0.06),
-            scrim: hex(0x000000).alpha(if dark { 0.40 } else { 0.12 }),
+            ink_wash: ink_alpha(ink, dark, 0.06, 0.05),
+            ink_tile: ink_alpha(ink, dark, 0.10, 0.09),
+            scrim: hex(0x171E19).alpha(if dark { 0.50 } else { 0.28 }),
         }
     }
 
@@ -136,43 +136,39 @@ impl PaperTokens {
     }
 }
 
-/// Light cool-gray tokens shared by iOS `day` and the desktop palette.
+/// Light tokens shared by iOS `day` and the desktop palette.
 pub static PAPER_DAY_TOKENS: PaperTokens = PaperTokens::build(
     "day",
     "淺色",
     false,
-    0xF6F7F9,
+    0xE9EEE8,
+    0xFCFDFB,
     0xFFFFFF,
-    0xFFFFFF,
-    0xEDEEF1,
-    0x1A1B1D,
-    0x5F646D,
-    0xA0A5AE,
-    0xBD4B00,
-    Rgba::hex(0xFFE600).alpha(0.65),
-    [0x007AFF, 0x00A838, 0xAF52DE, 0xFF7A00, 0xFF3B30],
+    0x222823,
+    0x667067,
+    0xA0A9A1,
+    0xB4512A,
+    0xF3E58A,
+    [0x007AFF, 0x00A838, 0xAF52DE, 0xFF7A00, 0xC2372E],
 );
 
-/// Dark neutral-gray tokens shared by iOS `night` and the desktop palette.
+/// Dark tokens shared by iOS `night` and the desktop palette.
 pub static PAPER_NIGHT_TOKENS: PaperTokens = PaperTokens::build(
     "night",
     "深色",
     true,
-    0x171717,
-    0x242424,
-    0x2B2B2B,
-    0x333333,
-    0xF4F4F4,
-    0xA3A3A3,
-    0x6E6E6E,
-    0xFF9A52,
-    Rgba::hex(0xFFD60A).alpha(0.42),
-    [0x0A84FF, 0x30D158, 0xBF5AF2, 0xFF9F0A, 0xFF453A],
+    0x171B18,
+    0x1F2521,
+    0x29302B,
+    0xE8ECE7,
+    0x9CA69E,
+    0x667067,
+    0xF0966A,
+    0x6D6320,
+    [0x0A84FF, 0x30D158, 0xBF5AF2, 0xFF9F0A, 0xFF7F74],
 );
 
 /// Built-in light "Dayleaf 紙" desktop palette.
-///
-/// White pages with a faint cool backdrop and cool secondary text, matching iOS.
 pub static DAYLEAF_SHEET_DAY: Palette = {
     let mut p = Palette::build(Tokens {
         dark: false,
@@ -182,20 +178,20 @@ pub static DAYLEAF_SHEET_DAY: Palette = {
         text: PAPER_DAY_TOKENS.text,
         text_muted: PAPER_DAY_TOKENS.text_muted,
         text_dim: PAPER_DAY_TOKENS.text_dim,
-        accent: hex(0x1C51A3),
-        accent_fill: hex(0x1C51A3),
-        selection: hex(0xE8F1FF),
-        gutter: [hex(0xA0A5AE), hex(0x5F646D)],
+        accent: hex(0x345940),
+        accent_fill: hex(0x417452),
+        selection: hex(0xE1EBE3),
+        gutter: [PAPER_DAY_TOKENS.text_dim, PAPER_DAY_TOKENS.text_muted],
         error: PAPER_DAY_TOKENS.error,
         warning: PAPER_DAY_TOKENS.late,
         git: [hex(0x1C51A3), hex(0x016141), hex(0xBD4B00), hex(0x8A0094)],
         syntax: [
-            hex(0x1A1B1D),
+            PAPER_DAY_TOKENS.text,
             hex(0xA43E3A),
             hex(0x005D76),
             hex(0x016141),
             hex(0x6C07DE),
-            hex(0x5F646D),
+            PAPER_DAY_TOKENS.text_muted,
             hex(0x1C51A3),
             hex(0x735400),
             hex(0x8A0094),
@@ -222,35 +218,39 @@ pub static DAYLEAF_SHEET_DAY: Palette = {
     p.border = PAPER_DAY_TOKENS.border;
     p.popup_border = PAPER_DAY_TOKENS.border;
     p.scrim = PAPER_DAY_TOKENS.scrim;
-    p.caret = hex(0x2B7FFE);
-    p.selected = hex(0xE8F1FF);
+    p.hover = PAPER_DAY_TOKENS.ink_wash;
+    p.search_match = PAPER_DAY_TOKENS.highlight.alpha(0.55);
+    p.search_current = PAPER_DAY_TOKENS.highlight;
+    p.text_on_accent = PAPER_DAY_TOKENS.on_text;
+    p.caret = p.accent_fill;
+    p.selected = p.selection;
     p
 };
 
-/// Built-in dark "Dayleaf 紙" desktop palette (neutral dark charcoal with default blue accent).
+/// Built-in dark "Dayleaf 紙" desktop palette.
 pub static DAYLEAF_SHEET_NIGHT: Palette = {
     let mut p = Palette::build(Tokens {
         dark: true,
         frame: PAPER_NIGHT_TOKENS.frame_bg,
         card: PAPER_NIGHT_TOKENS.editor_bg,
         popup: PAPER_NIGHT_TOKENS.popup_bg,
-        text: hex(0xF4F5F6),
+        text: PAPER_NIGHT_TOKENS.text,
         text_muted: PAPER_NIGHT_TOKENS.text_muted,
         text_dim: PAPER_NIGHT_TOKENS.text_dim,
-        accent: hex(0xAACCFF),
-        accent_fill: hex(0x1C51A3),
-        selection: hex(0x2B3F5E),
-        gutter: [hex(0x6E6E6E), hex(0xA3A3A3)],
+        accent: hex(0xB4CDBB),
+        accent_fill: hex(0x72A180),
+        selection: hex(0x2C3D31),
+        gutter: [PAPER_NIGHT_TOKENS.text_dim, PAPER_NIGHT_TOKENS.text_muted],
         error: PAPER_NIGHT_TOKENS.error,
         warning: PAPER_NIGHT_TOKENS.late,
         git: [hex(0xAACCFF), hex(0x99D6C2), hex(0xFF9A52), hex(0xDEB8E1)],
         syntax: [
-            hex(0xF4F4F4),
+            PAPER_NIGHT_TOKENS.text,
             hex(0xFFC399),
             hex(0x99D3E3),
             hex(0x99D6C2),
             hex(0xD1B0F7),
-            hex(0xA3A3A3),
+            PAPER_NIGHT_TOKENS.text_muted,
             hex(0xAACCFF),
             hex(0xF8DC8F),
             hex(0xFBADD6),
@@ -277,8 +277,12 @@ pub static DAYLEAF_SHEET_NIGHT: Palette = {
     p.border = PAPER_NIGHT_TOKENS.border;
     p.popup_border = PAPER_NIGHT_TOKENS.border;
     p.scrim = PAPER_NIGHT_TOKENS.scrim;
-    p.caret = hex(0x2B7FFE);
-    p.selected = hex(0x2B3F5E);
+    p.hover = PAPER_NIGHT_TOKENS.ink_wash;
+    p.search_match = PAPER_NIGHT_TOKENS.highlight.alpha(0.55);
+    p.search_current = PAPER_NIGHT_TOKENS.highlight;
+    p.text_on_accent = PAPER_NIGHT_TOKENS.on_text;
+    p.caret = p.accent_fill;
+    p.selected = p.selection;
     p
 };
 
@@ -292,10 +296,7 @@ impl Palette {
         }
     }
 
-    /// Apply a user-selected [`Hue`] using the exact iOS [`Accent`] rules.
-    ///
-    /// Keeps neutral surfaces and monochrome ink controls untouched while
-    /// updating selection fills, checkboxes, carets, and active state highlights.
+    /// Apply a user-selected [`Hue`] with the shared [`Accent`] rules. Surfaces and text stay as they are.
     pub fn with_hue(mut self, hue: Hue) -> Self {
         let a = Accent::of(hue, self.dark);
         let ink = if self.dark {
@@ -324,6 +325,7 @@ impl Palette {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{contrast, format_hex_rgb};
 
     #[test]
     fn paper_surfaces_are_nearly_neutral_and_opaque() {
@@ -344,17 +346,46 @@ mod tests {
                 let min = *channels.iter().min().unwrap();
                 assert!(max - min <= 15, "non-neutral: {color:?}");
                 assert_eq!(ch(color.a), 255, "must be opaque: {color:?}");
-                if tokens.dark {
-                    assert!(
-                        channels[0] <= channels[2],
-                        "dark surface should not be warm: {color:?}"
-                    );
-                } else {
-                    assert!(
-                        channels[0] <= channels[2],
-                        "light surface should be cool or neutral: {color:?}"
-                    );
+                assert!(
+                    channels[1] == max,
+                    "surfaces and text lean to green: {color:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn text_is_readable_on_every_surface() {
+        for t in [&PAPER_DAY_TOKENS, &PAPER_NIGHT_TOKENS] {
+            // Small text lies on paper and raised surfaces; the ground carries only the side column.
+            for (surface, least) in [
+                (t.editor_bg, 4.5),
+                (t.popup_bg, 4.5),
+                (t.card_bg, 4.5),
+                (t.frame_bg, 4.3),
+            ] {
+                assert!(contrast(t.text, surface) >= 10.0, "{surface:?}");
+                for text in [t.text_muted, t.late, t.error] {
+                    assert!(contrast(text, surface) >= least, "{text:?} on {surface:?}");
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn built_in_palettes_carry_the_default_accent() {
+        for dark in [false, true] {
+            let palette = Palette::for_dark(dark);
+            let tinted = palette.with_hue(Hue::default());
+            for (own, tinted) in [
+                (palette.accent, tinted.accent),
+                (palette.accent_fill, tinted.accent_fill),
+                (palette.text_on_accent, tinted.text_on_accent),
+                (palette.selected, tinted.selected),
+                (palette.selection, tinted.selection),
+                (palette.caret, tinted.caret),
+            ] {
+                assert_eq!(format_hex_rgb(own), format_hex_rgb(tinted));
             }
         }
     }

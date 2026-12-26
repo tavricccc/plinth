@@ -329,7 +329,7 @@ impl App {
         }
     }
 
-    /// Return the configured user accent hue (defaulting to Blue).
+    /// Return the configured user accent hue (leaf when none is chosen).
     pub(crate) fn configured_accent_hue(&self) -> dayleaf_theme::Hue {
         self.config
             .ui_accent_hue
