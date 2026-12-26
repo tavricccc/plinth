@@ -55,6 +55,6 @@ struct BlockBar: View {
         }
         .disabled(editor.state.selectedCount == 0)
         .padding(9)
-        .floating(theme, radius: 24)
+        .floating(theme, .card)
     }
 }

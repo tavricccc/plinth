@@ -74,7 +74,7 @@ struct TypstScreen: View {
                     .accessibilityHidden(view == .source)
             }
         }
-        .background { theme.frameBg.color.ignoresSafeArea() }
+        .background { theme.editorBg.color.ignoresSafeArea() }
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: 0) { NoteBanner(document: document) { versions = $0 } }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bannerHeight = $0 }
@@ -98,7 +98,7 @@ struct TypstScreen: View {
         ZStack {
             PagesScroll(host: host, theme: theme, isShown: view != .source, topInset: bannerHeight).ignoresSafeArea()
             if host.pages.isEmpty {
-                if host.isReady { EmptyMessage("還沒有頁面", symbol: "doc.richtext") } else { ProgressView() }
+                if host.isReady { EmptyMessage("還沒有頁面") } else { ProgressView() }
             }
         }
         .overlay { TopFade() }

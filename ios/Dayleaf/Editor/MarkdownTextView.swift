@@ -22,17 +22,16 @@ final class MarkdownTextView: UITextView {
     var onWriting: (Bool) -> Void = { _ in }
     /// Looking something up begins or ends.
     var onFinding: () -> Void = {}
-    var onTheme: (Theme) -> Void = { _ in }
+    /// The text was laid out, and may end somewhere else.
+    var onLayout: () -> Void = {}
 
-    /// Sheet of paper behind the text.
-    let page = Sheet()
-    /// Where the sheet is; set by the view around this one, which knows how much room there is.
+    /// Where the column of the text is, with its padding; set by the view around this one, which knows how much room there is.
     var pageColumn: ClosedRange<CGFloat> = 0...0 {
         didSet { setNeedsLayout() }
     }
 
-    /// Stands above the text, and takes the touches on it.
-    weak var header: UIView?
+    /// Stands below the text, and takes the touches on it.
+    weak var footer: UIView?
 
     private let tap = TargetTap()
 
@@ -53,7 +52,6 @@ final class MarkdownTextView: UITextView {
         tap.activate = { [weak self] in self?.editor?.activate($0) }
         addGestureRecognizer(tap.recognizer)
         accessibilityIdentifier = "editor"
-        insertSubview(page, at: 0)
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
@@ -70,9 +68,9 @@ final class MarkdownTextView: UITextView {
         super.canBecomeFirstResponder && editor?.state.isSelecting != true
     }
 
-    /// Nothing but scrolling reaches through what stands above the text.
+    /// Nothing but scrolling reaches through what stands below the text.
     override func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
-        if recognizer !== panGestureRecognizer, let header, header.frame.contains(recognizer.location(in: self)) {
+        if recognizer !== panGestureRecognizer, let footer, footer.frame.contains(recognizer.location(in: self)) {
             return false
         }
         return super.gestureRecognizerShouldBegin(recognizer)
@@ -80,12 +78,14 @@ final class MarkdownTextView: UITextView {
 
     func applyTheme(_ theme: Theme) {
         bar.theme = theme
-        onTheme(theme)
-        page.apply(theme)
     }
 
-    /// The sheet in the text view.
-    var pageFrame: CGRect { Sheet.frame(in: self, pageColumn) }
+    /// The column of the text in this view.
+    var pageFrame: CGRect {
+        CGRect(
+            x: pageColumn.lowerBound, y: 0, width: pageColumn.upperBound - pageColumn.lowerBound,
+            height: max(contentSize.height, bounds.height))
+    }
 
     /// As tall as the text: the line itself is taller, and may have a picture below it.
     override func caretRect(for position: UITextPosition) -> CGRect {
@@ -156,7 +156,7 @@ final class MarkdownTextView: UITextView {
     override func layoutSubviews() {
         super.layoutSubviews()
         guard let editor else { return }
-        page.place(in: self, pageColumn)
+        onLayout()
         defer { editor.blocks.layout() }
         var previous = pictures
         for (span, url, frame) in editor.pictureFrames(in: bounds) {

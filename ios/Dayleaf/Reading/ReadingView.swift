@@ -8,14 +8,18 @@ struct ReadingView: View {
     @Binding var target: Int?
     /// Stands above the text.
     var header: AnyView?
+    /// Stands below it.
+    var footer: AnyView?
+    var bottomInset = PageMetrics.bottom
     let toggle: (Int) -> Void
 
     var body: some View {
         ScrollViewReader { scroll in
-            PageScroll {
+            PageScroll(bottomInset: bottomInset) {
                 header
                 BlockList(blocks: note.blocks, anchors: note.headings.map(\.utf16Start))
                     .fixedSize(horizontal: false, vertical: true)
+                footer.padding(.top, 20).padding(.horizontal, -10)
             }
             .onChange(of: target) {
                 guard let target else { return }

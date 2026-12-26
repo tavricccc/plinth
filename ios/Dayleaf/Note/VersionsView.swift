@@ -38,20 +38,20 @@ struct VersionsView: View {
                     }
                     .id(shown)
                 } else {
-                    EmptyMessage("無法讀取這個版本", symbol: "doc")
+                    EmptyMessage("無法讀取這個版本")
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(theme.frameBg.color.ignoresSafeArea())
+            .background(theme.editorBg.color.ignoresSafeArea())
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 4) {
                     Button {
                         library.keep(shown, of: versions)
                         dismiss()
                     } label: {
-                        Text("保留這個版本").fontWeight(.semibold).foregroundStyle(theme.onInk).frame(maxWidth: .infinity, minHeight: 34)
+                        Text("保留這個版本").frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(MainButtonStyle())
                     .disabled(text == nil)
                     Button("兩份都保留") {
                         library.keepBoth(versions)
@@ -62,7 +62,7 @@ struct VersionsView: View {
                 .interfaceFont(15, style: .subheadline)
                 .padding(.horizontal, 20)
                 .padding(.top, 10)
-                .background(theme.frameBg.color)
+                .background(theme.editorBg.color)
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -17,14 +17,14 @@ struct PictureView: View {
             if let image {
                 Image(uiImage: image).resizable().scaledToFit()
                     .frame(maxWidth: image.size.width, maxHeight: 560, alignment: .leading)
-                    .clipShape(.rect(cornerRadius: 12))
+                    .clipShape(Leaf.row)
                     .onTapGesture { if let file { openPicture(file) } }
             } else if isMissing {
                 Text("\(isRemote ? "無法載入" : "找不到")圖片「\(link.removingPercentEncoding ?? link)」")
                     .interfaceFont(15, style: .subheadline)
                     .foregroundStyle(theme.textMuted.color)
             } else {
-                RoundedRectangle(cornerRadius: 12).fill(theme.cardBg.color).frame(height: 160)
+                Leaf.row.fill(theme.cardBg.color).frame(height: 160)
             }
         }
         .accessibilityLabel(label.isEmpty ? "圖片" : label)

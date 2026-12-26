@@ -189,7 +189,7 @@ private struct WordColorRenderer: TextRenderer {
                 }
                 isOpen = true
             }
-            for chip in chips { context.fill(Path(roundedRect: chip.rect, cornerRadius: 4), with: .color(chip.color)) }
+            for chip in chips { context.fill(Leaf.mark.path(in: chip.rect), with: .color(chip.color)) }
         }
     }
 }

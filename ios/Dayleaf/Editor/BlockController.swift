@@ -288,7 +288,7 @@ final class BlockController: NSObject {
             }
             if isNew {
                 UIView.performWithoutAnimation(place)
-                view.insertSubview(row.highlight, aboveSubview: view.page)
+                view.insertSubview(row.highlight, at: 0)
                 view.addSubview(row.mark)
                 row.appear()
             } else {
@@ -601,7 +601,7 @@ extension BlockController: UIGestureRecognizerDelegate {
     func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
         guard drag == nil, view.markedTextRange == nil else { return false }
         let point = recognizer.location(in: view)
-        if view.header?.frame.contains(point) == true { return false }
+        if view.footer?.frame.contains(point) == true { return false }
         guard recognizer === swipe else { return recognizer === pick || block(at: touchDown) != nil }
         let way = swipe.translation(in: view)
         let start = CGPoint(x: point.x - way.x, y: point.y - way.y)

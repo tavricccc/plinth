@@ -64,11 +64,9 @@ final class VisibleTextSearcher: NSObject, UITextSearching {
         guard let color else { return }
         var views: [UIView] = []
         for rect in textView.selectionRects(for: foundTextRange) where !rect.rect.isEmpty {
-            let view = UIView(frame: rect.rect)
-            view.backgroundColor = color
-            view.layer.cornerRadius = 3
-            view.isUserInteractionEnabled = false
-            textView.insertSubview(view, aboveSubview: textView.page)
+            let view = LeafView(.mark, fill: color)
+            view.frame = rect.rect
+            textView.insertSubview(view, at: 0)
             views.append(view)
         }
         highlights[nsRange] = views

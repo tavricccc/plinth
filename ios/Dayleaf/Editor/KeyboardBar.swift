@@ -180,7 +180,7 @@ final class KeyboardBar: UIView, EditorBar {
         button.configurationUpdateHandler = { button in
             let isOn = button.isSelected
             button.configuration?.baseForegroundColor = isOn ? theme.accent.text : theme.text.ui
-            button.configuration?.background.backgroundColor = isOn
+            (button.configuration?.background.customView as? LeafView)?.fill = isOn
                 ? theme.accent.soft : button.isHighlighted ? theme.text.ui.withAlphaComponent(0.08) : .clear
         }
         button.setNeedsUpdateConfiguration()
@@ -194,7 +194,7 @@ final class KeyboardBar: UIView, EditorBar {
         look.displayMode = .iconOnly
         look.baseBackgroundColor = theme.editorBg.ui
         look.baseForegroundColor = theme.text.ui
-        look.cornerRadius = 10
+        look.cornerRadius = Leaf.small.large
         look.cornerStyle = .fixed
         let control = UIPasteControl(configuration: look)
         control.target = target
@@ -208,7 +208,7 @@ final class KeyboardBar: UIView, EditorBar {
         var look = UIButton.Configuration.plain()
         look.image = image
         look.contentInsets = .zero
-        look.background.cornerRadius = 10
+        look.background.customView = LeafView(.small)
         look.background.backgroundInsets = NSDirectionalEdgeInsets(top: 5, leading: 2, bottom: 5, trailing: 2)
         look.titleLineBreakMode = .byClipping
         let button = UIButton(configuration: look, primaryAction: UIAction { _ in action() })

@@ -27,8 +27,8 @@ struct TableView: View {
                 }
             }
         }
-        .clipShape(.rect(cornerRadius: 12))
-        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(theme.border.color) }
+        .clipShape(Leaf.row)
+        .overlay { Leaf.row.strokeBorder(theme.border.color) }
     }
 
     private func alignment(of column: Int) -> Alignment {

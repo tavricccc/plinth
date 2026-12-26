@@ -3,16 +3,13 @@ import UIKit
 /// Mark and highlight of one block while blocks are being chosen.
 @MainActor
 final class BlockRow {
-    let highlight = UIView()
+    let highlight = LeafView(.small)
     let mark = BlockMark(frame: CGRect(x: 0, y: 0, width: 26, height: 26))
     private var isChosen: Bool?
     private var theme: Theme
 
     init(theme: Theme) {
         self.theme = theme
-        highlight.layer.cornerRadius = 9
-        highlight.layer.cornerCurve = .continuous
-        highlight.isUserInteractionEnabled = false
         highlight.alpha = 0
         mark.contentMode = .center
         apply(theme)
@@ -20,7 +17,7 @@ final class BlockRow {
 
     func apply(_ theme: Theme) {
         self.theme = theme
-        highlight.backgroundColor = theme.accent.soft
+        highlight.fill = theme.accent.soft
         isChosen = nil
     }
 
@@ -33,11 +30,10 @@ final class BlockRow {
         mark.accessibilityTraits = isOn ? [.button, .selected] : .button
         highlight.alpha = isOn ? 1 : 0
         mark.alpha = isInside ? 0.3 : 1
-        let symbol = UIImage(
-            systemName: isOn ? "checkmark.circle.fill" : "circle",
-            withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: isOn ? .semibold : .light))
-        mark.tintColor = isOn ? theme.accent.fill : theme.textDim.ui
-        mark.image = symbol
+        let side: CGFloat = 18
+        mark.image = UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { _ in
+            TaskBox.draw(in: CGRect(x: 0, y: 0, width: side, height: side), isDone: isOn, theme: theme)
+        }
         guard isOn else { return }
         mark.transform = CGAffineTransform(scaleX: 0.6, y: 0.6)
         UIView.animate(springDuration: 0.3, bounce: 0.35) { self.mark.transform = .identity }
@@ -117,7 +113,7 @@ final class Slide {
         text.frame = cover.bounds
         if isChosen {
             text.backgroundColor = editor.theme.accent.soft
-            text.layer.cornerRadius = 9
+            text.clip(to: .small)
         }
         cover.addSubview(text)
         view.addSubview(cover)

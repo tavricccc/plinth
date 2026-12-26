@@ -1,33 +1,46 @@
 import SwiftUI
 
 final class EditorContainer: UIView {
+    /// The text is at least as tall where something stands below it.
+    private static let leastText: CGFloat = 120
+    private static let aboveFooter: CGFloat = 20
+    private static let footerMargin: CGFloat = 12
+
     private let editor: NoteEditor
-    /// Paper below the tools of the keyboard, which shows around its round corners.
-    private let dock = UIView()
-    /// Paper below the text view while that ends above the bar for looking something up.
-    private let floor = UIView()
     private var writing: [NSLayoutConstraint] = []
     private var reading: [NSLayoutConstraint] = []
-    /// While something is looked up, the keyboard belongs to the bar for that.
+    /// While something is looked up, or written elsewhere, the keyboard belongs to that.
     private var finding: [NSLayoutConstraint] = []
-    private var header: UIHostingController<AnyView>?
-    private var headerHeight: CGFloat = 0 {
-        didSet { if headerHeight != oldValue { setNeedsLayout() } }
+    private let hint = UILabel()
+    private var footer: UIHostingController<AnyView>?
+    private var footerHeight: CGFloat = 0 {
+        didSet {
+            guard footerHeight != oldValue else { return }
+            setNeedsLayout()
+            if sharesKeyboard, footerHeight > oldValue { showEnd() }
+        }
+    }
+    var bottomInset = PageMetrics.bottom {
+        didSet { if bottomInset != oldValue { setNeedsLayout() } }
+    }
+
+    /// The keyboard belongs to another field, and the text ends above it.
+    var sharesKeyboard = false {
+        didSet { if sharesKeyboard != oldValue { arrange() } }
     }
 
     /// Width of the page when the editor last heard of it.
     private var lineWidth: CGFloat = 0
+    private var pageStart: CGFloat = 0
 
     init(editor: NoteEditor) {
         self.editor = editor
         super.init(frame: .zero)
         let text = editor.textView
-        addSubview(floor)
         addSubview(text)
         let bar = text.bar
-        addSubview(dock)
         addSubview(bar)
-        for view in [text, dock, bar] { view.translatesAutoresizingMaskIntoConstraints = false }
+        for view in [text, bar] { view.translatesAutoresizingMaskIntoConstraints = false }
         keyboardLayoutGuide.usesBottomSafeArea = false
         keyboardLayoutGuide.keyboardDismissPadding = KeyboardBar.height
         // Without a keyboard on screen the tools stand above the home indicator.
@@ -37,7 +50,7 @@ final class EditorContainer: UIView {
             onKeyboard, bar.bottomAnchor.constraint(lessThanOrEqualTo: safeAreaLayoutGuide.bottomAnchor),
             text.bottomAnchor.constraint(equalTo: bar.topAnchor),
         ]
-        // Without a keyboard its guide may end above the home indicator, where the sheet goes on.
+        // Without a keyboard its guide may end above the home indicator, where the text goes on.
         reading = [bar.topAnchor.constraint(equalTo: bottomAnchor), text.bottomAnchor.constraint(equalTo: bottomAnchor)]
         finding = [
             bar.topAnchor.constraint(equalTo: bottomAnchor),
@@ -49,20 +62,28 @@ final class EditorContainer: UIView {
             text.trailingAnchor.constraint(equalTo: trailingAnchor),
             bar.leadingAnchor.constraint(equalTo: leadingAnchor), bar.trailingAnchor.constraint(equalTo: trailingAnchor),
             bar.heightAnchor.constraint(equalToConstant: KeyboardBar.height),
-            dock.leadingAnchor.constraint(equalTo: leadingAnchor), dock.trailingAnchor.constraint(equalTo: trailingAnchor),
-            dock.topAnchor.constraint(equalTo: bar.topAnchor), dock.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
         let isWriting = text.isFirstResponder
         NSLayoutConstraint.activate(isWriting ? writing : editor.state.isFinding ? finding : reading)
         bar.accessibilityElementsHidden = !isWriting
         text.onWriting = { [weak self] in self?.showTools($0) }
         text.onFinding = { [weak self] in self?.arrange() }
-        text.onTheme = { [weak self] theme in
-            self?.dock.backgroundColor = theme.editorBg.ui
-            self?.floor.backgroundColor = theme.editorBg.ui
+        text.onLayout = { [weak self] in self?.placeBelowText() }
+        hint.isUserInteractionEnabled = false
+        hint.isAccessibilityElement = false
+        hint.isHidden = true
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(textEdited), name: NSTextStorage.didProcessEditingNotification,
+            object: text.textStorage)
+    }
+
+    /// Typing does not always lay out the text view.
+    @objc private func textEdited() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            hint.isHidden = hint.text == nil || editor.textView.textStorage.length > 0
+            if footer != nil { placeBelowText() }
         }
-        floor.backgroundColor = editor.theme.editorBg.ui
-        dock.backgroundColor = editor.theme.editorBg.ui
     }
 
     /// The tools come and go together with the keyboard, which lays out this view as it moves.
@@ -73,7 +94,7 @@ final class EditorContainer: UIView {
     }
 
     private func arrange() {
-        let wanted = editor.textView.isFirstResponder ? writing : editor.state.isFinding ? finding : reading
+        let wanted = editor.textView.isFirstResponder ? writing : editor.state.isFinding || sharesKeyboard ? finding : reading
         guard wanted.first?.isActive != true else { return }
         NSLayoutConstraint.deactivate(writing + reading + finding)
         NSLayoutConstraint.activate(wanted)
@@ -81,29 +102,81 @@ final class EditorContainer: UIView {
         UIView.animate(springDuration: 0.38, bounce: 0) { self.layoutIfNeeded() }
     }
 
+    /// What was just added below the text can be seen.
+    private func showEnd() {
+        layoutIfNeeded()
+        let text = editor.textView
+        let end = text.contentSize.height + text.adjustedContentInset.bottom - text.bounds.height
+        text.setContentOffset(CGPoint(x: 0, y: max(end, -text.adjustedContentInset.top)), animated: true)
+    }
+
     required init?(coder: NSCoder) { fatalError("not used") }
 
-    func setHeader(_ view: AnyView?) {
-        guard let view else { return }
+    func setHint(_ text: String?, theme: Theme, size: CGFloat) {
+        hint.text = text
+        hint.font = .document(size)
+        hint.textColor = theme.textDim.ui
+        hint.isHidden = text == nil || editor.textView.textStorage.length > 0
+        if text != nil, hint.superview !== editor.textView { editor.textView.addSubview(hint) }
+        setNeedsLayout()
+    }
+
+    func setFooter(_ view: AnyView?) {
+        guard let view else {
+            guard footer != nil else { return }
+            footer?.view.removeFromSuperview()
+            footer = nil
+            return setNeedsLayout()
+        }
         let measured = AnyView(
             view.fixedSize(horizontal: false, vertical: true)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { [weak self] in self?.headerHeight = $0 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { [weak self] in self?.footerHeight = $0 }
                 .frame(maxHeight: .infinity, alignment: .top))
-        if let header {
-            header.rootView = measured
+        if let footer {
+            footer.rootView = measured
             return
         }
         let host = UIHostingController(rootView: measured)
         host.view.backgroundColor = .clear
         host.safeAreaRegions = []
-        header = host
+        footer = host
         // That of the view this text was in before.
-        editor.textView.header?.removeFromSuperview()
-        editor.textView.header = host.view
+        editor.textView.footer?.removeFromSuperview()
+        editor.textView.footer = host.view
         editor.textView.addSubview(host.view)
+        setNeedsLayout()
     }
 
-    /// Makes room above the sheet, which follows when it is at its top.
+    /// Keeps the hint at the start of the text and the footer below its end, with room for both.
+    private func placeBelowText() {
+        let text = editor.textView
+        var insets = text.textContainerInset
+        let width = text.bounds.width - insets.left - insets.right
+        guard width > 0 else { return }
+        if !hint.isHidden {
+            let height = (hint.font.pointSize * Rhythm.line).rounded()
+            hint.frame = CGRect(x: insets.left, y: insets.top, width: width, height: height)
+        }
+        var bottom = bottomInset
+        if let footer {
+            text.layoutManager.ensureLayout(for: text.textContainer)
+            let used = max(
+                text.layoutManager.usedRect(for: text.textContainer).maxY, text.layoutManager.extraLineFragmentRect.maxY)
+            let height = max(used, Self.leastText)
+            // The column of the text is narrower than what stands below it.
+            let start = pageStart + Self.footerMargin
+            let place = CGRect(
+                x: start, y: insets.top + height + Self.aboveFooter, width: max(0, lineWidth - 2 * Self.footerMargin),
+                height: max(footerHeight, 1))
+            if footer.view.frame != place { footer.view.frame = place }
+            bottom += height - used + Self.aboveFooter + footerHeight
+        }
+        guard abs(insets.bottom - bottom) > 0.5 else { return }
+        insets.bottom = bottom
+        text.textContainerInset = insets
+    }
+
+    /// Makes room above the text, which follows when it is at its top.
     func setTopInset(_ inset: CGFloat, animated: Bool) {
         let text = editor.textView
         guard text.contentInset.top != inset else { return }
@@ -125,18 +198,15 @@ final class EditorContainer: UIView {
         }
         let margins = safeAreaInsets
         let available = bounds.width - margins.left - margins.right
-        let width = min(available - 2 * PageMetrics.margin, PageMetrics.widest)
+        let width = min(available, PageMetrics.widest)
         let start = margins.left + (available - width) / 2
         let column = start...(start + max(width, 0))
         if editor.textView.pageColumn != column { editor.textView.pageColumn = column }
-        let end = editor.textView.frame.maxY
-        floor.frame = CGRect(x: start, y: end, width: max(width, 0), height: max(0, bounds.height - end))
+        pageStart = start
         let insets = UIEdgeInsets(
-            top: 4 + PageMetrics.padding + headerHeight, left: column.lowerBound + PageMetrics.padding, bottom: 96,
+            top: PageMetrics.top, left: column.lowerBound + PageMetrics.padding,
+            bottom: footer == nil ? bottomInset : editor.textView.textContainerInset.bottom,
             right: bounds.width - column.upperBound + PageMetrics.padding)
-        header?.view.frame = CGRect(
-            x: column.lowerBound + PageMetrics.padding, y: 4 + PageMetrics.padding,
-            width: max(0, width - 2 * PageMetrics.padding), height: max(headerHeight, 1))
         // Below the widest page the space beside it is always the same.
         if editor.textView.textContainerInset != insets || lineWidth != width {
             editor.textView.textContainerInset = insets
@@ -144,6 +214,7 @@ final class EditorContainer: UIView {
             layoutIfNeeded()
             editor.widthChanged()
         }
+        placeBelowText()
         if let place { editor.show(place) }
     }
 

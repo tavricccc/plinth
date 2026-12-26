@@ -24,7 +24,7 @@ struct NoteInspector: ViewModifier {
                         .transition(reduceMotion ? .opacity : .move(edge: .trailing))
                 }
             }
-            .background { theme.frameBg.color.ignoresSafeArea() }
+            .background { theme.editorBg.color.ignoresSafeArea() }
     }
 }
 
@@ -76,7 +76,7 @@ private struct OutlinePanel: View {
         .softTopEdge()
         .overlay {
             if note?.headings.isEmpty == true, mentions.isEmpty {
-                EmptyMessage("還沒有標題", symbol: "list.bullet.indent")
+                EmptyMessage("還沒有標題")
             }
         }
         .accessibilityElement(children: .contain)
@@ -99,7 +99,7 @@ private struct OutlinePanel: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .contentShape(.rect(cornerRadius: 11))
+                .contentShape([.interaction, .hoverEffect], Leaf.row)
                 .hoverEffect(.highlight)
         }
         .buttonStyle(PressStyle(scale: 0.98))

@@ -32,7 +32,7 @@ struct HistoryView: View {
                             Button("重試") { Task { await load() } }.fontWeight(.semibold).buttonStyle(.borderless)
                         }
                     }
-                    .listRowBackground(theme.popupBg.color)
+                    .listRowBackground(theme.panel)
                 }
                 ForEach(days, id: \.day) { day, versions in
                     Section(Self.title(of: day)) {
@@ -40,7 +40,7 @@ struct HistoryView: View {
                             NavigationLink(value: version) { row(version, isCurrent: version.hash == current) }
                         }
                     }
-                    .listRowBackground(theme.popupBg.color)
+                    .listRowBackground(theme.panel)
                     .listRowSeparatorTint(theme.border.color)
                 }
             }
@@ -48,10 +48,10 @@ struct HistoryView: View {
             .foregroundStyle(theme.text.color)
             .softTopEdge()
             .scrollContentBackground(.hidden)
-            .background(theme.frameBg.color.ignoresSafeArea())
+            .background(theme.editorBg.color.ignoresSafeArea())
             .overlay {
                 if days.isEmpty {
-                    if isLoading { ProgressView() } else if problem == nil { EmptyMessage("還沒有版本", symbol: "clock") }
+                    if isLoading { ProgressView() } else if problem == nil { EmptyMessage("還沒有版本") }
                 }
             }
             .navigationTitle("版本紀錄")
@@ -143,23 +143,22 @@ private struct VersionPreview: View {
                     ReadingView(note: DayleafCore.parse(text), folder: Vault.url(Vault.folder(of: path)), target: $target) { _ in }
                 }
             } else if failed {
-                EmptyMessage("無法讀取這個版本", symbol: "doc")
+                EmptyMessage("無法讀取這個版本")
             } else {
                 ProgressView()
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(theme.frameBg.color.ignoresSafeArea())
+        .background(theme.editorBg.color.ignoresSafeArea())
         .safeAreaInset(edge: .bottom) {
             if let text, !isCurrent {
                 Button { restore(text) } label: {
-                    Text("還原這個版本").interfaceFont(15, bold: true, style: .subheadline).foregroundStyle(theme.onInk)
-                        .frame(maxWidth: .infinity, minHeight: 34)
+                    Text("還原這個版本").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(MainButtonStyle())
                 .padding(.horizontal, 20)
                 .padding(.vertical, 10)
-                .background(theme.frameBg.color)
+                .background(theme.editorBg.color)
             }
         }
         .navigationTitle(version.date.formatted(date: .abbreviated, time: .shortened))

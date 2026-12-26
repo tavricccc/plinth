@@ -33,10 +33,10 @@ struct PropertiesView: View {
                             Label("新增屬性", systemImage: "plus").frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
                         }
                     }
-                    .listRowBackground(theme.popupBg.color)
+                    .listRowBackground(theme.panel)
                     .listRowSeparatorTint(theme.border.color)
                 } else {
-                    Section { Text("這段 YAML 無法逐項顯示") }.listRowBackground(theme.popupBg.color)
+                    Section { Text("這段 YAML 無法逐項顯示") }.listRowBackground(theme.panel)
                 }
                 if let source = properties.source {
                     Section {
@@ -44,7 +44,7 @@ struct PropertiesView: View {
                             Label("YAML 原始碼", systemImage: "curlybraces")
                         }
                     }
-                    .listRowBackground(theme.popupBg.color)
+                    .listRowBackground(theme.panel)
                 }
             }
             .interfaceFont(15, style: .subheadline)
@@ -52,7 +52,7 @@ struct PropertiesView: View {
             .softTopEdge()
             .scrollContentBackground(.hidden)
             .scrollDismissesKeyboard(.interactively)
-            .background(theme.frameBg.color.ignoresSafeArea())
+            .background(theme.editorBg.color.ignoresSafeArea())
             .navigationTitle("屬性")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -210,16 +210,16 @@ private struct PropertyList: View {
             }
             .onDelete { items.remove(atOffsets: $0) }
             .onMove { items.move(fromOffsets: $0, toOffset: $1) }
-            .listRowBackground(theme.popupBg.color)
+            .listRowBackground(theme.panel)
             Button("新增項目", systemImage: "plus", action: add).frame(minHeight: 28)
-                .listRowBackground(theme.popupBg.color)
+                .listRowBackground(theme.panel)
         }
         .interfaceFont(15, style: .subheadline)
         .foregroundStyle(theme.text.color)
         .listRowSeparatorTint(theme.border.color)
         .softTopEdge()
         .scrollContentBackground(.hidden)
-        .background(theme.frameBg.color.ignoresSafeArea())
+        .background(theme.editorBg.color.ignoresSafeArea())
         .navigationTitle(name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { EditButton() }
@@ -327,7 +327,7 @@ struct PropertySummary: View {
             }
             .interfaceFont(15, style: .subheadline)
             .padding(14)
-            .background(theme.codeBlock.color, in: .rect(cornerRadius: 12))
+            .background(theme.codeBlock.color, in: Leaf.row)
             .contentShape(.rect)
         }
         .buttonStyle(PressStyle())

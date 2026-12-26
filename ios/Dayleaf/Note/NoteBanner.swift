@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// What there is to know about a note, above its sheet: that it cannot be saved, or has two versions.
+/// What there is to know about a note, above its text: that it cannot be saved, or has two versions.
 struct NoteBanner: View {
     let document: NoteDocument
     let choose: (Vault.Versions) -> Void
@@ -15,7 +15,7 @@ struct NoteBanner: View {
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 10)
-                .background(theme.error.color, in: .rect(cornerRadius: 14))
+                .background(theme.error.color, in: Leaf.row)
                 .modifier(BannerPlace())
         } else if let found = library.versions(of: document.path), !document.editor.state.isEditing {
             HStack {
@@ -26,20 +26,20 @@ struct NoteBanner: View {
                     if document.save() { choose(found) }
                 }
                 .fontWeight(.semibold)
-                .foregroundStyle(theme.ink)
+                .foregroundStyle(theme.accent.text.color)
                 .frame(minWidth: 44, minHeight: 44)
             }
             .interfaceFont(15, style: .subheadline)
             .padding(.horizontal, 16)
-            .background(theme.popupBg.color, in: .rect(cornerRadius: 14))
+            .background(theme.panel, in: Leaf.row)
             .modifier(BannerPlace())
         }
     }
 }
 
-/// As wide as the sheet below it, and clear of the buttons above.
+/// As wide as the column below it, and clear of the buttons above.
 private struct BannerPlace: ViewModifier {
     func body(content: Content) -> some View {
-        content.frame(maxWidth: PageMetrics.widest).padding(.horizontal, PageMetrics.margin).padding(.vertical, 6)
+        content.frame(maxWidth: PageMetrics.widest).padding(.horizontal, 12).padding(.vertical, 6)
     }
 }

@@ -6,6 +6,7 @@ final class SuggestionList: UIView {
     private static let padding: CGFloat = 6
 
     private let theme: Theme
+    private let paper: LeafView
     private let scroll = UIScrollView()
     private let stack = UIStackView()
     private var items: [Suggestions.Item] = []
@@ -16,17 +17,13 @@ final class SuggestionList: UIView {
 
     init(theme: Theme) {
         self.theme = theme
+        paper = LeafView(.day, fill: theme.popupBg.ui)
         super.init(frame: .zero)
-        backgroundColor = theme.popupBg.ui
-        layer.cornerRadius = 18
-        layer.cornerCurve = .continuous
-        layer.borderWidth = 0.75
-        layer.borderColor = theme.border.ui.cgColor
-        layer.shadowColor = UIColor.black.cgColor
-        layer.shadowOpacity = theme.dark ? 0.6 : 0.16
-        layer.shadowRadius = 22
-        layer.shadowOffset = CGSize(width: 0, height: 10)
-        scroll.layer.cornerRadius = 18
+        paper.layer.shadowColor = UIColor.black.cgColor
+        paper.layer.shadowOpacity = theme.dark ? 0.6 : 0.16
+        paper.layer.shadowRadius = 22
+        paper.layer.shadowOffset = CGSize(width: 0, height: 10)
+        addSubview(paper)
         scroll.clipsToBounds = true
         if #available(iOS 26.0, *) { scroll.topEdgeEffect.style = .soft }
         stack.axis = .vertical
@@ -63,7 +60,7 @@ final class SuggestionList: UIView {
         look.attributedTitle = title
         look.titleLineBreakMode = .byTruncatingTail
         look.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 12)
-        look.background.cornerRadius = 12
+        look.background.customView = LeafView(.row)
         let button = UIButton(configuration: look, primaryAction: UIAction { _ in item.pick() })
         button.contentHorizontalAlignment = .leading
         button.accessibilityLabel = item.title
@@ -94,19 +91,19 @@ final class SuggestionList: UIView {
 
     private func mark() {
         for (i, view) in stack.arrangedSubviews.enumerated() {
-            (view as? UIButton)?.configuration?.background.backgroundColor =
-                i == index ? theme.text.ui.withAlphaComponent(theme.dark ? 0.12 : 0.06) : .clear
+            ((view as? UIButton)?.configuration?.background.customView as? LeafView)?.fill =
+                i == index ? theme.accent.soft : .clear
         }
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        paper.frame = bounds
         scroll.frame = bounds
         let height = CGFloat(items.count) * Self.row
         stack.frame = CGRect(
             x: Self.padding, y: Self.padding, width: bounds.width - 2 * Self.padding, height: height)
         scroll.contentSize = CGSize(width: bounds.width, height: height + 2 * Self.padding)
-        layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: 18).cgPath
     }
 
     func appear() {

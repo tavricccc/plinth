@@ -42,7 +42,7 @@ struct FormatPanel: View {
         }
         .padding([.horizontal, .bottom], 12)
         .padding(.top, 2)
-        .floating(theme, radius: 26)
+        .floating(theme, .card)
         .offset(y: max(0, pull))
         .gesture(
             DragGesture().onChanged { pull = $0.translation.height }.onEnded { drag in
@@ -71,27 +71,23 @@ struct FormatPanel: View {
 
     /// A kind of text, written the way it looks.
     private func kind(_ command: Command, _ title: String, _ size: CGFloat, isBold: Bool = true) -> some View {
-        button(command, title, radius: 14) { isOn in
+        button(command, title) { isOn in
             Text(title).font(.document(size, bold: isBold))
                 .frame(maxWidth: .infinity, minHeight: 48)
-                .background(isOn ? theme.accent.soft.color : .clear, in: .rect(cornerRadius: 14))
-                .overlay {
-                    if isOn { RoundedRectangle(cornerRadius: 14).strokeBorder(theme.accent.fill.color, lineWidth: 1.5) }
-                }
+                .background(isOn ? theme.accent.soft.color : .clear, in: Leaf.row)
         }
     }
 
     private func tile(_ command: Command, _ title: String, @ViewBuilder _ label: () -> some View) -> some View {
         let label = label()
-        return button(command, title, radius: 14) { isOn in
+        return button(command, title) { isOn in
             label.frame(maxWidth: .infinity, minHeight: 48)
-                .background(
-                    isOn ? theme.accent.soft.color : theme.ink.opacity(theme.dark ? 0.11 : 0.06), in: .rect(cornerRadius: 14))
+                .background(isOn ? theme.accent.soft.color : theme.wash, in: Leaf.row)
         }
     }
 
     private func button(
-        _ command: Command, _ title: String, radius: CGFloat, @ViewBuilder _ label: @escaping (Bool) -> some View
+        _ command: Command, _ title: String, @ViewBuilder _ label: @escaping (Bool) -> some View
     ) -> some View {
         let isOn = state.isOn(command)
         return Button { run(command) } label: {

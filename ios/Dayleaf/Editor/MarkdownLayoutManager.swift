@@ -43,13 +43,8 @@ final class MarkdownLayoutManager: NSLayoutManager {
             x: first.minX, y: first.minY + style.before, width: first.width, height: style.height)
 
         if let edge = style.code {
-            var corners: UIRectCorner = []
-            if edge.contains(.top) { corners.formUnion([.topLeft, .topRight]) }
-            if edge.contains(.bottom) { corners.formUnion([.bottomLeft, .bottomRight]) }
             theme.codeBlock.ui.setFill()
-            UIBezierPath(
-                roundedRect: area, byRoundingCorners: corners, cornerRadii: CGSize(width: 12, height: 12)
-            ).fill()
+            Leaf.row.bezier(in: area, top: edge.contains(.top), bottom: edge.contains(.bottom)).fill()
         }
         if let card = style.card {
             let area = area.inset(by: UIEdgeInsets(top: style.before, left: 0, bottom: style.after, right: 0))
@@ -96,7 +91,7 @@ final class MarkdownLayoutManager: NSLayoutManager {
                 origin: CGPoint(x: area.minX + style.indent, y: area.maxY - picture.size.height),
                 size: picture.size
             )
-            UIBezierPath(roundedRect: frame, cornerRadius: 12).addClipAndDraw {
+            Leaf.row.bezier(in: frame).addClipAndDraw {
                 if let image = pictures.image(picture) {
                     image.draw(in: frame)
                 } else {
@@ -116,11 +111,8 @@ final class MarkdownLayoutManager: NSLayoutManager {
     }
 
     private func draw(_ kind: LineStyle.Card, in area: CGRect, style: LineStyle) {
-        let card = UIBezierPath(roundedRect: area.insetBy(dx: 0.5, dy: 0.5), cornerRadius: 12)
         theme.codeBlock.ui.setFill()
-        card.fill()
-        theme.border.ui.setStroke()
-        card.stroke()
+        Leaf.row.bezier(in: area).fill()
         func icon(_ name: String, _ size: CGFloat, _ color: UIColor, centerX: CGFloat) {
             let symbol = UIImage(
                 systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: size, weight: .medium))
@@ -156,7 +148,7 @@ final class MarkdownLayoutManager: NSLayoutManager {
         }
         icon("arrow.up.right", 12, theme.textDim.ui, centerX: area.maxX - 20)
         let frame = CGRect(x: area.minX + 11, y: area.midY - 17, width: 34, height: 34)
-        let tile = UIBezierPath(roundedRect: frame, cornerRadius: 9)
+        let tile = Leaf.small.bezier(in: frame)
         if let image = MainActor.assumeIsolated({ LinkPreviews.shared.icon(for: link) }) {
             // Many icons are meant for a white ground.
             UIColor.white.setFill()
@@ -200,29 +192,9 @@ final class MarkdownLayoutManager: NSLayoutManager {
                     x: textStart - 7 - size.width, y: line.minY + style.baseline - font.ascender))
         case .task(let done):
             let side: CGFloat = 18
-            let box = UIBezierPath(
-                roundedRect: CGRect(
-                    x: textStart - ListMetrics.markerWidth, y: center.y - side / 2, width: side, height: side)
-                    .insetBy(dx: done ? 0 : 0.75, dy: done ? 0 : 0.75),
-                cornerRadius: 5
-            )
-            guard done else {
-                theme.textDim.ui.setStroke()
-                box.lineWidth = 1.5
-                box.stroke()
-                return
-            }
-            theme.accent.fill.setFill()
-            box.fill()
-            let check = UIBezierPath()
-            check.move(to: CGPoint(x: box.bounds.minX + 4.5, y: center.y + 0.5))
-            check.addLine(to: CGPoint(x: box.bounds.minX + 7.8, y: center.y + 3.8))
-            check.addLine(to: CGPoint(x: box.bounds.maxX - 4.5, y: center.y - 3.8))
-            check.lineWidth = 2
-            check.lineCapStyle = .round
-            check.lineJoinStyle = .round
-            theme.accent.onFill.setStroke()
-            check.stroke()
+            TaskBox.draw(
+                in: CGRect(x: textStart - ListMetrics.markerWidth, y: center.y - side / 2, width: side, height: side),
+                isDone: done, theme: theme)
         }
     }
 
@@ -250,7 +222,7 @@ final class MarkdownLayoutManager: NSLayoutManager {
             let middle = rect.minY + top + (style?.height ?? rect.height) / 2
             let pill = CGRect(
                 x: rect.minX - 2, y: middle - height / 2, width: rect.width + 4, height: height)
-            UIBezierPath(roundedRect: pill, cornerRadius: 4).fill()
+            Leaf.mark.bezier(in: pill).fill()
         }
     }
 

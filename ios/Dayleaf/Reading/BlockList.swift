@@ -80,7 +80,7 @@ private struct BlockView: View {
                     .padding(.vertical, gap / 2 + (size * Rhythm.codeEdge).rounded())
                     .padding(.horizontal, 14)
             }
-            .background(theme.codeBlock.color, in: .rect(cornerRadius: 12))
+            .background(theme.codeBlock.color, in: Leaf.row)
             .foregroundStyle(theme.text.color)
             .selectable(selectsText)
         case .quote(let tag, let blocks):

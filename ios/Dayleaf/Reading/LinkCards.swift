@@ -47,8 +47,7 @@ struct PageLink: View {
             .foregroundStyle(isMissing ? theme.textMuted.color : theme.text.color)
             .padding(.horizontal, 15)
             .frame(minHeight: (size * Rhythm.card).rounded())
-            .background(theme.codeBlock.color, in: .rect(cornerRadius: 12))
-            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(theme.border.color) }
+            .background(theme.codeBlock.color, in: Leaf.row)
             .contentShape(.rect)
         }
         .buttonStyle(PressStyle())
@@ -79,7 +78,7 @@ struct WebCard: View {
                     }
                 }
                 .frame(width: 34, height: 34)
-                .clipShape(.rect(cornerRadius: 9))
+                .clipShape(Leaf.small)
                 VStack(alignment: .leading, spacing: 2) {
                     BoldText(title, size: size * 0.94)
                         .foregroundStyle(theme.text.color)
@@ -96,8 +95,7 @@ struct WebCard: View {
             .padding(.leading, 11)
             .padding(.trailing, 15)
             .frame(minHeight: (size * Rhythm.card).rounded())
-            .background(theme.codeBlock.color, in: .rect(cornerRadius: 12))
-            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(theme.border.color) }
+            .background(theme.codeBlock.color, in: Leaf.row)
             .contentShape(.rect)
         }
         .buttonStyle(PressStyle())

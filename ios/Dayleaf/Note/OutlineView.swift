@@ -16,7 +16,7 @@ struct OutlineView: View {
         NavigationStack {
             Group {
                 if note.headings.isEmpty, mentions.isEmpty {
-                    EmptyMessage("還沒有標題", symbol: "list.bullet.indent")
+                    EmptyMessage("還沒有標題")
                 } else {
                     List {
                         Section {
@@ -32,7 +32,7 @@ struct OutlineView: View {
                         } footer: {
                             Text("\(note.wordCount.formatted()) 字").interfaceFont(12, style: .footnote)
                         }
-                        .listRowBackground(theme.popupBg.color)
+                        .listRowBackground(theme.panel)
                         .listRowSeparatorTint(theme.border.color)
                         if !mentions.isEmpty {
                             Section("連到這裡的筆記") {
@@ -41,7 +41,7 @@ struct OutlineView: View {
                                         .accessibilityLabel(note.name)
                                 }
                             }
-                            .listRowBackground(theme.popupBg.color)
+                            .listRowBackground(theme.panel)
                             .listRowSeparatorTint(theme.border.color)
                         }
                     }
@@ -52,7 +52,7 @@ struct OutlineView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(theme.frameBg.color)
+            .background(theme.editorBg.color)
             .navigationTitle("大綱")
             .navigationBarTitleDisplayMode(.inline)
         }

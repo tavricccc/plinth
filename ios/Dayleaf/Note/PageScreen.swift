@@ -33,7 +33,7 @@ struct PageScreen: View {
     var body: some View {
         ZStack {
             if let problem = document.problem {
-                EmptyMessage(problem, symbol: "exclamationmark.triangle")
+                EmptyMessage(problem)
             } else if showsSource {
                 SourceView(text: document.editor.text, theme: theme)
                     .ignoresSafeArea(edges: .bottom)
@@ -48,7 +48,7 @@ struct PageScreen: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background { theme.frameBg.color.ignoresSafeArea() }
+        .background { theme.editorBg.color.ignoresSafeArea() }
         .navigationTitle(document.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
@@ -116,33 +116,28 @@ struct SourceView: UIViewRepresentable {
     }
 
     func updateUIView(_ view: SourceText, context: Context) {
-        view.sheet.apply(theme)
         view.textColor = theme.text.ui
         view.tintColor = theme.accent.fill
         if view.text != text { view.text = text }
     }
 }
 
-/// Stands on the same sheet as the page that it is the source of.
+/// Stands in the same column as the page that it is the source of.
 final class SourceText: UITextView {
-    let sheet = Sheet()
-
     init() {
         super.init(frame: .zero, textContainer: nil)
         backgroundColor = .clear
         textContainer.lineFragmentPadding = 0
-        insertSubview(sheet, at: 0)
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
 
     override func layoutSubviews() {
-        let width = min(bounds.width - 2 * PageMetrics.margin, PageMetrics.widest)
+        let width = min(bounds.width, PageMetrics.widest)
         let side = (bounds.width - width) / 2
         let inset = UIEdgeInsets(
-            top: 4 + PageMetrics.padding, left: side + PageMetrics.padding, bottom: 48, right: side + PageMetrics.padding)
+            top: PageMetrics.top, left: side + PageMetrics.padding, bottom: 48, right: side + PageMetrics.padding)
         if width > 0, textContainerInset != inset { textContainerInset = inset }
         super.layoutSubviews()
-        sheet.place(in: self, side...(side + max(width, 0)))
     }
 }

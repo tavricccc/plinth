@@ -71,7 +71,7 @@ final class TableDrawing {
     func draw(at origin: CGPoint) {
         guard let context = UIGraphicsGetCurrentContext() else { return }
         let frame = CGRect(origin: origin, size: size)
-        let outline = UIBezierPath(roundedRect: frame.insetBy(dx: 0.5, dy: 0.5), cornerRadius: 12)
+        let outline = Leaf.row.bezier(in: frame.insetBy(dx: 0.5, dy: 0.5))
         context.saveGState()
         outline.addClip()
         if hasHeader, let first = rows.first {

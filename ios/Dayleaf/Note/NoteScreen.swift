@@ -10,6 +10,8 @@ private struct Namesakes: Identifiable {
 /// One note: writing, reading, and what can be done with it.
 struct NoteScreen: View {
     let document: NoteDocument
+    /// Set where this is the diary on the first screen of 今天, which goes from day to day.
+    var day: Date?
 
     @Environment(Library.self) private var library
     @Environment(Appearance.self) private var appearance
@@ -18,7 +20,6 @@ struct NoteScreen: View {
     @Environment(Desk.self) private var desk
     @Environment(\.theme) private var theme
     @Environment(\.openURL) private var openURL
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var reading: ParsedNote?
     @State private var outline: ParsedNote?
@@ -36,11 +37,15 @@ struct NoteScreen: View {
     @State private var showsHistory = false
     @State private var showsProperties = false
     /// The text view does not know about what SwiftUI puts above it.
-    @State private var bannerHeight: CGFloat = 0
+    @State private var headHeight: CGFloat = 0
+    @State private var width: CGFloat = 0
     /// Picture on the whole screen.
     @State private var picture: URL?
     /// The name in the bar would only repeat the first line.
     @State private var repeatsName = true
+
+    /// From here on there is room for the tasks and thoughts of a day beside its diary.
+    private static let roomBeside: CGFloat = 700
 
     private var editor: NoteEditor { document.editor }
     private var state: EditorState { editor.state }
@@ -54,24 +59,38 @@ struct NoteScreen: View {
     /// Where new notes go; a file from outside has no place next to it.
     private var folder: String { document.isLocal ? "" : Vault.folder(of: document.path) }
 
-    /// Set for the notes of the diary.
-    private var day: Date? { Day.date(of: document.path) }
-    /// What was jotted down is on screen instead of the diary.
-    private var showsThoughts: Bool { day != nil && library.dayPart == .thoughts }
-    /// The text view is not part of the hierarchy, so what it needs comes along.
-    private var header: AnyView? {
-        day.map { AnyView(DayHeader(day: $0).environment(library).environment(capture).environment(\.theme, theme)) }
+    private var isBeside: Bool { day != nil && width >= Self.roomBeside }
+    /// The entry line floats over the end of the text.
+    private var hasEntryLine: Bool { day != nil && !isBeside && isIdle && !capture.isOpen }
+    /// A day has a file once something is written.
+    private var hasFile: Bool { day == nil || library.notes.contains { $0.id == document.path } }
+
+    private var hint: String? {
+        day.map { Day.isSame($0, .now) ? "今天過得怎麼樣？" : "這天還沒寫日記" }
+    }
+
+    /// The tasks and thoughts of the day, below its diary. The text view is not part of the hierarchy,
+    /// so what they need comes along.
+    private var footer: AnyView? {
+        guard let day, !isBeside else { return nil }
+        return AnyView(
+            DayPanel(day: day)
+                .padding(.vertical, 8)
+                .background(theme.panel, in: Leaf.panel)
+                .environment(library).environment(capture).environment(appearance).environment(\.theme, theme)
+                .environment(\.openURL, OpenURLAction { follow($0.absoluteString); return .handled }))
+    }
+
+    private var bottomInset: CGFloat {
+        guard day != nil else { return PageMetrics.bottom }
+        return hasEntryLine ? bars[.entry] + 8 : 40
     }
 
     /// The note as it is read leaves its YAML out.
     private var readingHeader: AnyView? {
         let fields = DayleafCore.properties(editor.text).fields
-        guard !fields.isEmpty else { return header }
-        return AnyView(
-            VStack(spacing: 0) {
-                header
-                PropertySummary(fields: fields) { showsProperties = true }
-            })
+        guard !fields.isEmpty else { return nil }
+        return AnyView(PropertySummary(fields: fields) { showsProperties = true })
     }
 
     var body: some View {
@@ -87,9 +106,11 @@ struct NoteScreen: View {
             .onChange(of: state.isEditing) { updateTitle() }
             .onChange(of: desk.noteAction) { perform() }
             .onChange(of: desk.isWide) { outline = nil }
-            .onChange(of: showsThoughts) {
-                editor.textView.resignFirstResponder()
-                editor.blocks.endSelection()
+            .onChange(of: document.id) {
+                // Another day in the same place.
+                (reading, outline, versions, target) = (nil, nil, nil, nil)
+                updateTitle()
+                connect()
             }
             .onChange(of: document.path) { updateTitle() }
             .onAppear {
@@ -99,23 +120,40 @@ struct NoteScreen: View {
             .onDisappear { document.save() }
     }
 
-    /// The note, or what was jotted down on its day.
+    /// The note with what stands above it, and beside it if there is room.
     private var page: some View {
+        HStack(spacing: 0) {
+            paper
+            if let day, isBeside { DaySide(day: day).frame(width: max(300, width * 0.4)) }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            VStack(spacing: 0) {
+                if let day {
+                    head(of: day)
+                    WeekStrip(day: day, isWide: isBeside)
+                }
+                NoteBanner(document: document) { versions = $0 }
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headHeight = $0 }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+
+    private var paper: some View {
         ZStack {
             EditorView(
-                editor: editor, theme: theme, textSize: appearance.textSize,
-                topInset: (day != nil ? WeekStrip.height + WeekStrip.gap : 0) + bannerHeight, header: header
+                editor: editor, theme: theme, textSize: appearance.textSize, topInset: headHeight,
+                bottomInset: bottomInset, hint: hint, footer: footer, sharesKeyboard: hasEntryLine && capture.isTyping
             )
+            .id(document.id)
             .ignoresSafeArea()
-            .opacity(reading == nil && !showsThoughts ? 1 : 0)
-            .accessibilityHidden(reading != nil || showsThoughts)
-            if reading == nil, !showsThoughts { TopFade() }
-            if let day, showsThoughts {
-                ThoughtsView(day: day, header: header).transition(.opacity)
-            } else if let reading {
+            .opacity(reading == nil ? 1 : 0)
+            .accessibilityHidden(reading != nil)
+            if reading == nil, day == nil { TopFade() }
+            if let reading {
                 ReadingView(
                     note: reading, folder: Vault.url(Vault.folder(of: document.path)),
-                    target: $target, header: readingHeader, toggle: toggleTask
+                    target: $target, header: readingHeader, footer: footer, bottomInset: bottomInset, toggle: toggleTask
                 )
                 .environment(\.removePicture, { span in
                     editor.removeImage(span)
@@ -128,20 +166,16 @@ struct NoteScreen: View {
                 .transition(.opacity)
             }
         }
-        .background { theme.frameBg.color.ignoresSafeArea() }
-        .animation(.quick, value: showsThoughts)
-        .overlay(alignment: .bottom) { bar }
+        .background { theme.editorBg.color.ignoresSafeArea() }
+        .overlay(alignment: .bottom) { if day == nil { bar } }
+        .overlay(alignment: .bottom) {
+            ZStack {
+                if let day, hasEntryLine { EntryDock(day: day).transition(.opacity) }
+            }
+            .animation(.quick, value: hasEntryLine)
+        }
         .overlay(alignment: .bottom) {
             BlockBar(editor: editor, linksNotes: !document.isLocal, extract: extract) { isSending = true }
-        }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            if let day {
-                WeekStrip(day: day).transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
-            }
-        }
-        .safeAreaInset(edge: .top, spacing: 0) {
-            VStack(spacing: 0) { NoteBanner(document: document) { versions = $0 } }
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bannerHeight = $0 }
         }
     }
 
@@ -149,7 +183,7 @@ struct NoteScreen: View {
     private var asking: some View {
         page
             .modifier(NoteInspector(
-                document: document, isShown: desk.hasOutline && !showsThoughts, select: show, open: { library.open($0) }))
+                document: document, isShown: desk.hasOutline && day == nil, select: show, open: { library.open($0) }))
             .navigationTitle(document.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbar }
@@ -217,13 +251,46 @@ struct NoteScreen: View {
 
     /// Does what a shortcut asked for. Other notes may be below this one.
     private func perform() {
-        guard let action = desk.noteAction, library.document === document else { return }
+        guard let action = desk.noteAction, library.current === document else { return }
         desk.noteAction = nil
         if reading != nil { toggleReading() }
         editor.textView.findInteraction?.presentFindNavigator(showingReplace: action == .replace)
     }
 
     // MARK: Bars
+
+    /// The head of a day, which has no bar of the system.
+    private func head(of day: Date) -> some View {
+        ScreenHead {
+            if state.isSelecting { HeadTitle(name: title) } else { DayTitle(day: day) }
+        } buttons: {
+            if state.isSelecting {
+                if !state.isFormattingFromKeyboard {
+                    Button { editor.blocks.toggleAll() } label: {
+                        Text("全選").interfaceFont(15, style: .subheadline).foregroundStyle(theme.text.color)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(.rect)
+                    }
+                    .padding(.trailing, 10)
+                }
+                LeafDoneButton { editor.blocks.endSelection() }.padding(.trailing, 6)
+            } else if state.isEditing {
+                if state.canUndo { HeadButton("復原", "arrow.uturn.backward") { editor.textView.undoManager?.undo() } }
+                if state.canRedo { HeadButton("重做", "arrow.uturn.forward") { editor.textView.undoManager?.redo() } }
+                LeafDoneButton { editor.textView.resignFirstResponder() }.padding(.horizontal, 6)
+            } else {
+                if reading != nil {
+                    HeadButton("編輯", "pencil") { toggleReading() }
+                } else if state.canUndo {
+                    HeadButton("復原", "arrow.uturn.backward") { editor.textView.undoManager?.undo() }
+                }
+                PlaceButtons()
+                if hasFile {
+                    Menu { menu } label: { HeadLabel(symbol: "ellipsis") }.accessibilityLabel("更多")
+                }
+            }
+        }
+    }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .principal) {
@@ -265,19 +332,16 @@ struct NoteScreen: View {
             }
         } else {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                if let day { DayPickerButton(day: day) }
-                if !showsThoughts {
-                    if desk.isWide { outlineButton }
-                    if document.isLocal {
-                        Button("匯入", systemImage: "square.and.arrow.down") { library.addOpenFile() }
-                    }
-                    if reading == nil {
-                        ShareMenu(path: document.path) { editor.text }
-                    } else {
-                        Button("編輯", systemImage: "pencil") { toggleReading() }
-                    }
-                    Menu("更多", systemImage: "ellipsis") { menu }
+                if desk.isWide { outlineButton }
+                if document.isLocal {
+                    Button("匯入", systemImage: "square.and.arrow.down") { library.addOpenFile() }
                 }
+                if reading == nil {
+                    ShareMenu(path: document.path) { editor.text }
+                } else {
+                    Button("編輯", systemImage: "pencil") { toggleReading() }
+                }
+                Menu("更多", systemImage: "ellipsis") { menu }
             }
         }
     }
@@ -291,17 +355,11 @@ struct NoteScreen: View {
     /// Undo and the button to add something, while nothing else is going on.
     private var bar: some View {
         ZStack(alignment: .bottom) {
-            if isIdle, !capture.isOpen, document.problem == nil, showsThoughts || reading == nil {
-                FloatingBar(maxWidth: 740) {
-                    if !showsThoughts, state.canUndo || state.canRedo { UndoButtons(editor: editor).transition(.opacity) }
+            if isIdle, !capture.isOpen, document.problem == nil, reading == nil {
+                FloatingBar(maxWidth: PageMetrics.widest) {
+                    if state.canUndo || state.canRedo { UndoButtons(editor: editor).transition(.opacity) }
                 } trailing: {
-                    if let day, showsThoughts {
-                        Button { capture.openThought(for: day) } label: { InsertLabel() }
-                            .buttonStyle(PressStyle(scale: 0.92))
-                            .accessibilityLabel("新增")
-                    } else {
-                        insertMenu
-                    }
+                    Menu { insertions } label: { InsertLabel() }.accessibilityLabel("新增")
                 }
                 .transition(.opacity)
             }
@@ -311,19 +369,14 @@ struct NoteScreen: View {
         .ignoresSafeArea(.keyboard)
     }
 
-    private var insertMenu: some View {
-        Menu {
-            ForEach(Insertion.groups, id: \.self) { group in
-                Section {
-                    ForEach(group, id: \.self) { block in
-                        Button(block.title, systemImage: block.symbol) { append(block) }
-                    }
+    private var insertions: some View {
+        ForEach(Insertion.groups, id: \.self) { group in
+            Section {
+                ForEach(group, id: \.self) { block in
+                    Button(block.title, systemImage: block.symbol) { append(block) }
                 }
             }
-        } label: {
-            InsertLabel()
         }
-        .accessibilityLabel("新增")
     }
 
     private func append(_ block: Insertion) {
@@ -346,12 +399,12 @@ struct NoteScreen: View {
                     editor.textView.findInteraction?.presentFindNavigator(showingReplace: true)
                 }
                 Button("閱讀", systemImage: "book") { toggleReading() }
-            } else {
-                ShareMenu(path: document.path) { editor.text }
+                if day != nil { Menu("新增", systemImage: "plus") { insertions } }
             }
+            if reading != nil || day != nil { ShareMenu(path: document.path) { editor.text } }
         }
         Section {
-            if !desk.isWide {
+            if !desk.isWide || day != nil {
                 Button("大綱", systemImage: "list.bullet.indent") { outline = DayleafCore.parse(editor.text) }
             }
             Button("屬性", systemImage: "tag") { showsProperties = true }

@@ -89,8 +89,7 @@ final class BlockDrag {
             badge.backgroundColor = theme.accent.fill
             let width = max(24, badge.intrinsicContentSize.width + 14)
             badge.bounds = CGRect(x: 0, y: 0, width: width, height: 24)
-            badge.layer.cornerRadius = 12
-            badge.clipsToBounds = true
+            badge.clip(to: .small)
             badge.alpha = 0
             stage.addSubview(badge)
         }
@@ -218,33 +217,34 @@ final class BlockCard: UIView {
     private var restScale: CGFloat = 0.8
     private var restAngle: CGFloat = 0
     private var stiffness: CGFloat = 420
-    private let paper = UIView()
+    private let paper: LeafView
+    /// What is seen of the picture of the block.
+    private let content = UIView()
+    private let opening = LeafView(.small, fill: .black)
 
     init(picture: UIImage, frame: CGRect, theme: Theme) {
         origin = frame
+        paper = LeafView(.small, fill: theme.popupBg.ui)
         super.init(frame: frame)
-        for view in [self, paper] {
-            view.backgroundColor = theme.popupBg.ui
-            view.layer.cornerRadius = 10
-            view.layer.cornerCurve = .continuous
-        }
-        layer.shadowColor = UIColor.black.cgColor
-        layer.shadowOpacity = theme.dark ? 0.6 : 0.2
-        layer.shadowRadius = 12
-        layer.shadowOffset = CGSize(width: 0, height: 5)
-        paper.frame = bounds
-        paper.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        paper.clipsToBounds = true
-        paper.layer.borderWidth = 0.5
-        paper.layer.borderColor = theme.border.ui.cgColor
+        paper.layer.shadowColor = UIColor.black.cgColor
+        paper.layer.shadowOpacity = theme.dark ? 0.6 : 0.2
+        paper.layer.shadowRadius = 12
+        paper.layer.shadowOffset = CGSize(width: 0, height: 5)
         let image = UIImageView(image: picture)
         image.frame = bounds
-        paper.addSubview(image)
+        content.addSubview(image)
+        content.mask = opening
         addSubview(paper)
+        addSubview(content)
         alpha = 0
     }
 
     required init?(coder: NSCoder) { fatalError("not used") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        for view in [paper, content, opening] { view.frame = bounds }
+    }
 
     func land(at frame: CGRect) {
         bounds.size = frame.size

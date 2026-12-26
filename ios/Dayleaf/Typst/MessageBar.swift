@@ -19,7 +19,7 @@ struct MessageBar: View {
             if isOpen { list } else { closed }
         }
         .frame(maxWidth: 480)
-        .floating(theme, radius: 22)
+        .floating(theme, .panel)
         .padding(.horizontal, 12)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("messages")

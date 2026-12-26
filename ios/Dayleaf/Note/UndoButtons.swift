@@ -11,7 +11,7 @@ struct UndoButtons: View {
             button("重做", "arrow.uturn.forward", isOn: editor.state.canRedo) { editor.textView.undoManager?.redo() }
         }
         .padding(4)
-        .floating(theme, radius: InsertLabel.side / 2)
+        .floating(theme, .day)
     }
 
     private func button(

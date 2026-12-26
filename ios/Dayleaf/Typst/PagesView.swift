@@ -19,6 +19,8 @@ struct PagePart: Sendable {
 /// on screen when it is magnified. A picture stays until there is a new one.
 final class PagesView: UIScrollView, UIScrollViewDelegate {
     private static let gap: CGFloat = 12
+    /// Beside the widest page.
+    private static let side: CGFloat = 12
     /// Space around a place that is brought on screen.
     private static let margin: CGFloat = 24
     /// Pixels of a picture of a whole page, which takes four bytes for each.
@@ -135,7 +137,7 @@ final class PagesView: UIScrollView, UIScrollViewDelegate {
     private func arrange() {
         guard bounds.width > 0 else { return }
         let sides = safeAreaInsets.left + safeAreaInsets.right
-        let column = min(bounds.width - sides - 2 * PageMetrics.margin, PageMetrics.widest)
+        let column = min(bounds.width - sides - 2 * Self.side, PageMetrics.widest)
         let widest = pages.map(\.width).max() ?? 0
         guard column > 0, widest > 0 else { return }
         fit = column / widest

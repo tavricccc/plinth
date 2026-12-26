@@ -15,7 +15,7 @@ enum TextScale {
 
 /// Heights and gaps next to the size of body text; the editor and the finished note share them.
 enum Rhythm {
-    static let line: CGFloat = 1.5
+    static let line: CGFloat = 1.85
     static let headingLine: CGFloat = 1.32
     /// Between two blocks.
     static let gap: CGFloat = 0.5

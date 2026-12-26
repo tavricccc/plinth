@@ -1,20 +1,20 @@
 import SwiftUI
 
-/// Measures of the sheet of paper that a note is written on.
+/// Measures of the column that a note is written in, on the paper of the whole screen.
 enum PageMetrics {
-    /// Space beside the sheet.
-    static let margin: CGFloat = 8
-    /// Longer lines are hard to follow on an iPad.
+    /// With the padding. Longer lines are hard to follow on an iPad.
     static let widest: CGFloat = 740
-    static let padding: CGFloat = 24
-    static let radius: CGFloat = 22
-    /// How far the sheet goes on below the text: further than one can pull it up.
-    static let overhang: CGFloat = 1200
+    /// Beside the text.
+    static let padding: CGFloat = 22
+    /// Above it.
+    static let top: CGFloat = 14
+    /// Below it, for what floats there.
+    static let bottom: CGFloat = 96
     /// Middle of the handle and the marks of the blocks, which stand beside the text, from the edge of
-    /// the sheet.
+    /// the column.
     static let marks: CGFloat = 13
     /// Space around the highlight of a block, which reaches over its mark.
-    static let highlight: CGFloat = 3
+    static let highlight: CGFloat = 4
 }
 
 extension View {
