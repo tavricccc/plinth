@@ -11,6 +11,11 @@ final class EditorContainer: UIView {
     private var reading: [NSLayoutConstraint] = []
     /// While something is looked up, or written elsewhere, the keyboard belongs to that.
     private var finding: [NSLayoutConstraint] = []
+    /// The upper edge of the keyboard. That is where the guide of the system is, which also follows a
+    /// finger that pulls the keyboard down. In a view from before the first keyboard the guide may stay
+    /// at the end of the window, though; `told` is where the keyboard said it goes.
+    private let keyboard = UILayoutGuide()
+    private var told: NSLayoutConstraint!
     private let hint = UILabel()
     private var footer: UIHostingController<AnyView>?
     private var footerHeight: CGFloat = 0 {
@@ -43,8 +48,12 @@ final class EditorContainer: UIView {
         for view in [text, bar] { view.translatesAutoresizingMaskIntoConstraints = false }
         keyboardLayoutGuide.usesBottomSafeArea = false
         keyboardLayoutGuide.keyboardDismissPadding = KeyboardBar.height
+        addLayoutGuide(keyboard)
+        told = keyboard.topAnchor.constraint(lessThanOrEqualTo: topAnchor)
+        let guided = keyboard.topAnchor.constraint(equalTo: keyboardLayoutGuide.topAnchor)
+        guided.priority = UILayoutPriority(999)
         // Without a keyboard on screen the tools stand above the home indicator.
-        let onKeyboard = bar.bottomAnchor.constraint(equalTo: keyboardLayoutGuide.topAnchor)
+        let onKeyboard = bar.bottomAnchor.constraint(equalTo: keyboard.topAnchor)
         onKeyboard.priority = .defaultHigh
         writing = [
             onKeyboard, bar.bottomAnchor.constraint(lessThanOrEqualTo: safeAreaLayoutGuide.bottomAnchor),
@@ -54,9 +63,12 @@ final class EditorContainer: UIView {
         reading = [bar.topAnchor.constraint(equalTo: bottomAnchor), text.bottomAnchor.constraint(equalTo: bottomAnchor)]
         finding = [
             bar.topAnchor.constraint(equalTo: bottomAnchor),
-            text.bottomAnchor.constraint(equalTo: keyboardLayoutGuide.topAnchor),
+            text.bottomAnchor.constraint(equalTo: keyboard.topAnchor),
         ]
         NSLayoutConstraint.activate([
+            guided, keyboard.heightAnchor.constraint(equalToConstant: 0),
+            keyboard.leadingAnchor.constraint(equalTo: leadingAnchor),
+            keyboard.trailingAnchor.constraint(equalTo: trailingAnchor),
             text.topAnchor.constraint(equalTo: topAnchor),
             text.leadingAnchor.constraint(equalTo: leadingAnchor),
             text.trailingAnchor.constraint(equalTo: trailingAnchor),
@@ -75,6 +87,33 @@ final class EditorContainer: UIView {
         NotificationCenter.default.addObserver(
             self, selector: #selector(textEdited), name: NSTextStorage.didProcessEditingNotification,
             object: text.textStorage)
+        for name in [UIResponder.keyboardWillShowNotification, UIResponder.keyboardWillChangeFrameNotification,
+                     UIResponder.keyboardWillHideNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(keyboardMoves), name: name, object: nil)
+        }
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(keyboardRests), name: UIResponder.keyboardDidShowNotification, object: nil)
+    }
+
+    @objc private func keyboardMoves(_ notification: Notification) {
+        guard let window, let info = notification.userInfo,
+              let end = info[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect
+        else { return }
+        let place = window.screen.coordinateSpace.convert(end, to: self)
+        // One that floats over the text is left to the guide.
+        let isDocked = place.minY < bounds.maxY && place.maxY >= bounds.maxY - 1 && place.width >= bounds.width
+        told.constant = place.minY
+        told.isActive = isDocked && notification.name != UIResponder.keyboardWillHideNotification
+        let duration = info[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0.25
+        let curve = info[UIResponder.keyboardAnimationCurveUserInfoKey] as? UInt ?? 0
+        UIView.animate(withDuration: duration, delay: 0, options: UIView.AnimationOptions(rawValue: curve << 16)) {
+            self.layoutIfNeeded()
+        }
+    }
+
+    /// From here on the guide does it alone, if it came along.
+    @objc private func keyboardRests() {
+        if abs(keyboardLayoutGuide.layoutFrame.minY - told.constant) < 2 { told.isActive = false }
     }
 
     /// Typing does not always lay out the text view.
