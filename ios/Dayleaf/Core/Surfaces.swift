@@ -8,48 +8,22 @@ extension Animation {
 }
 
 extension View {
-    /// A sheet of paper: an edge that is barely there, a contact shadow and a soft wide one.
-    func paper(_ theme: Theme, radius: CGFloat = 18, fill: Color? = nil) -> some View {
-        flatPaper(theme, radius: radius, fill: fill).paperShadow(theme, radius: radius, fill: fill)
-    }
-
-    func flatPaper(_ theme: Theme, radius: CGFloat = 18, fill: Color? = nil) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        return background(fill ?? theme.popupBg.color)
-            .clipShape(shape)
-            .overlay { shape.strokeBorder(theme.border.color, lineWidth: 0.75) }
-    }
-
-    /// The shadow on its own, for what is clipped by being the source of a zoom.
-    func paperShadow(_ theme: Theme, radius: CGFloat = 18, fill: Color? = nil) -> some View {
+    /// Raised above the paper: a bar, a panel or a menu that floats, and the entry line.
+    func floating(_ theme: Theme, _ leaf: Leaf) -> some View {
         background {
-            RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .fill(fill ?? theme.popupBg.color)
-                .shadow(color: .black.opacity(theme.dark ? 0.5 : 0.06), radius: 1.5, y: 1)
-                .shadow(color: .black.opacity(theme.dark ? 0.45 : 0.08), radius: 14, y: 7)
-        }
-    }
-
-    /// A bar that floats above the content: glass where the system has it.
-    @ViewBuilder
-    func floating(_ theme: Theme, radius: CGFloat) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        if #available(iOS 26.0, *) {
-            glassEffect(.regular, in: shape)
-        } else {
-            background(.regularMaterial, in: shape)
-                .overlay { shape.strokeBorder(theme.border.color, lineWidth: 0.75) }
-                .shadow(color: .black.opacity(theme.dark ? 0.5 : 0.14), radius: 24, y: 10)
+            leaf.fill(theme.popupBg.color)
+                .shadow(color: .black.opacity(theme.dark ? 0.35 : 0.05), radius: 2, y: 1)
+                .shadow(color: .black.opacity(theme.dark ? 0.4 : 0.1), radius: 18, y: 8)
         }
     }
 
     // MARK: Zoom
 
-    /// Where a screen opened with `zooms(from:in:)` grows out of.
+    /// Where a screen opened with `zooms(from:in:)` grows out of. It can only have four equal corners.
     @ViewBuilder
     func zoomSource(_ id: String, in namespace: Namespace.ID?) -> some View {
         if #available(iOS 18.0, *), let namespace {
-            matchedTransitionSource(id: id, in: namespace) { $0.clipShape(.rect(cornerRadius: 18)) }
+            matchedTransitionSource(id: id, in: namespace) { $0.clipShape(.rect(cornerRadius: Leaf.card.small)) }
         } else {
             self
         }
@@ -97,7 +71,7 @@ struct TopFade: View {
     var body: some View {
         if #available(iOS 26.0, *) {
             GeometryReader { geometry in
-                let color = theme.frameBg.color
+                let color = theme.editorBg.color
                 LinearGradient(
                     stops: [
                         .init(color: color, location: 0), .init(color: color.opacity(0.9), location: 0.55),

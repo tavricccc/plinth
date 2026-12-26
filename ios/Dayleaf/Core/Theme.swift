@@ -27,10 +27,15 @@ struct Theme: Decodable, Identifiable, Equatable {
     /// Changes with the font and the text size of the system, so that everything is drawn again.
     var fonts: String?
 
-    var accent: Accent { Accent.of(hue ?? .blue, dark: dark) }
-    /// Controls are black on light and white on dark surfaces.
+    var accent: Accent { Accent.of(hue ?? .leaf, dark: dark) }
+    /// Controls that are not chosen.
     var ink: Color { text.color }
+    /// Text on `ink`.
     var onInk: Color { onText.color }
+    /// Behind fields and quiet chips, and below the pointer.
+    var wash: Color { ink.opacity(dark ? 0.06 : 0.05) }
+    /// Written on `editorBg`, in the shade of the ground: panels, cards and empty days.
+    var panel: Color { cardBg.color }
 
     static let tags = ["NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION"]
     static let titles = ["備註", "提示", "重要", "警告", "注意"]
@@ -92,7 +97,7 @@ final class Appearance {
         themeID = Theme.all.contains { $0.id == id } ? id : nil
         let size = UserDefaults.standard.double(forKey: "textSize")
         textSize = Self.sizes.contains(size) ? size : 16
-        hue = (UserDefaults.standard.object(forKey: "accent") as? Int).flatMap(Hue.init) ?? .blue
+        hue = (UserDefaults.standard.object(forKey: "accent") as? Int).flatMap(Hue.init) ?? .leaf
     }
 
     private var chosen: Theme? { Theme.all.first { $0.id == themeID } }

@@ -15,13 +15,59 @@ struct PressStyle: ButtonStyle {
 
 extension View {
     /// Rises a little under the pointer of a trackpad or a mouse.
-    func lifts(radius: CGFloat = 18) -> some View {
-        contentShape(.hoverEffect, .rect(cornerRadius: radius)).hoverEffect(.lift)
+    func lifts(_ leaf: Leaf = .card) -> some View {
+        contentShape(.hoverEffect, leaf).hoverEffect(.lift)
     }
 
     /// Centers this on the first line of the text beside it, in a stack that is aligned to that line.
     func besideFirstLine(of textSize: CGFloat) -> some View {
         alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + textSize * Rhythm.middle }
+    }
+}
+
+/// The one button of a screen that matters most.
+struct MainButtonStyle: ButtonStyle {
+    @Environment(\.theme) private var theme
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .interfaceFont(15, bold: true, style: .subheadline)
+            .foregroundStyle(theme.accent.onFill.color)
+            .padding(.horizontal, 22)
+            .frame(minHeight: 46)
+            .background(theme.accent.fill.color, in: Leaf.row)
+            .contentShape(.rect)
+            .opacity(!isEnabled ? 0.35 : configuration.isPressed ? 0.75 : 1)
+    }
+}
+
+/// A symbol that can be pressed, in the head of a screen that has no bar of the system.
+struct HeadLabel: View {
+    let symbol: String
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Image(systemName: symbol).font(.system(size: 18, weight: .regular))
+            .foregroundStyle(theme.text.color)
+            .frame(width: 42, height: 44)
+            .contentShape(.rect)
+    }
+}
+
+struct HeadButton: View {
+    let title: String
+    let symbol: String
+    let action: () -> Void
+
+    init(_ title: String, _ symbol: String, action: @escaping () -> Void) {
+        (self.title, self.symbol, self.action) = (title, symbol, action)
+    }
+
+    var body: some View {
+        Button(action: action) { HeadLabel(symbol: symbol) }
+            .buttonStyle(PressStyle(scale: 0.9))
+            .accessibilityLabel(title)
     }
 }
 
@@ -68,7 +114,7 @@ struct ActionLabel<Icon: View>: View {
         // Up to five stand in one row.
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .frame(maxWidth: .infinity, minHeight: 58)
-        .background(isOn ? theme.accent.soft.color : theme.ink.opacity(theme.dark ? 0.11 : 0.06), in: .rect(cornerRadius: 14))
+        .background(isOn ? theme.accent.soft.color : theme.wash, in: Leaf.row)
         .contentShape(.rect)
         .opacity(isEnabled ? 1 : 0.35)
     }
@@ -103,8 +149,8 @@ struct SegmentButton: View {
             .fixedSize()
             .padding(.horizontal, 12)
             .frame(minWidth: 42, minHeight: 36)
-            .background(isOn ? theme.accent.soft.color : .clear, in: .rect(cornerRadius: 12))
-            .contentShape(.rect.inset(by: -3))
+            .background(isOn ? theme.accent.soft.color : .clear, in: Leaf.chip)
+            .contentShape(.rect.inset(by: -4))
         }
         .buttonStyle(PressStyle(scale: 0.95))
         .accessibilityLabel(title)
@@ -112,7 +158,7 @@ struct SegmentButton: View {
     }
 }
 
-/// The round check mark that ends a mode.
+/// The check mark that ends a mode.
 struct DoneButton: View {
     let action: () -> Void
     @Environment(\.theme) private var theme
@@ -120,23 +166,36 @@ struct DoneButton: View {
     var body: some View {
         if #available(iOS 26.0, *) {
             Button(action: action) {
-                Image(systemName: "checkmark").font(.system(size: 17, weight: .semibold)).foregroundStyle(theme.onInk)
+                Image(systemName: "checkmark").font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(theme.accent.onFill.color)
             }
             .buttonStyle(.glassProminent)
-            .tint(theme.ink)
+            .tint(theme.accent.fill.color)
             .accessibilityLabel("完成")
             // The glass keeps its color when the appearance changes.
             .id(theme.id)
         } else {
-            Button(action: action) {
-                Image(systemName: "checkmark")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(theme.onInk)
-                    .frame(width: 32, height: 32)
-                    .background(theme.ink, in: .circle)
-            }
-            .accessibilityLabel("完成")
+            LeafDoneButton(action: action)
         }
+    }
+}
+
+/// The same outside of the bars of the system.
+struct LeafDoneButton: View {
+    let action: () -> Void
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "checkmark")
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(theme.accent.onFill.color)
+                .frame(width: 34, height: 34)
+                .background(theme.accent.fill.color, in: Leaf.chip)
+                .contentShape(.rect.inset(by: -5))
+        }
+        .buttonStyle(PressStyle(scale: 0.9))
+        .accessibilityLabel("完成")
     }
 }
 
@@ -162,8 +221,8 @@ struct SelectionDot: View {
 
     var body: some View {
         ZStack {
-            Circle().fill(isOn ? theme.accent.fill.color : theme.popupBg.color.opacity(0.85))
-            Circle().strokeBorder(isOn ? theme.accent.fill.color : theme.textDim.color, lineWidth: 1.5)
+            Leaf.box(24).fill(isOn ? theme.accent.fill.color : theme.popupBg.color.opacity(0.85))
+            Leaf.box(24).strokeBorder(isOn ? theme.accent.fill.color : theme.textDim.color, lineWidth: 1.6)
             Image(systemName: "checkmark")
                 .font(.system(size: 11, weight: .bold))
                 .foregroundStyle(theme.accent.onFill.color)
@@ -192,10 +251,7 @@ struct Chip: View {
         .foregroundStyle(isOn ? theme.accent.text.color : theme.text.color)
         .padding(.horizontal, 13)
         .frame(minHeight: 34)
-        .background(isOn ? theme.accent.soft.color : theme.popupBg.color, in: .rect(cornerRadius: 12))
-        .overlay {
-            RoundedRectangle(cornerRadius: 12).strokeBorder(isOn ? .clear : theme.border.color, lineWidth: 0.75)
-        }
-        .contentShape(.rect.inset(by: -4))
+        .background(isOn ? theme.accent.soft.color : theme.wash, in: Leaf.chip)
+        .contentShape(.rect.inset(by: -5))
     }
 }
