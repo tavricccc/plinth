@@ -8,6 +8,8 @@ struct CalendarView: View {
     @Environment(\.theme) private var theme
     @State private var month: Int? = 0
     @State private var chosen = Day.start(of: .now)
+    /// The room that is kept free below the month where it fills the screen.
+    @State private var below: CGFloat = 0
 
     /// Stays the same while the app runs, so that no month changes its number.
     private static let origin = Day.startOfMonth(of: .now)
@@ -23,8 +25,8 @@ struct CalendarView: View {
             head
             weekdays
             if desk.isWide {
-                // Without the room that is kept free below.
-                GeometryReader { months(facts, height: $0.size.height) }
+                months(facts, height: nil)
+                    .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { below = $0 }
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 22) {
@@ -75,15 +77,17 @@ struct CalendarView: View {
         .accessibilityHidden(true)
     }
 
-    private func months(_ facts: MonthFacts, height: CGFloat) -> some View {
+    /// `height` is `nil` where a month fills the screen.
+    private func months(_ facts: MonthFacts, height: CGFloat?) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(alignment: .top, spacing: 0) {
                 ForEach(Self.reach, id: \.self) { month in
                     MonthGrid(month: Self.date(of: month), facts: facts, chosen: desk.isWide ? nil : chosen) { day in
                         if desk.isWide || Day.isSame(day, chosen) { library.open(day: day) } else { choose(day) }
                     }
-                    .frame(height: desk.isWide ? height : nil)
-                    .containerRelativeFrame(.horizontal)
+                    .containerRelativeFrame(height == nil ? [.horizontal, .vertical] : .horizontal) { length, axis in
+                        axis == .vertical ? max(length - below, 0) : length
+                    }
                 }
             }
             .scrollTargetLayout()
