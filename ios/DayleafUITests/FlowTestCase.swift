@@ -21,6 +21,11 @@ class FlowTestCase: XCTestCase {
         return inFront.first { $0.frame.minX >= edge } ?? inFront.first ?? app.buttons[name].firstMatch
     }
 
+    /// A part of a screen by its name, whichever kind of view it is.
+    func part(_ name: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: name).firstMatch
+    }
+
     /// Starts the app and goes to one of its places. It begins with 今天.
     func launch(_ arguments: String..., place: String = "筆記") {
         app.launchArguments =
@@ -33,14 +38,14 @@ class FlowTestCase: XCTestCase {
     func go(to place: String) {
         XCTAssertTrue(app.buttons["日曆"].firstMatch.waitForExistence(timeout: 20))
         let sidebar = app.otherElements["sidebar"]
-        let places = sidebar.exists ? sidebar : app.descendants(matching: .any).matching(identifier: "tabs").firstMatch
+        let places = sidebar.exists ? sidebar : part("tabs")
         places.buttons[place].firstMatch.tap()
         settle()
     }
 
     /// Taps the diary where nothing is written yet, between the week and the tasks below.
     func tapDiary() {
-        let week = app.otherElements["week"].frame
+        let week = part("week").frame
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: week.midX * 0.8, dy: week.maxY + 60)).tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         settle()

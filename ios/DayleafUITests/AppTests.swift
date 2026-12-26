@@ -14,7 +14,7 @@ final class AppTests: FlowTestCase {
         go(to: "今天")
         capture("20-today-dark")
         go(to: "日曆")
-        XCTAssertTrue(app.otherElements["month"].waitForExistence(timeout: 5))
+        XCTAssertTrue(part("month").waitForExistence(timeout: 5))
         capture("20-calendar-dark")
         go(to: "待辦")
         XCTAssertTrue(app.buttons["交英文作業"].waitForExistence(timeout: 5))
@@ -237,6 +237,10 @@ final class AppTests: FlowTestCase {
         launch()
         XCTAssertTrue(app.buttons["格式總覽"].waitForExistence(timeout: 20))
         openSettings()
+        for _ in 0..<4 where !(app.secureTextFields["密碼"].exists && app.secureTextFields["密碼"].isHittable) {
+            app.swipeUp()
+        }
+        capture("39-settings-of-the-sync")
         app.textFields["伺服器"].tap()
         app.textFields["伺服器"].typeText(server)
         app.textFields["帳號"].tap()

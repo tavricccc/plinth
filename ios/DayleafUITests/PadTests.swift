@@ -52,11 +52,11 @@ final class PadTests: FlowTestCase {
         XCTAssertFalse(app.tabBars.firstMatch.exists)
         XCTAssertTrue(sidebar.buttons["今天"].isSelected)
         // The tasks and thoughts stand beside the diary.
-        let panel = app.descendants(matching: .any).matching(identifier: "dayPanel").firstMatch
+        let panel = part("dayPanel")
         XCTAssertGreaterThan(panel.frame.minX, app.frame.midX)
         XCTAssertTrue(app.textFields["entry"].exists)
         go(to: "日曆")
-        XCTAssertTrue(app.otherElements["month"].waitForExistence(timeout: 5))
+        XCTAssertTrue(part("month").waitForExistence(timeout: 5))
         capture("301-calendar")
         go(to: "待辦")
         XCTAssertTrue(app.buttons["交英文作業"].waitForExistence(timeout: 5))

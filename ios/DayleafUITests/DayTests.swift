@@ -4,7 +4,7 @@ import XCTest
 final class DayTests: FlowTestCase {
     private var diary: String { app.textViews["editor"].firstMatch.value as? String ?? "" }
     private var entry: XCUIElement { app.textFields["entry"].firstMatch }
-    private var week: XCUIElement { app.otherElements["week"] }
+    private var week: XCUIElement { part("week") }
 
     /// A day of this week as it is called on screen, not too close to today.
     private var otherDay: String {
@@ -86,7 +86,7 @@ final class DayTests: FlowTestCase {
         app.typeText("a walk")
         hideKeyboard()
         go(to: "日曆")
-        let month = app.otherElements["month"]
+        let month = part("month")
         XCTAssertTrue(month.waitForExistence(timeout: 5))
         capture("97-calendar")
         let days = month.buttons.matching(NSPredicate(format: "label == %@", otherDay))
