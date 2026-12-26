@@ -232,6 +232,11 @@ impl Document {
 
         // 符号链接写入其指向的文件，不替换链接本身。
         let target = dayleaf_config::files::canonicalize(path).unwrap_or_else(|_| path.clone());
+        if self.is_unwritten()
+            && let Some(folder) = target.parent()
+        {
+            dayleaf_backend::fs::create_dir_all(folder)?;
+        }
         let (written, written_hash) = self.write_content(&target)?;
         self.history.mark_saved();
         (self.disk_mtime, self.disk_len) = (written.modified, written.len);
@@ -328,11 +333,14 @@ impl Document {
         let Some(path) = &self.path else {
             return false;
         };
-        dayleaf_backend::fs::metadata(path).is_ok_and(|metadata| {
-            !metadata.readonly
-                && !self.disk_differs(&metadata)
-                && self.disk_content_differs(path, &metadata).is_none()
-        })
+        match dayleaf_backend::fs::metadata(path) {
+            Ok(metadata) => {
+                !metadata.readonly
+                    && !self.disk_differs(&metadata)
+                    && self.disk_content_differs(path, &metadata).is_none()
+            }
+            Err(error) => self.is_unwritten() && dayleaf_backend::fs::is_absent(&error),
+        }
     }
 
     /// 文件在最近一次读写时还在，现在磁盘上没有了（被其他程序删除、移动、重命名，或切换分支）。

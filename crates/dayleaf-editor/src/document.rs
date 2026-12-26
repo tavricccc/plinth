@@ -596,6 +596,8 @@ pub struct Document {
     conflict: bool,
     /// 最近一次检查磁盘时文件已从磁盘删除或移走。
     disk_deleted: bool,
+    /// Opened for a file that is not there yet; the first save makes it, folder included.
+    unwritten: bool,
     /// 是否为恢复会话时尚未读取的标签（见 `Document::pending`）：文本为空、只读，切换到该标签
     /// 时由 `crate::Editor::load` 替换为已读取的文档。
     pending: bool,
@@ -691,6 +693,7 @@ impl Document {
             disk_base: None,
             conflict: false,
             disk_deleted: false,
+            unwritten: false,
             pending: false,
             pending_as_text: false,
             chosen: None,
@@ -923,6 +926,19 @@ impl Document {
         document.set_path(path);
         document.disk_mtime = mtime;
         document
+    }
+
+    /// An empty document for `path`, which has no file yet. Nothing is written until there is
+    /// something in it; then saving makes the file, on its own too.
+    pub fn unwritten(id: DocumentId, path: PathBuf) -> Self {
+        let mut document = Document::missing(id, path, None);
+        document.unwritten = true;
+        document
+    }
+
+    /// Whether the document still waits for its first save.
+    pub fn is_unwritten(&self) -> bool {
+        self.unwritten && self.disk_mtime.is_none()
     }
 
     /// 向只读的输出标签（标准输入、格式化工具的输出）末尾追加文本。

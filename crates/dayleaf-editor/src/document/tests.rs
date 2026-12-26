@@ -129,6 +129,29 @@ fn other_encodings_open_edit_and_save_back() {
 }
 
 #[test]
+fn an_unwritten_file_appears_with_its_folder_on_the_first_save() {
+    let dir = scratch("unwritten");
+    let path = dir.join("diary").join("2026-12-27.md");
+    let mut doc = Document::unwritten(DocumentId(1), path.clone());
+    assert!(doc.is_unwritten() && !doc.is_dirty() && !doc.deleted_on_disk());
+    assert!(
+        !dir.join("diary").exists(),
+        "looking at a day writes nothing"
+    );
+
+    doc.execute(Command::Insert("one".into()), 10, 4);
+    assert!(doc.is_dirty() && doc.can_save_quietly());
+    doc.save().unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), "one");
+    assert!(!doc.is_unwritten() && doc.can_save_quietly());
+
+    // From here on it is a file like any other.
+    fs::remove_file(&path).unwrap();
+    assert!(doc.deleted_on_disk() && !doc.can_save_quietly());
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
 fn a_file_deleted_on_disk_is_not_saved_quietly() {
     let dir = scratch("deleted");
     let path = dir.join("a.txt");

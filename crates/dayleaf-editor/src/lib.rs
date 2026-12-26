@@ -224,6 +224,22 @@ impl Editor {
         index
     }
 
+    /// Opens `path`, which has no file yet, as an empty document ([`Document::unwritten`]).
+    pub fn open_unwritten(&mut self, path: &Path) -> usize {
+        let canonical = canonical_path(path);
+        let open = (self.documents.iter()).position(|d| d.path.as_deref() == Some(&*canonical));
+        let index = open.unwrap_or_else(|| {
+            let id = self.allocate_id();
+            let mut doc = Document::unwritten(id, canonical);
+            if let Some(eol) = self.default_line_ending {
+                doc.line_ending = eol;
+            }
+            self.insert_tab(doc)
+        });
+        self.activate(index);
+        index
+    }
+
     /// 为 `path` 创建一个尚未读取的标签（[`Document::pending`]），不切换过去，返回标签序号。
     ///
     /// 用于恢复会话：切换到该标签时再读取文件。路径规范化后与已打开文档相同时返回已有标签。
