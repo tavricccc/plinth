@@ -1,0 +1,28 @@
+/* Colours and corners, shared by the app and the sign-in pages. The system chooses light or dark
+   unless `data-theme` does. */
+:root {
+  color-scheme: light dark;
+  --hue: #4f8a63;
+  --ground: light-dark(#e9eee8, #171b18);
+  --paper: light-dark(#fcfdfb, #1f2521);
+  --raised: light-dark(#fff, #29302b);
+  --ink: light-dark(#222823, #e8ece7);
+  --soft-ink: light-dark(#667067, #9ca69e);
+  --faint: light-dark(#a0a9a1, #667067);
+  --line: light-dark(rgb(34 40 35 / 9%), rgb(232 236 231 / 10%));
+  --wash: light-dark(rgb(34 40 35 / 5%), rgb(232 236 231 / 6%));
+  --late: light-dark(#b4512a, #f0966a);
+  --danger: light-dark(#c2372e, #ff7f74);
+  --lit: light-dark(#f3e58a, #6d6320);
+  --accent: light-dark(color-mix(in oklab, var(--hue) 88%, black), color-mix(in oklab, var(--hue) 80%, white));
+  --accent-soft: light-dark(color-mix(in oklab, var(--hue) 15%, #fcfdfb), color-mix(in oklab, var(--hue) 26%, #1f2521));
+  --accent-ink: light-dark(color-mix(in oklab, var(--hue) 62%, #0c140e), color-mix(in oklab, var(--hue) 42%, white));
+  --shadow: 0 1px 2px light-dark(rgb(38 52 41 / 6%), rgb(0 0 0 / 20%)), 0 10px 34px light-dark(rgb(38 52 41 / 8%), rgb(0 0 0 / 28%));
+  --leaf: 14px 5px;
+  --leaf-small: 9px 3px;
+  --leaf-large: 26px 10px;
+  --ease: cubic-bezier(0.22, 0.8, 0.24, 1);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }

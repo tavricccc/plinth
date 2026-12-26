@@ -170,6 +170,7 @@ async function dashboard(request, url, env, flash = {}) {
     devices,
     notice,
     error: flash.error ?? "",
+    timeZone: env.TIME_ZONE || "Asia/Taipei",
   });
 }
 

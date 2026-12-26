@@ -7,7 +7,8 @@
     "dev": "wrangler dev",
     "test": "node --test \"test/*.test.mjs\"",
     "test:engine": "node test/engine.mjs",
-    "deploy": "cf deploy"
+    "deploy": "cf deploy",
+    "build:web": "esbuild web/editor.js --bundle --minify --format=esm --target=es2022 --legal-comments=eof --outfile=public/js/editor.js"
   },
   "devDependencies": {
     "@codemirror/commands": "^6.11.2",

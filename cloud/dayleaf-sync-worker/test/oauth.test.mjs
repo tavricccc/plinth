@@ -358,13 +358,12 @@ test("owner can individually revoke an AI grant or device session from /account 
   assert.match(html, /Claude/);
   assert.match(html, /iPhone/);
 
-  const grants = await new Grants(env).list();
-  const targetGrant = grants[0];
+  const targetGrant = await new Grants(env).findGrantId(grant2.access_token);
   await fetch(`${origin}/account/revoke-grant`, {
     method: "POST",
     redirect: "manual",
     headers: { Cookie: cookie },
-    body: new URLSearchParams({ id: targetGrant.id }),
+    body: new URLSearchParams({ id: targetGrant }),
   });
   assert.equal((await ping(grant2.access_token)).status, 401);
 
