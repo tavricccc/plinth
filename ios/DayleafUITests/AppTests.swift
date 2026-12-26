@@ -11,21 +11,20 @@ final class AppTests: FlowTestCase {
         settle()
         capture("20-folder-dark")
         back()
-        app.buttons["日曆"].tap()
-        XCTAssertTrue(app.buttons["寫今天的日記"].waitForExistence(timeout: 5))
-        settle()
+        go(to: "今天")
+        capture("20-today-dark")
+        go(to: "日曆")
+        XCTAssertTrue(app.otherElements["month"].waitForExistence(timeout: 5))
         capture("20-calendar-dark")
-        app.buttons["待辦"].firstMatch.tap()
+        go(to: "待辦")
         XCTAssertTrue(app.buttons["交英文作業"].waitForExistence(timeout: 5))
-        settle()
         capture("20-tasks-dark")
-        app.buttons["新增"].firstMatch.tap()
+        go(to: "筆記")
+        main("新增筆記").tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         settle()
         capture("20-panel-dark")
         at(0.2).tap()
-        settle()
-        app.buttons["主頁"].firstMatch.tap()
         settle()
         openNote("格式總覽")
         // Right of the middle there is no link to follow, however wide the page is.
@@ -34,16 +33,14 @@ final class AppTests: FlowTestCase {
         settle()
         capture("21-editor-dark")
         back()
-        open("設定")
-        settle()
+        openSettings()
         capture("22-settings-dark")
         app.buttons["theme-day"].tap()
         settle()
         capture("23-settings-day")
         app.buttons["完成"].tap()
         settle()
-        open("最近刪除")
-        settle()
+        openTrash()
         capture("24-trash-empty")
     }
 
@@ -51,8 +48,7 @@ final class AppTests: FlowTestCase {
     func testFonts() {
         launch()
         XCTAssertTrue(app.buttons["格式總覽"].firstMatch.waitForExistence(timeout: 20))
-        open("設定")
-        settle()
+        openSettings()
         capture("150-settings")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH '字體'")).firstMatch.tap()
         XCTAssertTrue(app.buttons["系統字體"].waitForExistence(timeout: 5))
@@ -79,7 +75,6 @@ final class AppTests: FlowTestCase {
     /// The icon on the home screen leads straight to the keyboard.
     func testIconOfTheApp() {
         launch()
-        XCTAssertTrue(app.buttons["新增"].waitForExistence(timeout: 20))
         for isRunning in [true, false] {
             if isRunning { XCUIDevice.shared.press(.home) } else { app.terminate() }
             let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
@@ -124,11 +119,9 @@ final class AppTests: FlowTestCase {
         XCTAssertTrue(app.buttons["復原"].isHittable)
         back()
 
-        app.buttons["日曆"].tap()
-        app.buttons["寫今天的日記"].tap()
+        go(to: "今天")
         XCTAssertTrue(app.textViews["editor"].waitForExistence(timeout: 5))
-        settle()
-        app.textViews["editor"].coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.6)).tap()
+        tapDiary()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         settle()
         leaveAndReturn()
@@ -153,8 +146,7 @@ final class AppTests: FlowTestCase {
         settle()
         capture("166-started-again")
         XCTAssertEqual((app.textViews["editor"].value as? String)?.contains("a walk"), true)
-        back()
-        XCTAssertTrue(app.buttons["寫今天的日記"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["day"].exists)
     }
 
     /// Needs the sync worker; see `.github/workflows/ios.yml`.
@@ -244,7 +236,7 @@ final class AppTests: FlowTestCase {
 
         launch()
         XCTAssertTrue(app.buttons["格式總覽"].waitForExistence(timeout: 20))
-        open("設定")
+        openSettings()
         app.textFields["伺服器"].tap()
         app.textFields["伺服器"].typeText(server)
         app.textFields["帳號"].tap()
@@ -259,6 +251,7 @@ final class AppTests: FlowTestCase {
         // iOS offers to save the key as a password, sometimes half a minute later, and covers the app.
         let notNow = app.buttons["Not Now"]
         if notNow.waitForExistence(timeout: 45) { notNow.tap() }
+        go(to: "筆記")
         XCTAssertTrue(app.buttons["來自代理"].waitForExistence(timeout: 10))
         capture("41-from-agent")
         let found = try await agent("search_notes", ["query": "黑貓踩過去"])

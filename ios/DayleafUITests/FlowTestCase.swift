@@ -21,10 +21,34 @@ class FlowTestCase: XCTestCase {
         return inFront.first { $0.frame.minX >= edge } ?? inFront.first ?? app.buttons[name].firstMatch
     }
 
-    func launch(_ arguments: String...) {
+    /// Starts the app and goes to one of its places. It begins with 今天.
+    func launch(_ arguments: String..., place: String = "筆記") {
         app.launchArguments =
             ["--demo", "-AppleLanguages", "(zh-Hant)", "-AppleLocale", "zh_TW"] + arguments
         app.launch()
+        go(to: place)
+    }
+
+    /// Goes to one of the four places. Other buttons have the same names.
+    func go(to place: String) {
+        XCTAssertTrue(app.buttons["日曆"].firstMatch.waitForExistence(timeout: 20))
+        let sidebar = app.otherElements["sidebar"]
+        let places = sidebar.exists ? sidebar : app.descendants(matching: .any).matching(identifier: "tabs").firstMatch
+        places.buttons[place].tap()
+        settle()
+    }
+
+    /// Taps the diary where nothing is written yet, between the week and the tasks below.
+    func tapDiary() {
+        let week = app.otherElements["week"].frame
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: week.midX * 0.8, dy: week.maxY + 60)).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        settle()
+    }
+
+    func hideKeyboard() {
+        app.buttons["收起鍵盤"].tap()
+        settle()
     }
 
     func capture(_ name: String) {
@@ -68,10 +92,18 @@ class FlowTestCase: XCTestCase {
         settle()
     }
 
-    /// Settings and the trash are in the menu, or in the sidebar of a wide window.
-    func open(_ place: String) {
-        if !app.buttons[place].exists { app.buttons["更多"].firstMatch.tap() }
-        app.buttons[place].tap()
+    /// The settings are in the head of 今天, or in the sidebar of a wide window.
+    func openSettings() {
+        if !app.buttons["設定"].exists { go(to: "今天") }
+        app.buttons["設定"].firstMatch.tap()
+        settle()
+    }
+
+    func openTrash() {
+        go(to: "筆記")
+        main("更多").tap()
+        app.buttons["最近刪除"].tap()
+        settle()
     }
 
     /// Where the text column of the open note begins, which is narrower than a wide window.
@@ -87,11 +119,10 @@ class FlowTestCase: XCTestCase {
         settle()
     }
 
-    /// Starts a note from the "+" button and goes on with it on the whole screen.
+    /// Starts a note from the "+" of 筆記 and goes on with it on the whole screen.
     func newNote() {
-        app.buttons["新增"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["新筆記"].waitForExistence(timeout: 10))
-        app.buttons["新筆記"].tap()
+        main("新增筆記").tap()
+        XCTAssertTrue(app.buttons["展開"].waitForExistence(timeout: 10))
         app.buttons["展開"].tap()
         XCTAssertTrue(app.textViews["editor"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))

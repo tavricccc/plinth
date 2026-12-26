@@ -294,13 +294,7 @@ final class LibraryTests: XCTestCase {
         for (offset, next) in [(-1, 0), (0, 7), (1, 7), (5, 7)] {
             XCTAssertEqual(Day.nextMonday(after: Day.adding(offset, to: monday)), Day.adding(next, to: monday))
         }
-        XCTAssertEqual(
-            [-1, -2, -7, -8].map { Day.pastLabel(of: Day.adding($0, to: monday), now: monday) },
-            ["昨天", "上星期六", "上星期一", "12月13日"])
-        XCTAssertEqual(Day.pastLabel(of: monday, now: Day.adding(2, to: monday)), "星期一")
-        XCTAssertEqual(
-            [-8, -2, 0, 1, 9].map { Day.relativeLabel(of: Day.adding($0, to: monday), now: monday) },
-            ["星期日", "上星期六", "今天", "明天", "星期三"])
+        XCTAssertEqual(Day.label(of: Day.adding(2, to: monday), now: monday), "後天")
         XCTAssertEqual(Day.time(of: monday.addingTimeInterval(14 * 3600 + 5 * 60)), "14:05")
         XCTAssertEqual(Todo.tag(from: " #新 專案 "), "新-專案")
         XCTAssertNil(Todo.tag(from: "#12"))
@@ -351,15 +345,18 @@ final class LibraryTests: XCTestCase {
 
     func testANewNoteInTheDiaryIsTheOneOfToday() throws {
         let today = Day.path(for: .now)
+        library.tab = .notes
         library.create(in: Day.Part.diary.folder)
-        XCTAssertEqual(library.document?.path, today)
-        XCTAssertEqual(library.document?.editor.wantsFocus, true)
-        library.document?.editor.textView.insertText("早上")
-        library.close()
+        XCTAssertEqual(library.tab, .today)
+        XCTAssertNil(library.document)
+        XCTAssertEqual(library.current?.path, today)
+        XCTAssertEqual(library.current?.editor.wantsFocus, true)
+        library.current?.editor.textView.insertText("早上")
+        library.save()
 
         // The panel writes there too, while the diary is on screen.
         let capture = Capture(library: library)
-        library.folder = Day.Part.diary.folder
+        library.open(folder: Day.Part.diary.folder)
         XCTAssertEqual(capture.title(of: .note), "日記")
         capture.open(.note)
         capture.text = "下午"
@@ -370,11 +367,11 @@ final class LibraryTests: XCTestCase {
         capture.open(.note)
         capture.text = "晚上"
         capture.expand()
-        XCTAssertEqual(library.document?.path, today)
-        XCTAssertEqual(library.document?.editor.text, "早上\n\n下午\n\n晚上\n")
-        XCTAssertEqual(library.document?.editor.textView.selectedRange.location, "早上\n\n下午\n\n晚上\n".utf16.count)
+        XCTAssertEqual(library.current?.path, today)
+        XCTAssertEqual(library.current?.editor.text, "早上\n\n下午\n\n晚上\n")
+        XCTAssertEqual(library.current?.editor.textView.selectedRange.location, "早上\n\n下午\n\n晚上\n".utf16.count)
 
-        library.folder = nil
+        library.open(folder: nil)
         XCTAssertEqual(capture.title(of: .note), "新筆記")
     }
 
@@ -386,6 +383,7 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(library.todos, [])
         XCTAssertEqual(Capture.templates.map(\.name).prefix(2), ["週會", "每日筆記"])
 
+        library.tab = .notes
         let capture = Capture(library: library)
         capture.open(.note)
         capture.text = "寫到一半"
@@ -427,6 +425,7 @@ final class LibraryTests: XCTestCase {
         let custom = try XCTUnwrap(Capture.templates.first { $0.name == "Q&A (2026) v1.2" })
         XCTAssertEqual(custom.text, "# Q&A (2026) v1.2 \(today)\n")
 
+        library.tab = .notes
         let capture = Capture(library: library)
         capture.open(.note)
         library.folder = "工作"
@@ -498,15 +497,12 @@ final class LibraryTests: XCTestCase {
         library.delete(thoughts[0])
         XCTAssertEqual(read(path), "14:20 腳步聲\n")
 
-        // Its note is the other part of the page of the day.
+        // Its note is no page of its own, but a part of its day.
         library.open(path)
-        XCTAssertEqual(library.document?.path, diary)
-        XCTAssertEqual(library.dayPart, .thoughts)
-        library.open(day: Day.adding(1, to: day))
-        XCTAssertEqual(library.dayPart, .thoughts)
-        library.close()
-        library.open(day: day)
-        XCTAssertEqual(library.dayPart, .diary)
+        XCTAssertNil(library.document)
+        XCTAssertEqual(library.tab, .today)
+        XCTAssertEqual(library.day, day)
+        XCTAssertEqual(library.current?.path, diary)
     }
 
     func testLinksInThoughtsGetTheTitleOfTheirPage() async throws {
@@ -530,12 +526,37 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual("看 https://example.com/a".loneAddresses, [])
     }
 
+    /// The same colors as in the test of `crates/dayleaf-theme/src/accent.rs`.
+    func testAccentsAreThoseOfTheOtherApps() {
+        let expected: [(hue: Hue, light: [UInt32], dark: [UInt32])] = [
+            (.leaf, [0x417452, 0xFCFDFB, 0xE1EBE3, 0x345940], [0x72A180, 0x1F2521, 0x2C3D31, 0xB4CDBB]),
+            (.blue, [0x236AD6, 0xFCFDFB, 0xDDEBFE, 0x1E5190], [0x5A9BFF, 0x1F2521, 0x253D55, 0xA9CCFF]),
+            (.cyan, [0x007A9B, 0xFCFDFB, 0xDEEDF1, 0x16596A], [0x54A7C7, 0x1F2521, 0x243F45, 0xA8D1E2]),
+            (.teal, [0x007D73, 0xFCFDFB, 0xDEEDE9, 0x165A51], [0x54AA9F, 0x1F2521, 0x24403A, 0xA9D2CC]),
+            (.green, [0x017F55, 0xFCFDFB, 0xDEEEE4, 0x175C3E], [0x54AD83, 0x1F2521, 0x244132, 0xA9D4BC]),
+            (.yellow, [0x8F6700, 0xFCFDFB, 0xFBF2DF, 0x6B561D], [0xF4C15C, 0x1F2521, 0x50462A, 0xFADFAF]),
+            (.orange, [0xBE4B01, 0xFCFDFB, 0xFFE9DD, 0x87421A], [0xFF8B53, 0x1F2521, 0x553926, 0xFFC4A8]),
+            (.pink, [0xD02980, 0xFCFDFB, 0xFFE3EC, 0x8D2F59], [0xFE69AD, 0x1F2521, 0x54313D, 0xFFB4D3]),
+            (.magenta, [0x74007C, 0xFCFDFB, 0xEDDBEC, 0x581B5D], [0xB770BC, 0x1F2521, 0x3B283D, 0xD1A1D4]),
+            (.purple, [0x5D05C3, 0xFCFDFB, 0xE3E0FC, 0x46238D], [0x9675F5, 0x1F2521, 0x312C51, 0xBBACFC]),
+            (.gray, [0x44444C, 0xFCFDFB, 0xE0E1E1, 0x36393C], [0x8C8C93, 0x1F2521, 0x2C302F, 0xB2B2B7]),
+        ]
+        XCTAssertEqual(expected.count, Hue.allCases.count)
+        for (hue, light, dark) in expected {
+            for (isDark, colors) in [(false, light), (true, dark)] {
+                let accent = Accent.of(hue, dark: isDark)
+                XCTAssertEqual(
+                    [accent.fill, accent.onFill, accent.soft, accent.text].map(\.hex), colors, "\(hue) dark: \(isDark)")
+            }
+        }
+    }
+
     func testAccentsCanBeRead() {
         for hue in Hue.allCases {
             for theme in Theme.all {
                 let accent = Accent.of(hue, dark: theme.dark)
-                XCTAssertGreaterThan(accent.text.contrast(to: accent.soft), 4.5, "\(hue) \(theme.id)")
-                XCTAssertGreaterThan(accent.fill.contrast(to: accent.onFill), 2.2, "\(hue) \(theme.id)")
+                XCTAssertGreaterThan(accent.text.contrast(to: accent.soft), 6, "\(hue) \(theme.id)")
+                XCTAssertGreaterThan(accent.fill.contrast(to: accent.onFill), 4.4, "\(hue) \(theme.id)")
             }
         }
     }
@@ -550,13 +571,22 @@ final class LibraryTests: XCTestCase {
 
         // Days without a word leave nothing behind, and one screen shows them all.
         library.open(day: day)
-        let screen = library.routes
+        XCTAssertEqual(library.day, day)
+        XCTAssertTrue(library.routes.isEmpty)
         library.open(day: day.addingTimeInterval(86_400))
-        XCTAssertEqual(library.routes, screen)
+        XCTAssertTrue(library.routes.isEmpty)
+        XCTAssertEqual(files, [])
+        library.current?.editor.textView.insertText("散步")
+        library.open(day: day)
         XCTAssertEqual(files, ["日記/2026-02-04.md"])
-        library.document?.editor.textView.insertText("散步")
-        library.close()
-        XCTAssertEqual(files, ["日記/2026-02-04.md"])
+        XCTAssertEqual(read("日記/2026-02-04.md"), "散步")
+        // What is taken out again leaves nothing behind either.
+        library.open(day: day.addingTimeInterval(86_400))
+        let text = try XCTUnwrap(library.current?.editor.textView)
+        text.selectAll(nil)
+        text.deleteBackward()
+        XCTAssertTrue(library.putAwayDiary())
+        XCTAssertEqual(files, [])
         XCTAssertEqual(Links.markdown(to: "日記/2026-02-04.md", in: []), "[[2026-02-04|\(Vault.displayName(of: "日記/2026-02-04.md"))]]")
     }
 
@@ -827,7 +857,7 @@ final class LibraryTests: XCTestCase {
         try write("![](小說/草稿/a.png)", "外面.md")
         try write("", "日記/b.md")
         await library.refresh()
-        library.folder = "小說/草稿"
+        library.open(folder: "小說/草稿")
         library.open("小說/草稿/a.md")
         library.togglePin("小說/草稿/a.md")
 
@@ -869,11 +899,65 @@ final class LibraryTests: XCTestCase {
         try write(text, "夾/題.md")
         try write("png", "夾/a.png")
         await library.refresh()
-        let lines = try XCTUnwrap(library.notes.first).lines
-        XCTAssertEqual(lines.map(\.text), ["字", "一", "二", "三", "", "引"])
+        let note = try XCTUnwrap(library.notes.first)
+        XCTAssertEqual(note.excerpt.split(separator: "\n").map(String.init), ["字", "•  一 二", "•  三", "引"])
+    }
+
+    func testDaysAndTheInboxHavePlacesOfTheirOwn() async throws {
+        for path in ["a.md", "日記/2026-02-03.md", "日記/隨手記/2026-02-03.md", "日記/a.md", Todo.inbox] { try write("字", path) }
+        await library.refresh()
+        XCTAssertEqual(Set(library.notes.filter(\.isOwn).map(\.id)), ["a.md", "日記/a.md"])
+    }
+
+    /// The names are stored on devices, those from before the redesign too.
+    func testPlacesKeepTheirNames() {
+        XCTAssertEqual(Library.Tab.allCases.map(\.rawValue), ["today", "calendar", "tasks", "home"])
+        XCTAssertEqual(Library.Tab(rawValue: "home"), .notes)
+        XCTAssertEqual(Library().tab, .today)
+    }
+
+    func testTheWeeksOfAMonth() throws {
+        let december = try XCTUnwrap(Day.date(from: "2026-12-27"))
+        let weeks = Day.weeks(ofMonth: december)
+        XCTAssertEqual(weeks.count, 5)
+        XCTAssertEqual(weeks.first?.map(Day.number), [29, 30, 1, 2, 3, 4, 5])
+        XCTAssertEqual(weeks.last?.map(Day.number), [27, 28, 29, 30, 31, 1, 2])
+        XCTAssertEqual(Day.months(from: december, to: Day.addingMonths(-14, to: december)), -14)
+        XCTAssertEqual(Day.monthName(of: december), "12月")
+        XCTAssertEqual(Day.year(of: december), "2026")
+        // Neither a week too few nor one too many.
+        XCTAssertEqual(Day.weeks(ofMonth: try XCTUnwrap(Day.date(from: "2026-02-01"))).count, 4)
+        XCTAssertEqual(Day.weeks(ofMonth: try XCTUnwrap(Day.date(from: "2026-08-15"))).count, 6)
+    }
+
+    func testTheEntryLine() async throws {
+        let capture = Capture(library: library)
+        (capture.line, capture.linesAreThoughts) = ("", false)
+        defer { (capture.line, capture.linesAreThoughts) = ("", false) }
+        let day = Day.start(of: .now)
+        capture.line = "   "
+        XCTAssertFalse(capture.sendLine(on: day))
+        capture.line = "交作業 #學校"
+        XCTAssertTrue(capture.sendLine(on: day))
+        XCTAssertEqual(capture.line, "")
+        XCTAssertNil(library.notice)
+        // What goes to another day says so.
+        capture.line = "買票 明天"
+        XCTAssertTrue(capture.sendLine(on: day))
+        XCTAssertEqual(library.notice?.text, "已加到明天")
+        capture.line = "整理桌面"
+        XCTAssertTrue(capture.sendLine(on: nil))
         XCTAssertEqual(
-            lines.map(\.kind), [.text, .bullet, .bullet, .task(true), .picture("夾/a.png"), .quote])
-        XCTAssertEqual(lines.map(\.depth), [0, 0, 1, 0, 0, 0])
+            read(Todo.inbox),
+            "- [ ] 交作業 #學校 @\(Day.stamp(of: day))\n- [ ] 買票 @\(Day.stamp(of: Day.adding(1, to: day)))\n- [ ] 整理桌面\n")
+        capture.linesAreThoughts = true
+        capture.line = "明天的天空"
+        XCTAssertTrue(capture.sendLine(on: day))
+        XCTAssertEqual(read(Day.path(for: day, .thoughts))?.hasSuffix(" 明天的天空\n"), true)
+        // There are only tasks where no day is on screen.
+        capture.line = "背稿"
+        XCTAssertTrue(capture.sendLine(on: nil))
+        XCTAssertEqual(read(Todo.inbox)?.hasSuffix("- [ ] 背稿\n"), true)
     }
 
     func testRenamingNeverReplacesAnotherNote() throws {
@@ -1021,12 +1105,21 @@ private final class StubProtocol: URLProtocol {
         try Vault.write(Data("- [ ] 還書 #生活 @2026-12-21\n- 一般 #字\n\n看[這裡](https://example.com/x)的東西\n".utf8), to: "預覽.md")
         let index = NoteIndex()
         let note = await index.refresh().notes.first { $0.id == "預覽.md" }
-        XCTAssertEqual(note?.lines.first?.text, "還書")
+        XCTAssertEqual(note?.excerpt.hasPrefix("•  還書\n"), true, note?.excerpt ?? "")
         XCTAssertFalse(note?.excerpt.contains("@2026") ?? true)
         XCTAssertTrue(note?.excerpt.contains("#字") ?? false)
         let hit = await index.search("東西").first { $0.id == "預覽.md" }
         XCTAssertEqual(hit?.excerpt, "看這裡的東西")
         let address = await index.search("example.com").first { $0.id == "預覽.md" }
         XCTAssertTrue(address?.excerpt.contains("example.com") ?? false)
+    }
+}
+
+private extension UIColor {
+    /// As it is written down, rounded to whole steps.
+    var hex: UInt32 {
+        var (red, green, blue, alpha): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
+        getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        return [red, green, blue].reduce(0) { $0 << 8 | UInt32(($1 * 255).rounded()) }
     }
 }

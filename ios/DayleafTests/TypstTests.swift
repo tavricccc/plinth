@@ -241,7 +241,7 @@ final class TypstTests: XCTestCase {
         await library.refresh()
         let note = try XCTUnwrap(library.notes.first { $0.id == "報告.typ" })
         XCTAssertTrue(note.excerpt.hasPrefix("內文有"), note.excerpt)
-        XCTAssertFalse(note.lines.contains { $0.text.contains("#set") })
+        XCTAssertFalse(note.excerpt.contains("#set"), note.excerpt)
         XCTAssertEqual(note.links, [])
         XCTAssertEqual(library.todos, [])
         XCTAssertEqual(library.mentions(of: "報告.typ").map(\.id), ["甲.md"])

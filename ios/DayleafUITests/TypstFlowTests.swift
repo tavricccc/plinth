@@ -25,9 +25,8 @@ final class TypstFlowTests: FlowTestCase {
 
     func testANewDocument() {
         launch("--typst")
-        app.buttons["新增"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["新筆記"].waitForExistence(timeout: 10))
-        app.buttons["新筆記"].tap()
+        main("新增筆記").tap()
+        XCTAssertTrue(app.buttons["Typst"].waitForExistence(timeout: 10))
         settle()
         capture("400-new")
         app.buttons["Typst"].tap()
@@ -174,6 +173,7 @@ final class TypstFlowTests: FlowTestCase {
             "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL",
         ]
         app.launch()
+        go(to: "筆記")
         openNote("溪谷散步")
         capture("450-source-dark-large")
         editor.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.3)).tap()

@@ -228,10 +228,10 @@ final class NoteTests: FlowTestCase {
             app.textViews["editor"].coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.4)).tap()
             XCTAssertTrue(app.buttons["收起鍵盤"].waitForExistence(timeout: 5))
             back()
-            XCTAssertTrue(app.buttons["主頁"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.buttons["日曆"].firstMatch.waitForExistence(timeout: 5))
             settle()
             XCTAssertFalse(app.buttons["收起鍵盤"].exists)
-            XCTAssertEqual(app.buttons.matching(identifier: "新增").count, 1)
+            XCTAssertFalse(app.buttons["新增"].exists)
         }
         capture("140-no-bars-left")
     }
@@ -245,6 +245,7 @@ final class NoteTests: FlowTestCase {
         app.launchArguments =
             ["--demo", "--embeds", "-AppleLanguages", "(zh-Hant)", "-AppleLocale", "zh_TW"] + theme
         app.launch()
+        go(to: "筆記")
         XCTAssertTrue(app.buttons["首頁"].firstMatch.waitForExistence(timeout: 20))
         openNote("首頁")
         capture("190-embeds" + suffix)
@@ -277,6 +278,7 @@ final class NoteTests: FlowTestCase {
         let suffix = theme.isEmpty ? "" : "-dark"
         app.launchArguments = ["--demo", "--page", "-AppleLanguages", "(zh-Hant)", "-AppleLocale", "zh_TW"] + theme
         app.launch()
+        go(to: "筆記")
         let card = app.buttons["旅行計畫"].firstMatch
         XCTAssertTrue(card.waitForExistence(timeout: 20))
         for _ in 0..<4 where !card.isHittable { app.swipeUp() }

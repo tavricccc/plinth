@@ -13,11 +13,11 @@ final class PadTests: FlowTestCase {
 
     override func tearDown() async throws { XCUIDevice.shared.orientation = .portrait }
 
-    private func start(_ arguments: String...) {
+    private func start(_ arguments: String..., place: String = "筆記") {
         app.launchArguments = ["--demo", "-AppleLanguages", "(zh-Hant)", "-AppleLocale", "zh_TW"] + arguments
         app.launch()
         XCTAssertTrue(sidebar.waitForExistence(timeout: 20))
-        settle()
+        go(to: place)
     }
 
     /// The simulator does not deliver the first key after the start.
@@ -47,25 +47,27 @@ final class PadTests: FlowTestCase {
     }
 
     func testSidebar() {
-        start()
-        capture("300-home")
+        start(place: "今天")
+        capture("300-today")
         XCTAssertFalse(app.tabBars.firstMatch.exists)
-        XCTAssertTrue(sidebar.buttons["主頁"].isSelected)
-        sidebar.buttons["日曆"].tap()
-        XCTAssertTrue(app.buttons["寫今天的日記"].waitForExistence(timeout: 5))
-        settle()
+        XCTAssertTrue(sidebar.buttons["今天"].isSelected)
+        // The tasks and thoughts stand beside the diary.
+        let panel = app.descendants(matching: .any).matching(identifier: "dayPanel").firstMatch
+        XCTAssertGreaterThan(panel.frame.minX, app.frame.midX)
+        XCTAssertTrue(app.textFields["entry"].exists)
+        go(to: "日曆")
+        XCTAssertTrue(app.otherElements["month"].waitForExistence(timeout: 5))
         capture("301-calendar")
-        sidebar.buttons["待辦"].tap()
+        go(to: "待辦")
         XCTAssertTrue(app.buttons["交英文作業"].waitForExistence(timeout: 5))
-        settle()
         capture("302-tasks")
-        sidebar.buttons["小說"].tap()
+        go(to: "筆記")
+        capture("303-notes")
+        main("小說").tap()
         XCTAssertTrue(main("第三章 雨夜").waitForExistence(timeout: 5))
-        XCTAssertTrue(sidebar.buttons["小說"].isSelected)
+        XCTAssertTrue(sidebar.buttons["筆記"].isSelected)
         settle()
         capture("303-folder")
-        sidebar.buttons["展開日記"].tap()
-        XCTAssertTrue(sidebar.buttons["隨手記"].waitForExistence(timeout: 3))
         sidebar.buttons["搜尋"].tap()
         XCTAssertTrue(app.textFields["搜尋"].waitForExistence(timeout: 5))
         // Return puts the keyboard away, which covers the end of the sidebar.
@@ -80,7 +82,7 @@ final class PadTests: FlowTestCase {
         XCTAssertLessThan(app.navigationBars["設定"].frame.width, app.frame.width * 0.75)
         app.buttons["完成"].tap()
         settle()
-        sidebar.buttons["最近刪除"].tap()
+        openTrash()
         XCTAssertTrue(app.navigationBars["最近刪除"].waitForExistence(timeout: 5))
         app.buttons["完成"].tap()
         settle()
@@ -113,7 +115,7 @@ final class PadTests: FlowTestCase {
         XCTAssertGreaterThanOrEqual(editor.frame.minX, sidebar.frame.maxX - 1)
         // Another note goes on top of this one.
         let first = editor.value as? String
-        sidebar.buttons["讀書計畫"].tap()
+        sidebar.buttons["長待辦"].tap()
         settle()
         capture("311-another-note")
         XCTAssertNotEqual(editor.value as? String, first)
@@ -154,10 +156,10 @@ final class PadTests: FlowTestCase {
     func testMovingNotes() {
         start()
         let note = main("會議記錄")
-        note.press(forDuration: 0.9, thenDragTo: sidebar.buttons["小說"], withVelocity: .slow, thenHoldForDuration: 0.6)
+        note.press(forDuration: 0.9, thenDragTo: main("小說"), withVelocity: .slow, thenHoldForDuration: 0.6)
         settle()
         capture("330-dropped")
-        sidebar.buttons["小說"].tap()
+        main("小說").tap()
         XCTAssertTrue(main("會議記錄").waitForExistence(timeout: 5))
         settle()
         capture("331-in-the-folder")
@@ -167,12 +169,13 @@ final class PadTests: FlowTestCase {
         app.buttons["移到⋯"].tap()
         settle()
         capture("333-where-to")
-        app.collectionViews.buttons["主頁"].firstMatch.tap()
+        app.collectionViews.buttons["筆記"].firstMatch.tap()
         settle()
-        XCTAssertFalse(app.buttons["會議記錄"].exists)
-        sidebar.buttons["主頁"].tap()
+        // Its name may still be among the recent notes at the side.
+        XCTAssertFalse(app.buttons.matching(identifier: "會議記錄").allElementsBoundByIndex.contains { $0.frame.minX >= sidebar.frame.maxX })
+        go(to: "筆記")
         XCTAssertTrue(main("會議記錄").waitForExistence(timeout: 5))
-        sidebar.buttons["小說"].press(forDuration: 1)
+        main("小說").press(forDuration: 1)
         settle()
         capture("334-folder-menu")
     }
@@ -184,7 +187,7 @@ final class PadTests: FlowTestCase {
         press("\\", .command) { !self.sidebar.exists }
         press("\\", .command) { self.sidebar.exists }
         press("3", .option) { self.app.buttons["交英文作業"].exists }
-        press("1", .option) { self.main("格式總覽").exists }
+        press("4", .option) { self.main("小說").exists }
         press("n", .command) { self.editor.exists }
         settle()
         app.typeText("Keys\nfirst ")
@@ -266,11 +269,10 @@ final class PadTests: FlowTestCase {
         XCTAssertEqual(editor.value as? String, text)
         XCTAssertTrue(app.buttons["復原"].isHittable)
         goBack()
-        XCTAssertTrue(app.buttons["待辦"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["待辦"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["隱藏側邊欄"].exists || app.buttons["顯示側邊欄"].exists)
         capture("371-narrow-home")
-        app.buttons["待辦"].firstMatch.tap()
-        settle()
+        go(to: "待辦")
         capture("372-narrow-tasks")
         resize(to: full * 0.72)
         capture("373-in-between")

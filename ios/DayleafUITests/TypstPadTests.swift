@@ -22,7 +22,7 @@ final class TypstPadTests: FlowTestCase {
         app.launchArguments = ["--demo", "-AppleLanguages", "(zh-Hant)", "-AppleLocale", "zh_TW", "--typst"] + arguments
         app.launch()
         XCTAssertTrue(sidebar.waitForExistence(timeout: 20))
-        settle()
+        go(to: "筆記")
         main(name).tap()
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
         XCTAssertTrue(page(1).waitForExistence(timeout: 20))
