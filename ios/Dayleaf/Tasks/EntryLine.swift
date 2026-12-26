@@ -108,7 +108,8 @@ struct EntryDock: View {
             .padding(.horizontal, 12)
             .padding(.top, 14)
             .padding(.bottom, desk.isWide || capture.isTyping ? 10 : TabBar.height + 8)
-            .frame(maxWidth: .infinity)
+            // In line with the diary, or with the head of the tasks.
+            .frame(maxWidth: .infinity, alignment: day == nil ? .leading : .center)
             .fadesOutBelow(theme)
             .measured(as: .entry, in: bars)
     }

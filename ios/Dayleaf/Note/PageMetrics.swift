@@ -18,6 +18,8 @@ enum PageMetrics {
 }
 
 extension View {
-    /// Rows that are read across, no wider than a page and in its place.
-    func column() -> some View { frame(maxWidth: PageMetrics.widest).frame(maxWidth: .infinity) }
+    /// Rows that are read across, no wider than a page and in its place, or in line with a head above them.
+    func column(_ alignment: Alignment = .center) -> some View {
+        frame(maxWidth: PageMetrics.widest).frame(maxWidth: .infinity, alignment: alignment)
+    }
 }

@@ -62,7 +62,7 @@ struct TasksView: View {
                 .padding(.horizontal, 10)
                 .padding(.bottom, 16)
                 .animation(.glide, value: groups.flatMap(\.todos).map(\.id))
-                .column()
+                .column(.leading)
             }
             .scrollDismissesKeyboard(.interactively)
             .safeAreaInset(edge: .bottom, spacing: 0) { EntryDock() }
