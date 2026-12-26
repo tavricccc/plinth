@@ -37,6 +37,8 @@ struct CalendarView: View {
                 .scrollBounceBehavior(.basedOnSize)
             }
         }
+        // Nothing is written here; a keyboard that is still leaving would squeeze the month.
+        .ignoresSafeArea(.keyboard)
         .background { theme.editorBg.color.ignoresSafeArea() }
         .endsAboveTabs()
         .onChange(of: library.returns) { if library.tab == .calendar { choose(.now) } }

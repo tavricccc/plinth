@@ -55,8 +55,14 @@ final class PadTests: FlowTestCase {
         let panel = part("dayPanel")
         XCTAssertGreaterThan(panel.frame.minX, app.frame.midX)
         XCTAssertTrue(app.textFields["entry"].exists)
+        // The keyboard leaves with the diary, and the month is there at once.
+        app.textViews["editor"].coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.4)).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         go(to: "日曆")
         XCTAssertTrue(part("month").waitForExistence(timeout: 5))
+        XCTAssertTrue(
+            part("month").buttons.matching(NSPredicate(format: "label CONTAINS '月15日'")).firstMatch
+                .waitForExistence(timeout: 5))
         capture("301-calendar")
         go(to: "待辦")
         XCTAssertTrue(app.buttons["交英文作業"].waitForExistence(timeout: 5))
