@@ -377,7 +377,8 @@ fn draw_head(app: &mut App, frame: &mut Frame<'_>) {
     }
 
     let area = app.layout.head;
-    if app.window.standalone_doc || app.editor.active.is_none() || area.w <= BUTTON {
+    let nothing = app.editor.active.is_none() && !app.library_shown();
+    if app.window.standalone_doc || nothing || area.w <= BUTTON {
         return;
     }
 
@@ -386,7 +387,7 @@ fn draw_head(app: &mut App, frame: &mut Frame<'_>) {
         && app
             .editor
             .active()
-            .is_some_and(|d| d.reading.is_none() && d.diff.is_none())
+            .is_none_or(|d| d.reading.is_none() && d.diff.is_none())
         && (area.w >= BUTTON * 3.0 + 40.0 || app.closed_header_tools_auto_hide());
     let text_x = if show_history {
         let hist_share = app.closed_header_tools_share();

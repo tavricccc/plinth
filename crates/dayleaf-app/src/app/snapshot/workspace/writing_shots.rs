@@ -149,6 +149,17 @@ fn capture_redesign_screenshots() {
         app.parse_markdown_inline();
         shoot(&mut app, &format!("note-{theme}"));
 
+        app.set_side_list(crate::app::workspace::SidebarFileMode::Tree);
+        app.browse_library_folder(root.join("小說"), crate::app::Focus::Editor);
+        wait_for_library(&mut app);
+        shoot(&mut app, &format!("folder-{theme}"));
+        app.set_side_list(crate::app::workspace::SidebarFileMode::Recent);
+        show_day(&mut app, 3);
+        shoot(&mut app, &format!("empty-day-{theme}"));
+        app.open_picker();
+        shoot(&mut app, &format!("search-{theme}"));
+        app.close_picker();
+
         crate::app::snapshot::tiny::resize(&mut app, (430.0, 860.0));
         app.apply_fonts().unwrap();
         show_day(&mut app, 0);
