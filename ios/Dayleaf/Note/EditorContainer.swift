@@ -11,11 +11,12 @@ final class EditorContainer: UIView {
     private var reading: [NSLayoutConstraint] = []
     /// While something is looked up, or written elsewhere, the keyboard belongs to that.
     private var finding: [NSLayoutConstraint] = []
-    /// The upper edge of the keyboard. That is where the guide of the system is, which also follows a
-    /// finger that pulls the keyboard down. In a view from before the first keyboard the guide may stay
-    /// at the end of the window, though; `told` is where the keyboard said it goes.
+    /// The upper edge of the keyboard: where it said it goes (`told`). The guide of the system may stay at
+    /// the end of a view from before the first keyboard, so it only leads while a finger pulls the
+    /// keyboard down, which is not told.
     private let keyboard = UILayoutGuide()
     private var told: NSLayoutConstraint!
+    private var isKeyboardUp = false
     private let hint = UILabel()
     private var footer: UIHostingController<AnyView>?
     private var footerHeight: CGFloat = 0 {
@@ -91,8 +92,7 @@ final class EditorContainer: UIView {
                      UIResponder.keyboardWillHideNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(keyboardMoves), name: name, object: nil)
         }
-        NotificationCenter.default.addObserver(
-            self, selector: #selector(keyboardRests), name: UIResponder.keyboardDidShowNotification, object: nil)
+        text.panGestureRecognizer.addTarget(self, action: #selector(fingerMoves))
     }
 
     @objc private func keyboardMoves(_ notification: Notification) {
@@ -103,7 +103,8 @@ final class EditorContainer: UIView {
         // One that floats over the text is left to the guide.
         let isDocked = place.minY < bounds.maxY && place.maxY >= bounds.maxY - 1 && place.width >= bounds.width
         told.constant = place.minY
-        told.isActive = isDocked && notification.name != UIResponder.keyboardWillHideNotification
+        isKeyboardUp = isDocked && notification.name != UIResponder.keyboardWillHideNotification
+        told.isActive = isKeyboardUp
         let duration = info[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0.25
         let curve = info[UIResponder.keyboardAnimationCurveUserInfoKey] as? UInt ?? 0
         UIView.animate(withDuration: duration, delay: 0, options: UIView.AnimationOptions(rawValue: curve << 16)) {
@@ -111,9 +112,18 @@ final class EditorContainer: UIView {
         }
     }
 
-    /// From here on the guide does it alone, if it came along.
-    @objc private func keyboardRests() {
-        if abs(keyboardLayoutGuide.layoutFrame.minY - told.constant) < 2 { told.isActive = false }
+    /// While the keyboard is up, only a finger moves it without a word.
+    @objc private func fingerMoves(_ pan: UIPanGestureRecognizer) {
+        switch pan.state {
+        case .began, .changed:
+            if told.isActive, abs(keyboardLayoutGuide.layoutFrame.minY - told.constant) < 2 { told.isActive = false }
+        default:
+            // If it was let go to close, that is told first.
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                told.isActive = isKeyboardUp
+            }
+        }
     }
 
     /// Typing does not always lay out the text view.
