@@ -1,6 +1,6 @@
 # Dayleaf 個人版接手紀錄
 
-2026-12-22 · Windows、iPhone / iPad、Cloudflare Workers
+2026-12-27 · Windows、iPhone / iPad、網頁、Cloudflare Workers
 
 只寫現在有效的事。以前的決策編號和逐項進度在 Git 歷史（這個檔案在 `c4a95528` 以前的版本）。
 
@@ -10,10 +10,11 @@
 - **與上游無關**：不必保持接近。以好用、快、好維護為準。
 - **Typst**：Windows、iPhone、iPad 都能編輯。不做協作、線上套件和所見即所得。
 - **沒有的功能**：分頁、擴充功能、主題匯入、自訂配色、終端機、命令面板、Vim、SSH 工作空間、AI 來源紀錄。舊設定安靜略過，不動使用者資料夾裡的檔案。
-- **外觀**：自動、淺色、深色，加 10 種強調色，兩端相同。
+- **外觀**：三端共用一份設計，寫在 `docs/design/README.md`，數值以網頁版的 `css/tokens.css` 為準。自動、淺色、深色，加 11 種強調色，預設葉綠。
+- **四個地方**：今天（主頁）、日曆、待辦、筆記，三端順序和行為相同。今天和待辦底下是輸入列，讀得懂「明天」「週三」「1/5」「#標籤」；規則各寫一份：網頁 `js/words.mjs`、Rust `crates/dayleaf-markdown`、iOS `Core/`，改規則要三邊一起改，測試也相同。
 - **Windows**：一個窗格一次一篇筆記，保留左右對照。大綱從右邊打開。
 - **iPhone**：單篇閱讀與資料夾導覽。
-- **iPad**：自己的版面。窄側欄只放導覽，其餘空間給主畫面，大綱在右邊，操作接近電腦版。窄視窗就是 iPhone 版面。只有一個視窗。
+- **iPad**：自己的版面。側欄放四個地方和最近的筆記，其餘是一張紙，大綱在右邊，操作接近電腦版。窄視窗就是 iPhone 版面。只有一個視窗。
 
 ## 同步規則
 
@@ -53,10 +54,18 @@
 - **計時測試**：`testLongNotesStayFast` 要單獨跑。
 - **舊檔案編碼**：只看內容猜，不參考系統語言。試過參考地區，認對的反而變少。
 
+## 網頁版
+
+- 沒有框架，也不用建置，只有編輯器例外：來源是 `web/editor.js`，改完跑 `npm run build:web` 產生 `public/js/editor.js`，兩個檔案一起提交。
+- 登入後一次讀進所有筆記的文字，之後只傳改動（`POST /v1/vaults/{vault}/edit`，附上原本的雜湊值，伺服器發現有人先改過就拒絕）。
+- 編輯器裡自製的元件（圖片、勾選框）只能改自己外框裡面的內容。換掉外框本身，編輯器會當成打字寫進筆記。
+- 字型由 `scripts/web-fonts.py` 切成小塊，瀏覽器只下載用到的字。
+
 ## 發佈與後端
 
-- 分支 `feat/cloud-library-home` 備份在個人 fork `personal`。絕不推送到 `origin` / DEEIX-AI。
-- Worker 名稱為 `dayleaf`，部署在 `https://dayleaf.tavric.qzz.io`。D1 和 R2 維持內部名稱 `plinth-sync`，因為 Cloudflare 無法改名。筆記庫的隱藏資料夾改為 `.dayleaf`（雲端資料未使用舊名稱）。
+- 分支 `feat/cloud-library-home` 備份在 `personal`（`tavricccc/dayleaf`）。絕不推送到 `origin` / DEEIX-AI。
+- Worker 名稱為 `dayleaf`，部署在 `https://dayleaf.tavric.qzz.io`。D1 和 R2 維持內部名稱 `plinth-sync`，因為 Cloudflare 無法改名。筆記庫的隱藏資料夾改為 `.dayleaf`（雲端資料未使用舊名稱）。部署用 `npm run deploy`，設定在 `cloudflare.config.ts` 和 `wrangler.config.ts`；測試和本機執行讀 `wrangler.jsonc`。
+- 舊的 Worker `plinth-sync` 還開著，用同一個資料庫。所有裝置都換到新網址後可以刪掉。
 - 重新打包 Windows 時，先清掉 `bundle/stage/fonts` 的舊檔。
 - **上游授權**：dbed7fdd 之後是 GPL。不可移植：384660f8、04b70486、54732b9c、5d4fc0de、9381d149、3e29a07b、5cd73af4、f0aa0571。可移植：1084d693、1618b366、dc542b2f、3aa91bea。
 
