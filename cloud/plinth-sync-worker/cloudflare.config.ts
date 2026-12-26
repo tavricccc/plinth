@@ -13,8 +13,6 @@ export default defineConfig({
       DB: bindings.d1({ name: "plinth-sync", id: "60baa5c7-fa00-4178-8fb1-1643577ca8f0" }),
       // Optional: only files over 1.4 MB need the bucket.
       BLOBS: bindings.r2({ name: "plinth-sync" }),
-      // Access tokens, comma-separated.
-      PLINTH_API_TOKEN: bindings.secret(),
     },
   },
 });

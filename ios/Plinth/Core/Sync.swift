@@ -16,7 +16,10 @@ final class SyncService {
     private(set) var state: State = .off
     /// Address of the worker as the user typed it.
     private(set) var server: String
+    /// Signed-in account name.
+    private(set) var username: String
     private(set) var token: String
+    private(set) var isSigningIn = false
 
     @ObservationIgnored private let library: Library
     @ObservationIgnored private var isRunning = false
@@ -30,6 +33,7 @@ final class SyncService {
     init(library: Library) {
         self.library = library
         server = UserDefaults.standard.string(forKey: "syncServer") ?? ""
+        username = UserDefaults.standard.string(forKey: "syncUsername") ?? ""
         token = Keychain.token ?? ""
         if vault != nil {
             state = .idle(UserDefaults.standard.object(forKey: "syncedAt") as? Date)
@@ -57,18 +61,92 @@ final class SyncService {
         return path.isEmpty || path == "/" ? url.appending(path: "v1/vaults/default") : url
     }
 
-    func configure(server: String, token: String) {
-        self.server = server.trimmingCharacters(in: .whitespacesAndNewlines)
-        self.token = token.trimmingCharacters(in: .whitespacesAndNewlines)
-        UserDefaults.standard.set(self.server, forKey: "syncServer")
-        UserDefaults.standard.removeObject(forKey: "syncedAt")
-        Keychain.token = self.token.isEmpty ? nil : self.token
-        guard vault != nil else {
-            state = self.server.isEmpty && self.token.isEmpty ? .off : .failed("網址或金鑰不完整")
-            return
+    static func originURL(from text: String) -> URL? {
+        guard let vault = vaultURL(from: text),
+              var parts = URLComponents(url: vault, resolvingAgainstBaseURL: false)
+        else { return nil }
+        parts.path = ""
+        parts.query = nil
+        parts.fragment = nil
+        return parts.url
+    }
+
+    func signIn(server: String, username: String, password: String) async -> Bool {
+        let trimmedServer = server.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedUser = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let origin = Self.originURL(from: trimmedServer), !trimmedUser.isEmpty, !password.isEmpty else {
+            state = .failed("網址、帳號或密碼不完整")
+            return false
         }
-        state = .idle(nil)
-        Task { await sync() }
+        isSigningIn = true
+        defer { isSigningIn = false }
+
+        var request = URLRequest(url: origin.appending(path: "v1/auth/login"), timeoutInterval: 20)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: [
+            "username": trimmedUser,
+            "password": password,
+            "device": UIDevice.current.name,
+        ])
+
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse
+        else {
+            state = .failed("連不上伺服器，請檢查網址和網路")
+            return false
+        }
+        switch http.statusCode {
+        case 200:
+            struct Reply: Decodable { let token: String; let username: String? }
+            guard let reply = try? JSONDecoder().decode(Reply.self, from: data), !reply.token.isEmpty else {
+                state = .failed("伺服器回應格式不正確")
+                return false
+            }
+            if !self.token.isEmpty, let oldOrigin = Self.originURL(from: self.server) {
+                let oldToken = self.token
+                Task { await Self.revokeDevice(origin: oldOrigin, token: oldToken) }
+            }
+            self.server = trimmedServer
+            self.username = reply.username ?? trimmedUser
+            self.token = reply.token
+            UserDefaults.standard.set(self.server, forKey: "syncServer")
+            UserDefaults.standard.set(self.username, forKey: "syncUsername")
+            UserDefaults.standard.removeObject(forKey: "syncedAt")
+            Keychain.token = self.token
+            state = .idle(nil)
+            Task { await sync() }
+            return true
+        case 401, 403:
+            state = .failed("帳號或密碼不正確")
+            return false
+        case 409:
+            state = .failed("請先用瀏覽器打開伺服器網址建立帳號")
+            return false
+        default:
+            state = .failed("伺服器發生問題（\(http.statusCode)）")
+            return false
+        }
+    }
+
+    func signOut() async {
+        let oldToken = token
+        let oldOrigin = Self.originURL(from: server)
+        scheduled?.cancel()
+        token = ""
+        Keychain.token = nil
+        UserDefaults.standard.removeObject(forKey: "syncedAt")
+        state = .off
+        if !oldToken.isEmpty, let oldOrigin {
+            await Self.revokeDevice(origin: oldOrigin, token: oldToken)
+        }
+    }
+
+    private static func revokeDevice(origin: URL, token: String) async {
+        var request = URLRequest(url: origin.appending(path: "v1/auth/logout"), timeoutInterval: 10)
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        _ = try? await URLSession.shared.data(for: request)
     }
 
     /// Syncs soon, once for many changes in a row.
@@ -142,7 +220,7 @@ final class SyncService {
         }
         let reason = switch error {
         case .offline: "連不上伺服器，恢復連線後會自動同步"
-        case .unauthorized: "金鑰不正確"
+        case .unauthorized: "登入已失效，請重新登入"
         case .busy: "檔案正在變動，稍後會再試一次"
         case .server: "伺服器發生問題：\(outcome.message ?? "")"
         case .local: "無法讀寫筆記：\(outcome.message ?? "")"

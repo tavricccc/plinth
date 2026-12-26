@@ -578,8 +578,10 @@ pub enum Setting {
     StatusBarDateFormat,
     /// 同步二级页：远端地址或 API 基准 URL。
     SyncFormRemoteUrl,
-    /// 同步二级页：WebDAV 或 GitHub 的访问令牌，保存在独立的凭据文件里。
-    SyncFormToken,
+    /// 同步二级页：同步服务器账号。
+    SyncFormUsername,
+    /// 同步二级页：同步服务器密码（仅用于登录换取设备会话令牌，不落盘）。
+    SyncFormPassword,
     /// 同步二级页：保存当前工作区同步通道配置。
     SyncFormSave,
     /// 同步二级页：移除当前工作区同步绑定。

@@ -1,3 +1,4 @@
+import CryptoKit
 import XCTest
 
 /// The app as a whole: settings, coming back, the icon and sync.
@@ -159,8 +160,74 @@ final class AppTests: FlowTestCase {
     /// Needs the sync worker; see `.github/workflows/ios.yml`.
     func testSyncWithTheWorker() async throws {
         let environment = ProcessInfo.processInfo.environment
-        guard let server = environment["PLINTH_SYNC_URL"], let token = environment["PLINTH_SYNC_TOKEN"]
+        guard let server = environment["PLINTH_SYNC_URL"],
+              let user = environment["PLINTH_SYNC_USER"],
+              let pass = environment["PLINTH_SYNC_PASS"]
         else { throw XCTSkip("PLINTH_SYNC_URL is not set") }
+
+        let redirect = "https://claude.ai/api/mcp/auth_callback"
+        var regReq = URLRequest(url: URL(string: server + "/oauth/register")!)
+        regReq.httpMethod = "POST"
+        regReq.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        regReq.httpBody = try JSONSerialization.data(withJSONObject: [
+            "client_name": "TestAgent", "redirect_uris": [redirect],
+        ])
+        let (regData, _) = try await URLSession.shared.data(for: regReq)
+        let clientId = (try JSONSerialization.jsonObject(with: regData) as! [String: Any])["client_id"] as! String
+
+        let verifier = "plinth-ios-ui-test-pkce-verifier-0123456789abcdef"
+        let challenge = Data(SHA256.hash(data: Data(verifier.utf8)))
+            .base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+
+        var authComps = URLComponents(string: server + "/oauth/authorize")!
+        authComps.queryItems = [
+            URLQueryItem(name: "response_type", value: "code"),
+            URLQueryItem(name: "client_id", value: clientId),
+            URLQueryItem(name: "redirect_uri", value: redirect),
+            URLQueryItem(name: "code_challenge", value: challenge),
+            URLQueryItem(name: "code_challenge_method", value: "S256"),
+            URLQueryItem(name: "resource", value: server + "/mcp"),
+        ]
+        var authReq = URLRequest(url: authComps.url!)
+        authReq.httpMethod = "POST"
+        authReq.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        var form = URLComponents()
+        form.queryItems = [
+            URLQueryItem(name: "username", value: user),
+            URLQueryItem(name: "password", value: pass),
+        ]
+        authReq.httpBody = Data((form.percentEncodedQuery ?? "").utf8)
+
+        final class NoRedirect: NSObject, URLSessionTaskDelegate {
+            func urlSession(
+                _ session: URLSession, task: URLSessionTask,
+                willPerformHTTPRedirection response: HTTPURLResponse,
+                newRequest request: URLRequest,
+                completionHandler: @escaping (URLRequest?) -> Void
+            ) { completionHandler(nil) }
+        }
+        let noRedirect = URLSession(configuration: .ephemeral, delegate: NoRedirect(), delegateQueue: nil)
+        let (_, authResp) = try await noRedirect.data(for: authReq)
+        let location = (authResp as! HTTPURLResponse).value(forHTTPHeaderField: "Location")!
+        let code = URLComponents(string: location)!.queryItems!.first(where: { $0.name == "code" })!.value!
+
+        var tokenReq = URLRequest(url: URL(string: server + "/oauth/token")!)
+        tokenReq.httpMethod = "POST"
+        tokenReq.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        var tokenForm = URLComponents()
+        tokenForm.queryItems = [
+            URLQueryItem(name: "grant_type", value: "authorization_code"),
+            URLQueryItem(name: "code", value: code),
+            URLQueryItem(name: "client_id", value: clientId),
+            URLQueryItem(name: "redirect_uri", value: redirect),
+            URLQueryItem(name: "code_verifier", value: verifier),
+        ]
+        tokenReq.httpBody = Data((tokenForm.percentEncodedQuery ?? "").utf8)
+        let (tokenData, _) = try await URLSession.shared.data(for: tokenReq)
+        let token = (try JSONSerialization.jsonObject(with: tokenData) as! [String: Any])["access_token"] as! String
 
         func agent(_ tool: String, _ arguments: [String: String]) async throws -> String {
             var request = URLRequest(url: URL(string: server + "/mcp")!)
@@ -180,9 +247,11 @@ final class AppTests: FlowTestCase {
         open("設定")
         app.textFields["伺服器"].tap()
         app.textFields["伺服器"].typeText(server)
-        app.secureTextFields["金鑰"].tap()
-        app.secureTextFields["金鑰"].typeText(token)
-        app.buttons["連線"].tap()
+        app.textFields["帳號"].tap()
+        app.textFields["帳號"].typeText(user)
+        app.secureTextFields["密碼"].tap()
+        app.secureTextFields["密碼"].typeText(pass)
+        app.buttons["登入"].tap()
         let done = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '上次同步'")).firstMatch
         XCTAssertTrue(done.waitForExistence(timeout: 30))
         capture("40-synced")

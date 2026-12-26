@@ -576,7 +576,8 @@ pub(crate) fn subpage_sections(entry: Setting) -> Vec<Section> {
             t!("cloud-library"),
             vec![
                 Setting::SyncFormRemoteUrl,
-                Setting::SyncFormToken,
+                Setting::SyncFormUsername,
+                Setting::SyncFormPassword,
                 Setting::SyncFormSave,
                 Setting::SyncFormRemove,
             ],

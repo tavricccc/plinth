@@ -673,9 +673,10 @@ fn draw_field(app: &mut App, frame: &mut Frame<'_>, row: &SettingRow, clip: Rect
             app.config.export_pandoc_path.clone(),
             t!("settings-export-pandoc-placeholder"),
         ),
-        Setting::ExportSubpageName | Setting::SyncFormRemoteUrl | Setting::SyncFormToken => {
-            app.detail_subpage_field_display(row.setting)
-        }
+        Setting::ExportSubpageName
+        | Setting::SyncFormRemoteUrl
+        | Setting::SyncFormUsername
+        | Setting::SyncFormPassword => app.detail_subpage_field_display(row.setting),
         _ => (app.config.editor_font.clone(), t!("settings-font-default")),
     };
 

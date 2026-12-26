@@ -1,6 +1,6 @@
 //! Personal cloud transport. Local workspaces never run remote jobs.
 
-mod curl;
+pub(crate) mod curl;
 mod webdav;
 
 use std::path::Path;

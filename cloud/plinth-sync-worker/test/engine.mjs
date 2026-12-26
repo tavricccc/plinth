@@ -4,17 +4,27 @@ import { fileURLToPath } from "node:url";
 
 import { createTestHarness } from "wrangler";
 
-const token = "engine-test-token";
 const server = createTestHarness({
   workers: [
     {
       configPath: fileURLToPath(new URL("../wrangler.jsonc", import.meta.url)),
-      secrets: { PLINTH_API_TOKEN: token },
     },
   ],
 });
 const { url } = await server.listen();
 await server.getWorker().applyD1Migrations("DB");
+await fetch(new URL("/setup", url), {
+  method: "POST",
+  redirect: "manual",
+  body: new URLSearchParams({ username: "tavric", password: "engine-test-password", confirm: "engine-test-password" }),
+});
+const login = await fetch(new URL("/v1/auth/login", url), {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ username: "tavric", password: "engine-test-password", device: "DesktopTest" }),
+});
+const { token } = await login.json();
+
 // The server runs in this process, so cargo must not block it.
 const cargo = spawn(
   "cargo",

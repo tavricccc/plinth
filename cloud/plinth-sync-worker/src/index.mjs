@@ -1,4 +1,5 @@
-import { isAuthorized } from "./auth.mjs";
+import { handleAccount } from "./account.mjs";
+import { Sessions, isDeviceAuthorized } from "./auth.mjs";
 import { Grants } from "./grants.mjs";
 import { handleMcp } from "./mcp.mjs";
 import { challenge, handleOAuth, isGranted, vaultOf } from "./oauth.mjs";
@@ -7,27 +8,34 @@ import { handleSync } from "./sync.mjs";
 
 export default {
   async fetch(request, env) {
-    const url = new URL(request.url);
-    if (url.pathname === "/") {
-      return new Response("Plinth sync\n");
-    }
+    const account = await handleAccount(request, env);
+    if (account !== null) return account;
+
     const signIn = await handleOAuth(request, env);
     if (signIn !== null) return signIn;
 
-    // Agents that signed in may only use MCP; devices need an access token.
+    const url = new URL(request.url);
     const isMcp = url.pathname === "/mcp";
     const vault = vaultOf(url);
-    if (
-      !isAuthorized(request, env.PLINTH_API_TOKEN) &&
-      !(isMcp && (await isGranted(request, env, vault)))
-    ) {
-      return new Response("Invalid or missing access token\n", {
+
+    // MCP only accepts OAuth tokens; device sync only accepts signed-in device session tokens.
+    if (isMcp) {
+      if (!(await isGranted(request, env, vault))) {
+        return new Response("Unauthorized\n", {
+          status: 401,
+          headers: { "WWW-Authenticate": challenge(request) },
+        });
+      }
+      return handleMcp(request, new Store(env), vault);
+    }
+
+    if (!(await isDeviceAuthorized(request, env))) {
+      return new Response("Invalid or missing session token\n", {
         status: 401,
-        headers: { "WWW-Authenticate": isMcp ? challenge(request) : "Bearer" },
+        headers: { "WWW-Authenticate": "Bearer" },
       });
     }
     const store = new Store(env);
-    if (isMcp) return handleMcp(request, store, vault);
     const match = url.pathname.match(/^\/v1\/vaults\/([\w-]{1,64})\/(.+)$/);
     return match
       ? handleSync(request, store, match[1], match[2], url.searchParams)
@@ -37,5 +45,6 @@ export default {
   async scheduled(_event, env) {
     await new Store(env).collectGarbage();
     await new Grants(env).collectGarbage();
+    await new Sessions(env).collectGarbage();
   },
 };

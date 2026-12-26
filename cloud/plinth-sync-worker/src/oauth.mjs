@@ -1,6 +1,13 @@
 import { createHash } from "node:crypto";
 
-import { isCurrent, matchToken } from "./auth.mjs";
+import {
+  Account,
+  Sessions,
+  bearerToken,
+  cookieToken,
+  isSameOrigin,
+  sessionCookie,
+} from "./auth.mjs";
 import { Grants, LIFETIME } from "./grants.mjs";
 import { consentPage, errorPage } from "./pages.mjs";
 
@@ -22,9 +29,8 @@ const json = (body, status = 200) =>
   Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
 /**
- * OAuth 2.1 sign-in for agents that cannot be given an access token, such as claude.ai. The user
- * approves an agent by entering an access token on a page of this server. Returns `null` for
- * requests to other routes.
+ * OAuth 2.1 sign-in for MCP clients (claude.ai, ChatGPT, Claude Code, etc.). The user signs in
+ * with their Plinth account on a page of this server. Returns `null` for requests to other routes.
  */
 export async function handleOAuth(request, env) {
   const url = new URL(request.url);
@@ -43,6 +49,7 @@ export async function handleOAuth(request, env) {
           authorization_endpoint: `${url.origin}/oauth/authorize`,
           token_endpoint: `${url.origin}/oauth/token`,
           registration_endpoint: `${url.origin}/oauth/register`,
+          revocation_endpoint: `${url.origin}/oauth/revoke`,
           response_types_supported: ["code"],
           grant_types_supported: ["authorization_code", "refresh_token"],
           token_endpoint_auth_methods_supported: ["none"],
@@ -57,6 +64,8 @@ export async function handleOAuth(request, env) {
         return await authorize(request, url, env);
       case "POST /oauth/token":
         return json(await exchange(await form(request), url.origin, env));
+      case "POST /oauth/revoke":
+        return await revoke(await form(request), env);
       default:
         return null;
     }
@@ -68,10 +77,10 @@ export async function handleOAuth(request, env) {
 
 /** Whether the bearer token of `request` was issued to an agent for `vault`. */
 export async function isGranted(request, env, vault) {
-  const [, token] = (request.headers.get("Authorization") ?? "").match(/^bearer\s+(\S+)$/i) ?? [];
+  const token = bearerToken(request);
   if (!token) return false;
   const grant = await new Grants(env).find(token, "access");
-  return grant !== null && grant.vault === vault && isCurrent(grant.approvedBy, env.PLINTH_API_TOKEN);
+  return grant !== null && grant.vault === vault;
 }
 
 /** `WWW-Authenticate` that leads agents to the sign-in. */
@@ -182,11 +191,16 @@ async function authorize(request, url, env) {
     for (const [name, value] of Object.entries(all)) target.searchParams.set(name, value);
     return target.href;
   };
-  // 303 turns the POST into a GET, so the entered token is not sent along.
-  const redirect = (params) =>
+  // 303 turns the POST into a GET, so credentials are never forwarded.
+  const redirect = (params, extraHeaders = {}) =>
     new Response(null, {
       status: 303,
-      headers: { Location: answer(params), "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" },
+      headers: {
+        Location: answer(params),
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer",
+        ...extraHeaders,
+      },
     });
 
   if (query.get("response_type") !== "code") return redirect({ error: "unsupported_response_type" });
@@ -201,21 +215,49 @@ async function authorize(request, url, env) {
     return redirect({ error: error.code, error_description: error.message });
   }
 
+  const account = await new Account(env).get();
+  if (account === null) {
+    const next = encodeURIComponent(url.pathname + url.search);
+    return new Response(null, {
+      status: 303,
+      headers: { Location: `/setup?next=${next}`, "Cache-Control": "no-store" },
+    });
+  }
+
+  const sessions = new Sessions(env);
+  const webSession = await sessions.find(cookieToken(request), "web");
+
   let failed = false;
   if (request.method === "POST") {
-    const approvedBy = matchToken(field(await form(request), "token").trim(), env.PLINTH_API_TOKEN);
+    if (!isSameOrigin(request)) return errorPage();
+    const data = await form(request);
+    let approvedBy = null;
+    let setCookie = null;
+
+    if (webSession !== null && field(data, "mode") === "session") {
+      approvedBy = account.username;
+    } else {
+      approvedBy = await new Account(env).verify(field(data, "username"), field(data, "password"));
+      if (approvedBy !== null) {
+        const created = await sessions.create("web", "瀏覽器");
+        setCookie = sessionCookie(created.token, request);
+      }
+    }
+
     if (approvedBy !== null) {
       const code = await new Grants(env).create({
         clientId,
+        clientName: client.name,
         approvedBy,
         vault,
         redirectUri,
         challenge: codeChallenge,
       });
-      return redirect({ code });
+      return redirect({ code }, setCookie ? { "Set-Cookie": setCookie } : {});
     }
     failed = true;
   }
+
   const { protocol, host } = new URL(redirectUri);
   return consentPage({
     name: client.name,
@@ -223,6 +265,7 @@ async function authorize(request, url, env) {
     vault,
     cancel: answer({ error: "access_denied" }),
     failed,
+    signedInAs: webSession !== null ? account.username : null,
   });
 }
 
@@ -246,10 +289,7 @@ async function exchange(data, origin, env) {
   if (resource && vaultOfResource(resource, origin) !== grant.vault) {
     throw new OAuthError("invalid_target", "The user approved another vault");
   }
-  if (
-    !isCurrent(grant.approvedBy, env.PLINTH_API_TOKEN) ||
-    !(await grants.spend(token, kind === "refresh" ? RETRY : 0))
-  ) {
+  if (!(await new Account(env).exists()) || !(await grants.spend(token, kind === "refresh" ? RETRY : 0))) {
     await grants.revoke(grant.id);
     throw invalidGrant();
   }
@@ -261,6 +301,17 @@ async function exchange(data, origin, env) {
     refresh_token: refresh,
     scope: "offline_access",
   };
+}
+
+/** RFC 7009 token revocation. Always returns 200. */
+async function revoke(data, env) {
+  const token = field(data, "token");
+  if (token) {
+    const grants = new Grants(env);
+    const id = await grants.findGrantId(token);
+    if (id !== null) await grants.revoke(id);
+  }
+  return new Response(null, { status: 200, headers: { "Cache-Control": "no-store" } });
 }
 
 const invalidGrant = () => new OAuthError("invalid_grant", "Sign in again");

@@ -247,10 +247,15 @@ fn cloud_setup_is_separate_from_local_notes() {
     sub.draft.remote_url = "notes.example.org".into();
     app.sync_form_save();
     assert!(!cloud.exists());
-    app.settings_start_editing(Setting::SyncFormToken);
+    app.settings_start_editing(Setting::SyncFormUsername);
+    let field = &mut app.settings.editing.as_mut().unwrap().1;
+    assert!(!field.is_masked());
+    field.set_text("tavric");
+    app.settings_commit_field();
+    app.settings_start_editing(Setting::SyncFormPassword);
     let field = &mut app.settings.editing.as_mut().unwrap().1;
     assert!(field.is_masked());
-    field.set_text("test-key");
+    field.set_text("test-password");
     app.settings_commit_field();
     app.sync_form_save();
     let profile = app.sync_profiles.for_folder(&cloud).unwrap();

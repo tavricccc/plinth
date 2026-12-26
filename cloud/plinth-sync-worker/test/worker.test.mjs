@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { after, before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -7,10 +7,10 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { createTestHarness } from "wrangler";
 
-import { isAuthorized } from "../src/auth.mjs";
 import { Store } from "../src/store.mjs";
 
-const TOKEN = "test-token";
+const USER = "tavric";
+const PASS = "worker-test-password";
 const path = (relative) => fileURLToPath(new URL(relative, import.meta.url));
 const sha = (data) => createHash("sha256").update(data).digest("hex");
 
@@ -19,7 +19,6 @@ const server = createTestHarness({
   workers: [
     {
       configPath: path("../wrangler.jsonc"),
-      secrets: { PLINTH_API_TOKEN: `other, ${TOKEN}` },
     },
   ],
 });
@@ -31,7 +30,6 @@ const plain = createTestHarness({
         main: path("../src/index.mjs"),
         compatibility_date: "2026-12-01",
         compatibility_flags: ["nodejs_compat"],
-        vars: { PLINTH_API_TOKEN: TOKEN },
         d1_databases: [
           { binding: "DB", database_id: "test", migrations_dir: path("../migrations") },
         ],
@@ -41,21 +39,43 @@ const plain = createTestHarness({
 });
 let url;
 let plainUrl;
+let deviceToken;
+let plainDeviceToken;
+
+async function setupAndLogin(base) {
+  await fetch(new URL("/setup", base), {
+    method: "POST",
+    redirect: "manual",
+    body: new URLSearchParams({ username: USER, password: PASS, confirm: PASS }),
+  });
+  const res = await fetch(new URL("/v1/auth/login", base), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username: USER, password: PASS, device: "TestDevice" }),
+  });
+  const { token } = await res.json();
+  return token;
+}
 
 before(async () => {
   ({ url } = await server.listen());
   ({ url: plainUrl } = await plain.listen());
   await server.getWorker().applyD1Migrations("DB");
   await plain.getWorker().applyD1Migrations("DB");
+  deviceToken = await setupAndLogin(url);
+  plainDeviceToken = await setupAndLogin(plainUrl);
 });
 after(() => Promise.all([server.close(), plain.close()]));
 
-const authorized = { Authorization: `Bearer ${TOKEN}` };
+const authFor = (base) => ({
+  Authorization: `Bearer ${base === plainUrl ? plainDeviceToken : deviceToken}`,
+});
+
 const call = (method, key, { base = url, body, headers } = {}) =>
   fetch(new URL(`/v1/vaults/${key}`, base), {
     method,
     body,
-    headers: { ...authorized, ...headers },
+    headers: { ...authFor(base), ...headers },
   });
 
 /** Uploads `files` as the next manifest the way the sync engine does. */
@@ -76,11 +96,51 @@ async function push(vault, files, { ifMatch, base } = {}) {
 
 const pull = async (vault) => (await call("GET", `${vault}/manifest.json`)).json();
 
+/** Signs an MCP client in via OAuth 2.1 for `vault`. */
 async function agent(vault) {
+  const redirect = "https://claude.ai/api/mcp/auth_callback";
+  const reg = await (
+    await fetch(new URL("/oauth/register", url), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ client_name: "TestAgent", redirect_uris: [redirect] }),
+    })
+  ).json();
+  const verifier = randomBytes(32).toString("base64url");
+  const challenge = createHash("sha256").update(verifier).digest("base64url");
+  const target = new URL(`/mcp?vault=${vault}`, url).href;
+  const authUrl = new URL("/oauth/authorize", url);
+  authUrl.search = new URLSearchParams({
+    response_type: "code",
+    client_id: reg.client_id,
+    redirect_uri: redirect,
+    code_challenge: challenge,
+    code_challenge_method: "S256",
+    resource: target,
+  }).toString();
+  const approved = await fetch(authUrl, {
+    method: "POST",
+    redirect: "manual",
+    body: new URLSearchParams({ username: USER, password: PASS }),
+  });
+  const code = new URL(approved.headers.get("location")).searchParams.get("code");
+  const { access_token } = await (
+    await fetch(new URL("/oauth/token", url), {
+      method: "POST",
+      body: new URLSearchParams({
+        grant_type: "authorization_code",
+        code,
+        client_id: reg.client_id,
+        redirect_uri: redirect,
+        code_verifier: verifier,
+      }),
+    })
+  ).json();
+
   const client = new Client({ name: "test", version: "1" });
   await client.connect(
-    new StreamableHTTPClientTransport(new URL(`/mcp?vault=${vault}`, url), {
-      requestInit: { headers: authorized },
+    new StreamableHTTPClientTransport(new URL(target), {
+      requestInit: { headers: { Authorization: `Bearer ${access_token}` } },
     }),
   );
   const tool = async (name, args = {}) => {
@@ -92,23 +152,32 @@ async function agent(vault) {
   return { client, tool };
 }
 
-test("every route but the front page needs a token", async () => {
+test("every protected route requires its own session or OAuth token", async () => {
   for (const route of ["/mcp", "/v1/vaults/default/manifest.json", "/elsewhere"]) {
     const statuses = [];
-    for (const Authorization of [undefined, "Bearer wrong", "Bearer", "Basic !!", TOKEN]) {
+    for (const Authorization of [undefined, "Bearer wrong", "Bearer", "Basic !!", deviceToken]) {
       const headers = Authorization ? { Authorization } : {};
       statuses.push((await fetch(new URL(route, url), { headers })).status);
     }
     assert.deepEqual(statuses, [401, 401, 401, 401, 401]);
   }
-  const basic = { Authorization: `Basic ${btoa(`anyone:${TOKEN}`)}` };
+  // Device logout immediately invalidates the device token.
+  const tempRes = await fetch(new URL("/v1/auth/login", url), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username: USER, password: PASS, device: "Temp" }),
+  });
+  const { token: tempToken } = await tempRes.json();
   const manifest = new URL("/v1/vaults/default/manifest.json", url);
-  assert.equal((await fetch(manifest, { headers: basic })).status, 200);
-});
-
-test("without a configured token nobody gets in", () => {
-  const request = new Request(url, { headers: authorized });
-  for (const tokens of [undefined, "", " , "]) assert.equal(isAuthorized(request, tokens), false);
+  assert.equal((await fetch(manifest, { headers: { Authorization: `Bearer ${tempToken}` } })).status, 200);
+  assert.equal(
+    (await fetch(new URL("/v1/auth/logout", url), {
+      method: "POST",
+      headers: { Authorization: `Bearer ${tempToken}` },
+    })).status,
+    204,
+  );
+  assert.equal((await fetch(manifest, { headers: { Authorization: `Bearer ${tempToken}` } })).status, 401);
 });
 
 test("unchanged vaults send no manifest and edits invalidate the tag", async () => {
@@ -282,7 +351,7 @@ test("a device reads the versions of a note and their text", async () => {
   }
   const target = new URL(`/v1/vaults/history/history?path=other.md`, url);
   assert.equal((await fetch(target)).status, 401);
-  assert.equal((await fetch(target, { method: "PUT", headers: authorized, body: "" })).status, 405);
+  assert.equal((await fetch(target, { method: "PUT", headers: authFor(url), body: "" })).status, 405);
 });
 
 test("agents that write at the same time both succeed", async () => {

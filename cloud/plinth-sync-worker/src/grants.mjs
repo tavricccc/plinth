@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 
 /** Seconds that a token of each kind is valid. */
 export const LIFETIME = { code: 60, access: 3600, refresh: 90 * 86_400 };
+const TOUCH_INTERVAL = 60;
 
 const now = () => Math.floor(Date.now() / 1000);
 const hash = (token) => createHash("sha256").update(token).digest("hex");
@@ -13,16 +14,17 @@ export class Grants {
   }
 
   /** Records an approval and returns the code that the agent exchanges for tokens. */
-  async create({ clientId, approvedBy, vault, redirectUri, challenge }) {
+  async create({ clientId, clientName = "", approvedBy, vault, redirectUri, challenge }) {
     const id = randomUUID();
+    const time = now();
     const code = this.#token(id, "code");
     await this.db.batch([
       this.db
         .prepare(
-          `INSERT INTO grants (id, client_id, approved_by, vault, redirect_uri, challenge)
-           VALUES (?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO grants (id, client_id, client_name, approved_by, vault, redirect_uri, challenge, created_at, last_used_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .bind(id, clientId, approvedBy, vault, redirectUri, challenge),
+        .bind(id, clientId, clientName, approvedBy, vault, redirectUri, challenge, time, time),
       code.insert,
     ]);
     return code.token;
@@ -32,7 +34,11 @@ export class Grants {
   async issue(id) {
     const access = this.#token(id, "access");
     const refresh = this.#token(id, "refresh");
-    await this.db.batch([access.insert, refresh.insert]);
+    await this.db.batch([
+      access.insert,
+      refresh.insert,
+      this.db.prepare("UPDATE grants SET last_used_at = ? WHERE id = ?").bind(now(), id),
+    ]);
     return { access: access.token, refresh: refresh.token };
   }
 
@@ -45,16 +51,35 @@ export class Grants {
   }
 
   /** The grant that `token` belongs to, or `null` if it is unknown, expired or of another kind. */
-  find(token, kind) {
-    return this.db
+  async find(token, kind) {
+    const time = now();
+    const row = await this.db
       .prepare(
-        `SELECT g.id, g.client_id AS clientId, g.approved_by AS approvedBy, g.vault,
-           g.redirect_uri AS redirectUri, g.challenge
+        `SELECT g.id, g.client_id AS clientId, g.client_name AS clientName, g.approved_by AS approvedBy,
+           g.vault, g.redirect_uri AS redirectUri, g.challenge, g.last_used_at AS lastUsedAt
          FROM grant_tokens t JOIN grants g ON g.id = t.grant_id
          WHERE t.sha256 = ? AND t.kind = ? AND t.expires_at > ?`,
       )
-      .bind(hash(token), kind, now())
+      .bind(hash(token), kind, time)
       .first();
+    if (row !== null && kind === "access" && time - row.lastUsedAt >= TOUCH_INTERVAL) {
+      await this.db
+        .prepare("UPDATE grants SET last_used_at = ? WHERE id = ?")
+        .bind(time, row.id)
+        .run();
+      row.lastUsedAt = time;
+    }
+    return row;
+  }
+
+  /** Finds the grant ID for any token kind (used for RFC 7009 revocation). */
+  async findGrantId(token) {
+    if (!token) return null;
+    const row = await this.db
+      .prepare("SELECT grant_id AS id FROM grant_tokens WHERE sha256 = ?")
+      .bind(hash(token))
+      .first();
+    return row?.id ?? null;
   }
 
   /** Marks `token` as used. False if it already was, more than `grace` seconds ago. */
@@ -72,6 +97,24 @@ export class Grants {
       .bind(hash(token))
       .first();
     return row !== null && time - row.at < grace;
+  }
+
+  /** Active grants that still have at least one unexpired access or refresh token. */
+  async list() {
+    const time = now();
+    const { results } = await this.db
+      .prepare(
+        `SELECT g.id, g.client_name AS clientName, g.vault, g.created_at AS createdAt, g.last_used_at AS lastUsedAt
+         FROM grants g
+         WHERE EXISTS (
+           SELECT 1 FROM grant_tokens t
+           WHERE t.grant_id = g.id AND t.kind IN ('access', 'refresh') AND t.expires_at > ?
+         )
+         ORDER BY g.last_used_at DESC`,
+      )
+      .bind(time)
+      .all();
+    return results;
   }
 
   /** Ends a grant together with all its tokens. */

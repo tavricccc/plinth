@@ -185,7 +185,8 @@ impl Setting {
             Setting::ExportSubpageMarkdownWikilinks => t!("settings-export-markdown-wikilinks"),
             Setting::StatusBarDateFormat => t!("settings-status-bar-date-format"),
             Setting::SyncFormRemoteUrl => t!("settings-sync-form-remote-url"),
-            Setting::SyncFormToken => t!("settings-sync-form-token"),
+            Setting::SyncFormUsername => t!("settings-sync-form-username"),
+            Setting::SyncFormPassword => t!("settings-sync-form-password"),
             Setting::SyncFormSave => t!("settings-sync-form-save"),
             Setting::SyncFormRemove => t!("settings-sync-form-remove"),
             Setting::CopyDiagnostics => t!("settings-copy-diagnostics"),
@@ -324,7 +325,10 @@ impl Setting {
 
     /// 是否属于「同步通道表单」二级页内受当前工作区托管条件约束的输入控件。
     pub const fn is_sync_form_input(self) -> bool {
-        matches!(self, Setting::SyncFormRemoteUrl | Setting::SyncFormToken)
+        matches!(
+            self,
+            Setting::SyncFormRemoteUrl | Setting::SyncFormUsername | Setting::SyncFormPassword
+        )
     }
 
     /// 该步进器控件是否支持点击中间数值区域直接键入编辑。
@@ -358,7 +362,8 @@ impl Setting {
             | Setting::SpellCheckDictionary
             | Setting::ExportSubpageName
             | Setting::SyncFormRemoteUrl
-            | Setting::SyncFormToken => SettingControl::Text,
+            | Setting::SyncFormUsername
+            | Setting::SyncFormPassword => SettingControl::Text,
             Setting::ExportPandocPath => SettingControl::Text,
             Setting::ContentWidth
             | Setting::LayoutPreset

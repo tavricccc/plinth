@@ -27,6 +27,8 @@ pub struct SyncSubpageState {
     pub draft: FolderSyncProfile,
     /// 凭据草稿，与绑定一起保存，但写入独立的凭据文件。
     pub credentials: SyncCredentials,
+    /// 临时密码输入，仅用于登录换取设备会话令牌，不落盘。
+    pub password: String,
 }
 
 fn default_draft(root: Option<&Path>) -> FolderSyncProfile {
@@ -75,6 +77,74 @@ fn vault_url(input: &str) -> Option<String> {
         "/v1/vaults/default"
     };
     Some(format!("https://{server}{suffix}"))
+}
+
+fn server_origin(remote_url: &str) -> Option<String> {
+    let rest = remote_url.strip_prefix("https://")?;
+    let host = rest.split('/').next()?;
+    (!host.is_empty()).then(|| format!("https://{host}"))
+}
+
+#[cfg(not(test))]
+enum LoginError {
+    InvalidCredentials,
+    SetupRequired,
+    Other(String),
+}
+
+#[cfg(not(test))]
+fn device_label() -> String {
+    let host = std::env::var("COMPUTERNAME")
+        .or_else(|_| std::env::var("HOSTNAME"))
+        .unwrap_or_default();
+    let host = host.trim();
+    if host.is_empty() {
+        format!("Plinth ({})", std::env::consts::OS)
+    } else {
+        format!("{host} ({})", std::env::consts::OS)
+    }
+}
+
+#[cfg(not(test))]
+fn login_device(remote_url: &str, username: &str, password: &str) -> Result<String, LoginError> {
+    let origin = server_origin(remote_url)
+        .ok_or_else(|| LoginError::Other("Invalid server URL.".to_owned()))?;
+    let url = format!("{origin}/v1/auth/login");
+    let body = serde_json::json!({
+        "username": username,
+        "password": password,
+        "device": device_label(),
+    })
+    .to_string();
+    let headers = vec![("Content-Type".to_owned(), "application/json".to_owned())];
+    let resp = crate::app::sync::curl::http_request("POST", &url, &headers, Some(body.as_bytes()))
+        .map_err(LoginError::Other)?;
+    match resp.status {
+        200 => {
+            let value: serde_json::Value = serde_json::from_slice(&resp.body)
+                .map_err(|_| LoginError::Other("Invalid login response.".to_owned()))?;
+            let token = value
+                .get("token")
+                .and_then(serde_json::Value::as_str)
+                .filter(|t| !t.is_empty())
+                .map(str::to_owned)
+                .ok_or_else(|| LoginError::Other("Invalid login response.".to_owned()))?;
+            Ok(token)
+        }
+        401 | 403 => Err(LoginError::InvalidCredentials),
+        409 => Err(LoginError::SetupRequired),
+        code => Err(LoginError::Other(format!("HTTP {code}"))),
+    }
+}
+
+#[cfg(not(test))]
+fn logout_device(remote_url: &str, token: &str) {
+    let Some(origin) = server_origin(remote_url) else {
+        return;
+    };
+    let url = format!("{origin}/v1/auth/logout");
+    let headers = vec![("Authorization".to_owned(), format!("Bearer {token}"))];
+    let _ = crate::app::sync::curl::http_request("POST", &url, &headers, None);
 }
 
 impl App {
@@ -137,6 +207,7 @@ impl App {
             cloud_blocked_reason,
             draft,
             credentials,
+            password: String::new(),
         });
         self.enter_settings_subpage(subpage, Setting::SyncFormRemoteUrl);
     }
@@ -173,25 +244,67 @@ impl App {
         };
         let mut profile = sub.draft.clone();
         profile.folder = root.to_path_buf();
-        let (root, credentials) = (root.to_path_buf(), sub.credentials.clone());
-        let Some(url) = vault_url(&profile.remote_url).filter(|_| {
-            credentials
-                .token
-                .as_deref()
-                .is_some_and(|t| !t.trim().is_empty())
-        }) else {
+        let (root, mut credentials, password) = (
+            root.to_path_buf(),
+            sub.credentials.clone(),
+            sub.password.clone(),
+        );
+        let username = credentials
+            .username
+            .as_deref()
+            .map(str::trim)
+            .filter(|u| !u.is_empty())
+            .map(str::to_owned);
+        let Some((url, username)) = vault_url(&profile.remote_url).zip(username) else {
             self.notify(NoticeKind::Warning, t!("cloud-invalid").to_owned());
             return;
         };
-        if self
-            .sync_profiles
-            .for_folder(&root)
-            .is_some_and(|old| old.remote_url != url)
-            && load_credentials(&root).token == credentials.token
-        {
-            self.notify(NoticeKind::Warning, t!("cloud-change-key").to_owned());
-            return;
+
+        let saved_profile = self.sync_profiles.for_folder(&root).cloned();
+        let saved_creds = load_credentials(&root);
+        let server_changed = saved_profile
+            .as_ref()
+            .is_some_and(|old| old.remote_url != url);
+        let user_changed = saved_creds.username.as_deref() != Some(username.as_str());
+        let needs_login =
+            !password.is_empty() || credentials.token.is_none() || server_changed || user_changed;
+
+        if needs_login {
+            if password.is_empty() {
+                self.notify(NoticeKind::Warning, t!("cloud-invalid").to_owned());
+                return;
+            }
+            #[cfg(not(test))]
+            match login_device(&url, &username, &password) {
+                Ok(token) => {
+                    if let (Some(old_profile), Some(old_token)) =
+                        (saved_profile.as_ref(), saved_creds.token.as_deref())
+                    {
+                        logout_device(&old_profile.remote_url, old_token);
+                    }
+                    credentials.token = Some(token);
+                }
+                Err(LoginError::InvalidCredentials) => {
+                    self.notify(NoticeKind::Warning, t!("cloud-auth-error").to_owned());
+                    return;
+                }
+                Err(LoginError::SetupRequired) => {
+                    self.notify(NoticeKind::Warning, t!("cloud-setup-required").to_owned());
+                    return;
+                }
+                Err(LoginError::Other(error)) => {
+                    self.notify(NoticeKind::Error, t!("sync-failed", error = error));
+                    return;
+                }
+            }
+            #[cfg(test)]
+            {
+                credentials.token = Some("test-session-token".to_owned());
+            }
         }
+        credentials.username = Some(username);
+        credentials.password = None;
+
         if let Err(error) = plinth_backend::fs::create_dir_all(&root) {
             self.notify(NoticeKind::Error, error.to_string());
             return;
@@ -231,6 +344,10 @@ impl App {
             return;
         };
         let previous = self.sync_profiles.clone();
+        let saved_url = self
+            .sync_profiles
+            .for_folder(&root)
+            .map(|p| p.remote_url.clone());
         if self.sync_profiles.remove(&root) {
             if !self.persist_sync_profiles() {
                 self.sync_profiles = previous;
@@ -240,6 +357,12 @@ impl App {
                 #[cfg(not(test))]
                 {
                     let mut store = CredentialStore::load();
+                    if let (Some(url), Some(token)) = (
+                        saved_url.as_deref(),
+                        store.get(&root).and_then(|c| c.token.as_deref()),
+                    ) {
+                        logout_device(url, token);
+                    }
                     if store.remove(&root)
                         && let Err(error) = store.save()
                     {
@@ -247,10 +370,13 @@ impl App {
                         return;
                     }
                 }
+                #[cfg(test)]
+                let _ = saved_url;
             }
             if let Some(sub) = self.settings.sync_subpage_mut() {
                 sub.credentials = SyncCredentials::default();
                 sub.draft = default_draft(Some(&root));
+                sub.password.clear();
             }
             self.flash_done(t!("settings-sync-form-removed"));
             self.request_redraw();
@@ -315,10 +441,17 @@ impl App {
                     .and_then(|sub| non_empty(&sub.draft.remote_url)),
                 "notes.example.org",
             ),
-            Setting::SyncFormToken => (
+            Setting::SyncFormUsername => (
                 self.settings
                     .sync_subpage()
-                    .and_then(|sub| sub.credentials.token.as_ref())
+                    .and_then(|sub| sub.credentials.username.as_deref())
+                    .and_then(non_empty),
+                "",
+            ),
+            Setting::SyncFormPassword => (
+                self.settings
+                    .sync_subpage()
+                    .filter(|sub| !sub.password.is_empty() || sub.credentials.token.is_some())
                     .map(|_| "•".repeat(12)),
                 "",
             ),
@@ -331,7 +464,8 @@ impl App {
         let sub = self.settings.sync_subpage()?;
         match setting {
             Setting::SyncFormRemoteUrl => Some(sub.draft.remote_url.clone()),
-            Setting::SyncFormToken => sub.credentials.token.clone(),
+            Setting::SyncFormUsername => sub.credentials.username.clone(),
+            Setting::SyncFormPassword => (!sub.password.is_empty()).then(|| sub.password.clone()),
             _ => None,
         }
     }
@@ -343,15 +477,16 @@ impl App {
         value: Option<String>,
     ) -> bool {
         match setting {
-            Setting::SyncFormRemoteUrl | Setting::SyncFormToken => {
+            Setting::SyncFormRemoteUrl | Setting::SyncFormUsername | Setting::SyncFormPassword => {
                 if let Some(sub) = self.settings.sync_subpage_mut() {
                     let text = value.unwrap_or_default();
                     match setting {
                         Setting::SyncFormRemoteUrl => sub.draft.remote_url = text,
-                        Setting::SyncFormToken => {
+                        Setting::SyncFormUsername => {
                             let text = text.trim();
-                            sub.credentials.token = (!text.is_empty()).then(|| text.to_owned());
+                            sub.credentials.username = (!text.is_empty()).then(|| text.to_owned());
                         }
+                        Setting::SyncFormPassword => sub.password = text,
                         _ => {}
                     }
                 }
@@ -372,6 +507,10 @@ fn server_addresses_match_mobile_vault_paths() {
     assert_eq!(
         vault_url("notes.example.org:8443/custom/").as_deref(),
         Some("https://notes.example.org:8443/custom")
+    );
+    assert_eq!(
+        server_origin("https://notes.example.org/v1/vaults/default").as_deref(),
+        Some("https://notes.example.org")
     );
     for invalid in [
         "",

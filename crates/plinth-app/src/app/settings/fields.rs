@@ -53,9 +53,10 @@ impl App {
             Setting::ImageQuality => Some(self.chosen_image_quality().to_string()),
             Setting::NetworkProxy => self.config.network_proxy.clone(),
             setting if setting.is_sync_form_input() && !self.sync_form_can_edit() => return,
-            Setting::ExportSubpageName | Setting::SyncFormRemoteUrl | Setting::SyncFormToken => {
-                self.detail_subpage_field_raw(setting)
-            }
+            Setting::ExportSubpageName
+            | Setting::SyncFormRemoteUrl
+            | Setting::SyncFormUsername
+            | Setting::SyncFormPassword => self.detail_subpage_field_raw(setting),
             Setting::ImageName => self.config.markdown_image_name.clone(),
             Setting::FilesExclude => (!self.config.files_exclude.is_empty())
                 .then(|| self.config.files_exclude.join(", ")),
@@ -69,7 +70,7 @@ impl App {
             _ => self.font_setting(setting).clone(),
         };
         let mut field = TextField::default();
-        field.set_masked(setting == Setting::SyncFormToken);
+        field.set_masked(setting == Setting::SyncFormPassword);
         field.set_text(current.as_deref().unwrap_or(""));
         field.select_all();
 
@@ -223,7 +224,10 @@ impl App {
                 self.finish_setting_edit();
                 self.save_config();
             }
-            Setting::ExportSubpageName | Setting::SyncFormRemoteUrl | Setting::SyncFormToken => {
+            Setting::ExportSubpageName
+            | Setting::SyncFormRemoteUrl
+            | Setting::SyncFormUsername
+            | Setting::SyncFormPassword => {
                 self.commit_detail_subpage_field(setting, value);
             }
             Setting::EditorSize => {

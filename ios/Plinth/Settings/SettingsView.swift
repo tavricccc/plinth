@@ -6,7 +6,8 @@ struct SettingsView: View {
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
     @State private var server = ""
-    @State private var token = ""
+    @State private var username = ""
+    @State private var password = ""
     @AppStorage(Photo.compressesKey) private var compressesPictures = true
     @AppStorage(Photo.qualityKey) private var pictureQuality = Photo.defaultQuality
 
@@ -70,15 +71,43 @@ struct SettingsView: View {
                         Label("伺服器", systemImage: "server.rack")
                     }
                     LabeledContent {
-                        SecureField("", text: $token).accessibilityLabel("金鑰")
+                        TextField("", text: $username)
+                            .textContentType(.username)
+                            .accessibilityLabel("帳號")
                     } label: {
-                        Label("金鑰", systemImage: "key")
+                        Label("帳號", systemImage: "person")
                     }
-                    if hasChanges {
-                        Button("連線") { sync.configure(server: server, token: token) }
+                    LabeledContent {
+                        SecureField("", text: $password, prompt: Text(sync.token.isEmpty ? "" : "••••••••"))
+                            .textContentType(.password)
+                            .accessibilityLabel("密碼")
+                    } label: {
+                        Label("密碼", systemImage: "lock")
+                    }
+                    if needsSignIn {
+                        Button(sync.isSigningIn ? "登入中…" : "登入") {
+                            Task {
+                                if await sync.signIn(server: server, username: username, password: password) {
+                                    password = ""
+                                }
+                            }
+                        }
+                        .disabled(sync.isSigningIn)
                     } else if sync.state != .off {
                         Button { Task { await sync.sync() } } label: { status }
                             .disabled(sync.state == .running)
+                        Button("登出", role: .destructive) {
+                            Task {
+                                await sync.signOut()
+                                password = ""
+                            }
+                        }
+                    }
+                    if case .failed(let reason) = sync.state, needsSignIn {
+                        Text(reason)
+                            .interfaceFont(13, style: .footnote)
+                            .foregroundStyle(theme.error.color)
+                            .multilineTextAlignment(.leading)
                     }
                 }
                 .multilineTextAlignment(.trailing)
@@ -105,12 +134,14 @@ struct SettingsView: View {
             }
         }
         .tint(theme.ink)
-        .onAppear { (server, token) = (sync.server, sync.token) }
+        .onAppear { (server, username, password) = (sync.server, sync.username, "") }
         .preferredColorScheme(appearance.colorScheme)
         .formSized()
     }
 
-    private var hasChanges: Bool { server != sync.server || token != sync.token }
+    private var needsSignIn: Bool {
+        sync.token.isEmpty || server != sync.server || username != sync.username || !password.isEmpty
+    }
 
     private var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""

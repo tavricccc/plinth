@@ -74,12 +74,17 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npx wrangler d1 migrations apply plinth-sync --local
-          TOKEN="$(openssl rand -hex 16)"
-          echo "PLINTH_API_TOKEN=$TOKEN" > .dev.vars
-          echo "TEST_RUNNER_PLINTH_SYNC_TOKEN=$TOKEN" >> "$GITHUB_ENV"
+          USER="testuser"
+          PASS="test-password-$(openssl rand -hex 6)"
+          echo "TEST_RUNNER_PLINTH_SYNC_USER=$USER" >> "$GITHUB_ENV"
+          echo "TEST_RUNNER_PLINTH_SYNC_PASS=$PASS" >> "$GITHUB_ENV"
           echo "TEST_RUNNER_PLINTH_SYNC_URL=http://localhost:8787" >> "$GITHUB_ENV"
           nohup npx wrangler dev --port 8787 > wrangler.log 2>&1 &
-          curl --retry 30 --retry-connrefused --retry-delay 1 -fsS http://localhost:8787/
+          curl --retry 30 --retry-connrefused --retry-delay 1 -fsS http://localhost:8787/setup > /dev/null
+          curl -fsS -X POST http://localhost:8787/setup \
+            --data-urlencode "username=$USER" \
+            --data-urlencode "password=$PASS" \
+            --data-urlencode "confirm=$PASS" > /dev/null
       - name: Run the tests
         working-directory: ios
         env:
