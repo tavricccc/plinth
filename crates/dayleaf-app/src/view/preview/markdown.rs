@@ -41,15 +41,19 @@ pub(super) type Point = (f32, f32, f32);
 /// 表格被裁掉的一侧渐隐的宽度（逻辑像素）。
 const TABLE_FADE: f32 = 24.0;
 
+/// The open note has no text at all.
+fn nothing_written(app: &App) -> bool {
+    let text = app.editor.active().and_then(|doc| doc.text().rope());
+    text.is_some_and(|rope| rope.len_bytes() == 0)
+}
+
 /// Ask how the day was where nothing is written about it yet.
 fn draw_diary_hint(app: &App, frame: &mut Frame<'_>, area: Rect, (x, y): (f32, f32), key: &Key) {
     use crate::app::workspace::writing::{active_diary_day, local_today};
     let Some(day) = active_diary_day(app) else {
         return;
     };
-    let empty =
-        |doc: &dayleaf_editor::Document| doc.text().rope().is_some_and(|r| r.len_bytes() == 0);
-    if !app.editor.active().is_some_and(empty) || !app.preedit_at(Focus::Editor).is_empty() {
+    if !nothing_written(app) || !app.preedit_at(Focus::Editor).is_empty() {
         return;
     }
     let hint = if day > local_today() {
@@ -291,12 +295,15 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
         items::draw_blocks(frame, &ctx, &mut app.hits)
     };
 
+    let untouched = nothing_written(app) && app.preedit_at(Focus::Editor).is_empty();
+    let first_line = untouched.then_some(key.line_height);
     let live_point = caret::resolve_live_caret_point(
         &laid,
         &parsed,
         motion.as_ref(),
         live_caret,
         (key.base, lead, blank, virtual_tail),
+        first_line,
         preedit_cursor,
     );
     let visible_missing: std::collections::HashSet<_> =

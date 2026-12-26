@@ -328,6 +328,11 @@ impl App {
         let Some(rope) = doc.text().rope() else {
             return false;
         };
+        // An empty day asks about itself instead.
+        if rope.len_bytes() == 0 && crate::app::workspace::writing::active_diary_day(self).is_some()
+        {
+            return false;
+        }
         let caret = doc.selection.head.min(rope.len_chars());
         if let Some(body_start) = self.property_body_start()
             && caret < body_start

@@ -15,8 +15,17 @@ pub(super) fn resolve_live_caret_point(
     motion: Option<&BlockMotion>,
     live_caret: Option<usize>,
     (base, pad, blank, virtual_tail): (f32, f32, bool, bool),
+    first_line: Option<f32>,
     preedit_cursor: usize,
 ) -> Option<LiveCaretPoint> {
+    // In an empty note, stand where the first line will be typed.
+    if let Some(line_height) = first_line {
+        live_caret?;
+        let h = line_box(0.0, base).1;
+        let body = (dayleaf_render::FontKind::Body, Default::default(), base);
+        let y = pad + (base * line_height - h) / 2.0;
+        return Some(((0.0, y, h), Some(Some(body))));
+    }
     if virtual_tail {
         let (x, y, h) = App::virtual_tail_caret_point(laid);
         let body = (dayleaf_render::FontKind::Body, Default::default(), base);
