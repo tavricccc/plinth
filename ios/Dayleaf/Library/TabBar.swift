@@ -31,106 +31,86 @@ extension UIWindow {
     }
 }
 
-/// The black button that adds something.
-struct PlusLabel: View {
-    @Environment(\.theme) private var theme
-
-    var body: some View {
-        Image(systemName: "plus")
-            .font(.system(size: 22, weight: .semibold))
-            .foregroundStyle(theme.onInk)
-            .frame(width: 56, height: 56)
-            .background(theme.ink, in: .circle)
-            .shadow(color: .black.opacity(0.18), radius: 12, y: 6)
-            .contentShape(.circle)
-    }
-}
-
-/// The same in a note, where it is one of the tools: as tall as the bar on the other side.
+/// Adds something to a note, as one of its tools: as tall as the bar on the other side.
 struct InsertLabel: View {
     static let side: CGFloat = 48
     @Environment(\.theme) private var theme
 
     var body: some View {
         Image(systemName: "plus")
-            .font(.system(size: 14, weight: .bold))
-            .foregroundStyle(theme.onInk)
-            .frame(width: 27, height: 27)
-            .background(theme.ink, in: .circle)
+            .font(.system(size: 18, weight: .medium))
+            .foregroundStyle(theme.accent.text.color)
             .frame(width: Self.side, height: Self.side)
-            .floating(theme, radius: Self.side / 2)
-            .contentShape(.circle)
+            .floating(theme, .day)
+            .contentShape(Leaf.day)
     }
 }
 
-/// The three places of the app, unless they stand in the sidebar, and the button that adds something
-/// from anywhere.
+/// The four places of the app, unless they stand in the sidebar.
 struct TabBar: View {
     /// What the screens above keep free for it at their end.
-    static let height: CGFloat = 72
-    let showsPlaces: Bool
+    static let height: CGFloat = 58
 
     @Environment(Library.self) private var library
-    @Environment(Capture.self) private var capture
     @Environment(\.theme) private var theme
     @Namespace private var mark
 
     var body: some View {
-        FloatingBar(maxWidth: showsPlaces ? 520 : .infinity) {
-            if showsPlaces {
-                HStack(spacing: 0) {
-                    ForEach(Library.Tab.allCases, id: \.self, content: button)
-                }
-                .padding(4)
-                .floating(theme, radius: 29)
-                .accessibilityElement(children: .contain)
-                .accessibilityAddTraits(.isTabBar)
-            }
-        } trailing: {
-            Button { capture.open() } label: { PlusLabel() }
-                .buttonStyle(PressStyle(scale: 0.92))
-                .accessibilityLabel("新增")
+        HStack(spacing: 0) {
+            ForEach(Library.Tab.allCases, id: \.self, content: button)
         }
-        .fadesOutBelow(theme)
+        .padding(.horizontal, 14)
+        .padding(.top, 4)
+        .padding(.bottom, 2)
+        .frame(maxWidth: 520)
+        .frame(maxWidth: .infinity)
+        .frame(height: Self.height)
+        .background { theme.editorBg.color.ignoresSafeArea() }
+        // As in the bar of the system, larger text is shown when a tab is held.
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isTabBar)
+        .accessibilityIdentifier("tabs")
         .sensoryFeedback(.selection, trigger: library.tab)
     }
 
     private func button(_ tab: Library.Tab) -> some View {
         let isOn = library.tab == tab
-        return Button { withAnimation(.glide) { library.go(to: tab) } } label: {
-            Image(systemName: isOn ? tab.chosenSymbol : tab.symbol)
-                .font(.system(size: 20, weight: .medium))
-                .foregroundStyle(isOn ? theme.accent.text.color : theme.ink)
-                .frame(width: 66, height: 48)
-                .background {
-                    if isOn {
-                        Capsule().fill(theme.accent.soft.color).matchedGeometryEffect(id: "mark", in: mark)
-                    }
-                }
-                .contentShape(.rect)
+        return Button { withAnimation(.quick) { library.go(to: tab) } } label: {
+            VStack(spacing: 3) {
+                Image(systemName: tab.symbol).font(.system(size: 18, weight: .regular)).frame(height: 22)
+                Text(tab.title).interfaceFont(11, style: .caption2)
+            }
+            .foregroundStyle(isOn ? theme.accent.text.color : theme.textMuted.color)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background {
+                if isOn { Leaf.day.fill(theme.accent.soft.color).matchedGeometryEffect(id: "mark", in: mark) }
+            }
+            .contentShape(.rect)
         }
-        .buttonStyle(PressStyle(scale: 0.92))
+        .buttonStyle(PressStyle(scale: 0.94))
         .accessibilityLabel(tab.title)
         .accessibilityAddTraits(isOn ? .isSelected : [])
+        .accessibilityShowsLargeContentViewer { Label(tab.title, systemImage: tab.symbol) }
     }
 }
 
 extension Library.Tab {
     var title: String {
         switch self {
-        case .home: "主頁"
+        case .today: "今天"
         case .calendar: "日曆"
         case .tasks: "待辦"
+        case .notes: "筆記"
         }
     }
 
-    var chosenSymbol: String { self == .calendar ? symbol : symbol + ".fill" }
-
     var symbol: String {
         switch self {
-        case .home: "house"
+        case .today: "leaf"
         case .calendar: "calendar"
-        case .tasks: "checkmark.square"
+        case .tasks: "checklist"
+        case .notes: "note.text"
         }
     }
 }
@@ -140,15 +120,26 @@ extension View {
     func fadesOutBelow(_ theme: Theme) -> some View {
         background {
             LinearGradient(
-                colors: [theme.frameBg.color.opacity(0), theme.frameBg.color.opacity(0.94)],
-                startPoint: .top, endPoint: .bottom)
+                stops: [
+                    .init(color: theme.editorBg.color.opacity(0), location: 0),
+                    .init(color: theme.editorBg.color.opacity(0.94), location: 0.4),
+                    .init(color: theme.editorBg.color, location: 1),
+                ], startPoint: .top, endPoint: .bottom)
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
         }
     }
 
-    /// Keeps the end of what scrolls clear of the bar at the bottom.
-    func endsAboveTabs() -> some View {
-        safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: TabBar.height) }
+    /// Keeps the end of what scrolls clear of the tabs.
+    func endsAboveTabs() -> some View { modifier(EndsAboveTabs()) }
+}
+
+private struct EndsAboveTabs: ViewModifier {
+    @Environment(Desk.self) private var desk
+
+    func body(content: Content) -> some View {
+        content.safeAreaInset(edge: .bottom, spacing: 0) {
+            Color.clear.frame(height: desk.isWide ? 12 : TabBar.height)
+        }
     }
 }

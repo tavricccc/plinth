@@ -36,7 +36,7 @@ struct SettingsView: View {
                     }
                     .frame(minHeight: 44)
                 }
-                .listRowBackground(theme.popupBg.color)
+                .listRowBackground(theme.panel)
 
                 Section("圖片") {
                     Toggle(isOn: $compressesPictures.animation(.quick)) {
@@ -59,7 +59,7 @@ struct SettingsView: View {
                         .frame(minHeight: 44)
                     }
                 }
-                .listRowBackground(theme.popupBg.color)
+                .listRowBackground(theme.panel)
 
                 Section("同步") {
                     LabeledContent {
@@ -113,12 +113,12 @@ struct SettingsView: View {
                 .multilineTextAlignment(.trailing)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-                .listRowBackground(theme.popupBg.color)
+                .listRowBackground(theme.panel)
 
                 Section {
                     LabeledContent { Text(version) } label: { Label("版本", systemImage: "info.circle") }
                 }
-                .listRowBackground(theme.popupBg.color)
+                .listRowBackground(theme.panel)
             }
             .interfaceFont(15, style: .subheadline)
             .foregroundStyle(theme.text.color)
@@ -126,7 +126,7 @@ struct SettingsView: View {
             .softTopEdge()
             .contentMargins(.top, 8, for: .scrollContent)
             .scrollContentBackground(.hidden)
-            .background(theme.frameBg.color.ignoresSafeArea())
+            .background(theme.editorBg.color.ignoresSafeArea())
             .navigationTitle("設定")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -195,13 +195,13 @@ private struct TextSample: View {
     }
 }
 
-/// The ten colors that what is chosen can have.
+/// The colors that what is chosen can have.
 private struct HuePicker: View {
     @Environment(Appearance.self) private var appearance
     @Environment(\.theme) private var theme
 
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 5), spacing: 4) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 6), spacing: 4) {
             ForEach(Hue.allCases) { hue in
                 let isChosen = appearance.hue == hue
                 let fill = Accent.of(hue, dark: theme.dark).fill.color
@@ -209,9 +209,9 @@ private struct HuePicker: View {
                     UISelectionFeedbackGenerator().selectionChanged()
                     withAnimation(.quick) { appearance.hue = hue }
                 } label: {
-                    Circle().fill(fill).frame(width: 30, height: 30)
+                    Leaf.small.fill(fill).frame(width: 30, height: 30)
                         .padding(5)
-                        .overlay { Circle().strokeBorder(isChosen ? fill : .clear, lineWidth: 2.5) }
+                        .overlay { Leaf.row.strokeBorder(isChosen ? fill : .clear, lineWidth: 2.5) }
                         .frame(maxWidth: .infinity, minHeight: 48)
                         .contentShape(.rect)
                 }
@@ -259,11 +259,10 @@ private struct ThemePicker: View {
                 }
                 .frame(maxWidth: .infinity)
                 .frame(height: 72)
-                .clipShape(.rect(cornerRadius: 14))
+                .clipShape(Leaf.row)
                 .overlay {
-                    RoundedRectangle(cornerRadius: 14)
-                        .strokeBorder(
-                            isChosen ? theme.accent.fill.color : theme.border.color, lineWidth: isChosen ? 2.5 : 1)
+                    Leaf.row.strokeBorder(
+                        isChosen ? theme.accent.fill.color : theme.border.color, lineWidth: isChosen ? 2.5 : 1)
                 }
                 Text(name)
                     .interfaceFont(12, bold: isChosen, style: .caption)

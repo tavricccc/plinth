@@ -19,7 +19,7 @@ struct FontPicker: View {
                     row(.swei)
                     row(.system)
                 }
-                .listRowBackground(theme.popupBg.color)
+                .listRowBackground(theme.panel)
                 Section("自己的字體") {
                     ForEach(own) { typeface in
                         row(typeface).swipeActions {
@@ -30,7 +30,7 @@ struct FontPicker: View {
                         Label("加入字體檔", systemImage: "plus").frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
-                .listRowBackground(theme.popupBg.color)
+                .listRowBackground(theme.panel)
             }
             section("iPhone 裡的中文字體", installed.filter(\.isChinese))
             section("只有英文的字體", installed.filter { !$0.isChinese })
@@ -41,7 +41,7 @@ struct FontPicker: View {
         .softTopEdge()
         .contentMargins(.top, 8, for: .scrollContent)
         .scrollContentBackground(.hidden)
-        .background(theme.frameBg.color.ignoresSafeArea())
+        .background(theme.editorBg.color.ignoresSafeArea())
         .navigationTitle("字體")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜尋")
@@ -63,7 +63,7 @@ struct FontPicker: View {
             query.isEmpty || $0.name.localizedStandardContains(query) || $0.id.localizedStandardContains(query)
         }
         if !found.isEmpty {
-            Section(title) { ForEach(found) { row($0) } }.listRowBackground(theme.popupBg.color)
+            Section(title) { ForEach(found) { row($0) } }.listRowBackground(theme.panel)
         }
     }
 

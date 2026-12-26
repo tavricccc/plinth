@@ -24,12 +24,14 @@ struct TabScreens: View {
         NavigationStack(path: path) {
             Group {
                 switch tab {
-                case .home: LibraryView(folder: nil, zoom: zoom)
-                case .calendar: CalendarView(zoom: zoom)
+                case .today: TodayScreen()
+                case .calendar: CalendarView()
                 case .tasks: TasksView()
+                case .notes: LibraryView(folder: nil, zoom: zoom)
                 }
             }
-            .leadsToSidebar()
+            // They have a `ScreenHead`.
+            .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: Step.self) { step in
                 Group {
                     switch step.route {
@@ -50,7 +52,6 @@ private struct NoteDestination: View {
     @State private var document: NoteDocument?
     /// Card that the screen grows out of; a new note has none.
     @State private var source: String?
-    @Environment(Library.self) private var library
     private let zoom: Namespace.ID
 
     init(document: NoteDocument?, zoom: Namespace.ID) {
@@ -62,15 +63,8 @@ private struct NoteDestination: View {
 
     var body: some View {
         ZStack {
-            if let document {
-                DocumentScreen(document: document).id(ObjectIdentifier(document)).transition(.opacity)
-            }
+            if let document { DocumentScreen(document: document) }
         }
         .zooms(from: source, in: zoom)
-        // Another day of the diary shows up in the same place.
-        .onChange(of: library.document.map { ObjectIdentifier($0) }) {
-            guard let next = library.document, next.id == document?.id else { return }
-            withAnimation(.quick) { document = next }
-        }
     }
 }

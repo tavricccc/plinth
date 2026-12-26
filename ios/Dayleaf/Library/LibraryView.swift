@@ -1,9 +1,9 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The home screen or one folder: its folders and notes.
+/// The first screen of 筆記 or one folder: folders on top, and the notes right here as cards.
 struct LibraryView: View {
-    /// `nil` is the home screen.
+    /// `nil` is the first screen.
     let folder: String?
     /// Links cards to the screens that grow out of them.
     var zoom: Namespace.ID?
@@ -12,6 +12,7 @@ struct LibraryView: View {
     @Environment(SyncService.self) private var sync
     @Environment(Bars.self) private var bars
     @Environment(Desk.self) private var desk
+    @Environment(Capture.self) private var capture
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -23,37 +24,41 @@ struct LibraryView: View {
     @State private var importsFiles = false
     @AppStorage("listMode") private var listMode = false
 
-    private var isHome: Bool { folder == nil }
-    /// The diary begins with today, written or not.
-    private var isDiary: Bool { folder == Day.Part.diary.folder }
-    private var today: Note? { library.notes.first { $0.id == Day.path(for: .now) } }
-    private var folders: [String] { library.folders(in: folder) }
+    private var isRoot: Bool { folder == nil }
     private var isSelecting: Bool { selection != nil }
-    /// The tasks that belong to no note have a screen of their own.
-    private var all: [Note] { library.notes(below: folder).filter { $0.id != Todo.inbox } }
+    private var all: [Note] { library.notes(below: folder).filter(\.isOwn) }
+
+    /// Those of the diary have nothing to show here, unless other notes were put there.
+    private var folders: [String] {
+        library.folders(in: folder).filter { path in
+            !Day.Part.allCases.contains { $0.folder == path } || library.notes(below: path).contains(where: \.isOwn)
+        }
+    }
 
     /// Notes of the cards: those right here, pinned ones first.
     private var notes: [Note] {
-        let here = all.filter { $0.folder == folder ?? "" && !(isDiary && $0.id == Day.path(for: .now)) }
+        let here = all.filter { $0.folder == folder ?? "" }
         return here.filter { library.pinned.contains($0.id) } + here.filter { !library.pinned.contains($0.id) }
     }
 
     private var title: String {
         if let selection { return selection.isEmpty ? "選取項目" : "已選 \(selection.count) 項" }
-        return folder.map { ($0 as NSString).lastPathComponent } ?? "主頁"
+        return folder.map { ($0 as NSString).lastPathComponent } ?? Library.Tab.notes.title
     }
 
     var body: some View {
-        content
-            .scrollContentBackground(.hidden)
-            .background { theme.frameBg.color.ignoresSafeArea() }
+        VStack(spacing: 0) {
+            if isRoot { head }
+            content.scrollContentBackground(.hidden)
+        }
+            .background { theme.editorBg.color.ignoresSafeArea() }
             .overlay { emptyState }
             .navigationTitle(title)
-            .navigationBarTitleDisplayMode(isSelecting || desk.isWide ? .inline : .large)
+            .navigationBarTitleDisplayMode(.inline)
             .navigationBarBackButtonHidden(isSelecting)
             .toolbar { toolbar }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if isSelecting { selectionBar } else { Color.clear.frame(height: TabBar.height) }
+                if isSelecting { selectionBar } else { Color.clear.frame(height: desk.isWide ? 12 : TabBar.height) }
             }
             .onChange(of: isSelecting) { withAnimation(.glide) { library.isChoosing = isSelecting } }
             .fileImporter(
@@ -83,82 +88,79 @@ struct LibraryView: View {
     }
 
     private var cards: some View {
-        let columns = [GridItem(.adaptive(minimum: desk.isWide ? 164 : 148, maximum: 220), spacing: desk.isWide ? 22 : 16)]
+        let columns = [
+            GridItem(.adaptive(minimum: desk.isWide ? 210 : 150, maximum: desk.isWide ? 300 : 260), spacing: 12)
+        ]
         let (folders, notes) = (folders, notes)
         return ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: 18) {
                 syncProblem
-                LazyVGrid(columns: columns, spacing: desk.isWide ? 26 : 20) {
-                    if isDiary { todayCard }
-                    ForEach(folders, id: \.self) { folderCard($0).transition(appearing) }
+                if !folders.isEmpty { chips(folders) }
+                LazyVGrid(columns: columns, spacing: 12) {
                     ForEach(notes) { noteCard($0).transition(appearing) }
                 }
-                if isHome, library.isLoaded, !library.localFiles.isEmpty { localFiles }
+                if isRoot, library.isLoaded, !library.localFiles.isEmpty { localFiles }
             }
-            .padding(.horizontal, 18)
-            .padding(.top, 14)
+            .padding(.horizontal, PageMetrics.padding)
+            .padding(.top, 8)
             .padding(.bottom, 24)
             .animation(.glide, value: folders)
             .animation(.glide, value: notes.map(\.id))
             .animation(.glide, value: library.pinned)
             .animation(.quick, value: isSelecting)
         }
-        .softTopEdge()
-        .refreshes(isHome) { await refresh() }
+        .modifier(SoftTopEdge(isOn: !isRoot))
+        .refreshes(isRoot) { await refresh() }
     }
 
-    private func folderCard(_ path: String) -> some View {
-        let contents = library.notes(below: path)
+    private func chips(_ folders: [String]) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) { ForEach(folders, id: \.self) { folderChip($0).transition(appearing) } }
+                .padding(.horizontal, PageMetrics.padding)
+        }
+        .padding(.horizontal, -PageMetrics.padding)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("folders")
+    }
+
+    private func folderChip(_ path: String) -> some View {
+        let count = library.notes(below: path).count(where: \.isOwn)
         let name = (path as NSString).lastPathComponent
-        return Button { tap(path) { library.folder = path } } label: { Text(name) }
-            .buttonStyle(FolderButtonStyle { isPressed in
-                FolderCard(
-                    name: name, notes: Array(contents.prefix(3)), count: contents.count,
-                    icon: library.icon(of: path), isOpen: isPressed && !isSelecting,
-                    isTarget: dropTarget == path, path: path, zoom: zoom)
-            })
-            .modifier(Selectable(isOn: selection?.contains(path)))
-            .lifts()
-            .contextMenu {
-                if !isSelecting { FolderActions(path: path, dialogs: $dialogs) { selectButton(path) } }
-            }
-            .dropDestination(for: String.self) { items, _ in
-                library.take(items, into: path)
-            } isTargeted: { isTargeted in
-                if isTargeted { dropTarget = path } else if dropTarget == path { dropTarget = nil }
-            }
-            .accessibilityLabel(name)
-            .accessibilityHint("資料夾，\(contents.count) 篇筆記")
+        return Button { tap(path) { library.folder = path } } label: {
+            FolderChip(
+                name: name, symbol: library.icon(of: path).symbol, count: count,
+                isChosen: selection?.contains(path), isTarget: dropTarget == path)
+        }
+        .buttonStyle(PressStyle())
+        .lifts(.row)
+        .contentShape(.contextMenuPreview, Leaf.row)
+        .contextMenu {
+            if !isSelecting { FolderActions(path: path, dialogs: $dialogs) { selectButton(path) } }
+        }
+        .dropDestination(for: String.self) { items, _ in
+            library.take(items, into: path)
+        } isTargeted: { isTargeted in
+            if isTargeted { dropTarget = path } else if dropTarget == path { dropTarget = nil }
+        }
+        .accessibilityLabel(name)
+        .accessibilityHint("資料夾，\(count) 篇筆記")
+        .accessibilityAddTraits(selection?.contains(path) == true ? .isSelected : [])
     }
 
     private func noteCard(_ note: Note) -> some View {
-        Button { tap(note.id) { library.open(note.id) } } label: {
-            NoteCard(note: note, isPinned: library.pinned.contains(note.id), zoom: zoom)
+        let isPinned = library.pinned.contains(note.id)
+        return Button { tap(note.id) { library.open(note.id) } } label: {
+            NoteCard(note: note, isPinned: isPinned, isChosen: selection?.contains(note.id), zoom: zoom)
         }
         .buttonStyle(PressStyle())
-        .modifier(Selectable(isOn: selection?.contains(note.id)))
         .lifts()
-        .contentShape(.contextMenuPreview, .rect(cornerRadius: 18))
+        .contentShape(.contextMenuPreview, Leaf.card)
         .contextMenu { if !isSelecting { noteActions(note) } }
         .draggable(note.id) {
-            NoteCard(note: note).frame(width: 130).environment(\.theme, theme)
+            NoteCard(note: note).frame(width: 170).environment(\.theme, theme)
         }
         .accessibilityLabel(note.name)
-    }
-
-    private var todayCard: some View {
-        Button { if !isSelecting { openToday() } } label: { TodayCard(note: today, zoom: zoom) }
-            .buttonStyle(PressStyle())
-            .opacity(isSelecting ? 0.4 : 1)
-            .lifts()
-            .contentShape(.contextMenuPreview, .rect(cornerRadius: 18))
-            .contextMenu { if !isSelecting, let today { noteActions(today) } }
-            .accessibilityLabel("今天的日記")
-    }
-
-    /// A diary that is there opens as it is; a new one with the keyboard up.
-    private func openToday() {
-        if today == nil { library.writeDiary() } else { library.open(day: .now, .diary) }
+        .accessibilityAddTraits(selection?.contains(note.id) == true ? .isSelected : [])
     }
 
     private var localFiles: some View {
@@ -179,7 +181,7 @@ struct LibraryView: View {
                 }
             }
             .padding(.vertical, 4)
-            .paper(theme)
+            .background(theme.panel, in: Leaf.card)
         }
     }
 
@@ -187,27 +189,11 @@ struct LibraryView: View {
 
     private var rows: some View {
         List {
-            if isDiary {
-                Section {
-                    Button(action: openToday) {
-                        HStack(spacing: 14) {
-                            Image(systemName: "square.and.pencil").font(.system(size: 17, weight: .medium))
-                                .foregroundStyle(theme.accent.text.color).frame(width: 24)
-                            Text("今天").interfaceFont(15, bold: true).foregroundStyle(theme.text.color)
-                            Spacer()
-                            Text(Day.title(of: .now)).interfaceFont(13, style: .footnote).foregroundStyle(theme.textMuted.color)
-                        }
-                        .frame(minHeight: 34)
-                    }
-                    .accessibilityLabel("今天的日記")
-                }
-                .listRowBackground(theme.popupBg.color)
-            }
             if !folders.isEmpty {
                 Section { ForEach(folders, id: \.self) { folderRow($0) } }
-                    .listRowBackground(theme.popupBg.color)
+                    .listRowBackground(theme.panel)
             }
-            if isHome, library.isLoaded, !library.localFiles.isEmpty {
+            if isRoot, library.isLoaded, !library.localFiles.isEmpty {
                 Section {
                     ForEach(library.localFiles) { file in
                         Button { library.open(file.id) } label: { LocalFileRow(file: file) }
@@ -225,7 +211,7 @@ struct LibraryView: View {
                 } header: {
                     header("未同步的檔案")
                 }
-                .listRowBackground(theme.popupBg.color)
+                .listRowBackground(theme.panel)
             }
             ForEach(NoteGroup.groups(of: all, pinned: library.pinned)) { group in
                 Section {
@@ -233,23 +219,23 @@ struct LibraryView: View {
                 } header: {
                     header(group.title)
                 }
-                .listRowBackground(theme.popupBg.color)
+                .listRowBackground(theme.panel)
             }
         }
-        .softTopEdge()
+        .modifier(SoftTopEdge(isOn: !isRoot))
         .listStyle(.insetGrouped)
         .listSectionSpacing(14)
-        .refreshes(isHome) { await refresh() }
+        .refreshes(isRoot) { await refresh() }
     }
 
     private func folderRow(_ path: String) -> some View {
-        let count = library.notes(below: path).count
+        let count = library.notes(below: path).count(where: \.isOwn)
         return Button { tap(path) { library.folder = path } } label: {
             HStack(spacing: 14) {
                 if let selection { SelectionDot(isOn: selection.contains(path)).transition(.scale) }
                 FolderLabel(
                     name: (path as NSString).lastPathComponent, symbol: library.icon(of: path).symbol,
-                    color: Hue.gray.symbol, count: count)
+                    color: theme.textMuted.color, count: count)
             }
         }
         .contextMenu {
@@ -266,7 +252,7 @@ struct LibraryView: View {
         return Button { tap(note.id) { library.open(note.id) } } label: {
             HStack(spacing: 14) {
                 if let selection { SelectionDot(isOn: selection.contains(note.id)).transition(.scale) }
-                NoteRow(note: note, showsFolder: isHome)
+                NoteRow(note: note, showsFolder: isRoot)
             }
         }
         .swipeActions(edge: .trailing) {
@@ -315,15 +301,38 @@ struct LibraryView: View {
         await sync.sync()
     }
 
+    private var everything: Set<String> { Set(folders + (listMode ? all : notes).map(\.id)) }
+
+    private func toggleAll() {
+        withAnimation(.quick) { selection = selection == everything ? [] : everything }
+    }
+
     // MARK: Bars
+
+    /// The head of the first screen, which has no bar of the system.
+    private var head: some View {
+        ScreenHead(title) {
+            if isSelecting {
+                Button(action: toggleAll) {
+                    Text(selection == everything ? "取消全選" : "全選")
+                        .interfaceFont(15, style: .subheadline).foregroundStyle(theme.text.color)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(.rect)
+                }
+                .padding(.trailing, 10)
+                LeafDoneButton { withAnimation(.glide) { selection = nil } }.padding(.trailing, 6)
+            } else {
+                if !desk.hasSidebar { HeadButton("搜尋", "magnifyingglass") { library.search() } }
+                HeadButton("新增筆記", "plus") { capture.open(.note) }
+                Menu { menu } label: { HeadLabel(symbol: "ellipsis") }.accessibilityLabel("更多")
+            }
+        }
+    }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         if let selection {
             ToolbarItem(placement: .topBarLeading) {
-                let all = Set(listMode ? folders + all.map(\.id) : folders + notes.map(\.id))
-                BarButton(selection == all ? "取消全選" : "全選") {
-                    withAnimation(.quick) { self.selection = selection == all ? [] : all }
-                }
+                BarButton(selection == everything ? "取消全選" : "全選", action: toggleAll)
             }
             ToolbarItem(placement: .topBarTrailing) {
                 DoneButton { withAnimation(.glide) { self.selection = nil } }
@@ -331,6 +340,7 @@ struct LibraryView: View {
         } else {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if !desk.hasSidebar { Button("搜尋", systemImage: "magnifyingglass") { library.search() } }
+                Button("新增筆記", systemImage: "plus") { capture.open(.note) }
                 Menu("更多", systemImage: "ellipsis") { menu }
             }
         }
@@ -349,17 +359,12 @@ struct LibraryView: View {
             Button("選取", systemImage: "checkmark.circle") { withAnimation(.glide) { selection = [] } }
             Button("新增資料夾", systemImage: "folder.badge.plus") { dialogs.naming = folder ?? "" }
         }
-        if isHome {
+        if isRoot {
             Section {
                 Button("打開檔案", systemImage: "doc") { pickFiles(importing: false) }
                 Button("匯入檔案", systemImage: "square.and.arrow.down") { pickFiles(importing: true) }
             }
-            if !desk.hasSidebar {
-                Section {
-                    Button("最近刪除", systemImage: "trash") { desk.sheet = .trash }
-                    Button("設定", systemImage: "gearshape") { desk.sheet = .settings }
-                }
-            }
+            Section { Button("最近刪除", systemImage: "trash") { desk.sheet = .trash } }
         } else {
             Button("匯入檔案", systemImage: "square.and.arrow.down") { pickFiles(importing: true) }
         }
@@ -384,7 +389,7 @@ struct LibraryView: View {
             }
             .disabled(selection.isEmpty)
             .padding(8)
-            .floating(theme, radius: 24)
+            .floating(theme, .card)
             .padding(.horizontal, 16)
             .padding(.bottom, 4)
             .frame(maxWidth: 480)
@@ -399,13 +404,13 @@ struct LibraryView: View {
     private func notesIn(_ items: Set<String>) -> [String] { library.notes.map(\.id).filter(items.contains) }
 
     @ViewBuilder private var syncProblem: some View {
-        if isHome, case .failed = sync.state {
+        if isRoot, case .failed = sync.state {
             Button { desk.sheet = .settings } label: {
                 Label("無法同步", systemImage: "exclamationmark.icloud.fill")
                     .interfaceFont(13, bold: true, style: .footnote)
                     .foregroundStyle(theme.error.color)
                     .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(theme.error.color.opacity(0.12), in: .rect(cornerRadius: 14))
+                    .background(theme.error.color.opacity(0.12), in: Leaf.row)
             }
             .buttonStyle(PressStyle())
         }
@@ -419,44 +424,24 @@ struct LibraryView: View {
     }
 
     @ViewBuilder private var emptyState: some View {
-        if library.isLoaded, !isDiary, folders.isEmpty, all.isEmpty,
-            !isHome || library.localFiles.isEmpty
-        {
+        if library.isLoaded, folders.isEmpty, all.isEmpty, !isRoot || library.localFiles.isEmpty {
             VStack(spacing: 18) {
-                EmptyMessage("還沒有筆記", symbol: "square.and.pencil")
-                Button { library.create(in: folder) } label: {
-                    Text("新增筆記")
-                        .interfaceFont(15, bold: true, style: .subheadline)
-                        .foregroundStyle(theme.onInk)
-                        .padding(.horizontal, 24)
-                        .frame(minHeight: 46)
-                        .background(theme.ink, in: .capsule)
-                }
-                .buttonStyle(PressStyle())
-                if isHome, sync.state == .off {
+                EmptyMessage("這裡還沒有筆記")
+                Button("新增筆記") { library.create(in: folder) }.buttonStyle(MainButtonStyle())
+                if isRoot, sync.state == .off {
                     Button("連接同步伺服器") { desk.sheet = .settings }.frame(minHeight: 44)
                 }
             }
         }
     }
-
 }
 
-/// Mark on a card while things are being chosen.
-private struct Selectable: ViewModifier {
-    /// `nil` while nothing is being chosen.
-    let isOn: Bool?
+/// Below a bar of the system; there is none under a `ScreenHead`.
+private struct SoftTopEdge: ViewModifier {
+    let isOn: Bool
 
     func body(content: Content) -> some View {
-        content
-            .scaleEffect(isOn == true ? 0.95 : 1)
-            .overlay(alignment: Alignment(horizontal: .trailing, vertical: .cardEnd)) {
-                if let isOn {
-                    SelectionDot(isOn: isOn).padding(10)
-                        .transition(.scale.combined(with: .opacity))
-                }
-            }
-            .accessibilityAddTraits(isOn == true ? .isSelected : [])
+        if isOn { content.softTopEdge() } else { content }
     }
 }
 

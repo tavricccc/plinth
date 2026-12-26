@@ -9,18 +9,16 @@ enum Entry {
     static var capture: Capture?
     static var commands: KeyCommands?
 
-    /// Opens the panel of the "+" button, on top of whatever is on screen.
+    /// Opens the panel for something new, on top of whatever is on screen.
     static func open(_ mode: Capture.Mode) {
         capture?.close()
         capture?.open(mode)
     }
 
-    /// Opens the diary of today, ready to write, where the calendar is.
+    /// Opens the diary of today, ready to write.
     static func writeDiary() {
         capture?.close()
-        guard let library else { return }
-        if library.tab != .calendar { library.go(to: .calendar) }
-        library.writeDiary()
+        library?.writeDiary()
     }
 }
 

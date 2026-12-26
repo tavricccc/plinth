@@ -2,12 +2,13 @@ import SwiftUI
 
 /// What stands at the bottom of the screen, on top of the content.
 enum Bar: CaseIterable {
-    case tabs, tools, blocks, format, capture, choice
+    case tabs, entry, tools, blocks, format, capture, choice
 
     /// How tall it is until it was on screen once.
     fileprivate var estimate: CGFloat {
         switch self {
         case .tabs: TabBar.height
+        case .entry: TabBar.height + 68
         case .tools: KeyboardBar.height + 8
         case .blocks, .choice: 84
         case .format: 228

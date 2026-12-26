@@ -15,7 +15,7 @@ struct TrashView: View {
                     Image(systemName: item.isFolder ? "folder" : "doc.text")
                         .font(.system(size: 20))
                         .foregroundStyle(
-                            item.isFolder ? Hue.gray.symbol : theme.textMuted.color)
+                            item.isFolder ? theme.textMuted.color : theme.textMuted.color)
                         .frame(width: 26)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(item.name).foregroundStyle(theme.text.color).lineLimit(1)
@@ -32,7 +32,7 @@ struct TrashView: View {
                     .buttonStyle(.borderless)
                     .frame(minHeight: 44)
                 }
-                .listRowBackground(theme.popupBg.color)
+                .listRowBackground(theme.panel)
                 .listRowSeparatorTint(theme.border.color)
                 .swipeActions {
                     Button("永久刪除", systemImage: "trash") { removing = item }
@@ -43,10 +43,10 @@ struct TrashView: View {
             .softTopEdge()
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
-            .background(theme.frameBg.color.ignoresSafeArea())
+            .background(theme.editorBg.color.ignoresSafeArea())
             .overlay {
                 if items.isEmpty {
-                    EmptyMessage("沒有刪除的項目", symbol: "trash")
+                    EmptyMessage("沒有刪除的項目")
                 }
             }
             .navigationTitle("最近刪除")

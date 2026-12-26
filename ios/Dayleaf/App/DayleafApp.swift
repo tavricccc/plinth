@@ -47,7 +47,6 @@ struct DayleafApp: App {
         func font(_ size: CGFloat) -> [NSAttributedString.Key: Any] {
             [.font: UIFontMetrics(forTextStyle: .title2).scaledFont(for: .document(size, bold: true))]
         }
-        UINavigationBar.appearance().largeTitleTextAttributes = font(24)
         UINavigationBar.appearance().titleTextAttributes = font(16)
     }
 

@@ -1,156 +1,255 @@
 import SwiftUI
 
-/// The diary from its beginning up to today, and every day that is coming.
+/// A month of days, one leaf each. Where there is room they say what is in them and open at once; on a
+/// phone the chosen day is summed up below.
 struct CalendarView: View {
-    var zoom: Namespace.ID?
-
     @Environment(Library.self) private var library
     @Environment(Desk.self) private var desk
     @Environment(\.theme) private var theme
-    /// The past is above, so the screen begins further down, once.
-    @State private var isAtStart = false
+    @State private var month: Int? = 0
+    @State private var chosen = Day.start(of: .now)
 
-    private static let start = "now"
-    private static let margin: CGFloat = 22
+    /// Stays the same while the app runs, so that no month changes its number.
+    private static let origin = Day.startOfMonth(of: .now)
+    private static let reach = -240...60
 
-    /// The months before this one that something was written in, the latest last.
-    private func months(of past: [WrittenDay]) -> [(start: Date, days: [WrittenDay])] {
-        let now = Day.startOfMonth(of: .now)
-        return Dictionary(grouping: past) { Day.startOfMonth(of: $0.date) }
-            .filter { $0.key < now }.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }
-    }
+    private static func date(of month: Int) -> Date { Day.addingMonths(month, to: origin) }
 
-    /// Days before today that something was written on, the latest last.
-    private var past: [WrittenDay] {
-        let today = Day.start(of: .now)
-        let diary = Dictionary(
-            library.notes.compactMap { note in Day.date(of: note.id).map { ($0, note.excerpt) } },
-            uniquingKeysWith: { first, _ in first })
-        return library.writtenDays.filter { $0 < today }.sorted().map { day in
-            WrittenDay(date: day, excerpt: diary[day] ?? library.thoughts(on: day).map(\.text).joined(separator: "\n"))
-        }
-    }
-
-    /// A year, or up to the last task.
-    private var upcoming: [Date] {
-        let last = library.todos.filter { !$0.isDone }.compactMap(\.day).max()
-        let count = max(365, last.map { Day.days(from: .now, to: $0) } ?? 0)
-        return (1...count).map { Day.adding($0, to: .now) }
-    }
+    private var shown: Date { Self.date(of: month ?? 0) }
 
     var body: some View {
-        let past = past
-        let months = months(of: past)
-        let thisMonth = past.filter { $0.date >= Day.startOfMonth(of: .now) }
-        ScrollViewReader { scroll in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    VStack(alignment: .leading, spacing: 36) {
-                        ForEach(months, id: \.start) { pastDays(Day.month(of: $0.start), $0.days) }
+        let facts = MonthFacts(library)
+        VStack(spacing: 0) {
+            head
+            weekdays
+            if desk.isWide {
+                months(facts, height: nil)
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 22) {
+                        months(facts, height: MonthGrid.height(weeks: Day.weeks(ofMonth: shown).count))
+                        DaySummary(day: chosen, facts: facts)
                     }
-                    .padding(.bottom, months.isEmpty ? 0 : 36)
-                    VStack(alignment: .leading, spacing: 48) {
-                        if !thisMonth.isEmpty { pastDays(soFar, thisMonth) }
-                        Today(margin: Self.margin, zoom: zoom)
-                    }
-                    .padding(.bottom, 44)
-                    .id(Self.start)
-                    LazyVStack(spacing: 0) {
-                        ForEach(upcoming, id: \.self) { UpcomingDay(day: $0).padding(.horizontal, Self.margin) }
-                    }
+                    .padding(.bottom, 16)
+                    .column()
                 }
-                .padding(.top, 6)
-                .padding(.bottom, 12)
-                .column()
+                .scrollBounceBehavior(.basedOnSize)
             }
-            .softTopEdge()
-            .onAppear {
-                guard !isAtStart else { return }
-                isAtStart = true
-                scroll.scrollTo(Self.start, anchor: .top)
-            }
-            .onChange(of: library.returns) { withAnimation(.glide) { scroll.scrollTo(Self.start, anchor: .top) } }
         }
-        .background { theme.frameBg.color.ignoresSafeArea() }
+        .background { theme.editorBg.color.ignoresSafeArea() }
         .endsAboveTabs()
-        .navigationTitle("日曆")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            // The dates say where one is.
-            ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
-            ToolbarItem(placement: .topBarTrailing) {
-                if !desk.hasSidebar { Button("搜尋", systemImage: "magnifyingglass") { library.search() } }
+        .onChange(of: library.returns) { if library.tab == .calendar { choose(.now) } }
+        .sensoryFeedback(.selection, trigger: chosen)
+    }
+
+    private var head: some View {
+        ScreenHead(Day.monthName(of: shown), detail: Day.year(of: shown)) {
+            if month != Self.offset(of: .now) {
+                Button { choose(.now) } label: { Chip(title: "今天", isOn: true) }
+                    .buttonStyle(PressStyle(scale: 0.94))
+                    .accessibilityLabel("回到今天")
+                    .padding(.trailing, 6)
+                    .transition(.opacity)
+            }
+            HeadButton("上個月", "chevron.left") { turn(by: -1) }
+            HeadButton("下個月", "chevron.right") { turn(by: 1) }
+        }
+        .animation(.quick, value: month)
+    }
+
+    private var weekdays: some View {
+        HStack(spacing: MonthGrid.spacing) {
+            ForEach(Day.week(of: .now), id: \.self) { day in
+                Text(Day.weekday(of: day, .narrow)).interfaceFont(13, style: .footnote)
+                    .foregroundStyle(theme.textMuted.color)
+                    .frame(maxWidth: .infinity)
             }
         }
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .padding(.horizontal, MonthGrid.margin)
+        .padding(.bottom, 8)
+        .frame(maxWidth: desk.isWide ? .infinity : PageMetrics.widest)
+        .accessibilityHidden(true)
     }
 
-    /// `12月1日 – 12月20日`
-    private var soFar: String {
-        let (first, last) = (Day.startOfMonth(of: .now), Day.adding(-1, to: .now))
-        return first == last ? Day.name(of: first) : "\(Day.name(of: first)) – \(Day.name(of: last))"
-    }
-
-    private func pastDays(_ title: String, _ days: [WrittenDay]) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            DayLine { Text(title).interfaceFont(16, bold: true).foregroundStyle(theme.text.color) }
-                .padding(.horizontal, Self.margin)
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(.isHeader)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 82, maximum: 130), spacing: 6)], spacing: 6) {
-                ForEach(days) { day in
-                    Button { library.open(day: day.date) } label: {
-                        DayCard(day: day).zoomSource(Day.path(for: day.date), in: zoom).paperShadow(theme, radius: 12)
+    /// `height` is `nil` where a month fills the screen.
+    private func months(_ facts: MonthFacts, height: CGFloat?) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(alignment: .top, spacing: 0) {
+                ForEach(Self.reach, id: \.self) { month in
+                    MonthGrid(month: Self.date(of: month), facts: facts, chosen: desk.isWide ? nil : chosen) { day in
+                        if desk.isWide || Day.isSame(day, chosen) { library.open(day: day) } else { choose(day) }
                     }
-                    .buttonStyle(PressStyle())
-                    .lifts(radius: 12)
-                    .accessibilityLabel(Day.title(of: day.date))
+                    .containerRelativeFrame(height == nil ? [.horizontal, .vertical] : .horizontal)
                 }
             }
-            .padding(.horizontal, 14)
+            .scrollTargetLayout()
         }
+        .scrollTargetBehavior(.paging)
+        .scrollPosition(id: $month)
+        .frame(height: height)
+        .animation(.glide, value: height)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("month")
     }
+
+    private func turn(by step: Int) { show(month: (month ?? 0) + step) }
+
+    private func show(month target: Int) {
+        withAnimation(.glide) { month = min(max(target, Self.reach.lowerBound), Self.reach.upperBound) }
+    }
+
+    private func choose(_ day: Date) {
+        withAnimation(.quick) { chosen = Day.start(of: day) }
+        if month != Self.offset(of: day) { show(month: Self.offset(of: day)) }
+    }
+
+    private static func offset(of day: Date) -> Int { Day.months(from: origin, to: day) }
 }
 
-private struct WrittenDay: Identifiable {
-    var date: Date
-    var excerpt: String
-    var id: Date { date }
+/// What there is to say about the days, gathered once for all of them.
+struct MonthFacts {
+    /// How the diary of a day begins.
+    private(set) var excerpts: [Date: String] = [:]
+    private(set) var todos: [Date: [Todo]] = [:]
+    let written: Set<Date>
+
+    @MainActor
+    init(_ library: Library) {
+        written = library.writtenDays
+        for note in library.notes {
+            if let day = Day.date(of: note.id) { excerpts[day] = note.excerpt.replacing("\n", with: " ") }
+        }
+        for todo in library.todos {
+            if let day = todo.day { todos[Day.start(of: day), default: []].append(todo) }
+        }
+        // What is still open comes first.
+        todos = todos.mapValues { $0.filter { !$0.isDone } + $0.filter(\.isDone) }
+    }
+
+    func open(on day: Date) -> Int { todos[day, default: []].count(where: { !$0.isDone }) }
 }
 
-/// A day that is over, small enough for a whole week to be seen at once.
-private struct DayCard: View {
-    let day: WrittenDay
+private struct MonthGrid: View {
+    static let spacing: CGFloat = 4
+    static let margin: CGFloat = 12
+    private static let cell: CGFloat = 58
+
+    static func height(weeks: Int) -> CGFloat { CGFloat(weeks) * (cell + spacing) - spacing }
+
+    let month: Date
+    let facts: MonthFacts
+    /// The day that is summed up below; `nil` where the cells say it all.
+    let chosen: Date?
+    let tap: (Date) -> Void
     @Environment(\.theme) private var theme
 
+    private var isWide: Bool { chosen == nil }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(Day.pastLabel(of: day.date)).font(.document(13, bold: true)).foregroundStyle(theme.text.color)
-                .lineLimit(1).minimumScaleFactor(0.8)
-            Text(day.excerpt).font(.document(9.5)).lineSpacing(2.5).foregroundStyle(theme.text.color.opacity(0.72))
-                .multilineTextAlignment(.leading)
-                .frame(maxHeight: .infinity, alignment: .top)
-                .mask {
-                    LinearGradient(
-                        stops: [.init(color: .black, location: 0.5), .init(color: .clear, location: 1)],
-                        startPoint: .top, endPoint: .bottom)
+        VStack(spacing: isWide ? 7 : Self.spacing) {
+            ForEach(Day.weeks(ofMonth: month), id: \.first) { week in
+                HStack(spacing: isWide ? 7 : Self.spacing) {
+                    ForEach(week, id: \.self, content: cell)
                 }
+                .frame(height: isWide ? nil : Self.cell)
+            }
         }
-        .padding([.horizontal, .top], 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(height: 76, alignment: .top)
-        .flatPaper(theme, radius: 12, fill: theme.editorBg.color)
+        // The cells are as large as they can be.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .padding(.horizontal, Self.margin)
+        .padding(.bottom, isWide ? 6 : 0)
+    }
+
+    private func cell(_ day: Date) -> some View {
+        let isToday = Day.isSame(day, .now)
+        let isChosen = chosen.map { Day.isSame($0, day) } == true
+        let isWritten = facts.written.contains(day)
+        let open = facts.open(on: day)
+        return Button { tap(day) } label: {
+            Group {
+                if isWide {
+                    VStack(alignment: .leading, spacing: 5) {
+                        number(of: day, isToday: isToday)
+                        contents(of: day)
+                    }
+                    .padding(10)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .clipped()
+                } else {
+                    number(of: day, isToday: isToday)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .overlay(alignment: .bottom) {
+                            if open > 0 {
+                                Leaf.dot(5).fill(theme.accent.fill.color).frame(width: 5, height: 5).padding(.bottom, 6)
+                            }
+                        }
+                }
+            }
+            .background(isWritten ? theme.accent.soft.color : theme.panel, in: Leaf.day)
+            .overlay { if isChosen { Leaf.day.strokeBorder(theme.accent.fill.color, lineWidth: 2) } }
+            .contentShape(.rect)
+        }
+        .buttonStyle(PressStyle())
+        .contentShape(.hoverEffect, Leaf.day)
+        .hoverEffect(.highlight)
+        .opacity(Day.startOfMonth(of: day) == Day.startOfMonth(of: month) ? 1 : 0.45)
+        .accessibilityLabel(Day.title(of: day))
+        .accessibilityValue([isWritten ? "寫過" : nil, open > 0 ? "\(open) 件待辦" : nil].compactMap { $0 }.joined(separator: "，"))
+        .accessibilityHint(isWide || isChosen ? "打開這一天" : "")
+        .accessibilityAddTraits(isChosen ? .isSelected : [])
+    }
+
+    private func number(of day: Date, isToday: Bool) -> some View {
+        Text(Day.number(of: day).formatted()).interfaceFont(16, bold: true)
+            .foregroundStyle(isToday ? theme.accent.onFill.color : theme.text.color)
+            .padding(.horizontal, 5)
+            .frame(minWidth: 27, minHeight: 25)
+            .background { if isToday { Leaf.small.fill(theme.accent.fill.color) } }
+            .padding(.leading, isWide ? -5 : 0)
+    }
+
+    @ViewBuilder private func contents(of day: Date) -> some View {
+        if let excerpt = facts.excerpts[day], !excerpt.isEmpty {
+            Text(excerpt).lineLimit(2).interfaceFont(13, style: .footnote).foregroundStyle(theme.textMuted.color)
+                .multilineTextAlignment(.leading)
+        }
+        ForEach(facts.todos[day, default: []].prefix(3)) { todo in
+            HStack(spacing: 6) {
+                Leaf.dot(7).fill(todo.isDone ? theme.textDim.color : theme.accent.fill.color).frame(width: 7, height: 7)
+                Text(todo.text).lineLimit(1).interfaceFont(13, style: .footnote)
+                    .foregroundStyle(todo.isDone ? theme.textDim.color : theme.text.color)
+            }
+        }
     }
 }
 
-/// The date of some days with a line below, like the head of a column.
-struct DayLine<Content: View>: View {
-    @ViewBuilder let content: Content
+/// The day chosen in the month: how its diary begins, and its tasks.
+private struct DaySummary: View {
+    let day: Date
+    let facts: MonthFacts
+    @Environment(Library.self) private var library
     @Environment(\.theme) private var theme
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            content
-            Rectangle().fill(theme.border.color).frame(height: 1)
+        let excerpt = facts.excerpts[day] ?? library.thoughts(on: day).map(\.plainText).joined(separator: " ")
+        VStack(alignment: .leading, spacing: 4) {
+            Button { library.open(day: day) } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(Day.title(of: day)).interfaceFont(16, bold: true).foregroundStyle(theme.text.color)
+                    Text(excerpt.isEmpty ? "還沒寫日記" : excerpt).lineLimit(2)
+                        .interfaceFont(14, style: .subheadline).foregroundStyle(theme.textMuted.color)
+                        .multilineTextAlignment(.leading)
+                }
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .padding(.horizontal, TodoRow.boxEdge)
+                .contentShape(.rect)
+            }
+            .buttonStyle(PressStyle(scale: 0.985))
+            .accessibilityHint("打開這一天")
+            .accessibilityIdentifier("daySummary")
+            DayTodos(day: day)
         }
+        .padding(.horizontal, 10)
     }
 }

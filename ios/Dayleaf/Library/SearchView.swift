@@ -8,23 +8,23 @@ struct SearchView: View {
     @State private var results: [Note]?
     @State private var width: CGFloat = 0
 
-    private var folder: String? { library.tab == .home ? library.folder : nil }
+    private var folder: String? { library.tab == .notes ? library.folder : nil }
 
     var body: some View {
         List(results ?? []) { note in
             Button { library.open(note.id) } label: { NoteRow(note: note, showsFolder: true) }
                 .accessibilityLabel(note.name)
-                .listRowBackground(theme.popupBg.color)
+                .listRowBackground(theme.panel)
                 .listRowSeparatorTint(theme.border.color)
         }
         .softTopEdge()
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .scrollDismissesKeyboard(.immediately)
-        .background { theme.frameBg.color.ignoresSafeArea() }
+        .background { theme.editorBg.color.ignoresSafeArea() }
         .overlay {
             if results?.isEmpty == true {
-                EmptyMessage("沒有符合「\(query)」的筆記", symbol: "magnifyingglass").padding()
+                EmptyMessage("沒有符合「\(query)」的筆記").padding()
             }
         }
         .navigationBarTitleDisplayMode(.inline)
@@ -42,7 +42,7 @@ struct SearchView: View {
             SearchField(text: $query, theme: theme)
             if !query.isEmpty {
                 Button { query = "" } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(theme.textDim.color)
+                    Image(systemName: "xmark").foregroundStyle(theme.textDim.color)
                         .contentShape(.rect.inset(by: -12))
                 }
                 .accessibilityLabel("清除")
@@ -51,7 +51,7 @@ struct SearchView: View {
         .padding(.horizontal, 14)
         // All of the bar that the back button leaves.
         .frame(idealWidth: width, maxWidth: .infinity, minHeight: 40)
-        .background(theme.ink.opacity(theme.dark ? 0.12 : 0.06), in: .capsule)
+        .background(theme.wash, in: Leaf.row)
     }
 
     private func search() async {

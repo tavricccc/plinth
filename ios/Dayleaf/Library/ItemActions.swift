@@ -40,7 +40,7 @@ struct FolderActions<More: View>: View {
             }
         }
         Button(path == Day.Part.diary.folder ? "寫今天的日記" : "在此新增筆記", systemImage: "square.and.pencil") {
-            if library.document != nil || library.tab != .home { library.open(folder: path) } else { library.folder = path }
+            if library.document != nil || library.tab != .notes { library.open(folder: path) } else { library.folder = path }
             library.create(in: path)
         }
         Button("新增子資料夾", systemImage: "folder.badge.plus") { dialogs.naming = path }
@@ -156,19 +156,19 @@ struct FolderSheet: View {
         NavigationStack {
             List {
                 Section {
-                    place("", name: "主頁", depth: 0)
+                    place("", name: "筆記", depth: 0)
                     ForEach(library.folders, id: \.self) { path in
                         place(
                             path, name: (path as NSString).lastPathComponent,
                             depth: path.filter { $0 == "/" }.count + 1)
                     }
                 }
-                .listRowBackground(theme.popupBg.color)
+                .listRowBackground(theme.panel)
             }
             .softTopEdge()
             .contentMargins(.top, 8, for: .scrollContent)
             .scrollContentBackground(.hidden)
-            .background(theme.frameBg.color.ignoresSafeArea())
+            .background(theme.editorBg.color.ignoresSafeArea())
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -193,8 +193,8 @@ struct FolderSheet: View {
     private func place(_ path: String, name: String, depth: Int) -> some View {
         Button { choose(path) } label: {
             HStack(spacing: 12) {
-                Image(systemName: path.isEmpty ? "house" : library.icon(of: path).symbol)
-                    .foregroundStyle(path.isEmpty ? theme.ink : Hue.gray.symbol)
+                Image(systemName: path.isEmpty ? Library.Tab.notes.symbol : library.icon(of: path).symbol)
+                    .foregroundStyle(theme.textMuted.color)
                     .frame(width: 26)
                 Text(name).foregroundStyle(theme.text.color).lineLimit(1)
                 Spacer()

@@ -16,7 +16,7 @@ struct KeyCommands: Commands {
     private static let placeKeys = Library.Tab.allCases.indices.map { Character("\($0 + 1)") }
     private static let diaryKey: Character = "d"
 
-    private var writes: Bool { library.document?.isPage == false && desk.sheet == nil }
+    private var writes: Bool { library.current?.isPage == false && desk.sheet == nil }
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
@@ -60,7 +60,7 @@ struct KeyCommands: Commands {
 
     func jump(_ key: Character) {
         if key == Self.diaryKey {
-            leave { library.open(day: .now, .diary) }
+            leave { library.open(day: .now) }
         } else if let index = Self.placeKeys.firstIndex(of: key) {
             leave { library.go(to: Library.Tab.allCases[index]) }
         }
@@ -70,11 +70,11 @@ struct KeyCommands: Commands {
         if writes { desk.noteAction = action }
     }
 
-    /// The day on screen.
-    private var day: Date? { library.document.flatMap { Day.date(of: $0.path) } }
-
+    /// Goes to another day while one is on screen.
     private func turn(by days: Int) {
-        if let day { leave { library.open(day: Day.adding(days, to: day)) } }
+        if let day = library.place.day, library.document == nil, !library.isSearching {
+            leave { library.open(day: Day.adding(days, to: day)) }
+        }
     }
 
     private func resize(by step: Double) {

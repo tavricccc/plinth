@@ -5,20 +5,26 @@ struct NoticeView: View {
     @Environment(Library.self) private var library
     @Environment(Capture.self) private var capture
     @Environment(Bars.self) private var bars
+    @Environment(Desk.self) private var desk
     @Environment(\.theme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The bar that the message stands above.
     private var bar: Bar? {
         if capture.isOpen { return .capture }
-        if let document = library.document {
-            guard !document.isPage else { return nil }
+        if let document = library.current, !document.isPage {
             let state = document.editor.state
             if state.isSelecting { return state.showsFormat ? .format : .blocks }
-            return state.isEditing ? .tools : .tabs
+            if state.isEditing { return .tools }
         }
+        // The buttons at the end of a note are as tall as the tabs.
+        if let document = library.document { return document.isPage ? nil : .tabs }
         if library.isSearching { return nil }
-        return library.isChoosing ? .choice : .tabs
+        if library.isChoosing { return .choice }
+        switch library.tab {
+        case .today, .tasks: return .entry
+        case .calendar, .notes: return desk.isWide ? nil : .tabs
+        }
     }
 
     var body: some View {
@@ -40,7 +46,7 @@ struct NoticeView: View {
                 .tint(theme.onInk)
                 .padding(.horizontal, 20)
                 .frame(minHeight: 48)
-                .background(theme.ink, in: .capsule)
+                .background(theme.ink, in: Leaf.day)
                 .shadow(color: .black.opacity(0.2), radius: 18, y: 8)
                 .padding(.horizontal, 24)
                 .padding(.bottom, bar.map { bars[$0] + 4 } ?? 12)

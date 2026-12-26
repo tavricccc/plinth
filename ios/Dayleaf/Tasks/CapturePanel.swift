@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The panel above the keyboard that the "+" button opens, in front of any screen.
+/// The panel above the keyboard for a new note, a task that is changed, and what is jotted down from anywhere.
 struct CapturePanel: View {
     @Environment(Capture.self) private var capture
     @Environment(Bars.self) private var bars
@@ -73,13 +73,14 @@ private struct Panel: View {
                     toggle("日期", "calendar", .day, isOn: capture.day != nil)
                     toggle("標籤", "tag", .tags, isOn: !capture.tags.isEmpty)
                 }
-                if capture.mode == .note { round("展開", "arrow.up.left.and.arrow.down.right") { capture.expand() } }
+                if capture.mode == .note { tool("展開", "arrow.up.left.and.arrow.down.right") { capture.expand() } }
                 Button { capture.send() } label: {
                     Image(systemName: capture.isChanging ? "checkmark" : "arrow.up")
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(theme.onInk)
+                        .foregroundStyle(theme.accent.onFill.color)
                         .frame(width: 38, height: 38)
-                        .background(theme.ink, in: .circle)
+                        .background(theme.accent.fill.color, in: Leaf.chip)
+                        .contentShape(.rect.inset(by: -3))
                 }
                 .buttonStyle(PressStyle(scale: 0.9))
                 .disabled(capture.isEmpty)
@@ -90,7 +91,7 @@ private struct Panel: View {
         }
         .padding(12)
         .padding(.top, 6)
-        .floating(theme, radius: 28)
+        .floating(theme, .card)
         .frame(maxWidth: 560)
         .padding(.horizontal, 10)
         .padding(.bottom, 10)
@@ -194,8 +195,8 @@ private struct Panel: View {
                 .font(.system(size: 16, weight: .medium))
                 .foregroundStyle(isOn || choosing == choice ? theme.accent.text.color : theme.text.color)
                 .frame(width: 38, height: 38)
-                .background(choosing == choice ? theme.accent.soft.color : .clear, in: .circle)
-                .contentShape(.circle)
+                .background(choosing == choice ? theme.accent.soft.color : .clear, in: Leaf.chip)
+                .contentShape(.rect.inset(by: -3))
         }
         .buttonStyle(PressStyle(scale: 0.9))
         .accessibilityLabel(title)
@@ -245,19 +246,19 @@ private struct Panel: View {
     }
 
     private func delete(_ action: @escaping () -> Void) -> some View {
-        round("刪除", "trash") {
+        tool("刪除", "trash") {
             capture.close()
             action()
         }
     }
 
-    private func round(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+    private func tool(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 16, weight: .medium))
                 .foregroundStyle(theme.text.color)
                 .frame(width: 44, height: 44)
-                .contentShape(.circle)
+                .contentShape(.rect)
         }
         .buttonStyle(PressStyle(scale: 0.9))
         .accessibilityLabel(title)

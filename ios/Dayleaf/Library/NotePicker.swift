@@ -31,14 +31,14 @@ struct NotePicker: View {
                     NoteRow(note: note, showsFolder: true)
                 }
                 .accessibilityLabel(note.name)
-                .listRowBackground(theme.popupBg.color)
+                .listRowBackground(theme.panel)
             }
             .softTopEdge()
             .contentMargins(.top, 8, for: .scrollContent)
             .scrollContentBackground(.hidden)
-            .background(theme.frameBg.color.ignoresSafeArea())
+            .background(theme.editorBg.color.ignoresSafeArea())
             .overlay {
-                if notes.isEmpty { EmptyMessage("沒有符合的筆記", symbol: "magnifyingglass") }
+                if notes.isEmpty { EmptyMessage("沒有符合的筆記") }
             }
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜尋")
             .navigationTitle(title)

@@ -20,7 +20,10 @@ struct RootView: View {
     private var isWide: Bool { width == .regular && height == .regular }
 
     private var showsTabs: Bool {
-        library.document == nil && !library.isSearching && !library.isChoosing && !capture.isOpen
+        guard !isWide, library.document == nil, !library.isSearching, !library.isChoosing, !capture.isOpen, !capture.isTyping
+        else { return false }
+        guard let state = library.current?.editor.state else { return true }
+        return !state.isEditing && !state.isSelecting && !state.isFinding
     }
 
     var body: some View {
@@ -38,8 +41,9 @@ struct RootView: View {
                 }
             }
             .overlay(alignment: .bottom) { tabs }
+            .modifier(PaperSheet(isOn: isWide, hasSidebar: desk.hasSidebar))
         }
-        .background { theme.frameBg.color.ignoresSafeArea() }
+        .background { (isWide ? theme.frameBg : theme.editorBg).color.ignoresSafeArea() }
         .background { JumpKeys(isOn: isWide) }
         .overlay { CapturePanel() }
         .overlay(alignment: .bottom) { NoticeView().padding(.leading, desk.sidebarWidth) }
@@ -58,6 +62,9 @@ struct RootView: View {
         .interfaceFont(16)
         .tint(theme.ink)
         .onOpenURL { library.open(file: $0) }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
+            library.followToday()
+        }
         .task(id: phase) {
             guard phase == .active else { return }
             await library.reload()
@@ -68,7 +75,7 @@ struct RootView: View {
         }
         .onChange(of: phase) {
             guard phase == .background else { return }
-            library.document?.save()
+            library.save()
             library.remember()
             Task { await sync.sync() }
         }
@@ -77,10 +84,51 @@ struct RootView: View {
     private var tabs: some View {
         ZStack(alignment: .bottom) {
             if showsTabs {
-                TabBar(showsPlaces: !isWide).transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                TabBar().transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
         }
         .animation(.glide, value: showsTabs)
         .ignoresSafeArea(.keyboard)
+    }
+}
+
+/// In a wide window the screens lie on the ground as one sheet of paper, beside the sidebar. On a phone
+/// the paper is the whole screen.
+private struct PaperSheet: ViewModifier {
+    let isOn: Bool
+    let hasSidebar: Bool
+    @Environment(\.theme) private var theme
+    /// The sheet reaches below the clock and the home indicator.
+    @State private var insets = EdgeInsets()
+
+    private static let margin: CGFloat = 10
+
+    func body(content: Content) -> some View {
+        let shape = SheetShape(isOn: isOn, top: insets.top - Self.margin, bottom: insets.bottom - Self.margin)
+        content
+            .clipShape(shape)
+            .background {
+                if isOn {
+                    shape.fill(theme.editorBg.color)
+                        .shadow(color: .black.opacity(theme.dark ? 0.3 : 0.06), radius: 14, y: 4)
+                }
+            }
+            .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { insets = $0 }
+            .padding(.trailing, isOn ? Self.margin : 0)
+            .padding(.leading, isOn && !hasSidebar ? Self.margin : 0)
+    }
+}
+
+private struct SheetShape: Shape {
+    let isOn: Bool
+    /// How far it reaches beyond what is laid out.
+    let top: CGFloat
+    let bottom: CGFloat
+
+    nonisolated func path(in rect: CGRect) -> Path {
+        // Cuts nothing off, wherever the content goes.
+        guard isOn else { return Path(rect.insetBy(dx: -10_000, dy: -10_000)) }
+        return Leaf.sheet.path(
+            in: CGRect(x: rect.minX, y: rect.minY - top, width: rect.width, height: rect.height + top + bottom))
     }
 }
