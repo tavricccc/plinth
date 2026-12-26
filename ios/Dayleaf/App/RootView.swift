@@ -93,7 +93,8 @@ struct RootView: View {
 }
 
 /// In a wide window the screens lie on the ground as one sheet of paper, beside the sidebar. On a phone
-/// the paper is the whole screen.
+/// the paper is the whole screen. The ground is laid around the sheet instead of cutting the screens to
+/// its shape: the keyboard is not followed by what is inside of a clipped view.
 private struct PaperSheet: ViewModifier {
     let isOn: Bool
     let hasSidebar: Bool
@@ -104,31 +105,50 @@ private struct PaperSheet: ViewModifier {
     private static let margin: CGFloat = 10
 
     func body(content: Content) -> some View {
-        let shape = SheetShape(isOn: isOn, top: insets.top - Self.margin, bottom: insets.bottom - Self.margin)
         content
-            .clipShape(shape)
-            .background {
+            .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { insets = $0 }
+            .overlay {
                 if isOn {
-                    shape.fill(theme.editorBg.color)
-                        .shadow(color: .black.opacity(theme.dark ? 0.3 : 0.06), radius: 14, y: 4)
+                    let ground = Ground(margin: Self.margin, top: insets.top, bottom: insets.bottom)
+                    ZStack {
+                        ground.fill(theme.frameBg.color, style: FillStyle(eoFill: true))
+                        ground.sheet
+                            .shadow(color: .black.opacity(theme.dark ? 0.3 : 0.06), radius: 14, y: 4)
+                            .mask { ground.fill(style: FillStyle(eoFill: true)) }
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
                 }
             }
-            .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { insets = $0 }
             .padding(.trailing, isOn ? Self.margin : 0)
             .padding(.leading, isOn && !hasSidebar ? Self.margin : 0)
     }
 }
 
-private struct SheetShape: Shape {
-    let isOn: Bool
-    /// How far it reaches beyond what is laid out.
+/// What is around the sheet, up to the edges of the window.
+private struct Ground: Shape {
+    let margin: CGFloat
+    /// How far the window goes on beyond what is laid out.
     let top: CGFloat
     let bottom: CGFloat
 
+    /// The sheet alone.
+    var sheet: some Shape { Paper(ground: self) }
+
+    private struct Paper: Shape {
+        let ground: Ground
+        nonisolated func path(in rect: CGRect) -> Path { Leaf.sheet.path(in: ground.paper(in: rect)) }
+    }
+
+    nonisolated func paper(in rect: CGRect) -> CGRect {
+        CGRect(
+            x: rect.minX, y: rect.minY - top + margin, width: rect.width,
+            height: rect.height + top + bottom - 2 * margin)
+    }
+
     nonisolated func path(in rect: CGRect) -> Path {
-        // Cuts nothing off, wherever the content goes.
-        guard isOn else { return Path(rect.insetBy(dx: -10_000, dy: -10_000)) }
-        return Leaf.sheet.path(
-            in: CGRect(x: rect.minX, y: rect.minY - top, width: rect.width, height: rect.height + top + bottom))
+        var path = Path(paper(in: rect).insetBy(dx: -margin, dy: -margin))
+        path.addPath(Leaf.sheet.path(in: paper(in: rect)))
+        return path
     }
 }
